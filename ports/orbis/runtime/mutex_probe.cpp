@@ -235,7 +235,15 @@ int main(int argc, char** argv) {
     auto memory = resolve(guest, "cordial_memory_test");
     int memory_result = memory ? memory() : -1;
     if (memory_result) { std::fprintf(out, "FAIL memory provider %d\n", memory_result); return 1; }
-    std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks/IPv6 unspecified data\n");
+    std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks/IPv6 unspecified and loopback data\n");
+    auto environment=resolve(guest,"cordial_environment_test");
+    char** native_environment=environ;
+    const int env_saved_errno=errno;errno=1234;
+    int environment_result=environment?environment():-1;
+    if(errno!=1234||environ!=native_environment)environment_result=-2;
+    errno=env_saved_errno;
+    if(environment_result){std::fprintf(out,"FAIL Android environment %d\n",environment_result);return 1;}
+    std::fprintf(out,"PASS Android environ slot/getenv identity/mutation/TZ/getopt integration\n");
     int (*calendar)(int)=nullptr;
     void* calendar_symbol=linker::dlsym(guest,"cordial_calendar_test");
     std::memcpy(&calendar,&calendar_symbol,sizeof(calendar));

@@ -164,13 +164,14 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/math_power_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/getopt_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/calendar_guest.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/environment_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/memory_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/fortify_guest.c"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libm.so"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
     "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_mutex -Wl,--no-undefined
     -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so"
-  DEPENDS ../runtime/calendar_guest.c ../runtime/getopt_guest.c ../runtime/mutex_guest.c ../runtime/math_guest.c ../runtime/math_trig_guest.c ../runtime/math_power_guest.c ../runtime/memory_guest.c ../runtime/fortify_guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so" VERBATIM)
+  DEPENDS ../runtime/environment_guest.c ../runtime/calendar_guest.c ../runtime/getopt_guest.c ../runtime/mutex_guest.c ../runtime/math_guest.c ../runtime/math_trig_guest.c ../runtime/math_power_guest.c ../runtime/memory_guest.c ../runtime/fortify_guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so" VERBATIM)
 add_custom_target(mutex_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so")
 add_executable(mutex_probe ../runtime/mutex_probe.cpp)
 add_dependencies(mutex_probe mutex_guest)

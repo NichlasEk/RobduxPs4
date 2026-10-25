@@ -55,7 +55,26 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Calendar and timezone ABI (latest)
+## Environment data and IPv6 loopback (latest)
+
+getenv and the real writable environ pointer slot now share native process
+state with tzset and getopt. The NDK fixture replaces/restores its own vector,
+checks lookup pointer identity, mutation, TZ and POSIXLY_CORRECT integration,
+and preserves native/guest errno. A detached environ slot fails the control.
+The imported in6addr_loopback is sixteen aligned bytes ending in 1; a wrong
+first byte fails the NDK address test. No sockets/networking are implied.
+Client relocation now stops at **__stack_chk_guard**, before constructors.
+Next: implement a real stack-protector guard/failure path and test actual
+compiler-generated protected code and corruption rejection, not a fake guard.
+SDK libc.a contains __stack_chk_guard/__stack_chk_fail and a strong __init_ssp
+in __stack_chk_fail.lo, plus a weak __init_ssp in __libc_start_main.lo (nm
+inspection only). Initialization and native/global/TLS guard behavior still
+need measurement before exporting any of those symbols.
+See runtime/ENVIRONMENT.md and verification.json. One initial emulator run
+segfaulted during later thread tests; same-binary retry passed. The failure
+is retained and its cause is not established. Physical PS4 remains untested.
+
+## Calendar and timezone ABI (historical)
 
 Nine calendar functions plus tzname/timezone/daylight now use native calendar
 state through checked Android x86-64 layouts. Wrappers isolate errno, translate

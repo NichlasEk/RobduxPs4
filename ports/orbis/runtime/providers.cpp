@@ -7,9 +7,19 @@
 #include <cfloat>
 #include <cstring>
 #include <cstdlib>
+#include <unistd.h>
+#include <cerrno>
 extern "C" int* cordial_guest_errno();
 
-namespace { alignas(4) const unsigned char ipv6_any[16]={0}; }
+namespace {
+alignas(4) const unsigned char ipv6_any[16]={0};
+alignas(4) const unsigned char ipv6_loopback[16]={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+char* guest_getenv(const char* name) {
+    const int saved=errno;
+    char* value=::getenv(name);
+    errno=saved;return value;
+}
+}
 namespace cordial {
 Symbols pthread_symbols() {
     return {
@@ -22,6 +32,10 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+    // Export the pointer slot itself: guest replacement must affect getenv,
+    // tzset and the option parser's POSIXLY_CORRECT lookup coherently.
+    symbols.emplace("environ",static_cast<void*>(&::environ));
+    symbols.emplace("getenv",reinterpret_cast<void*>(&guest_getenv));
     const auto calendar=calendar_symbols();
     symbols.insert(calendar.begin(),calendar.end());
 #define GETOPT_DATA(name) symbols.emplace(#name,static_cast<void*>(&cordial_guest_##name));
@@ -29,6 +43,7 @@ Symbols libc_symbols() {
 #undef GETOPT_DATA
     symbols.emplace("getopt_long",reinterpret_cast<void*>(&cordial_guest_getopt_long));
     symbols.emplace("getopt_long_only",reinterpret_cast<void*>(&cordial_guest_getopt_long_only));
+    symbols.emplace("in6addr_loopback",const_cast<unsigned char*>(ipv6_loopback));
     symbols.emplace("in6addr_any",const_cast<unsigned char*>(ipv6_any));
     symbols.emplace("ldexp", reinterpret_cast<void*>(&cordial_guest_ldexp));
     symbols.emplace("__errno", reinterpret_cast<void*>(&cordial_guest_errno));

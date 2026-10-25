@@ -20,6 +20,10 @@ int cordial_memory_test(void) {
     memcpy(&ip.address,&in6addr_any,sizeof(ip.address));
     for(int i=0;i<16;++i)if(ip.address.s6_addr[i])return 501;
     if(!IN6_IS_ADDR_UNSPECIFIED(&ip.address)||ip.before!=123||ip.after!=456)return 502;
+    if((uintptr_t)&in6addr_loopback%4)return 503;
+    memcpy(&ip.address,&in6addr_loopback,sizeof(ip.address));
+    for(int i=0;i<16;++i)if(ip.address.s6_addr[i]!=(i==15))return 504;
+    if(!IN6_IS_ADDR_LOOPBACK(&ip.address)||IN6_IS_ADDR_UNSPECIFIED(&ip.address)||ip.before!=123||ip.after!=456)return 505;
     struct { uint64_t before; unsigned char data[32]; uint64_t after; } b = {123, {0}, 456};
     int native_saved = cordial_probe_native_errno(987);
     errno = 789;
