@@ -253,9 +253,40 @@ alter returned sizes. The revised test requires sufficient stack space and
 increasing allocations. A host control ignoring creation attributes fails code
 11, showing that accepting extra space does not mask ignored attributes.
 
-Of the downloaded client's 44 pthread import names, 33 are now registered in
+Of the downloaded client's 44 pthread import names, 39 are now registered in
 this probe. Name coverage is not complete semantic support: detach state, for
 example, is explicitly refused. Still missing are attr_setschedparam, detach,
-getschedparam, setschedparam, setname_np, sigmask and the five rwlock entry points.
+getschedparam, setschedparam and sigmask.
 All numbers refer to the inspected build and synthetic provider, not client
 execution on Orbis.
+
+## Read/write locks and thread names
+
+`runtime/rwlock.cpp` bridges private, default-attribute Bionic read/write locks
+through a native-object table. The NDK fixture asserts a 56-byte object with
+4-byte alignment. It exercises explicit/default-attribute initialisation and
+lazy static initialisation, recursive read acquisition before writer contention,
+two additional simultaneous readers, exclusive writer access, busy trylocks,
+busy destruction, canaries and cleanup. In-flight operations and held locks
+prevent native storage from being destroyed. Non-default/shared attributes are
+refused; timed locks, cancellation and reader/writer fairness are not validated.
+
+The thread bridge also supports setname_np/getname_np. Android's 15-byte name
+limit is enforced without truncation, using Rename (which returns errors) rather
+than Orbis's void SetName entry point. A zeroed 33-byte native readback buffer
+isolates the kernel's up-to-32-byte write from Android's 16-byte buffer. Native
+names too long for Android are refused with ERANGE without changing guest bytes.
+
+The combined fixture now targets Android API 26 with GNU declarations so it uses
+the NDK declaration of pthread_getname_np. Parent-to-child renaming, self-renaming,
+long-name refusal, short output buffers and surrounding canaries are checked.
+An Orbis-only probe callback creates a real 32-byte native name, and the guest
+verifies refusal without output mutation before restoring its valid name. Linux
+cannot create that native name, so the explicit long-native-name case runs only
+in Orbis; the remaining name tests run on both platforms.
+
+Negative host controls replace write acquisition with read acquisition and
+replace name setting with a no-op. They fail `FAIL guest rwlock 8` and
+`FAIL guest thread creation 121`, respectively; build/rwlock-writer-is-reader.log
+and build/thread-name-noop.log retain the results. Control binaries and altered
+source stay under ignored build/. Tests reject lost exclusivity and false success.

@@ -54,7 +54,30 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Guest thread creation milestone (latest)
+## Guest read/write lock and name milestone (latest)
+
+- Added runtime/rwlock.cpp: native-object registry for 56-byte, 4-byte-aligned
+  Bionic rwlocks. Supports private/default init/destroy, rdlock/wrlock and both
+  trylocks. Pending operations/holders prevent destruction; unsupported
+  shared/non-default attributes are refused. Fairness and timed locks are untested.
+- NDK guest-created readers coexist with main's two read acquisitions. A writer
+  then acquires exclusively; trylocks and destroy return busy while held. All
+  workers are joined and the locks destroyed before guest unload.
+- Added thread setname_np/getname_np, Android length/error checks, a private
+  33-byte Orbis read buffer and refusal of native names longer than Android's
+  limit. Both self and cross-thread renames are read back. The Orbis guest also
+  checks a real 32-byte native name is refused without touching its 16-byte buffer.
+- Fixture now targets Android API 26 with GNU declarations for getname_np.
+- All eight host CTests pass in build/rwname-final-host-test.log. Final Orbis
+  artifact passes in run-0l1jb369 and run-kxb6pmaa under build/orbis-loader/emulator-runs.
+- Host controls deliberately use a read lock for writers or skip name changes.
+  They fail rwlock case 8 and thread case 121 (logs build/rwlock-writer-is-reader.log
+  and build/thread-name-noop.log). The fixture preserves the first worker failure
+  so a later stack check cannot hide the actual cause.
+- The synthetic provider registers 39 of the inspected client's 44 pthread import
+  names, with partial semantics where explicitly documented. Roblox is not loaded.
+
+## Earlier guest thread creation milestone
 
 - runtime/thread.cpp adds joinable guest create/join/self/equal/exit and attribute
   init/destroy/stack getters/setter/getattr_np. Host attribute objects stay outside
@@ -202,7 +225,7 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Extend the remaining pthread surface: rwlocks, scheduling/name/signal APIs,
+1. Extend the remaining pthread surface: scheduling/signal APIs,
    detach and unload lifecycle. Guest create/join/self/exit and stack attributes
    now have NDK-guest tests. Detached state is deliberately refused; do not infer
    support from the presence of attr_setdetachstate in the synthetic provider.

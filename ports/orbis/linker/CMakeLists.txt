@@ -140,7 +140,7 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_guest_mutex PRIVATE CORDIAL_ORBIS=1)
 endif()
@@ -151,7 +151,7 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mut
     -o "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so"
   DEPENDS ../runtime/mutex_imports.c VERBATIM)
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so"
-  COMMAND "${CLANG}" --target=x86_64-linux-android23 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 -D_GNU_SOURCE "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
     -fuse-ld=lld -fPIC -fno-stack-protector -shared -nostdlib -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mutex_guest.c"
     "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_mutex -Wl,--no-undefined

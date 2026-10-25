@@ -10,6 +10,17 @@
 #include <orbis/libkernel.h>
 #endif
 extern "C" {
+int cordial_guest_rwlock_init(void*, const void*);
+int cordial_guest_rwlock_destroy(void*);
+int cordial_guest_rwlock_rdlock(void*);
+int cordial_guest_rwlock_wrlock(void*);
+int cordial_guest_rwlock_tryrdlock(void*);
+int cordial_guest_rwlock_trywrlock(void*);
+int cordial_guest_rwlock_unlock(void*);
+int cordial_guest_rwlockattr_init(void*);
+int cordial_guest_rwlockattr_destroy(void*);
+int cordial_guest_setname_np(uint64_t, const char*);
+int cordial_guest_getname_np(uint64_t, char*, size_t);
 int cordial_guest_attr_init(void*);
 int cordial_guest_attr_destroy(void*);
 int cordial_guest_attr_setstacksize(void*, size_t);
@@ -57,6 +68,17 @@ static int probe_clock(int clock, void* result) {
     return clock_gettime(clock == 1 ? CLOCK_MONOTONIC : CLOCK_REALTIME, static_cast<timespec*>(result));
 #endif
 }
+static int probe_long_name(uint64_t id) {
+#ifdef CORDIAL_ORBIS
+    pthread_t native;
+    static_assert(sizeof(native) == sizeof(id), "thread ID ABI");
+    std::memcpy(&native, &id, sizeof(id));
+    return scePthreadRename(native, "0123456789abcdefghijklmnopqrstuv") == 0 ? 0 : -1;
+#else
+    (void)id;
+    return 1; // Linux cannot create a 32-byte native thread name.
+#endif
+}
 static int (*increment)();
 static std::atomic<int> ready{0};
 static std::atomic<bool> start{false};
@@ -95,8 +117,12 @@ int main(int argc, char** argv) {
         BIND(key_create), BIND(key_delete), BIND(setspecific), BIND(getspecific), BIND(once),
         BIND(attr_init), BIND(attr_destroy), BIND(attr_setstacksize), BIND(attr_getstacksize),
         BIND(attr_getstack), BIND(attr_setdetachstate), BIND(getattr_np), BIND(create), BIND(join),
-        BIND(self), BIND(equal), BIND(exit),
-        {"cordial_probe_clock", reinterpret_cast<void*>(&probe_clock)}
+        BIND(self), BIND(equal), BIND(exit), BIND(setname_np), BIND(getname_np),
+        BIND(rwlock_init), BIND(rwlock_destroy), BIND(rwlock_rdlock), BIND(rwlock_wrlock),
+        BIND(rwlock_tryrdlock), BIND(rwlock_trywrlock), BIND(rwlock_unlock),
+        BIND(rwlockattr_init), BIND(rwlockattr_destroy),
+        {"cordial_probe_clock", reinterpret_cast<void*>(&probe_clock)},
+        {"cordial_probe_long_name", reinterpret_cast<void*>(&probe_long_name)}
 #undef BIND
     });
     void* guest = linker::dlopen(argc > 1 ? argv[1] : "/app0/libcordial_mutex_guest.so", 2);
@@ -202,8 +228,13 @@ int main(int argc, char** argv) {
     auto extra = resolve(guest, "cordial_thread_stack_extra");
     if (!extra) return 1;
     std::fprintf(out, "INFO first thread stack bytes above request: %d\n", extra());
-    if (linker::dlclose(guest)) return 1;
+
     std::fprintf(out, "PASS guest thread create/attributes/stack/self/join/exit/destructors\n");
+    std::fprintf(out, "PASS guest thread names/cross-thread rename/length/canaries\n");
+    auto rwlock = resolve(guest, "cordial_rwlock_test");
+    result = rwlock ? rwlock() : -1;
+    if (result || linker::dlclose(guest)) { std::fprintf(out, "FAIL guest rwlock %d\n", result); return 1; }
+    std::fprintf(out, "PASS guest rwlock shared readers/exclusive writer/trylock/canaries\n");
     if (out != stdout) std::fclose(out);
     return 0;
 }

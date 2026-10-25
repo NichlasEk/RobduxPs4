@@ -162,10 +162,34 @@ static int stack_extra;
 static void created_destructor(void* value) {
     if ((uintptr_t)value == 1) __atomic_add_fetch(&created_destructors, 1, __ATOMIC_RELAXED);
 }
+extern int cordial_probe_long_name(pthread_t thread);
 static void* created_worker(void* argument) {
     struct Created* state = argument;
     while (!__atomic_load_n(&creation_go, __ATOMIC_ACQUIRE)) {}
     pthread_t self = pthread_self();
+    struct { uint32_t before; char name[16]; uint32_t after; } named = {0x1234abcd, {0}, 0xabcd4321};
+    const char parent_name[] = "parent-name";
+    if (pthread_getname_np(self, named.name, sizeof(named.name))) return (void*)(uintptr_t)20;
+    for (unsigned i = 0; i < sizeof(parent_name); ++i)
+        if (named.name[i] != parent_name[i]) return (void*)(uintptr_t)21;
+    char own_name[] = "cordial-worker0";
+    own_name[14] = (char)('0' + state->index);
+    if (pthread_setname_np(self, own_name) || pthread_setname_np(self, "0123456789abcdef") != ERANGE ||
+        pthread_getname_np(self, named.name, 15) != ERANGE || pthread_getname_np(self, named.name, 16))
+        return (void*)(uintptr_t)22;
+    for (unsigned i = 0; i < sizeof(own_name); ++i)
+        if (named.name[i] != own_name[i]) return (void*)(uintptr_t)23;
+    if (state->index == 0) {
+        int status = cordial_probe_long_name(self);
+        if (status < 0) return (void*)(uintptr_t)25;
+        if (!status) {
+            named.name[0] = 'X'; named.name[15] = 'Y';
+            if (pthread_getname_np(self, named.name, 16) != ERANGE || named.name[0] != 'X' || named.name[15] != 'Y')
+                return (void*)(uintptr_t)26;
+            if (pthread_setname_np(self, own_name)) return (void*)(uintptr_t)27;
+        }
+    }
+    if (named.before != 0x1234abcd || named.after != 0xabcd4321) return (void*)(uintptr_t)24;
     if (!pthread_equal(self, state->thread) || pthread_equal(self, parent_thread)) return (void*)(uintptr_t)1;
     struct { uint64_t before; pthread_attr_t attr; uint64_t after; } observed;
     observed.before = 0x11223344; observed.after = 0xaabbccdd;
@@ -209,6 +233,8 @@ int cordial_thread_creation(void) {
     workers[4].requested = 16384;
     workers[4].observed = 0;
     if (pthread_create(&workers[4].thread, 0, created_worker, &workers[4])) return 12;
+    for (int i = 0; i < 5; ++i)
+        if (pthread_setname_np(workers[i].thread, "parent-name")) return 14;
     // The attributes must have been copied before create returned.
     if (pthread_attr_destroy(&configured.attr) || configured.before != 0x24681357 || configured.after != 0x13572468)
         return 7;
@@ -222,9 +248,11 @@ int cordial_thread_creation(void) {
         if (error) bad = 1000 + error;
         else if ((uintptr_t)result != (uintptr_t)(100 + i)) bad = 100 + (int)(uintptr_t)result;
     }
-    stack_extra = (int)(workers[0].observed - workers[0].requested);
-    for (int i = 1; i < 4; ++i)
-        if (workers[i].observed <= workers[i-1].observed) bad = 11;
+    if (!bad) {
+        stack_extra = (int)(workers[0].observed - workers[0].requested);
+        for (int i = 1; i < 4; ++i)
+            if (workers[i].observed <= workers[i-1].observed) bad = 11;
+    }
     int cleanup = pthread_key_delete(creation_key);
     if (bad) return bad;
     if (created_destructors != 5 || cleanup) return 9;
@@ -232,3 +260,74 @@ int cordial_thread_creation(void) {
 }
 
 int cordial_thread_stack_extra(void) { return stack_extra; }
+
+_Static_assert(sizeof(pthread_rwlock_t) == 56, "Bionic rwlock size");
+_Static_assert(_Alignof(pthread_rwlock_t) == 4, "Bionic rwlock alignment");
+_Static_assert(sizeof(pthread_rwlockattr_t) == 8, "Bionic rwlock attribute size");
+static struct { uint32_t before; pthread_rwlock_t lock; uint32_t after; } rw =
+    {0x1234abcd, PTHREAD_RWLOCK_INITIALIZER, 0xabcd4321};
+static pthread_mutex_t rw_gate = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t rw_changed = PTHREAD_COND_INITIALIZER;
+static int readers, release_readers, writer_started, writer_acquired, release_writer, rw_value, rw_error;
+static void* rw_reader(void* unused) {
+    if (pthread_rwlock_rdlock(&rw.lock) || pthread_mutex_lock(&rw_gate)) return (void*)(uintptr_t)1;
+    ++readers;
+    if (pthread_cond_broadcast(&rw_changed)) return (void*)(uintptr_t)2;
+    while (!release_readers) if (pthread_cond_wait(&rw_changed, &rw_gate)) return (void*)(uintptr_t)3;
+    --readers;
+    if (pthread_rwlock_unlock(&rw.lock) || pthread_mutex_unlock(&rw_gate)) return (void*)(uintptr_t)4;
+    return 0;
+}
+static void* rw_writer(void* unused) {
+    if (pthread_mutex_lock(&rw_gate)) return (void*)(uintptr_t)1;
+    writer_started = 1;
+    if (pthread_cond_broadcast(&rw_changed) || pthread_mutex_unlock(&rw_gate)) return (void*)(uintptr_t)2;
+    if (pthread_rwlock_wrlock(&rw.lock) || pthread_mutex_lock(&rw_gate)) return (void*)(uintptr_t)3;
+    if (readers) {
+        rw_error = 4;
+        writer_acquired = 1;
+        pthread_cond_broadcast(&rw_changed);
+        pthread_rwlock_unlock(&rw.lock);
+        pthread_mutex_unlock(&rw_gate);
+        return (void*)(uintptr_t)4;
+    }
+    writer_acquired = 1;
+    rw_value = 42;
+    if (pthread_cond_broadcast(&rw_changed)) return (void*)(uintptr_t)5;
+    while (!release_writer) if (pthread_cond_wait(&rw_changed, &rw_gate)) return (void*)(uintptr_t)6;
+    if (pthread_rwlock_unlock(&rw.lock) || pthread_mutex_unlock(&rw_gate)) return (void*)(uintptr_t)7;
+    return 0;
+}
+int cordial_rwlock_test(void) {
+    pthread_rwlockattr_t attr;
+    pthread_rwlock_t dynamic;
+    if (pthread_rwlockattr_init(&attr) || pthread_rwlock_init(&dynamic, &attr) ||
+        pthread_rwlockattr_destroy(&attr) || pthread_rwlock_trywrlock(&dynamic) ||
+        pthread_rwlock_unlock(&dynamic) || pthread_rwlock_destroy(&dynamic)) return 1;
+    // Two read acquisitions by main coexist with two guest-created readers.
+    if (pthread_rwlock_rdlock(&rw.lock) || pthread_rwlock_tryrdlock(&rw.lock) ||
+        pthread_rwlock_trywrlock(&rw.lock) != EBUSY || pthread_rwlock_destroy(&rw.lock) != EBUSY) return 2;
+    pthread_t threads[3];
+    if (pthread_create(&threads[0], 0, rw_reader, 0) || pthread_create(&threads[1], 0, rw_reader, 0)) return 3;
+    if (pthread_mutex_lock(&rw_gate)) return 4;
+    while (readers != 2) if (pthread_cond_wait(&rw_changed, &rw_gate)) return 5;
+    if (pthread_create(&threads[2], 0, rw_writer, 0)) return 6;
+    while (!writer_started) if (pthread_cond_wait(&rw_changed, &rw_gate)) return 7;
+    if (writer_acquired) return 8;
+    release_readers = 1;
+    if (pthread_rwlock_unlock(&rw.lock) || pthread_rwlock_unlock(&rw.lock) ||
+        pthread_cond_broadcast(&rw_changed)) return 9;
+    while (!writer_acquired) if (pthread_cond_wait(&rw_changed, &rw_gate)) return 10;
+    if (rw_error) return 15;
+    if (pthread_rwlock_tryrdlock(&rw.lock) != EBUSY || pthread_rwlock_trywrlock(&rw.lock) != EBUSY ||
+        pthread_rwlock_destroy(&rw.lock) != EBUSY || rw_value != 42) return 11;
+    release_writer = 1;
+    if (pthread_cond_broadcast(&rw_changed) || pthread_mutex_unlock(&rw_gate)) return 12;
+    for (int i = 0; i < 3; ++i) {
+        void* value = (void*)(uintptr_t)1;
+        if (pthread_join(threads[i], &value) || value) return 13;
+    }
+    if (rw.before != 0x1234abcd || rw.after != 0xabcd4321 ||
+        pthread_rwlock_destroy(&rw.lock) || pthread_cond_destroy(&rw_changed) || pthread_mutex_destroy(&rw_gate)) return 14;
+    return 0;
+}

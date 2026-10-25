@@ -67,20 +67,20 @@
       "bytes": 3448
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "df9a15b8b00ef5223bed2c8431bc73b62e8279d76cf90a3735784c88a0a66ab2",
-      "bytes": 1925600
+      "sha256": "672dd6ad410b6c7dbf8ca179a242b967f4873aea62a6e5d9d6b3faf92ccaa913",
+      "bytes": 1926224
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
-      "sha256": "5deb587401d6e10956378187e0d1f9041cf7b50969234415bc37e1510645c2a1",
-      "bytes": 15424
+      "sha256": "aace794c674a9e6beb16886adb47466299dfe45ebcc63f0be56d68c22e062c54",
+      "bytes": 20312
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-yy3l8ztt/results.json",
     "build/orbis-loader/emulator-runs/run-81lghp0x/results.json",
     "build/orbis-loader/emulator-runs/run-eg90mlbr/results.json",
-    "build/orbis-loader/emulator-runs/run-21ls42q1/results.json",
-    "build/orbis-loader/emulator-runs/run-e7f3kz9l/results.json"
+    "build/orbis-loader/emulator-runs/run-0l1jb369/results.json",
+    "build/orbis-loader/emulator-runs/run-kxb6pmaa/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -179,6 +179,32 @@
     "detached_supported": false,
     "emulator_first_stack_extra_bytes": 131072,
     "negative_host_attribute_control": "build/thread-ignore-attributes.log",
+    "registered_for_roblox": false
+  },
+  "guest_rwlock_checks": {
+    "object_bytes": 56,
+    "alignment": 4,
+    "explicit_and_static_init": true,
+    "reader_threads_including_main": 3,
+    "main_recursive_read_acquisitions": 2,
+    "exclusive_writer": true,
+    "busy_trylocks": true,
+    "busy_destroy": true,
+    "canaries": true,
+    "negative_host_control": "build/rwlock-writer-is-reader.log",
+    "fairness_verified": false,
+    "timed_locks_supported": false,
+    "registered_for_roblox": false
+  },
+  "guest_name_checks": {
+    "parent_to_child_rename": true,
+    "self_rename": true,
+    "android_name_bytes_including_nul": 16,
+    "too_long_name_refused": true,
+    "short_output_buffer_refused": true,
+    "canaries": true,
+    "orbis_native_32_byte_name_refused_without_guest_write": true,
+    "negative_host_control": "build/thread-name-noop.log",
     "registered_for_roblox": false
   }
 }

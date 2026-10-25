@@ -131,7 +131,7 @@ int cordial_guest_create(void* destination, const void* guest_attr, void* (*rout
         Attr* attr = guest_attr ? *find(guest_attr) : nullptr;
         if (guest_attr && !attr) return 22;
 #ifdef CORDIAL_ORBIS
-        error = guest_error(scePthreadCreate(&thread, attr ? &attr->host : nullptr, routine, argument, "cordial-guest-thread"));
+        error = guest_error(scePthreadCreate(&thread, attr ? &attr->host : nullptr, routine, argument, "cordial-guest"));
 #else
         error = guest_error(pthread_create(&thread, attr ? &attr->host : nullptr, routine, argument));
 #endif
@@ -170,5 +170,36 @@ int cordial_guest_equal(uint64_t left, uint64_t right) {
     pthread_exit(result);
 #endif
     std::abort(); // A native pthread exit must not return into guest code.
+}
+}
+
+extern "C" {
+int cordial_guest_setname_np(uint64_t id, const char* name) {
+    if (!name) return 22;
+    // Android names include a terminator within 16 bytes. Do not truncate.
+    if (::strnlen(name, 16) == 16) return 34;
+#ifdef CORDIAL_ORBIS
+    // scePthreadSetName returns void; Rename preserves the native error result.
+    return guest_error(scePthreadRename(host_thread(id), name));
+#else
+    return guest_error(pthread_setname_np(host_thread(id), name));
+#endif
+}
+int cordial_guest_getname_np(uint64_t id, char* output, size_t size) {
+    if (!output) return 22;
+    if (size < 16) return 34;
+    // The Orbis API has no buffer size and may write 32 unterminated bytes.
+    // Keep that write away from the Android caller's 16-byte buffer.
+    char native[33]{};
+#ifdef CORDIAL_ORBIS
+    int error = guest_error(scePthreadGetname(host_thread(id), native));
+#else
+    int error = guest_error(pthread_getname_np(host_thread(id), native, sizeof(native)));
+#endif
+    if (error) return error;
+    size_t length = std::strlen(native);
+    if (length >= 16) return 34;
+    std::memcpy(output, native, length + 1);
+    return 0;
 }
 }

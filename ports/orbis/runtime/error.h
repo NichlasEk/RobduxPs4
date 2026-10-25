@@ -19,6 +19,8 @@ inline int guest_error(int value, bool kernel = true) {
         case EDEADLK: return 35;
         case EAGAIN: return 11;
         case ETIMEDOUT: return 110;
+        case ERANGE: return 34;
+        case ENAMETOOLONG: return 36;
         default: return 5;
     }
 }
