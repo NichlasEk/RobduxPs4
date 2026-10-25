@@ -55,7 +55,22 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Stdio and native initialised data (latest)
+## MediaFormat key data symbols (latest)
+
+Ten Android metadata key pointer slots are now exported, alongside the nine
+MediaFormat operations. Values were verified against pinned AOSP source. The
+NDK guest checks exact text and literal-key roundtrips, then all previous typed
+metadata tests. Host and two native emulator runs pass; a wrong interval key
+fails guest case 13. See runtime/MEDIA-KEYS.md and verification.json.
+
+The current native client refusal is AMediaCodec_delete, before constructors.
+All 14 imported codec functions remain absent: metadata is not video decoding.
+The base host-provider inventory is refreshed to 136/576 matched names and
+excludes the separate stdio/native graphics tables. No client start, gameplay or
+physical-console result exists. Next: codec availability/lifecycle and its native
+backend, plus the remaining libc/JNI/Android window requirements.
+
+## Stdio and native initialised data (previous milestone)
 
 The client now registers 25 stdio exports (22 functions plus three data pointer
 slots). Host/NDK and Orbis validate streams, binary files, 64-bit seeks, EOF/error

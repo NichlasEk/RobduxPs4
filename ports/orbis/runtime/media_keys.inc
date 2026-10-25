@@ -1,0 +1,11 @@
+// Android NDK pointer-valued metadata keys; see MEDIA-KEYS.md for source.
+MEDIA_KEY(BIT_RATE, "bitrate")
+MEDIA_KEY(CHANNEL_COUNT, "channel-count")
+MEDIA_KEY(COLOR_FORMAT, "color-format")
+MEDIA_KEY(FRAME_RATE, "frame-rate")
+MEDIA_KEY(HEIGHT, "height")
+MEDIA_KEY(I_FRAME_INTERVAL, "i-frame-interval")
+MEDIA_KEY(MIME, "mime")
+MEDIA_KEY(SAMPLE_RATE, "sample-rate")
+MEDIA_KEY(STRIDE, "stride")
+MEDIA_KEY(WIDTH, "width")

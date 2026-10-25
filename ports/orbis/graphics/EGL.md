@@ -58,6 +58,6 @@ not run this native EGL owner. Exact reports/hashes are in verification.json.
 
 The real-client diagnostic now registers EGL and GLES without eagerly creating
 a display. After registering the dependency-only OpenSLES library, the walk now reaches
-the unresolved **AMEDIAFORMAT_KEY_I_FRAME_INTERVAL** data symbol, before client constructors. This does not establish JNI bootstrap, Android window integration,
+the unresolved **AMediaCodec_delete** function, before client constructors. This does not establish JNI bootstrap, Android window integration,
 audio, Roblox rendering, login/gameplay or physical PS4 behavior. Initialisation
 failure recovery and general EGL conformance have not been validated.

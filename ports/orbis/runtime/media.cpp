@@ -6,6 +6,10 @@
 #include <cstdio>
 #include <utility>
 namespace {
+#define MEDIA_KEY(name, value) const char* key_##name = value;
+#include "media_keys.inc"
+#undef MEDIA_KEY
+
 enum class Type { Integer, Float, String, Buffer };
 struct Value {
     Type type;
@@ -78,6 +82,9 @@ const char* describe(Format* format) {
 namespace cordial {
 Symbols media_format_symbols() {
     return {
+#define MEDIA_KEY(name, value) {"AMEDIAFORMAT_KEY_" #name, &key_##name},
+#include "media_keys.inc"
+#undef MEDIA_KEY
         {"AMediaFormat_new", reinterpret_cast<void*>(&create)},
         {"AMediaFormat_delete", reinterpret_cast<void*>(&destroy)},
         {"AMediaFormat_toString", reinterpret_cast<void*>(&describe)},

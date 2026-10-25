@@ -5,6 +5,29 @@ int cordial_media_test(void) {
     AMediaFormat* first = AMediaFormat_new();
     AMediaFormat* second = AMediaFormat_new();
     if (!first || !second || first == second) return 1;
+    /* Independent NDK data imports must be pointer slots, with Android's exact
+       key text, and must address the same map entry as a literal key. */
+    const struct {const char* imported;const char* literal;} keys[] = {
+        {AMEDIAFORMAT_KEY_BIT_RATE, "bitrate"},
+        {AMEDIAFORMAT_KEY_CHANNEL_COUNT, "channel-count"},
+        {AMEDIAFORMAT_KEY_COLOR_FORMAT, "color-format"},
+        {AMEDIAFORMAT_KEY_FRAME_RATE, "frame-rate"},
+        {AMEDIAFORMAT_KEY_HEIGHT, "height"},
+        {AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, "i-frame-interval"},
+        {AMEDIAFORMAT_KEY_MIME, "mime"},
+        {AMEDIAFORMAT_KEY_SAMPLE_RATE, "sample-rate"},
+        {AMEDIAFORMAT_KEY_STRIDE, "stride"},
+        {AMEDIAFORMAT_KEY_WIDTH, "width"},
+    };
+    for(unsigned i=0;i<sizeof(keys)/sizeof(keys[0]);++i) {
+        if(!keys[i].imported || strcmp(keys[i].imported,keys[i].literal))return 13;
+        if(strcmp(keys[i].literal,"mime")) {
+            int32_t number=-1;
+            AMediaFormat_setInt32(first,keys[i].imported,100+(int32_t)i);
+            if(!AMediaFormat_getInt32(first,keys[i].literal,&number)||number!=100+(int32_t)i)return 14;
+        } else AMediaFormat_setString(first,keys[i].imported,"video/test");
+    }
+
     struct { uint64_t before; int32_t number; uint32_t after; } value = {123, -77, 456};
     if (AMediaFormat_getInt32(first, "missing", &value.number) || value.number != -77) return 2;
     AMediaFormat_setInt32(first, "width", 1920);

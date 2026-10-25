@@ -47,7 +47,7 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-The native-graphics Orbis diagnostic now refuses the unresolved AMEDIAFORMAT_KEY_I_FRAME_INTERVAL data symbol after
+The native-graphics Orbis diagnostic now refuses the unresolved AMediaCodec_delete function after
 registering GLES, bounded EGL and the dependency-only OpenSLES library. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
@@ -110,3 +110,8 @@ Latest: the client diagnostic additionally merges the 25-entry native stdio tabl
 and testing the opaque FILE boundary, relocation now stops at
 AMEDIAFORMAT_KEY_I_FRAME_INTERVAL. Formatted/wide stdio and many other APIs remain
 absent. See runtime/STDIO.md; this does not establish client startup.
+
+Latest: all ten imported MediaFormat key data symbols pass NDK metadata tests.
+The native client now stops at AMediaCodec_delete. All 14 imported codec functions
+remain unimplemented. Base-provider name inventory (without stdio/native graphics)
+is now 136 matched / 440 missing. No client constructors have run.
