@@ -1,6 +1,7 @@
 #include "providers.h"
 #include "error.h"
 #include "paths.h"
+#include "../linker/io.h"
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
@@ -62,6 +63,47 @@ char* bridge_getcwd(char* buffer,size_t size) {
     if(!buffer){buffer=static_cast<char*>(std::malloc(size?size:needed));if(!buffer){reject(12);return nullptr;}}
     std::memcpy(buffer,directory.c_str(),needed);return buffer;
 }
+int bridge_fcntl(int fd,int command,...) {
+    int argument=0;
+    if(command==2||command==4){va_list args;va_start(args,command);argument=va_arg(args,int);va_end(args);}
+    else if(command!=1&&command!=3)return reject(95);
+    static_assert(F_GETFD==1&&F_SETFD==2&&F_GETFL==3&&F_SETFL==4&&FD_CLOEXEC==1,"fcntl command ABI");
+    if(command==2&&(argument&~1))return reject(22);
+    if(command==4){
+        // Linux ignores access/creation/sync bits in F_SETFL. Only the supported
+        // mutable flags are sent to the native call; reject other requests.
+        constexpr int ignored=3|00000100|00000200|00000400|00001000|00010000|00100000|00200000|00400000|02000000|04000000;
+        if(argument&~(ignored|00002000|00004000))return reject(95);
+        argument=((argument&00002000)?O_APPEND:0)|((argument&00004000)?O_NONBLOCK:0);
+    }
+    Error error;
+    if(command==4){
+        int current=cordial_loader_fcntl(fd,F_GETFL);
+        if(current<0)return error.finish(current);
+        argument=(current&~(O_APPEND|O_NONBLOCK))|argument;
+    }
+    int result=error.finish(cordial_loader_fcntl(fd,command,argument));
+    if(result<0||command!=3)return result;
+    int flags=result&3;
+#if defined(__linux__)
+    // glibc x86-64 defines O_LARGEFILE as zero, but Linux F_GETFL reports it.
+    constexpr int large_status=00100000;
+#else
+    constexpr int large_status=O_LARGEFILE;
+#endif
+    constexpr int known=large_status|3|O_APPEND|O_NONBLOCK|O_SYNC|O_ASYNC|O_DIRECT|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_CREAT|O_EXCL|O_TRUNC|O_NOCTTY|O_LARGEFILE;
+    if(result&~known)return reject(95);
+    if(result&O_APPEND)flags|=00002000;
+    if(result&O_NONBLOCK)flags|=00004000;
+    if((result&O_SYNC)==O_SYNC)flags|=04010000;
+    else if(O_DSYNC&&(result&O_DSYNC))flags|=00010000;
+    if(result&O_ASYNC)flags|=00020000;
+    if(result&O_DIRECT)flags|=00040000;
+    if(result&O_DIRECTORY)flags|=00200000;
+    if(result&O_NOFOLLOW)flags|=00400000;
+    if(result&large_status)flags|=00100000;
+    return flags;
+}
 int bridge_close(int fd){Error e;return e.finish(::close(fd));}
 ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::read(fd,p,n));}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::write(fd,p,n));}
@@ -78,7 +120,7 @@ int bridge_rmdir(const char* path){Error e;std::string p;if(!cordial::guest_path
 namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
-    FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
+    FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
     FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}

@@ -24,6 +24,7 @@ int cordial_stat_layout_test(const struct stat* s) {
     return 0;
 }
 int cordial_descriptors_test(const char* dir,const char* path,const char* moved) {
+    errno=0;CHECK(fcntl(-1,F_GETFL)==-1&&errno==EBADF);
     char cwd[4096],expected[4096];
     size_t rootlen=strlen(dir)-strlen("/work");memcpy(expected,dir,rootlen);expected[rootlen]=0;
     errno=77;CHECK(getcwd(cwd,sizeof(cwd))==cwd&&!strcmp(cwd,expected)&&errno==77);
@@ -81,7 +82,11 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     errno=0;CHECK(read(fd,buf.data,1)==-1&&errno==EBADF);
     errno=0;CHECK(write(fd,"x",1)==-1&&errno==EBADF);
     errno=0;CHECK(fsync(fd)==-1&&errno==EBADF);
-    fd=open(path,O_WRONLY|O_APPEND);CHECK(fd>=0&&lseek(fd,0,SEEK_SET)==0&&write(fd,"!",1)==1&&close(fd)==0);
+    fd=open(path,O_WRONLY|O_APPEND|O_NONBLOCK);CHECK(fd>=0);
+    CHECK((fcntl(fd,F_GETFL)&(O_ACCMODE|O_APPEND|O_NONBLOCK))==(O_WRONLY|O_APPEND|O_NONBLOCK));
+    CHECK(lseek(fd,0,SEEK_SET)==0&&write(fd,"!",1)==1);
+    CHECK(fcntl(fd,F_SETFL,0)==0&&!(fcntl(fd,F_GETFL)&(O_APPEND|O_NONBLOCK)));
+    CHECK(lseek(fd,0,SEEK_SET)==0&&write(fd,"a",1)==1&&close(fd)==0);
     fd=open(path,O_RDONLY);CHECK(fd>=0&&read(fd,buf.data,16)==6&&!memcmp(buf.data,"aXYZd!",6));
     CHECK(close(fd)==0);
     fd=open(path,O_RDWR|O_TRUNC);CHECK(fd>=0&&lseek(fd,0,SEEK_END)==0);
@@ -89,6 +94,23 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     FILE* stream=fdopen(fd,"w+");CHECK(stream&&fwrite("stream",1,6,stream)==6&&fflush(stream)==0);
     CHECK(pread(fd,buf.data,6,0)==6&&!memcmp(buf.data,"stream",6));
     CHECK(fclose(stream)==0);errno=0;CHECK(close(fd)==-1&&errno==EBADF);
+    fd=open("work/payload",O_RDWR|O_CLOEXEC);CHECK(fd>=0);
+    errno=77;CHECK((fcntl(fd,F_GETFL)&O_ACCMODE)==O_RDWR&&errno==77);
+    CHECK(fcntl(fd,F_GETFD)==FD_CLOEXEC&&errno==77);
+    CHECK(fcntl(fd,F_SETFD,0)==0&&fcntl(fd,F_GETFD)==0);
+    CHECK(fcntl(fd,F_SETFD,FD_CLOEXEC)==0&&fcntl(fd,F_GETFD)==FD_CLOEXEC);
+    int original=fcntl(fd,F_GETFL);
+    CHECK(fcntl(fd,F_SETFL,original|O_APPEND|O_NONBLOCK)==0);
+    CHECK((fcntl(fd,F_GETFL)&(O_APPEND|O_NONBLOCK|O_ACCMODE))==(O_APPEND|O_NONBLOCK|O_RDWR));
+    CHECK(lseek(fd,0,SEEK_SET)==0&&write(fd,"!",1)==1);
+    CHECK(pread(fd,buf.data,7,0)==7&&!memcmp(buf.data,"stream!",7));
+    CHECK(fcntl(fd,F_SETFL,original)==0&&!(fcntl(fd,F_GETFL)&(O_APPEND|O_NONBLOCK)));
+    CHECK(lseek(fd,0,SEEK_SET)==0&&write(fd,"S",1)==1&&pread(fd,buf.data,7,0)==7&&!memcmp(buf.data,"Stream!",7));
+    CHECK(lseek(fd,0,SEEK_SET)==0&&write(fd,"s",1)==1&&ftruncate(fd,6)==0);
+    errno=0;CHECK(fcntl(fd,F_SETFD,2)==-1&&errno==EINVAL);
+    errno=0;CHECK(fcntl(fd,0x7fffffff)==-1&&errno==ENOTSUP);
+    errno=0;CHECK(fcntl(fd,F_SETFL,O_ASYNC)==-1&&errno==ENOTSUP);
+    CHECK(close(fd)==0);errno=0;CHECK(fcntl(fd,F_GETFD)==-1&&errno==EBADF);
     errno=0;CHECK(open(path,O_RDONLY|0x80000000u)==-1&&errno==ENOTSUP);
     FILE* relative=fopen("work/payload","rb");CHECK(relative&&fread(buf.data,1,6,relative)==6&&!memcmp(buf.data,"stream",6)&&fclose(relative)==0);
     CHECK(rename("work/payload","work/renamed")==0);

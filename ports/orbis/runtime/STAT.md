@@ -34,5 +34,5 @@ lstat/fstatat, symlink behavior, device-number encoding across filesystems, spec
 file types, filesystem races and physical PS4 are not verified. The SDK lstat
 object routes through Linux-style fstatat constants, while libkernel separately
 exports lstat; that symbol-resolution boundary needs investigation before export.
-The current client diagnostic progresses to missing fcntl without constructors.
+At this milestone the client diagnostic reached missing fcntl without constructors.
 Cordial MCP cannot exercise this pre-client Orbis ABI.

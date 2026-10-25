@@ -55,7 +55,51 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## File metadata — current verified milestone
+## Descriptor control — current verified milestone
+
+fcntl now supports F_GETFD/F_SETFD/F_GETFL/F_SETFL with typed integer varargs,
+Android/native status flag translation and preserved native errno. APPEND and
+NONBLOCK are mutable; other native flags ignored by Linux F_SETFL are preserved.
+Unsupported commands/mutable requests return ENOTSUP. The host syscall trace
+showed Linux F_GETFL returning O_LARGEFILE despite glibc's zero macro; the host
+path now handles that kernel bit independently from Orbis constants.
+
+NDK tests cover invalid/closed-fd EBADF, access modes, initial CLOEXEC/NONBLOCK,
+flag set/clear/readback and actual writes with append toggled on and off, including
+a file initially opened with append. Removing append translation fails case 104;
+restoration passes (build/fcntl-negative-append.log). Host: 25/25 pass.
+
+The prior emulator returned success for fcntl(-1,F_GETFL). Its exact final-probe
+failure is build/orbis-loader/emulator-runs/run-4ewb1g8d/results.json.
+Its binary is preserved at build/emulator-fd-build/shadps4-before-fcntl.
+The GPL patch now registers fcntl/_fcntl/sceKernelFcntl and uses real host fcntl
+for regular host-backed files. Open applies CLOEXEC/NONBLOCK; append is controlled
+by the descriptor rather than immutable fopen(a) mode. Guest access mode is
+retained separately because host stdio can open writable guest files with r+b.
+Unsupported descriptor kinds and Windows control return ENOTSUP, not success.
+Sources at pinned e3ce810: only fs.h, kernel/file_system.cpp and kernel/kernel.cpp
+differ. Patch/license/reproduction remain in ports/orbis/emulator/.
+
+All 16 selected native probes pass with the updated emulator, including loader,
+TLS, asset audit, GLES/EGL readbacks and runtime regressions. Descriptor core
+passes twice with identical artifacts, plus the separate read-only error case:
+- build/orbis-loader/emulator-runs/run-vl7h42ud/results.json
+- build/orbis-loader/emulator-runs/run-o10vnfdg/results.json
+- build/orbis-loader/emulator-runs/run-svcyld6m/results.json
+
+Guest PASS and exit(0) precede supervised -15 cleanup. Artifact and emulator
+hashes, same-artifact baseline failure and patch hash are recorded under
+verification.json:descriptor_control. Actual exec inheritance, nonblocking waits,
+locks, duplication, pipes/sockets/devices and physical PS4 remain unverified.
+
+Client relocation now stops at **fchmod**:
+build/orbis-loader/emulator-runs/run-wt1fyzsn/results.json
+The SDK declares sceKernelFchmod/sceKernelChmod; the pinned emulator has no
+implementation in file_system.cpp. Next: map permission operations with exact
+errors and verify observable permissions, respecting known synthetic emulator
+stat metadata. Constructors, JNI_OnLoad, login and gameplay have not run.
+
+## File metadata — preceding milestone
 
 stat and fstat now convert PS4 kernel metadata through the SDK layout into the
 144-byte Android x86-64 structure. The kernel's 16-bit mode differs from the

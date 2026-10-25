@@ -81,7 +81,7 @@ def main():
     if args.probe == "descriptors_probe":
         cases = [("descriptors_probe", build / "linker/descriptors_probe/eboot.bin", "cordial-descriptors-probe.log",
                   "PASS Android read-only descriptor write rejected with EBADF" if args.fd_readonly else
-                  "PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat")]
+                  "PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl")]
     if args.probe == "stack_probe":
         cases = [("stack_probe", build / "linker/stack_probe/eboot.bin", "cordial-stack-probe.log",
                   "PASS compiler-protected Android global guard/import/identity/stability; no TLS guard claim")]

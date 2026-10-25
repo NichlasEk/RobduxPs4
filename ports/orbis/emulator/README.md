@@ -30,3 +30,13 @@ and checked against their exact Git SHA-1. Existing emulator repos are unchanged
 Use the explicit --emulator path for every probe; never replace an accepted
 binary or relabel old reports as having used this test tool. Record binary and
 patch hashes together with test outcomes in verification.json once measured.
+
+The patch also supplies F_GETFD/F_SETFD/F_GETFL/F_SETFL for regular host-backed
+files using actual host fcntl. It records the guest access mode because the host
+stdio backend sometimes opens writable files with r+b. O_CLOEXEC and O_NONBLOCK
+are applied at open. Append is controlled by the descriptor instead of fopen(a),
+so clearing it changes subsequent writes. Three NIDs (fcntl, _fcntl and
+sceKernelFcntl) register the POSIX and kernel-error entry points. Other commands,
+non-host backends and non-regular descriptors fail with ENOTSUP; Windows control
+is unsupported. This is not a socket/nonblocking or exec-inheritance proof.
+The prior binary is retained as build/emulator-fd-build/shadps4-before-fcntl.
