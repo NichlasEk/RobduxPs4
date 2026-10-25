@@ -339,7 +339,7 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this now matches 111 of 576 unique imports, with 465 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 117 of 576 unique imports, with 459 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
@@ -514,3 +514,15 @@ Android binary128 long-double formatting cannot use native Orbis vsnprintf;
 only the tested common scalar formats are currently supported. Include
 `--provider build/orbis-loader-host/linker/log_probe` in combined inventories.
 The desktop MCP cannot exercise these pre-client Orbis runtime boundaries.
+
+## Existing Bionic libdl
+
+`linker::init()` already installs libdl. `dl_probe` checks that inventory addresses
+match those actually registered, then calls six client-used entries through an
+NDK guest: open/close/error, symbol lookup, address information and program-header
+iteration. The test includes RTLD_NEXT caller identity, an earlier decoy symbol,
+canaries, callback layout, recursive lookup and early-stop return values.
+Replacing the registered dlsym with a caller-less wrapper fails case 4. Thirteen
+host tests and the Orbis dl probe pass. Add `--provider
+build/orbis-loader-host/linker/dl_probe` to inventories. These six functions were
+already present in the loader; the count increase corrects an inventory omission.

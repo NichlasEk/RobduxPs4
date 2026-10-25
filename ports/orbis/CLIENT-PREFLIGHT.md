@@ -70,3 +70,7 @@ still refuses a missing platform dependency before client constructors.
 
 The log provider adds four client imports (five exports total): latest inventory
 111 matched / 465 missing. Host and Orbis diagnostics now stop at libOpenMAXAL.so.
+
+The existing Bionic libdl was missing from prior inventories. Its six client-used
+entries now pass an NDK guest on host and Orbis, giving 117 matches / 459 absent.
+This does not add a new library or advance the client's missing OpenMAXAL boundary.

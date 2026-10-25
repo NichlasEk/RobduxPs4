@@ -274,3 +274,49 @@ else()
 endif()
 
 target_link_libraries(client_probe PRIVATE cordial_log)
+
+add_library(cordial_dl STATIC ../runtime/dl.cpp)
+target_compile_definitions(cordial_dl PRIVATE _GNU_SOURCE)
+target_link_libraries(cordial_dl PRIVATE linker)
+if(CORDIAL_ORBIS)
+  target_include_directories(cordial_dl PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_next.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 -fuse-ld=lld -fPIC -shared -nostdlib
+    -Wl,-soname,libcordial_dl_next.so,-z,max-page-size=16384,--hash-style=both
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/dl_next_guest.c"
+    -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_next.so"
+  DEPENDS ../runtime/dl_next_guest.c VERBATIM)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/dl_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libdl.so"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_next.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_guest.so"
+  DEPENDS ../runtime/dl_guest.c "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_next.so" VERBATIM)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_decoy.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 -fuse-ld=lld -fPIC -shared -nostdlib
+    -Wl,-soname,libcordial_dl_decoy.so,-z,max-page-size=16384,--hash-style=both
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/dl_decoy_guest.c"
+    -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_decoy.so"
+  DEPENDS ../runtime/dl_decoy_guest.c VERBATIM)
+add_custom_target(dl_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_guest.so"
+  "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_decoy.so")
+add_executable(dl_probe ../runtime/dl_probe.cpp)
+add_dependencies(dl_probe dl_guest)
+target_compile_definitions(dl_probe PRIVATE _GNU_SOURCE)
+target_link_libraries(dl_probe PRIVATE cordial_dl linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(dl_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(dl_probe PRIVATE c++ c++abi m)
+  orbis_executable(dl_probe)
+else()
+  target_link_libraries(dl_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_dl COMMAND dl_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_guest.so"
+    "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_next.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_dl_decoy.so")
+  set_tests_properties(android_dl PROPERTIES TIMEOUT 20)
+endif()
+

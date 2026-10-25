@@ -97,18 +97,35 @@
     "build/orbis-loader/linker/libcordial_log_guest.so": {
       "sha256": "f114d974afa704a042c67fa4c5ea2146d67b6d3de74cca7c9ace597e92fc6a60",
       "bytes": 4528
+    },
+    "build/orbis-loader/linker/dl_probe/eboot.bin": {
+      "sha256": "3c88a44f084406c471da48423f1b39d4a4fdee8442dcc0db7013d3b0a0ea218a",
+      "bytes": 1959152
+    },
+    "build/orbis-loader/linker/libcordial_dl_guest.so": {
+      "sha256": "32ddcc360ebb45555d5ff1a84d8f0d1a00a62b160f01f487ffbbd893e8b4d885",
+      "bytes": 5824
+    },
+    "build/orbis-loader/linker/libcordial_dl_next.so": {
+      "sha256": "72aaf27e946b738efc5432b37bae4ce0ba58161a8a32adbf6917521ba9d07114",
+      "bytes": 2368
+    },
+    "build/orbis-loader/linker/libcordial_dl_decoy.so": {
+      "sha256": "9bfca64344269bbf529dae88ab2c3a99eb7e80a0101d8dbf4f7fc5b95fb9b78e",
+      "bytes": 2240
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-prtcuxbf/results.json",
-    "build/orbis-loader/emulator-runs/run-qza85td1/results.json"
+    "build/orbis-loader/emulator-runs/run-qza85td1/results.json",
+    "build/orbis-loader/emulator-runs/run-41fypmzm/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
     "imported_constructor_callback": true,
     "same_thread_dlsym_reentry": true,
     "lock_errors_checked": true,
-    "host_ctests_passed": 12,
+    "host_ctests_passed": 13,
     "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
     "concurrent_dlsym_tested": true,
     "per_thread_dlerror_tested": true,
@@ -269,8 +286,8 @@
       "remainderf",
       "remquof"
     ],
-    "client_import_name_matches": 111,
-    "client_missing_names": 465,
+    "client_import_name_matches": 117,
+    "client_missing_names": 459,
     "coverage_report": "build/roblox-input/provider-coverage.json",
     "name_coverage_is_runtime_compatibility": false,
     "ndk_libm_dependency_tested": true,
@@ -406,5 +423,19 @@
     "negative_abort_control": "build/log-no-abort.log",
     "android_binary128_format_supported": false,
     "android_logd_filtering_implemented": false
+  },
+  "dl_checks": {
+    "already_registered_by_loader_init": true,
+    "new_runtime_implementation": false,
+    "tested_inventory_entries": 6,
+    "ndk_guest_calls": true,
+    "registered_inventory_addresses_checked": true,
+    "rtld_next_guest_caller": true,
+    "dladdr_canaries": true,
+    "phdr_layout_and_reentrant_callback": true,
+    "early_callback_stop": true,
+    "error_consumption": true,
+    "negative_caller_control": "build/dl-wrong-caller.log",
+    "host_tests": "build/dl-registered-host-test.log"
   }
 }

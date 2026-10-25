@@ -3,7 +3,7 @@
 ## Current state
 
 Native Orbis port started in `ports/orbis/`. This is **not yet a Roblox client or
-an installable game PKG**. The current milestone is seven standalone PS4 probes,
+an installable game PKG**. The current milestone is eight standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.
@@ -54,7 +54,24 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Android log provider (latest)
+## Existing libdl verified through an Android guest (latest)
+
+The loader's init() already registers Bionic libdl. Do not register a second
+libdl: it shadows test intent while imports continue resolving the first one.
+`dl_probe` inventories and address-checks the existing six client-used exports,
+then calls them from an NDK ELF. It covers self-open/refcounts, error consumption,
+RTLD_NEXT caller identity, a preceding decoy symbol, dladdr output canaries,
+64-byte program-header callback layout, recursive dlsym and callback early stop.
+
+All 13 host tests pass; Orbis `run-41fypmzm` passes. Replacing dlsym in the actual
+registered library with a caller-less wrapper fails guest case 4. The initial
+negative control modified an unused shadow provider and was inconclusive; that
+provider was removed. This is verification of existing functionality, not six
+new implementations. Name inventory is now 117 matched / 459 absent. The client
+still stops at libOpenMAXAL.so before constructors. Next: audit actual APK asset
+readback and tackle the remaining media, libc, JNI and graphics boundaries.
+
+## Android log provider (previous milestone)
 
 Five liblog exports are implemented; four match this client's imports. The log
 probe checks NDK integer/double/string variadics and va_list, 128 worker records
