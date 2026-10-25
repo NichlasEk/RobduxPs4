@@ -18,5 +18,6 @@
 #undef mmap64
 #define mmap64 cordial_loader_mmap
 #define fstat cordial_loader_fstat
+#define lstat cordial_loader_lstat
 #define fcntl cordial_loader_fcntl
 #endif

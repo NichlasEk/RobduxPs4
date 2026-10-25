@@ -34,8 +34,15 @@ list(APPEND _defs "PATH_MAX=4096")
 set_target_properties(linker PROPERTIES COMPILE_DEFINITIONS "${_defs}")
 # Comes after upstream's include/: its cdefs wrapper uses include_next.
 if(CORDIAL_ORBIS)
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libc-native-stat.a"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-native-libc.py"
+      "${OO_PS4_TOOLCHAIN}/lib/libc.a" "${CMAKE_CURRENT_BINARY_DIR}/libc-native-stat.a" "${CMAKE_AR}"
+    DEPENDS "${OO_PS4_TOOLCHAIN}/lib/libc.a" prepare-native-libc.py VERBATIM)
+  add_custom_target(cordial_native_libc DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libc-native-stat.a")
   target_sources(linker PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lock.cpp")
   target_compile_definitions(cordial_loader_io PRIVATE CORDIAL_ORBIS=1)
+  target_link_options(cordial_loader_io INTERFACE "LINKER:--wrap=lstat")
   target_link_libraries(linker PUBLIC cordial_loader_io)
   target_compile_definitions(linker PRIVATE CORDIAL_ORBIS=1)
   target_include_directories(linker PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")

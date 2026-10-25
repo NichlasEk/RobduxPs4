@@ -82,6 +82,33 @@ int cordial_loader_stat(const char *path, struct stat *value) {
 #endif
 }
 
+#ifdef CORDIAL_ORBIS
+/* --wrap=lstat routes native SDK callers through the conversion below.
+ * The weak __real_lstat reference must bind to libkernel, without extracting
+ * musl's broken lstat.lo/fstatat.lo or exposing its 128-byte layout to kernel. */
+extern int cordial_native_lstat(const char *, struct kernel_stat *)
+    __asm__("__real_lstat") __attribute__((weak));
+#endif
+int cordial_loader_lstat(const char *path, struct stat *value) {
+#ifdef CORDIAL_ORBIS
+    if (!path || !value) { errno = EFAULT; return -1; }
+    if (!cordial_native_lstat) { errno = ENOSYS; return -1; }
+    struct kernel_stat native = {0};
+    int result = cordial_native_lstat(path, &native);
+    if (result) { if (result > 0) errno = EIO; return -1; }
+    copy_kernel_stat(value, &native);
+    return 0;
+#else
+    return lstat(path, value);
+#endif
+}
+
+#ifdef CORDIAL_ORBIS
+int __wrap_lstat(const char *path, struct stat *value) {
+    return cordial_loader_lstat(path, value);
+}
+#endif
+
 int cordial_loader_fcntl(int fd, int command, ...) {
     int argument = 0;
     switch (command) {

@@ -1,16 +1,16 @@
-# Android stat and fstat
+# Android stat, fstat and lstat
 
 Android x86-64 stat is 144 bytes with 8-byte alignment. Device, inode and link
 count occupy the first three 64-bit fields; mode is at byte 24, size at byte 48,
 and timespecs start at byte 72. The NDK fixture asserts these independently.
 The adapter copies fields explicitly and zeroes Android padding; it never passes
 an Android output buffer to native stat/fstat. Failures leave that buffer intact,
-translate errno and preserve native errno. stat resolves relative names through
+translate errno and preserve native errno. stat and lstat resolve relative names through
 the shared guest working directory.
 
 There are three layouts here, not two: the kernel's 120-byte Orbis structure has
-a 16-bit mode, but the installed SDK exposes a different structure with 32-bit
-mode_t. The loader already had a kernel-to-SDK fstat conversion. io.c now shares
+a 16-bit mode, but the installed SDK exposes a 128-byte structure with 32-bit
+mode_t and size at byte 80. The loader already had a kernel-to-SDK fstat conversion. io.c now shares
 that conversion with stat, calling sceKernelStat/sceKernelFstat using the explicit
 kernel layout. Android conversion operates on the resulting SDK struct stat.
 Bootstrap directory validation also uses this corrected stat boundary.
@@ -32,9 +32,36 @@ proves ABI conversion and the tested file operations, not all metadata semantics
 physical PS4 metadata remains untested. No emulator metadata success stub was
 added by this milestone.
 
-lstat/fstatat, symlink behavior, device-number encoding across filesystems, special
-file types, filesystem races and physical PS4 are not verified. The SDK lstat
-object routes through Linux-style fstatat constants, while libkernel separately
-exports lstat; that symbol-resolution boundary needs investigation before export.
+fstatat, device-number encoding across filesystems, special file types,
+filesystem races and physical PS4 remain unverified.
 At this milestone the client diagnostic reached missing fcntl without constructors.
 Cordial MCP cannot exercise this pre-client Orbis ABI.
+
+## Native lstat binding
+
+The SDK's lstat wrapper calls fstatat, which returns ENOSYS. libkernel exports
+an independent lstat entry with the kernel stat layout. Loader executables use a
+build-only libc archive excluding exactly lstat.lo; the preparation script checks
+the pinned source hash and preserves all 1480 other members byte-for-byte, including
+duplicate names. The original SDK stays untouched. Other standalone probes retain
+their original link policy.
+
+The loader's calls use cordial_loader_lstat. Linker --wrap=lstat also routes
+compiled SDK/libc++ callers through that conversion; its weak __real_lstat
+reference imports the libkernel entry. This prevents SDK-sized output buffers
+from being interpreted directly using the smaller kernel layout. Before FSELF
+packaging, check-native-lstat.py rejects a defined lstat (the old SDK wrapper)
+or a missing libkernel dependency. A deliberately bad linked ELF fails the guard;
+an altered SDK is rejected before replacing the overlay destination.
+
+The NDK fixture distinguishes regular files, directories, links, chains,
+dangling links and trailing-slash semantics, including ENOENT/ENOTDIR and output
+canaries. A separate native SDK caller checks its own layout and non-following
+behaviour; the prebuilt C++ library is exercised through symlink_status as well. Replacing guest lstat with stat fails the test. Emulator fixtures are
+real host symlinks staged in the isolated data mount and described by a hashed
+manifest; this does not prove symlink creation on a physical PS4. The independent
+emulator patch implements its missing lstat import with actual host lstat and
+converts path-resolution exceptions into errors. A prepatch emulator is retained
+for the same-artifact negative control. The synthetic readlink-only
+/proc/self/exe entry still has no virtual lstat metadata; procfs is incomplete.
+See verification.json `lstat` for exact evidence and limits.

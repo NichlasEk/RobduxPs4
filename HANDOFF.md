@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## readlink application compatibility (latest increment)
+## Native lstat and SDK binding (latest increment)
+
+Android lstat now uses the guest-directory resolver and explicit stat conversion.
+Native calls reach libkernel's lstat through the 120-byte kernel layout. Compiled
+SDK/libc++ callers are wrapped back into the SDK layout. The build generates a
+verified libc copy excluding only lstat.lo; all 1480 remaining members retain
+identical bytes. Original SDK files are unchanged. A pre-package ELF guard rejects
+the old defined SDK stub, and a modified SDK is refused by the overlay generator.
+
+NDK and native SDK fixtures check normal files, directories, symlinks, chains,
+dangling links, trailing slash, errno and canaries. Host links are staged only in
+isolated emulator data folders. The independent emulator patch adds actual host
+lstat and maps a path-search ENOTDIR exception to an error instead of aborting.
+The prepatch binary is kept for a same-artifact negative control. The host control
+which replaces lstat with stat fails. See ports/orbis/runtime/STAT.md and verification.json
+`lstat` for details. Procfs metadata, general native readlink/symlink creation,
+non-host emulator backends and physical PS4 remain outside this verified scope.
+
+The real-client diagnostic now stops at `__cxa_finalize`, before constructors.
+Destructor registration/finalisation must respect library lifetime; do not insert
+a no-op finaliser to advance the guard. Roblox has not started or played.
+
+## readlink application compatibility
 
 The libc provider now exports readlink with guest-directory resolution,
 byte-count/truncation/no-terminator semantics and errno isolation. Host calls use
@@ -24,13 +46,12 @@ arbitrary native executable-path lookup, a complete proc filesystem or PRX
 support. Ordinary Orbis symlinks still return Android ENOSYS because the installed
 SDK readlink is a failure stub. Do not claim general native symlink support.
 See ports/orbis/runtime/PATHS.md and verification.json `readlink` for scope/tests.
-The actual client diagnostic now stops at `lstat`, before constructors. There is
+At that increment the diagnostic stopped at `lstat`, before constructors. There is
 still no working Roblox client or physical PS4 verification.
 The installed libkernel exports `lstat`, but libc.a's `lstat.lo` delegates to
-`fstatat.lo`, which returns ENOSYS. Next work must avoid that libc stub and verify
-the native stat-buffer ABI. No native lstat call has been proven; the current
-emulator source also has no lstat handler. SDK object hashes are recorded in the
-readlink verification section. No SDK or sibling-repository files were changed.
+`fstatat.lo`, which returns ENOSYS. The subsequent lstat increment above resolves that binding and emulator gap.
+SDK audit object hashes remain in the readlink verification section.
+No SDK or sibling-repository files were changed.
 
 ## Android mremap and mapping ownership
 
@@ -323,7 +344,7 @@ All changed recorded artifacts match executed report hashes. Native PASS and
 exit(0) were observed before supervised -15 cleanup. The emulator synthesises
 some IDs, link counts, permissions and block counts; these tests do not establish
 that metadata's physical correctness. The typed conversion is separately checked
-with seeded values. See runtime/STAT.md and verification.json:file_metadata.
+with seeded values. See ports/orbis/runtime/STAT.md and verification.json:file_metadata.
 
 Client loading now stops at **fcntl**:
 build/orbis-loader/emulator-runs/run-ynczzo_w/results.json

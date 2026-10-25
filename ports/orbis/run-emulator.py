@@ -234,6 +234,19 @@ def main():
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
         profile = stage / "profile"
         profile.mkdir()
+        if name == "descriptors_probe":
+            fixture=profile/"shadPS4/data/lstat-fixture"
+            fixture.mkdir(parents=True)
+            (fixture/"file").write_bytes(b"payload-bytes")
+            (fixture/"file").chmod(0o600)
+            (fixture/"dir").mkdir(mode=0o700)
+            links={"link":"file","broken":"missing","dirlink":"dir","chain":"link"}
+            for entry,target in links.items():
+                (fixture/entry).symlink_to(target)
+            manifest={"payload_sha256":hashlib.sha256((fixture/"file").read_bytes()).hexdigest(),
+                      "links":{entry:os.readlink(fixture/entry) for entry in links}}
+            (stage/"lstat-fixture.manifest").write_text(json.dumps(manifest,sort_keys=True))
+
         if name in ("gl_probe", "egl_probe"):
             # Match the existing ScummVM GPU readback runner for this pinned emulator.
             config_path = profile / "shadPS4/config.json"

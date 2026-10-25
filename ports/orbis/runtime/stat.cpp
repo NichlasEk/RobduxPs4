@@ -35,6 +35,15 @@ int bridge_stat(const char* path,cordial::AndroidStat* out) {
     if(cordial_loader_stat(absolute.c_str(),&native)<0)return error.fail();
     const auto result=cordial::android_stat(native);std::memcpy(out,&result,sizeof(result));return 0;
 }
+int bridge_lstat(const char* path,cordial::AndroidStat* out) {
+    Error error;
+    if(!out){errno=EFAULT;return error.fail();}
+    std::string absolute;
+    if(!cordial::guest_path(path,absolute))return error.fail();
+    struct stat native{};
+    if(cordial_loader_lstat(absolute.c_str(),&native)<0)return error.fail();
+    const auto result=cordial::android_stat(native);std::memcpy(out,&result,sizeof(result));return 0;
+}
 int bridge_fstat(int fd,cordial::AndroidStat* out) {
     Error error;
     if(!out){errno=EFAULT;return error.fail();}
@@ -44,5 +53,5 @@ int bridge_fstat(int fd,cordial::AndroidStat* out) {
 }
 }
 namespace cordial {
-Symbols stat_symbols(){return {{"stat",reinterpret_cast<void*>(&bridge_stat)},{"fstat",reinterpret_cast<void*>(&bridge_fstat)}};}
+Symbols stat_symbols(){return {{"lstat",reinterpret_cast<void*>(&bridge_lstat)},{"stat",reinterpret_cast<void*>(&bridge_stat)},{"fstat",reinterpret_cast<void*>(&bridge_fstat)}};}
 }

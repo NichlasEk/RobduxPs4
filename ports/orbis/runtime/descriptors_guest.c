@@ -338,3 +338,30 @@ int cordial_readlink_test(const char* executable,const char* alias,int native_un
     }
     CHECK(buffer.before==0x5a&&buffer.after==0x5a);return 0;
 }
+
+int cordial_lstat_test(const char* fixture) {
+    struct {uint64_t before;struct stat value;uint64_t after;} b;
+    b.before=0x123456789abcdef0ULL;b.after=0xfedcba9876543210ULL;
+    char path[4096];size_t n=strlen(fixture);CHECK(n+6<=sizeof(path));
+    memcpy(path,fixture,n);memcpy(path+n,"/file",6);
+    errno=77;CHECK(lstat(path,&b.value)==0&&errno==77&&S_ISREG(b.value.st_mode)&&b.value.st_size==13);
+    CHECK(lstat("lstat-fixture/file",&b.value)==0&&S_ISREG(b.value.st_mode)&&b.value.st_size==13);
+    CHECK(lstat("lstat-fixture/dir",&b.value)==0&&S_ISDIR(b.value.st_mode));
+    CHECK(lstat("lstat-fixture/link",&b.value)==0&&S_ISLNK(b.value.st_mode)&&b.value.st_size==4);
+    CHECK(stat("lstat-fixture/link",&b.value)==0&&S_ISREG(b.value.st_mode)&&b.value.st_size==13);
+    CHECK(lstat("lstat-fixture/chain",&b.value)==0&&S_ISLNK(b.value.st_mode)&&b.value.st_size==4);
+    CHECK(stat("lstat-fixture/chain",&b.value)==0&&S_ISREG(b.value.st_mode)&&b.value.st_size==13);
+    CHECK(lstat("lstat-fixture/dirlink",&b.value)==0&&S_ISLNK(b.value.st_mode)&&b.value.st_size==3);
+    CHECK(lstat("lstat-fixture/dirlink/",&b.value)==0&&S_ISDIR(b.value.st_mode));
+    CHECK(lstat("lstat-fixture/broken",&b.value)==0&&S_ISLNK(b.value.st_mode)&&b.value.st_size==7&&errno==77);
+    memset(&b.value,0xa5,sizeof(b.value));
+    errno=0;CHECK(stat("lstat-fixture/broken",&b.value)==-1&&errno==ENOENT);
+    errno=0;CHECK(lstat("lstat-fixture/missing",&b.value)==-1&&errno==ENOENT);
+    errno=0;CHECK(lstat("lstat-fixture/link/",&b.value)==-1&&errno==ENOTDIR);
+    errno=0;CHECK(lstat("",&b.value)==-1&&errno==ENOENT);
+    errno=0;CHECK(lstat(0,&b.value)==-1&&errno==EFAULT);
+    errno=0;CHECK(lstat(path,0)==-1&&errno==EFAULT);
+    for(size_t i=0;i<sizeof(b.value);i++)CHECK(((unsigned char*)&b.value)[i]==0xa5);
+    CHECK(b.before==0x123456789abcdef0ULL&&b.after==0xfedcba9876543210ULL);
+    return 0;
+}

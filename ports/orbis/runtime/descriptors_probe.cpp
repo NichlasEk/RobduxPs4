@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <cerrno>
+#include <filesystem>
 #ifndef CORDIAL_ORBIS
 #include <sys/wait.h>
 #include <sys/resource.h>
@@ -145,6 +146,39 @@ int main(int argc,char** argv) {
         ::unlink(alias.c_str());
 #endif
         if(!result)std::fprintf(out,unavailable?"PASS Android virtual proc/self/exe readlink/truncation/no-terminator/errors; native symlinks ENOSYS\n":"PASS Android host readlink real process/symlink/relative/truncation/no-terminator/errors\n");
+    }
+    if(!result){
+        const auto fixture=root+"/lstat-fixture";
+#ifndef CORDIAL_ORBIS
+        if(::mkdir(fixture.c_str(),0700)||::mkdir((fixture+"/dir").c_str(),0700))return 1;
+        FILE* payload=std::fopen((fixture+"/file").c_str(),"wb");if(!payload)return 1;
+        if(std::fwrite("payload-bytes",1,13,payload)!=13)return 1;std::fclose(payload);
+        if(::symlink("file",(fixture+"/link").c_str())||::symlink("missing",(fixture+"/broken").c_str())||
+           ::symlink("dir",(fixture+"/dirlink").c_str())||::symlink("link",(fixture+"/chain").c_str()))return 1;
+#endif
+        struct {uint64_t before;struct stat value;uint64_t after;} native_metadata{};
+        native_metadata.before=0x123456789abcdef0ULL;native_metadata.after=0xfedcba9876543210ULL;
+        if(::lstat((fixture+"/file").c_str(),&native_metadata.value)||!S_ISREG(native_metadata.value.st_mode)||native_metadata.value.st_size!=13||
+           ::lstat((fixture+"/link").c_str(),&native_metadata.value)||!S_ISLNK(native_metadata.value.st_mode)||native_metadata.value.st_size!=4||
+           native_metadata.before!=0x123456789abcdef0ULL||native_metadata.after!=0xfedcba9876543210ULL){
+            std::fprintf(out,"FAIL native SDK lstat layout/binding\n");return 1;
+        }
+        std::fprintf(out,"PASS native SDK lstat conversion and no-follow binding\n");
+        std::error_code filesystem_error;
+        const auto link_status=std::filesystem::symlink_status(fixture+"/link",filesystem_error);
+        if(filesystem_error||!std::filesystem::is_symlink(link_status)){
+            std::fprintf(out,"FAIL native C++ symlink_status binding\n");return 1;
+        }
+        std::fprintf(out,"PASS native C++ symlink_status preserves link type\n");
+
+        auto metadata=reinterpret_cast<int(*)(const char*)>(linker::dlsym(guest,"cordial_lstat_test"));
+        errno=1234;result=metadata?metadata(fixture.c_str()):-14;
+        if(errno!=1234)result=-2;
+#ifndef CORDIAL_ORBIS
+        for(const char* entry:{"file","link","broken","dirlink","chain"})::unlink((fixture+"/"+entry).c_str());
+        ::rmdir((fixture+"/dir").c_str());::rmdir(fixture.c_str());
+#endif
+        if(!result)std::fprintf(out,"PASS Android lstat regular/directory/symlink/chain/dangling/trailing-slash/errno/canaries\n");
     }
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS

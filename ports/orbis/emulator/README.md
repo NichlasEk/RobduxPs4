@@ -57,3 +57,13 @@ matches identities against /proc for its own emulator child process. This model
 does not assert hardware PS4 IDs or validate Windows identity behavior. The old
 binary is retained as build/emulator-fd-build/shadps4-before-identity. No ownership
 mutation API is added: the SDK fchown ENOSYS boundary remains explicit.
+
+The lstat extension registers DRGXpDDh8Ng for libkernel/libScePosix and calls
+host lstat on host-backed mounts. It does not use Exists/IsDirectory checks,
+which would follow the final component and reject dangling symlinks. Metadata
+conversion retains the existing device/inode/link-count limitations. A
+case-insensitive path lookup exception for a file with a trailing slash now
+becomes ENOTDIR instead of aborting the emulator. Other backends and Windows
+lstat remain unsupported. The previous binary is retained as
+build/emulator-fd-build/shadps4-before-lstat. Test fixtures are host symlinks;
+physical PS4 filesystem behaviour and link creation are not verified.

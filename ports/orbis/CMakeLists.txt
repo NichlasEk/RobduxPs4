@@ -35,7 +35,24 @@ function(orbis_executable target)
   target_link_options(${target} PRIVATE -nostdlib -fuse-ld=lld
     "-Wl,-pie,--no-dynamic-linker,--script=${CMAKE_BINARY_DIR}/orbis-data-link.x,--eh-frame-hdr"
     "-L${OO_PS4_TOOLCHAIN}/lib")
-  target_link_libraries(${target} PRIVATE "${OO_PS4_TOOLCHAIN}/lib/crt1.o" c kernel)
+  # Android-loader executables wrap SDK lstat callers and import the real kernel
+  # entry. Other standalone probes retain their existing SDK link policy.
+  get_target_property(_native_dependencies ${target} LINK_LIBRARIES)
+  if("linker" IN_LIST _native_dependencies)
+    add_dependencies(${target} cordial_native_libc)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    find_program(CORDIAL_READELF NAMES llvm-readelf readelf REQUIRED)
+    set(_binding_check "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/linker/check-native-lstat.py")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_binding_check}")
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND "${Python3_EXECUTABLE}" "${_binding_check}" "$<TARGET_FILE:${target}>" "${CORDIAL_READELF}"
+      VERBATIM)
+
+    target_link_libraries(${target} PRIVATE "${OO_PS4_TOOLCHAIN}/lib/crt1.o"
+      "${CMAKE_BINARY_DIR}/linker/libc-native-stat.a" kernel)
+  else()
+    target_link_libraries(${target} PRIVATE "${OO_PS4_TOOLCHAIN}/lib/crt1.o" c kernel)
+  endif()
   set_target_properties(${target} PROPERTIES SUFFIX .elf)
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/${target}"
