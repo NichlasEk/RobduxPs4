@@ -33,6 +33,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::fprintf(out, "PASS OpenMAXAL dependency present; xaCreateEngine unavailable\n");
+    // This inspected APK has no static OpenSL imports. Keep dynamic feature
+    // discovery honest until there is a native audio backend.
+    void* opensl = linker::load_library("libOpenSLES.so", {});
+    if (!opensl || linker::dlsym(opensl,"slCreateEngine") || !linker::dlerror() || linker::dlerror()) {
+        std::fprintf(out,"FAIL unsupported OpenSLES engine lookup contract\n");return 1;
+    }
+    std::fprintf(out,"PASS OpenSLES dependency present; slCreateEngine unavailable\n");
 #ifdef CORDIAL_NATIVE_GL
     if (cordial_egl_attach(out)) return 1;
     auto graphics = cordial::gl_symbols();
@@ -55,12 +62,14 @@ int main(int argc, char** argv) {
     }
     const char* error = linker::dlerror();
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
-    if (!error || !std::strstr(error, "library \"") || !std::strstr(error, "\" not found")) return 1;
+    if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"library \"libOpenSLES.so\" not found")) return 1;
+    if (!std::strstr(error,"cannot locate symbol \"stderr\"")) return 1;
     if (cordial_egl_detach()) return 1;
+#else
+    if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;
 #endif
-    std::fprintf(out, "PASS client missing platform dependency reported; client NOT started\n");
+    std::fprintf(out, "PASS client missing platform prerequisite reported; client NOT started\n");
     if (out != stdout) std::fclose(out);
     return 0;
 }

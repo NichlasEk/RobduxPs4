@@ -57,7 +57,7 @@ The ordinary GPU fixture still passes; all 16 host CTests pass. Host tests do
 not run this native EGL owner. Exact reports/hashes are in verification.json.
 
 The real-client diagnostic now registers EGL and GLES without eagerly creating
-a display. Its dependency walk stops at **libOpenSLES.so**, before client
-constructors. This does not establish JNI bootstrap, Android window integration,
+a display. After registering the dependency-only OpenSLES library, the walk now reaches
+the unresolved **stderr** data symbol, before client constructors. This does not establish JNI bootstrap, Android window integration,
 audio, Roblox rendering, login/gameplay or physical PS4 behavior. Initialisation
 failure recovery and general EGL conformance have not been validated.

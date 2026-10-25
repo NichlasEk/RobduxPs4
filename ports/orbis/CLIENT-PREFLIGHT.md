@@ -47,8 +47,8 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-The native-graphics Orbis diagnostic now refuses libOpenSLES.so after registering
-its shared GLES and bounded EGL providers. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
+The native-graphics Orbis diagnostic now refuses the unresolved stderr data symbol after
+registering GLES, bounded EGL and the dependency-only OpenSLES library. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
 The compiled-provider comparison now matches 61 import names: 39 pthread, __errno and
@@ -98,3 +98,9 @@ backed by the native display/context lifecycle tested in egl_probe. The current
 Orbis dependency refusal is libOpenSLES.so. Android ANativeWindow/JNI integration
 and remaining graphics semantics are still required; no client constructors ran.
 See graphics/EGL.md and native_egl in verification.json.
+
+Latest: the actual ELF has no static sl*/SL_IID_* imports. Registering an empty
+OpenSLES dependency with explicitly unavailable slCreateEngine allows the native
+diagnostic to complete the library walk and refuse the data symbol stderr during
+relocation. The older upstream OpenSL comments describe another client build;
+they do not establish this APK's import requirements. Audio remains unimplemented.

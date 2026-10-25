@@ -65,7 +65,7 @@ def main():
                   "PASS media format types/copies/replacement/output canaries; codecs unavailable"))
     if args.probe == "client_probe":
         cases = [("client_probe", build / "linker/client_probe/eboot.bin", "cordial-client-probe.log",
-                  "PASS client missing platform dependency reported; client NOT started")]
+                  "PASS client missing platform prerequisite reported; client NOT started")]
     if args.probe == "asset_audit":
         cases = [("asset_audit", build / "linker/asset_audit/eboot.bin", "cordial-asset-audit.log",
                   "PASS APK asset guest readback:")]

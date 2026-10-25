@@ -55,7 +55,23 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Native EGL lifecycle and client registration (latest)
+## Client dependency walk completed; first missing symbol (latest)
+
+The inspected APK has zero static OpenSLES imports, confirmed from its actual
+ELF dynamic symbols and preflight inventory. Its dependency is now registered
+without audio exports; slCreateEngine lookup explicitly fails with a consumed,
+resettable dlerror. This is not an audio implementation and differs from the
+older client described by upstream native/opensles.cpp comments.
+
+The native-graphics client diagnostic now passes all ten DT_NEEDED dependencies
+and refuses relocation of the data symbol stderr. No client constructors ran.
+Host still lacks GLES and stops there. The exact Orbis diagnostic now requires
+the stderr refusal rather than accepting any missing symbol. Next: Bionic stdio
+ABI and stream data, then remaining imported functions; preserve the loader's
+failure until these are implemented and tested. Audio/Android window/JNI work
+remains required. No physical PS4 or actual Roblox start.
+
+## Native EGL lifecycle and client registration (previous milestone)
 
 The optional native EGL bridge now creates/binds a real context/window owner,
 presents via PS4GL, defers current-object deletion, resets resources/state for a

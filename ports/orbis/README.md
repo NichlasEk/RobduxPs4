@@ -463,7 +463,7 @@ python3 ports/orbis/run-emulator.py --probe client_probe \
   --client-library build/roblox-input/libroblox.so --emulator /path/to/shadps4
 ```
 
-With optional native graphics configured, it now observes missing libOpenSLES.so
+With optional native graphics configured, it now reaches an unresolved stderr data symbol
 after registering the bounded native EGL and GLES tables alongside the other providers. Without
 that option, and on host, it still refuses libGLESv2.so. Its PASS reports correct refusal,
 not a loaded client. The loader has not run Roblox constructors or JNI_OnLoad.
@@ -589,7 +589,7 @@ EGL or Roblox rendering result. Sixteen host tests remain passing.
 
 The optional Orbis build shares the 135-entry native GL table between the GPU
 fixture and the real-client diagnostic. Both initialise the same graphics owner.
-The current client diagnostic registers EGL too and refuses libOpenSLES.so; explicitly missing renderbuffer
+The current client diagnostic registers EGL and an OpenSLES dependency, then refuses stderr; explicitly missing renderbuffer
 entry points remain unresolved. Disabling native GLES registration restores the
 libGLESv2.so refusal. Export names do not imply complete GLES semantics, and this
 dependency progress is not client startup. Host diagnostics have no native GPU
@@ -604,4 +604,10 @@ runs pass; omitted-presentation and omitted-reset controls fail. Wrong-thread
 calls are refused and error slots are isolated. See [graphics/EGL.md](graphics/EGL.md)
 for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3, and no Android ANativeWindow bridge yet. The native client diagnostic
-now stops at libOpenSLES.so before constructors; this is not a client start.
+now stops at the unresolved stderr symbol before constructors; this is not a client start.
+
+The inspected APK has no static OpenSLES imports. Its dependency is discoverable
+but exports no audio functions: slCreateEngine lookup must fail. This advances
+the Orbis diagnostic past all library dependencies to the missing stderr data
+symbol. This does not provide audio and does not apply to arbitrary client builds
+that may import OpenSL functions or interface IDs directly.

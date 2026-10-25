@@ -75,7 +75,7 @@
       "bytes": 39896
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "a8588407ebad941a1cecbbe8c4ea328ae7f7354a748dcddfcebb7ecfeb46bb85",
+      "sha256": "6e8327fcf280b4d7f7a8d1fc278d9d76e7bb83d5435207a745a92ee6e714c5dd",
       "bytes": 19846688
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -424,13 +424,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-3dq7ztix/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-ikpcv892/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
-    "expected_missing_library": "libOpenSLES.so",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-gb3amld5/results.json"
+    "previous_report": "build/orbis-loader/emulator-runs/run-3dq7ztix/results.json",
+    "expected_missing_symbol": "stderr"
   },
   "android_checks": {
     "exports": 15,
@@ -706,5 +706,23 @@
     "physical_ps4_tested": false,
     "roblox_client_started": false,
     "documentation": "ports/orbis/graphics/EGL.md"
+  },
+  "opensles_dependency": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-y8t4esvn/results.json",
+      "build/orbis-loader/emulator-runs/run-ikpcv892/results.json"
+    ],
+    "static_import_count": 0,
+    "evidence": [
+      "actual ELF readelf --dyn-syms",
+      "build/roblox-input/preflight.json"
+    ],
+    "exports": 0,
+    "slCreateEngine_lookup_fails": true,
+    "dlerror_consumed_and_reset": true,
+    "audio_implemented": false,
+    "host_diagnostic": "build/opensl-dependency-host.log",
+    "native_next_missing_symbol": "stderr",
+    "client_constructors_executed": false
   }
 }
