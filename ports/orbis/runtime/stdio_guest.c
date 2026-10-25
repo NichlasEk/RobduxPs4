@@ -1,6 +1,12 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <errno.h>
+#if __ANDROID_API__ < 23
+_Static_assert(sizeof(FILE)==152 && _Alignof(FILE)==8,"NDK legacy FILE stride/alignment");
+#endif
+int cordial_stdio_identity(void* in,void* out,void* err) {
+    return stdin==in && stdout==out && stderr==err;
+}
 int cordial_stdio_descriptors[3];
 int cordial_stdio_error_result[3];
 int cordial_stdio_test(const char* path,int descriptor,const char* absent) {
@@ -33,5 +39,12 @@ int cordial_stdio_test(const char* path,int descriptor,const char* absent) {
     f=fdopen(descriptor,"w");if(!f)return 21;
     if(fputs("descriptor",f)<0||fclose(f))return 22;
     if(fputs("NDK stdio stderr\n",stderr)<0||puts("NDK stdio stdout")<0||fflush(0))return 23;
+    errno=0;
+    if(fwrite("x",1,1,stdin)!=0||!ferror(stdin)||errno!=EBADF)return 27;
+    clearerr(stdin);if(ferror(stdin))return 28;
+    if(ungetc('Q',stdin)!='Q'||getc(stdin)!='Q')return 24;
+    const unsigned char marker[]={0x41,0,0x5a};
+    if(fwrite(marker,1,3,stdout)!=3||fflush(stdout)||ferror(stdout))return 25;
+    clearerr(stdout);if(ferror(stdout))return 26;
     return 0;
 }

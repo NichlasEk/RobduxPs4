@@ -173,7 +173,7 @@ Reports and exact artifacts: verification.json native_gles_client_provider.
 See [EGL.md](EGL.md) for the bounded native display/context/window lifecycle,
 NDK GPU tests, negative controls and unsupported features. The current client
 diagnostic registers EGL/GLES and a dependency-only OpenSLES library, then
-refuses __sF during relocation, before constructors.
+refuses longjmp during relocation, before constructors.
 The EGL native-window token has not yet been connected to Android/JNI surfaces.
 
 
@@ -201,5 +201,6 @@ map above is an integration plan (INFERRED), not new runtime evidence. Existing
 NDK GPU fixture results remain the rendering evidence. At audit time the real-client
 loader stopped at AMediaCodec_delete before constructors. The subsequent codec
 milestone moved that stop to ldexp; see ../codec/README.md. The scaling adapters
-now move it to __sF (../runtime/SCALING.md). Graphics reuse alone
+moved it to __sF (../runtime/SCALING.md); the legacy stdio adapter moves it
+to longjmp (../runtime/STDIO.md). Graphics reuse alone
 cannot make this client start.

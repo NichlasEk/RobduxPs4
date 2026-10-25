@@ -55,7 +55,27 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Android binary scaling (latest)
+## Legacy Android standard streams (latest)
+
+The libc stdio provider now exposes __sF as three 152-byte, aligned opaque
+identities, shared with the API23+ stdin/stdout/stderr pointer slots. Every
+FILE-taking wrapper maps these identities to native standard streams; fopen/
+fdopen handles remain native. Direct historical private FILE-field access and
+inlined stdio internals are unsupported. See ports/orbis/runtime/STDIO.md.
+
+Separate API21 and API26 NDK guests verify identity, descriptors, input pushback,
+output calls, error flags/errno, file IO and descriptor ownership. Host stdout
+bytes are independently read back. Native freopen(stdout) failed, so Orbis uses
+standard-stream call/descriptor checks and regular-file readback instead; it
+does not claim exact native console-output bytes. Wrong stdout mapping fails.
+
+Client relocation now refuses **longjmp**, after passing __sF. No constructors
+or JNI_OnLoad ran. Next: inspect Android/native jmp_buf, register and verify
+nonlocal jumps with real guest callers; never wrap setjmp in a returning C++
+frame or pass Android jump buffers unchecked to native libc. Physical PS4 and
+Roblox gameplay remain unverified. Exact evidence is in verification.json.
+
+## Android binary scaling (previous milestone)
 
 ldexp (libc) and ldexpf (libm) now preserve Android/native errno and support
 normal/subnormal scaling, extreme exponents and signed special values. Native

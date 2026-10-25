@@ -1,16 +1,23 @@
 # Bionic stdio boundary
 
 The new provider exports 22 non-formatting stdio functions and the three
-pointer-valued stdin/stdout/stderr data symbols. It is merged into libc only by
+pointer-valued stdin/stdout/stderr data symbols, plus the legacy __sF array. It is merged into libc only by
 the real-client and stdio diagnostics; the existing base-provider inventory is
-unchanged. The compiled `stdio_probe --symbols` inventory has 25 exports, 24 of
+unchanged. The compiled `stdio_probe --symbols` inventory has 26 exports, 25 of
 which match this client's imports. Names do not establish full compatibility.
 
-Android API 23+ x86-64 declares FILE as opaque. The adapter keeps streams as
-native SDK FILE handles and forwards operations through the owning libc; it
-does not copy an Android FILE structure. Pointer slots, rather than FILE objects,
-are exported for the three data symbols. Seek offsets, long and size_t are
-asserted 64-bit. `fdopen` transfers descriptor ownership to the resulting stream.
+The current NDK keeps FILE opaque, including a 152-byte, 8-byte-aligned object
+for old x86-64 APIs. API21 headers calculate stdin/stdout/stderr as &__sF[0..2];
+API26 headers import pointer slots instead. The provider supplies three opaque
+152-byte identities and points the modern slots at those same identities. Every
+FILE-taking wrapper translates these identities to the corresponding native
+standard stream before calling libc. Ordinary fopen/fdopen handles stay native,
+and NULL remains NULL for fflush(NULL).
+
+This supports public stream operations, not direct accesses to historical private
+FILE fields or old inlined buffer manipulation. No synthetic buffer counters,
+lock layout or private flags are claimed. Seek offsets, long and size_t are
+asserted 64-bit. fdopen transfers descriptor ownership to the resulting stream.
 Formatted printing/scanning, wide stdio and fpos_t are not exported. In particular,
 Android binary128 long double must not be forwarded to Orbis extended80 varargs.
 
@@ -56,6 +63,28 @@ probes are revalidated with current hashes in verification.json. Host CTest has
 17 passing tests. The runner checkpoints measured results atomically after each
 probe; a partial report lists requested probes and is not marked completed.
 
-The current native client diagnostic gets past stderr and refuses
-AMEDIAFORMAT_KEY_I_FRAME_INTERVAL during relocation. Constructors, JNI_OnLoad,
-login and gameplay have not run.
+The current native client diagnostic gets past __sF and refuses longjmp during
+relocation. Constructors, JNI_OnLoad, login and gameplay have not run.
+
+## Legacy and modern stream validation
+
+The same fixture is compiled separately against NDK API21 and API26 library
+imports. readelf confirms that the former imports __sF and the latter imports
+stdin/stdout/stderr. The old fixture asserts FILE size/alignment independently
+from provider storage. Both guests verify common identities, descriptors 0/1/2,
+input pushback, binary output, read-only stdin errors/clearerr, and the existing
+file tests. Both retain native errno. Swapping the native stdout target to stderr
+fails case 2 with descriptors 0/2/2, before any success marker.
+
+Host tests redirect native stdout to a file and check both guests' exact output,
+including embedded NUL bytes. Native Orbis freopen(stdout) failed in the initial
+probe (run-tqhkunu9); that capture mechanism is not used for Orbis. Native tests
+verify stream identities, descriptors and operation results, plus independently
+read back regular-file contents. They do not prove exact standard-output bytes
+or interactive console IO. This distinction is deliberate and recorded in
+verification.json. No freopen implementation was added to the guest provider.
+
+Cordial MCP cannot exercise these APIs before client startup; the existing
+standalone NDK/native harness is extended instead. Current host CTest passes
+19 tests. Exact binary/header hashes and repeated native reports are recorded
+in verification.json; earlier sections describe historical milestones.

@@ -117,6 +117,7 @@ def main():
                             str(stage / "assets.apk"), str(stage / "assets.manifest")], check=True)
         if name == "stdio_probe":
             shutil.copy2(build / "linker/libcordial_stdio_guest.so", stage)
+            shutil.copy2(build / "linker/libcordial_stdio_legacy_guest.so", stage)
         if name == "egl_probe":
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "gl_probe":

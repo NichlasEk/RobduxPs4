@@ -75,8 +75,8 @@
       "bytes": 41312
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "9ec9cb25994192f3c0e4deaf8fefaf76345a8206c87dd4d399f7cfac3d12a624",
-      "bytes": 34135424
+      "sha256": "78030da7ebec14f55e427423c3582c10627527a90da58bab8c814289d040444f",
+      "bytes": 34135504
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
       "sha256": "0fca1dda03d1fc97e4e75cc493fccd725061da11e52b700912dcfba82024c7c6",
@@ -151,12 +151,12 @@
       "bytes": 17088
     },
     "build/orbis-loader/linker/stdio_probe/eboot.bin": {
-      "sha256": "014a15af94ec53b8d74f574b5fbf46e2687e4738812e6390532c6a4443128bad",
-      "bytes": 1977360
+      "sha256": "845406105d0df5a2baa7c0d4f037a5aa212606864bec159e86317cd1d6365309",
+      "bytes": 1977456
     },
     "build/orbis-loader/linker/libcordial_stdio_guest.so": {
-      "sha256": "278d86fd6de33cb5b267c0e89166db7290c8e69a2d4d5bbc82916628ed7ebcd7",
-      "bytes": 7984
+      "sha256": "9fd002d53201ed8a9062d046303e6d1609558c5bdb3e17b1ab15f23947ea8af8",
+      "bytes": 8560
     },
     "build/orbis-loader/codec/codec_probe/eboot.bin": {
       "sha256": "62f4caeedaabe4e5ff0dae5f2734f42cacc0e8474c7e96b72ced948420010bac",
@@ -185,6 +185,10 @@
     "/opt/pacbrew/ps4/openorbis/usr/lib/libbz2.a": {
       "sha256": "5bdeafb3136629f21902144615ff0c00fedcf69cbfcb793eda8184e14754f70f",
       "bytes": 90282
+    },
+    "build/orbis-loader/linker/libcordial_stdio_legacy_guest.so": {
+      "sha256": "ba1c04e326c07382d0a2bcbf1fe90eb367a6d0094d8022c8d16e45109060b3ea",
+      "bytes": 8320
     }
   },
   "emulator_reports": [
@@ -457,13 +461,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-gmmh_c05/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-kcko1mzi/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-ud3i0_sz/results.json",
-    "expected_missing_symbol": "__sF"
+    "previous_report": "build/orbis-loader/emulator-runs/run-gmmh_c05/results.json",
+    "expected_missing_symbol": "longjmp"
   },
   "android_checks": {
     "exports": 15,
@@ -775,12 +779,12 @@
     "log_probe": "build/orbis-loader/emulator-runs/run-a55kgtnh/results.json",
     "dl_probe": "build/orbis-loader/emulator-runs/run-a55kgtnh/results.json",
     "media_probe": "build/orbis-loader/emulator-runs/run-a55kgtnh/results.json",
-    "stdio_probe": "build/orbis-loader/emulator-runs/run-p2rflss0/results.json",
+    "stdio_probe": "build/orbis-loader/emulator-runs/run-1fq4qzxo/results.json",
     "shader_probe": "build/orbis-loader/emulator-runs/run-o7euhnbn/results.json",
     "gl_probe": "build/orbis-loader/emulator-runs/run-wtjpz0iv/results.json",
     "egl_probe": "build/orbis-loader/emulator-runs/run-0mpq_t8w/results.json",
     "asset_audit": "build/orbis-loader/emulator-runs/run-9agkqp76/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-gmmh_c05/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-kcko1mzi/results.json",
     "codec_probe": "build/orbis-loader/emulator-runs/run-77x57xoa/results.json",
     "codec_backend_probe": "build/orbis-loader/emulator-runs/run-upz3dm0i/results.json"
   },
@@ -898,6 +902,41 @@
     "sticky_flags_and_controls_verified": true,
     "subnormal_tests_use_bit_patterns": true,
     "general_guest_fenv_policy_implemented": false,
+    "physical_ps4_tested": false
+  },
+  "legacy_stdio": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-x7foj4lz/results.json",
+      "build/orbis-loader/emulator-runs/run-1fq4qzxo/results.json"
+    ],
+    "negative_stdout_to_stderr": "build/orbis-loader/emulator-runs/run-4ab2pvob/results.json",
+    "negative_guest_case": 2,
+    "native_freopen_capture_failure": "build/orbis-loader/emulator-runs/run-tqhkunu9/results.json",
+    "host_tests": "build/legacy-final-host-tests.log",
+    "host_tests_passed": 19,
+    "ndk_version": "30.0.16248370",
+    "ndk_header_sha256": {
+      "stdio.h": "8d08c8ccebf19ab426e67a0ee38c0f1f47bba51eb8fd6fc2d3ace3515233e3b1",
+      "bits/struct_file.h": "f1c8640188156182a9ba898401c535d3b2729e250eb3a10753e3a947fb254dce"
+    },
+    "guest_api_levels": [
+      21,
+      26
+    ],
+    "legacy_FILE_bytes": 152,
+    "legacy_FILE_alignment": 8,
+    "modern_and_legacy_standard_stream_identity_shared": true,
+    "private_FILE_fields_supported": false,
+    "host_stdout_binary_readback": true,
+    "native_stdout_binary_readback": false,
+    "native_regular_file_readback": true,
+    "native_descriptors": [
+      0,
+      1,
+      2
+    ],
+    "stdio_exports": 26,
+    "stdio_client_name_matches": 25,
     "physical_ps4_tested": false
   }
 }

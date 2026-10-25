@@ -638,6 +638,6 @@ restored controls; NDK worker tests cover values and errno isolation. See
 Android guest-thread floating-point policy.
 
 The native [MediaCodec adapter](codec/README.md) supports H.264 byte buffers.
-The current client loader reaches the legacy stdio data symbol __sF and refuses
-it. No client constructors or JNI_OnLoad ran, and there is no gameplay or
+The legacy stdio __sF adapter is now validated with API21/API26 guests; see
+[runtime/STDIO.md](runtime/STDIO.md). The current client loader refuses longjmp. No client constructors or JNI_OnLoad ran, and there is no gameplay or
 physical-PS4 result. Exact reports are in verification.json and HANDOFF.md.
