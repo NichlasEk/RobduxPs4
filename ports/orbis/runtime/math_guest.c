@@ -197,6 +197,7 @@ static int gradual_policy_tests(void) {
 }
 
 extern int cordial_trig_test(void);
+extern int cordial_power_test(void);
 int cordial_errno_worker(int id) {
     int saved = cordial_probe_native_errno(1000 + id);
     int* cell = __errno();
@@ -227,6 +228,8 @@ int cordial_errno_worker(int id) {
     domain_result = scaling_tests();
     if (domain_result) return domain_result;
     domain_result = gradual_policy_tests();
+    if (domain_result) return domain_result;
+    domain_result = cordial_power_test();
     if (domain_result) return domain_result;
     domain_result = cordial_trig_test();
     if (domain_result) return domain_result;

@@ -10,11 +10,12 @@ float cordial_guest_ldexpf(float, int);
 #include "math_remainders.inc"
 #undef MATH_BINARY
 #undef MATH_QUOTIENT
-#define MATH_TRIG_UNARY(name,type) type cordial_guest_##name(type);
-#define MATH_TRIG_BINARY(name,type) type cordial_guest_##name(type,type);
-#define MATH_TRIG_PAIR(name,type) void cordial_guest_##name(type,type*,type*);
+#define MATH_UNARY(name,type) type cordial_guest_##name(type);
+#define MATH_TWOARG(name,type) type cordial_guest_##name(type,type);
+#define MATH_PAIR(name,type) void cordial_guest_##name(type,type*,type*);
 #include "math_trig.inc"
-#undef MATH_TRIG_UNARY
-#undef MATH_TRIG_BINARY
-#undef MATH_TRIG_PAIR
+#include "math_power.inc"
+#undef MATH_UNARY
+#undef MATH_TWOARG
+#undef MATH_PAIR
 }

@@ -55,7 +55,18 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Math errno correction and IPv6 address constant (latest)
+## Powers, roots and nextafter (latest)
+
+Twelve float/double imports now have errno-preserving adapters with scoped
+gradual underflow. NDK tests cover values, special cases and exact nextafter/
+subnormal bits on four workers; native tests cover exception flags. See
+ports/orbis/runtime/POWER.md and verification.json for evidence and limits.
+Client relocation advances from exp to **optarg**. Constructors, JNI_OnLoad,
+login and gameplay have not run. powl/fmal still need binary128 support.
+Next: implement Android getopt state and parsing together with real NDK tests;
+do not forward host globals or merely satisfy optarg with an unrelated slot.
+
+## Math errno correction and IPv6 address constant (historical)
 
 The old EDOM/ERANGE injection in fourteen log/inverse-domain/remainder wrappers
 has been removed after source audit. Guest and native errno are preserved;

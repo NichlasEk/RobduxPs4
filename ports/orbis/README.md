@@ -644,5 +644,9 @@ The legacy stdio __sF adapter is now validated with API21/API26 guests; see
 [runtime/STDIO.md](runtime/STDIO.md). The [nonlocal-jump provider](runtime/JUMPS.md) now passes register/stack/mask
 tests. The [trigonometric adapters](runtime/TRIG.md) cover eighteen more imports;
 the IPv6 unspecified address constant is now implemented and NDK-tested; the
-current client loader refuses exp. No client constructors or JNI_OnLoad ran, and there is no gameplay or
+current client loader refuses optarg. No client constructors or JNI_OnLoad ran, and there is no gameplay or
 physical-PS4 result. Exact reports are in verification.json and HANDOFF.md.
+
+Twelve additional power/root/nextafter adapters and their bounded numerical
+checks are documented in [POWER.md](runtime/POWER.md). Long-double powl/fmal
+remain unresolved because Android uses binary128.

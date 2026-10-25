@@ -106,6 +106,21 @@ static int trig_control_test() {
     if(!__builtin_isinf(overflow)||(_mm_getcsr()&0x29)!=0x29||(_mm_getcsr()&~0x3fu)!=control)result=2;
     _mm_setcsr(original);return result;
 }
+static int power_control_test() {
+    const unsigned saved=_mm_getcsr(),control=0x9fc0;
+    int failure=0;
+    _mm_setcsr(control);double overflow=cordial_guest_exp(1000);
+    if(!__builtin_isinf(overflow)||(_mm_getcsr()&0x28)!=0x28)failure=1;
+    _mm_setcsr(control);double underflow=cordial_guest_exp(-1000);
+    if(underflow!=0||(_mm_getcsr()&0x30)!=0x30)failure=2;
+    _mm_setcsr(control);double invalid=cordial_guest_pow(-2,.5);
+    if(!__builtin_isnan(invalid)||!(_mm_getcsr()&1))failure=3;
+    _mm_setcsr(control);double pole=cordial_guest_pow(0,-1);
+    if(!__builtin_isinf(pole)||!(_mm_getcsr()&4))failure=4;
+    _mm_setcsr(control);float next=cordial_guest_nextafterf(0x1.fffffep127f,__builtin_inff());
+    if(!__builtin_isinf(next)||(_mm_getcsr()&0x28)!=0x28||(_mm_getcsr()&~0x3fu)!=control)failure=5;
+    _mm_setcsr(saved);return failure;
+}
 static int math_policy_control_test() {
     const unsigned saved=_mm_getcsr(),control=0x9fc0;
     int failure=0;
@@ -225,9 +240,12 @@ int main(int argc, char** argv) {
     std::fprintf(out,"PASS scaling gradual underflow/four rounding modes/sticky flags/native controls\n");
     int trig_control=trig_control_test();
     if(trig_control){std::fprintf(out,"FAIL trig exception flags/native controls %d\n",trig_control);return 1;}
+    int power=power_control_test();
+    if(power){std::fprintf(out,"FAIL power FP flags %d\n",power);return 1;}
     int policy=math_policy_control_test();
     if(policy){std::fprintf(out,"FAIL math policy FP flags %d\n",policy);return 1;}
     if (!errno_test(guest, out)) return 1;
+    std::fprintf(out,"PASS 12 power/root/nextafter exports and native FP flags\n");
     std::fprintf(out, "PASS Android math errno preservation/domain-pole exception flags/gradual underflow\n");
     std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");
     std::fprintf(out, "PASS ldexp/ldexpf normals/subnormals/extreme exponents/signs/errno isolation\n");

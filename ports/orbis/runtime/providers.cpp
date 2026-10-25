@@ -40,13 +40,14 @@ Symbols math_symbols() {
     // double is binary128 and must never be forwarded to Orbis extended80.
     return {
         {"ldexpf", reinterpret_cast<void*>(&cordial_guest_ldexpf)},
-#define MATH_TRIG_UNARY(name,type) {#name,reinterpret_cast<void*>(&cordial_guest_##name)},
-#define MATH_TRIG_BINARY(name,type) MATH_TRIG_UNARY(name,type)
-#define MATH_TRIG_PAIR(name,type) MATH_TRIG_UNARY(name,type)
+#define MATH_UNARY(name,type) {#name,reinterpret_cast<void*>(&cordial_guest_##name)},
+#define MATH_TWOARG(name,type) MATH_UNARY(name,type)
+#define MATH_PAIR(name,type) MATH_UNARY(name,type)
 #include "math_trig.inc"
-#undef MATH_TRIG_UNARY
-#undef MATH_TRIG_BINARY
-#undef MATH_TRIG_PAIR
+#include "math_power.inc"
+#undef MATH_UNARY
+#undef MATH_TWOARG
+#undef MATH_PAIR
 #define MATH_WRAPPER(name, type) {#name, reinterpret_cast<void*>(&cordial_guest_##name)},
 #include "math_wrappers.inc"
 #undef MATH_WRAPPER
