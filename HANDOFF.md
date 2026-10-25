@@ -44,7 +44,8 @@ compiler-rt. Native ELF TLS is rejected explicitly. Roblox Android 2.742.1059 (3
 been downloaded with Cordial's signature-verifying fetch_probe and inspected
 read-only. The client has not been loaded or executed. See
 [CLIENT-PREFLIGHT.md](ports/orbis/CLIENT-PREFLIGHT.md).
-No physical PS4, login, game, graphics, network or audio result exists.
+No physical PS4, login, game, network or audio result exists. Our own NDK GLES
+fixture now draws and reads back GPU pixels in shadPS4; this is not Roblox rendering.
 
 The emulator reports guest `exit(0)` through its fatal-error path and may keep a
 dialogue open. The runner verifies PASS plus the explicit exit-zero record before
@@ -54,7 +55,36 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Reuse existing PS4 graphics repositories (latest)
+## NDK GLES to native GPU integration (latest)
+
+The pinned MIT PS4GL core, Vulkan backend and frame/display owners are now copied
+into this repo (27 source/license files total, all provenance hashes unchanged).
+`gl_probe` creates the native 1280x720 display and a single context on its main
+thread, then loads an actual NDK ELF against real GL entry points. The guest
+compiles GLES100 shaders, binds attribute 3, uploads vertices, draws into a 16x16
+RGBA8 texture FBO and reads back two frames. Native glReadPixels submission/wait
+bridges the inherited backend's completed-frame requirement.
+
+Orbis/shadPS4 passes twice (`run-miro4hiy`, `run-t5kcd53y`): center red then green,
+corner blue both times, all alpha 255 and intact output canaries. The complete
+shader path uses runtime glslang -> SPIR-V -> native PSBC/GCN, not a canned shader
+success. Suppressing drawing fails guest case 8; retaining the first frame color
+fails case 9. All 16 host tests still pass.
+
+GPU readback requires pinned shadPS4 `GPU.readbacks_mode=2`, matching the original
+ScummVM runner. Default-mode readback failed; adding presentation alone did not
+fix it. The runner now sets/records precise mode only for gl_probe. This is an
+emulator setting, not a physical-PS4 compatibility workaround. No physical test.
+
+Build is still optional via CORDIAL_SCUMMVM_ROOT and reuses existing native
+Vulkan/OpenGNM/privately-renamed PSBC archives, with hashes in verification.json.
+No sibling checkout/build was changed. EGL/context lifecycle, multiple guest
+threads, remaining GLES interfaces and actual Roblox startup remain incomplete;
+client_probe still lacks libGLESv2.so because this provider is currently installed
+only in the controlled GL fixture. Next: EGL/context adapter and guarded client
+registration, extending GPU tests to required depth/texture/uniform behavior.
+
+## Reuse existing PS4 graphics repositories (previous milestone)
 
 User explicitly directed an audit of all their GitHub repositories. All 97 were
 inventoried: 95 complete nonempty trees, two empty, zero truncated. Detailed

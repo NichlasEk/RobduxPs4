@@ -133,6 +133,14 @@
     "build/orbis-loader/graphics/shader_probe/eboot.bin": {
       "sha256": "ec1a7ca0cf12c1a634be1c993140391a3394e76304f218c5fc0b7c973596e113",
       "bytes": 3747680
+    },
+    "build/orbis-loader/graphics/gl_probe/eboot.bin": {
+      "sha256": "fc57498948e37f460d695aaa8b3194f8f4676ea797c3ec022d4e9118540880ab",
+      "bytes": 19745120
+    },
+    "build/orbis-loader/graphics/libcordial_gl_guest.so": {
+      "sha256": "fc9a875e939b150aa9816a61262a5484fdc5e8e56901dedd66b868d51e93c66e",
+      "bytes": 10112
     }
   },
   "emulator_reports": [
@@ -522,5 +530,65 @@
     "gpu_draw_tested": false,
     "physical_ps4_tested": false,
     "registered_client_gl_provider": false
+  },
+  "ndk_gles_gpu": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-miro4hiy/results.json",
+      "build/orbis-loader/emulator-runs/run-t5kcd53y/results.json"
+    ],
+    "source_origin": "ports/orbis/graphics/ps4gl/ORIGIN.json",
+    "guest_import_count": 37,
+    "shader_path": "NDK GLES -> PS4GL -> glslang SPIR-V -> PSBC GCN -> native Vulkan/OpenGNM -> emulator GPU",
+    "draw_frames": 2,
+    "readback_dimensions": [
+      16,
+      16
+    ],
+    "center_rgba": [
+      [
+        255,
+        0,
+        0,
+        255
+      ],
+      [
+        0,
+        255,
+        0,
+        255
+      ]
+    ],
+    "corner_rgba": [
+      0,
+      0,
+      255,
+      255
+    ],
+    "output_canaries": true,
+    "synchronous_readback_wrapper": true,
+    "single_context_main_thread_only": true,
+    "gpu_readbacks_mode": 2,
+    "default_readbacks_failed_report": "build/orbis-loader/emulator-runs/run-zhyfzej0/results.json",
+    "negative_no_draw_report": "build/orbis-loader/emulator-runs/run-qq40m5ua/results.json",
+    "negative_stale_color_report": "build/orbis-loader/emulator-runs/run-5_1ish5w/results.json",
+    "host_tests": "build/gl-integration-host-tests.log",
+    "driver_inputs": [
+      {
+        "path": "/run/media/nichlas/Kingston1TB/ScummVM-PS4/.tools/opengnm-stack/vulkan-ps4/libvulkan_ps4.a",
+        "sha256": "eb0a40ea9819c50bcc3c8bcb3383c8ad9bb8b404ae15785ef51f8f7b2ed27efb"
+      },
+      {
+        "path": "/run/media/nichlas/Kingston1TB/ScummVM-PS4/.tools/opengnm-stack/opengnm/libopengnm.a",
+        "sha256": "5554c7e9556b8b978f2af7d256fdf0f4ddf8b79869ec8624aefe733a8aed9ef6"
+      },
+      {
+        "path": "/run/media/nichlas/Kingston1TB/ScummVM-PS4/build/scummvm-2026.4.0-vulkan/bridge/libpsbc-scummvm.a",
+        "sha256": "32cd5098799562ab9ecb41b2ed3d3ffc1904cc9c1ccf646b9ed9a35e75215767"
+      }
+    ],
+    "fresh_driver_source_build": false,
+    "egl_adapter": false,
+    "client_gl_provider_registered": false,
+    "physical_ps4_tested": false
   }
 }

@@ -28,3 +28,34 @@ else()
   add_test(NAME reused_glsl_compiler COMMAND shader_probe)
   set_tests_properties(reused_glsl_compiler PROPERTIES TIMEOUT 30)
 endif()
+
+if(CORDIAL_ORBIS)
+  set(_native "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
+  add_library(cordial_gl STATIC gl_bridge.c ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
+    ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c)
+  target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
+  target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include"
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ps4gl" "${_native}/Vulkan-Headers/include")
+  target_link_libraries(cordial_gl PRIVATE cordial_shader)
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_gl_guest.so"
+    COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+      -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+      -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+      "${CMAKE_CURRENT_SOURCE_DIR}/gl_guest.c"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libGLESv2.so"
+      -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_gl_guest.so"
+    DEPENDS gl_guest.c VERBATIM)
+  add_custom_target(gl_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_gl_guest.so")
+  add_executable(gl_probe gl_probe.cpp)
+  add_dependencies(gl_probe gl_guest)
+  target_compile_definitions(gl_probe PRIVATE _GNU_SOURCE)
+  target_include_directories(gl_probe PRIVATE "${CMAKE_BINARY_DIR}/linker/mcpelauncher-linker/include"
+    "${CMAKE_SOURCE_DIR}/linker/include")
+  target_link_libraries(gl_probe PRIVATE cordial_gl linker cordial_shader
+    -Wl,--whole-archive "${_native}/vulkan-ps4/libvulkan_ps4.a" "${_native}/opengnm/libopengnm.a"
+    -Wl,--no-whole-archive
+    "${CORDIAL_SCUMMVM_ROOT}/build/scummvm-2026.4.0-vulkan/bridge/libpsbc-scummvm.a"
+    "${CORDIAL_SCUMMVM_ROOT}/build/glslang-orbis/libglslang-ps4.a"
+    c++ c++abi unwind m SceGnmDriver SceVideoOut SceSysmodule SceSystemService SceUserService)
+  orbis_executable(gl_probe)
+endif()

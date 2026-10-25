@@ -21,18 +21,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
     parser.add_argument("--client-library", type=Path,
                         help="local client ELF, only with explicit --probe client_probe")
     parser.add_argument("--client-apk", type=Path, help="local APK, only with explicit --probe asset_audit")
+    parser.add_argument("--gl-guest", type=Path, help="own GLES guest override for explicit gl_probe controls")
     args = parser.parse_args()
     if (args.probe == "client_probe") != bool(args.client_library):
         parser.error("client_probe requires --client-library; client inputs are never staged by default")
     if (args.probe == "asset_audit") != bool(args.client_apk):
         parser.error("asset_audit requires --client-apk; APK inputs are never staged by default")
+    if args.gl_guest and args.probe != "gl_probe":
+        parser.error("--gl-guest requires explicit --probe gl_probe")
     build = args.build_dir.resolve()
     emulator = args.emulator.resolve(strict=True)
     modules = args.toolchain.resolve() / "samples/hello_world/sce_module"
@@ -69,6 +72,9 @@ def main():
     if args.probe == "shader_probe":
         cases = [("shader_probe", build / "graphics/shader_probe/eboot.bin", "cordial-shader-probe.log",
                   "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested")]
+    if args.probe == "gl_probe":
+        cases = [("gl_probe", build / "graphics/gl_probe/eboot.bin", "cordial-gl-probe.log",
+                  "PASS Android GLES shader/triangle/two-frame GPU pixels/canaries; client NOT started")]
     for name, binary, log_name, marker in cases:
         if args.probe and args.probe != name:
             continue
@@ -84,6 +90,8 @@ def main():
             shutil.copy2(args.client_apk.resolve(strict=True), stage / "assets.apk")
             subprocess.run([sys.executable, str(Path(__file__).parent / "runtime/asset-manifest.py"),
                             str(stage / "assets.apk"), str(stage / "assets.manifest")], check=True)
+        if name == "gl_probe":
+            shutil.copy2(args.gl_guest.resolve(strict=True) if args.gl_guest else build / "graphics/libcordial_gl_guest.so", stage / "libcordial_gl_guest.so")
         if name == "media_probe":
             shutil.copy2(build / "linker/libcordial_media_guest.so", stage)
         if name == "dl_probe":
@@ -104,6 +112,11 @@ def main():
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
         profile = stage / "profile"
         profile.mkdir()
+        if name == "gl_probe":
+            # Match the existing ScummVM GPU readback runner for this pinned emulator.
+            config_path = profile / "shadPS4/config.json"
+            config_path.parent.mkdir(parents=True, exist_ok=True)
+            config_path.write_text(json.dumps({"GPU": {"readbacks_mode": 2}}))
         # e3ce810 asks about migrating saves whenever it creates user 1000,
         # even in an empty profile. Precreate only our empty test-user folders.
         for user in range(1000, 1004):
@@ -153,6 +166,7 @@ def main():
                     process.wait()
         passed = observed or (not cleanup_requested and observe())
         results.append(dict(probe=name, guest_pass=passed,
+                            gpu_readbacks_mode=2 if name == "gl_probe" else None,
                             client_started=False if name in ("client_probe", "asset_audit") and passed else None,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,

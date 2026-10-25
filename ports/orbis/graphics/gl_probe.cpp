@@ -1,0 +1,26 @@
+#include "gl_bridge.h"
+#include <mcpelauncher/linker.h>
+#include <cstdio>
+int main() {
+    FILE* out=std::fopen("/data/cordial-gl-probe.log","w");if(!out)return 1;
+    std::setvbuf(out,nullptr,_IONBF,0);
+    int setup=cordial_gl_start(out);if(setup){std::fprintf(out,"FAIL GL setup %d\n",setup);return 1;}
+    linker::init();
+    std::unordered_map<std::string,void*> symbols;
+#define GL_SYMBOL(name) symbols.emplace(#name,cordial_gl_proc(#name));
+#include "gl_symbols.inc"
+#undef GL_SYMBOL
+    for(const auto& item:symbols)if(!item.second){std::fprintf(out,"FAIL GL missing %s\n",item.first.c_str());return 1;}
+    linker::load_library("libGLESv2.so",symbols);
+    void* guest=linker::dlopen("/app0/libcordial_gl_guest.so",2);
+    if(!guest){std::fprintf(out,"FAIL GL guest load: %s\n",linker::dlerror());return 1;}
+    auto run=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_gl_test"));
+    int result=run?run():-1;std::fprintf(out,"%s NDK GLES draw/readback result=%d\n",result?"FAIL":"PASS",result);
+    auto pixels=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_gl_observed"));
+    if(pixels)for(int i=0;i<2;++i)std::fprintf(out,"PIXELS frame=%d center=%u,%u,%u,%u corner=%u,%u,%u,%u\n",i,
+        pixels[i*8],pixels[i*8+1],pixels[i*8+2],pixels[i*8+3],pixels[i*8+4],pixels[i*8+5],pixels[i*8+6],pixels[i*8+7]);
+    if(result || linker::dlclose(guest))return 1;
+    int stopped=cordial_gl_stop();if(stopped){std::fprintf(out,"FAIL GL teardown %d\n",stopped);return 1;}
+    std::fprintf(out,"PASS Android GLES shader/triangle/two-frame GPU pixels/canaries; client NOT started\n");
+    std::fclose(out);return 0;
+}

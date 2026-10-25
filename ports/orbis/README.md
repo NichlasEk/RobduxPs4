@@ -572,3 +572,15 @@ native glslang build. Our GLES100 pair compiles/links on host and Orbis, preserv
 attribute bindings, rejects invalid inputs and survives compiler reinitialization.
 Sixteen host tests pass with this option enabled. No GPU draw or client GL provider
 is registered yet; libGLESv2.so remains the actual client's missing dependency.
+
+## Android GLES GPU fixture
+
+With the optional reused graphics dependencies available, `--probe gl_probe`
+loads an NDK guest and exercises real runtime shader compilation, VBO drawing,
+texture framebuffer creation and synchronous pixel readback through PS4GL and
+the native Vulkan/OpenGNM/PSBC stack. Two frames verify changing triangle colors,
+background pixels and canaries; no-draw and stale-color controls both fail.
+The runner explicitly enables precise GPU readback in the pinned emulator.
+See [graphics/REUSE.md](graphics/REUSE.md) and verification.json for exact scope
+and dependency hashes. This is emulator GPU evidence, not a physical-console,
+EGL or Roblox rendering result. Sixteen host tests remain passing.

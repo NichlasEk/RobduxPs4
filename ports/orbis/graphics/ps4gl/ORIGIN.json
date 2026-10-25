@@ -36,8 +36,108 @@
       "path": "LICENSING.md",
       "source_path": "compat/ps4gl/LICENSING.md",
       "sha256": "550a8d226ef0c94f510ca97cb2ef7f2631f6dc40bc1ca58af39cb9c97c71ba3a"
+    },
+    {
+      "path": "ps4gl-display.h",
+      "source_path": "compat/ps4gl/ps4gl-display.h",
+      "sha256": "2d96438dfc4265652a1e02cbc567ec4edc868ed7cf781193c0dafdc10e67a471"
+    },
+    {
+      "path": "ps4gl-display.c",
+      "source_path": "compat/ps4gl/ps4gl-display.c",
+      "sha256": "ad67c15e615ce5d7d3e79feec2670f179bf49403c336ca96eaa9a5b11bd1e17d"
+    },
+    {
+      "path": "ps4gl-frame.h",
+      "source_path": "compat/ps4gl/ps4gl-frame.h",
+      "sha256": "8bb66e99b7b4fe6ec2aa3c089ac11ea655a8d237b7d31a3b9589e99b48abba54"
+    },
+    {
+      "path": "ps4gl.h",
+      "source_path": "compat/ps4gl/ps4gl.h",
+      "sha256": "874a0148073a7475c607cd6c257b9a58f5022f91e08aa243a1e53f9b99788dfc"
+    },
+    {
+      "path": "ps4gl-frame.c",
+      "source_path": "compat/ps4gl/ps4gl-frame.c",
+      "sha256": "087856d75a8f0ea63a4010e757b22068ea6003aa52d280314814f2a080d82a36"
+    },
+    {
+      "path": "ps4gl-vulkan.c",
+      "source_path": "compat/ps4gl/ps4gl-vulkan.c",
+      "sha256": "70a29e0b892046ab19dd35600dfedaf74747c2c05fe57b618288420a4fcb0d5b"
+    },
+    {
+      "path": "ps4gl-query-vulkan.h",
+      "source_path": "compat/ps4gl/ps4gl-query-vulkan.h",
+      "sha256": "919bc3b74d9763c83ab3ecbd3ffbdf543f539591739be3ef28cff4edbdca415b"
+    },
+    {
+      "path": "ps4gl-copy-vulkan.h",
+      "source_path": "compat/ps4gl/ps4gl-copy-vulkan.h",
+      "sha256": "69edd1247d061f4e2c64b1e2ca282c544154428fb52993d3ed61a09211b7c953"
+    },
+    {
+      "path": "ps4gl-readback-vulkan.h",
+      "source_path": "compat/ps4gl/ps4gl-readback-vulkan.h",
+      "sha256": "f19479f7051e72e856c62004248759a234b73e816a3dacf706bd59963c61f778"
+    },
+    {
+      "path": "ps4gl-framebuffer-vulkan.h",
+      "source_path": "compat/ps4gl/ps4gl-framebuffer-vulkan.h",
+      "sha256": "160ec0974827a0336e53b0efd7e0c1a81d41bde9f0197101b9dd1c805dbc4040"
+    },
+    {
+      "path": "ps4gl-texture-vulkan.h",
+      "source_path": "compat/ps4gl/ps4gl-texture-vulkan.h",
+      "sha256": "e59c11c742fcb11d61cb008d04b87dbce944c32c8ec57060978b02953b3e4e3d"
+    },
+    {
+      "path": "ps4gl-texture-cache.h",
+      "source_path": "compat/ps4gl/ps4gl-texture-cache.h",
+      "sha256": "39eb43090766df0295fb3ba3a34c0916827908f1dd583c3fd3afa79ec75846e0"
+    },
+    {
+      "path": "ps4gl-reflect.h",
+      "source_path": "compat/ps4gl/ps4gl-reflect.h",
+      "sha256": "e11540c5a5e02c1bcbea2af974d3f07041cd17d8604b8b65b00613a49ed2220d"
+    },
+    {
+      "path": "ps4gl.c",
+      "source_path": "compat/ps4gl/ps4gl.c",
+      "sha256": "851c863166378547f1ad197f54cf59c89a7eeac59ec0ba1bf6520763316f2970"
+    },
+    {
+      "path": "ps4gl-s3tc.inc",
+      "source_path": "compat/ps4gl/ps4gl-s3tc.inc",
+      "sha256": "8b6e5ab203e5ad549cd2a11a6f38ad4f1d3156fcdb8eec0b3c336bc633c02f08"
+    },
+    {
+      "path": "ps4gl-query.inc",
+      "source_path": "compat/ps4gl/ps4gl-query.inc",
+      "sha256": "3937c208577311de939871cd45a0fa938f6acacefd4c1a6cbd91f002497ec075"
+    },
+    {
+      "path": "ps4gl-client.inc",
+      "source_path": "compat/ps4gl/ps4gl-client.inc",
+      "sha256": "b3db3ccf8805f0dd9e4b2dcda622d64b96092128a7e6d482f4a2fea82b10026f"
+    },
+    {
+      "path": "ps4gl-fixed.inc",
+      "source_path": "compat/ps4gl/ps4gl-fixed.inc",
+      "sha256": "dfcebcd1b4897a47831594997e7cf192bb0083bc70bc4a4011c1741347ae52d0"
+    },
+    {
+      "path": "ps4gl-fixed-shaders.h",
+      "source_path": "compat/ps4gl/ps4gl-fixed-shaders.h",
+      "sha256": "fe04c975bb0e9dd5024bf5c87661396406a553fa7d6837a8e81923e991fcd2fa"
+    },
+    {
+      "path": "ps4gl-shaders.inc",
+      "source_path": "compat/ps4gl/ps4gl-shaders.inc",
+      "sha256": "87fc71047d5443272a905e32e74afa3b4bc3210594361bb2794e3c6038cb12ab"
     }
   ],
   "glslang_revision": "fa9c3deb49e035a8abcabe366f26aac010f6cbfb",
-  "scope": "MIT compiler wrapper/legacy translator only; no ScummVM engine or assets"
+  "scope": "MIT PS4GL core, compiler, Vulkan/frame/display components; no ScummVM engine or assets"
 }

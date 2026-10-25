@@ -78,8 +78,45 @@ compiler teardown/reinitialization passes twice. Host outputs pass `spirv-val
 --target-env vulkan1.0`. Removing API attribute bindings fails the negative
 control. Sixteen host tests pass with the optional integration enabled.
 
-This proves runtime source-to-SPIR-V compilation in the new Orbis executable.
-It does not prove PSBC compilation, a GPU draw, framebuffer readback, EGL,
-physical PS4 behavior or Roblox startup. The real-client diagnostic still lacks
-libGLESv2.so. Next: integrate the native GL/Vulkan provider, draw/read back an NDK
-GLES fixture, and implement the missing interfaces against measured behavior.
+The shader-only probe proves runtime source-to-SPIR-V compilation. The newer
+GPU fixture below additionally exercises PSBC compilation, drawing and readback.
+Neither establishes EGL, physical PS4 behavior or Roblox startup. The real-client
+diagnostic still lacks libGLESv2.so; provider integration and missing interfaces
+remain work against measured behavior.
+
+## NDK GLES/GPU integration milestone
+
+The pinned MIT import now also includes GL state/shader/buffer/texture/FBO code,
+the Vulkan backend and frame/display owners. It is not copied from the dirty
+sibling worktree. All 27 imported files still match their recorded Git content.
+
+`gl_probe` creates the native display/context and registers the actual GL
+functions needed by our NDK-built guest. The guest compiles/links GLSL ES 1.00,
+uploads a VBO and renders a triangle into an RGBA8 texture framebuffer. Two
+synchronous glReadPixels calls verify red then green center pixels, blue corners,
+alpha 255 and surrounding canaries. Both final emulator runs pass. Removing the
+draw fails case 8; keeping stale uniform color fails case 9. This validates the
+GPU/ABI path for this fixture, not arbitrary Roblox shaders or GLES conformance.
+
+The inherited readback routine requires completed recording. Our boundary submits
+and waits for pending drawing before calling it; the next draw presents/releases
+the completed owner and starts another frame. Context, compiler and queue are
+currently owned by one main thread. There is no EGL adapter or multi-thread
+context lifecycle yet. The real-client probe does not register this GL table yet.
+
+```sh
+python3 ports/orbis/run-emulator.py --emulator /path/to/shadPS4 --probe gl_probe
+```
+
+Only this GPU probe enables `GPU.readbacks_mode=2` (Precise), following ScummVM's
+pinned-emulator runner. Default-mode CPU readback returned stale data and failed
+the same pixel checks; changing presentation alone did not repair it. The JSON
+report records the mode; this says nothing about physical-console readback.
+
+Native dependencies additionally require the existing sibling archives
+`.tools/opengnm-stack/vulkan-ps4/libvulkan_ps4.a`,
+`.tools/opengnm-stack/opengnm/libopengnm.a`, and
+`build/scummvm-2026.4.0-vulkan/bridge/libpsbc-scummvm.a`. Their exact hashes are in
+verification.json. They have not been freshly rebuilt from source in Robdux.
+No source or archive in another checkout was modified. Missing APIs listed above,
+EGL integration and full client startup remain the next work.
