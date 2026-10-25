@@ -55,7 +55,23 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Environment data and IPv6 loopback (latest)
+## Global stack protector (latest)
+
+The imported guard/failure symbols now have an adapter-owned, once-initialized
+64-bit global guard and native abort path. Orbis uses sceRandomGetRandomNumber;
+host uses getentropy, with no fixed/address-derived fallback. Native errno is
+preserved. Real NDK compiler-protected calls pass, and corrupted guard frames
+abort with SIGABRT on host. Disabling compiler protection fails the control.
+See runtime/STACK.md and verification.json for full scope/evidence.
+Native corruption reaches the handler, but emulator raise() stubs prevent a
+verified SIGABRT result; its negative report is not a normal PASS. shadPS4's
+random-service implementation uses rand(), so entropy quality is NOT proven.
+Android TLS guard integration, physical PS4 and gameplay remain unverified.
+Client relocation advances to **close**. Next: port file-descriptor APIs using
+existing loader/stdio ABI conversions, with NDK ownership/error/offset tests;
+keep Android flags/layouts separate from native ones.
+
+## Environment data and IPv6 loopback (historical)
 
 getenv and the real writable environ pointer slot now share native process
 state with tzset and getopt. The NDK fixture replaces/restores its own vector,

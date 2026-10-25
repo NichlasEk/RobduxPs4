@@ -144,10 +144,11 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_guest_mutex PRIVATE CORDIAL_ORBIS=1)
+  target_link_libraries(cordial_guest_mutex PUBLIC SceRandom)
 endif()
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/link-stubs"
@@ -460,3 +461,29 @@ else()
 endif()
 
 target_link_libraries(client_probe PRIVATE cordial_jump)
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_stack_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -O2 -fstack-protector-all -mstack-protector-guard=global
+    -shared -nostdlib -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/stack_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_stack_guest.so"
+  DEPENDS ../runtime/stack_guest.c VERBATIM)
+add_custom_target(stack_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_stack_guest.so")
+add_executable(stack_probe ../runtime/stack_probe.cpp)
+target_compile_definitions(stack_probe PRIVATE _GNU_SOURCE)
+add_dependencies(stack_probe stack_guest)
+target_link_libraries(stack_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(stack_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_compile_definitions(stack_probe PRIVATE CORDIAL_ORBIS=1)
+  target_link_libraries(stack_probe PRIVATE c++ c++abi m)
+  orbis_executable(stack_probe)
+else()
+  target_link_libraries(stack_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_stack_guard COMMAND stack_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_stack_guest.so")
+  add_test(NAME android_stack_corruption COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/stack-test.py"
+    "$<TARGET_FILE:stack_probe>" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_stack_guest.so")
+endif()
