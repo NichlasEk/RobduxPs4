@@ -148,3 +148,27 @@ int cordial_descriptors_readonly_test(const char* path) {
     if(result!=-1)return 1000+(int)result;
     return error==EBADF?0:2000+error;
 }
+
+int cordial_ownership_test(const char* path,int unsupported) {
+    errno=0;CHECK(fchown(-1,(uid_t)-1,(gid_t)-1)==-1&&errno==(unsupported?ENOSYS:EBADF));
+    int fd=open(path,O_CREAT|O_EXCL|O_RDWR,0600);CHECK(fd>=0);
+    struct stat before,after;CHECK(fstat(fd,&before)==0&&before.st_uid==geteuid());
+    errno=77;int result=fchown(fd,(uid_t)-1,(gid_t)-1);
+    CHECK(unsupported?(result==-1&&errno==ENOSYS):(result==0&&errno==77));
+    CHECK(fstat(fd,&after)==0&&before.st_uid==after.st_uid&&before.st_gid==after.st_gid);
+    errno=77;result=fchown(fd,before.st_uid,before.st_gid);
+    CHECK(unsupported?(result==-1&&errno==ENOSYS):(result==0&&errno==77));
+    CHECK(fstat(fd,&after)==0&&before.st_uid==after.st_uid&&before.st_gid==after.st_gid);
+    CHECK((before.st_mode&07777)==(after.st_mode&07777)&&after.st_size==0);
+    CHECK(close(fd)==0&&unlink(path)==0);return 0;
+}
+
+int cordial_identity_test(uint32_t real,uint32_t effective,int32_t process,int32_t parent) {
+    _Static_assert(sizeof(uid_t)==4&&sizeof(pid_t)==4,"NDK identity argument ABI");
+    CHECK(process>0&&parent>=0&&process!=parent);
+    for(int i=0;i<4;++i){
+        errno=77;CHECK(getuid()==real&&geteuid()==effective&&errno==77);
+        CHECK(getpid()==process&&getppid()==parent&&errno==77);
+    }
+    return 0;
+}

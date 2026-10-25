@@ -107,6 +107,12 @@ int bridge_fcntl(int fd,int command,...) {
     if(result&large_status)flags|=00100000;
     return flags;
 }
+int bridge_fchown(int fd,uid_t owner,gid_t group) {
+    static_assert(sizeof(uid_t)==4&&sizeof(gid_t)==4,"Android ownership argument ABI");
+    // The pinned Orbis SDK returns ENOSYS. Keep that real failure observable;
+    // do not claim success or maintain ownership disconnected from the filesystem.
+    Error error;return error.finish(::fchown(fd,owner,group));
+}
 int bridge_fchmod(int fd,mode_t mode) {
     static_assert(sizeof(mode_t)==4&&S_IRWXU==0700&&S_IRWXG==070&&S_IRWXO==07&&S_ISUID==04000&&S_ISGID==02000&&S_ISVTX==01000,"permission mode ABI");
     Error error;
@@ -145,7 +151,7 @@ int bridge_rmdir(const char* path){Error e;std::string p;if(!cordial::guest_path
 namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
-    FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
+    FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
     FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}

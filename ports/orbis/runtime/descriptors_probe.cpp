@@ -51,12 +51,30 @@ int main(int argc,char** argv) {
     if(layout_result){std::fprintf(out,"FAIL Android stat layout %d\n",layout_result);return 1;}
     errno=1234;int result=readonly?(ro?ro((root+"/readonly").c_str()):-1):(run?run(dir.c_str(),path.c_str(),moved.c_str()):-1);
     if(errno!=1234)result=-2;
+    auto ownership=reinterpret_cast<int(*)(const char*,int)>(linker::dlsym(guest,"cordial_ownership_test"));
+#ifdef CORDIAL_ORBIS
+    constexpr int ownership_unavailable=1;
+#else
+    constexpr int ownership_unavailable=0;
+#endif
+    if(!result){
+        errno=1234;result=ownership?ownership((root+"/ownership").c_str(),ownership_unavailable):-4;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,ownership_unavailable?"PASS native ownership unavailable with Android ENOSYS; no ownership change claimed\n":"PASS host ownership unchanged/current-owner calls and EBADF\n");
+    }
+    if(!result){
+        auto identity=reinterpret_cast<int(*)(uint32_t,uint32_t,int32_t,int32_t)>(linker::dlsym(guest,"cordial_identity_test"));
+        const uid_t real=::getuid(),effective=::geteuid();const pid_t process=::getpid(),parent=::getppid();
+        std::fprintf(out,"IDENTITY uid=%u euid=%u pid=%d ppid=%d\n",real,effective,process,parent);
+        errno=1234;result=identity?identity(real,effective,process,parent):-5;
+        if(errno!=1234)result=-2;
+    }
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());
 #endif
     if(result){std::fprintf(out,"FAIL Android descriptors %d\n",result);return 1;}
     if(linker::dlclose(guest))return 1;
-    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl/permissions\n");
+    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl/permissions/ownership-error/identity\n");
     if(out!=stdout)std::fclose(out);return 0;
 }

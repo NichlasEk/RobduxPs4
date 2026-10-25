@@ -55,7 +55,60 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Permission changes — current verified milestone
+## Process identity and ownership boundary — current verified milestone
+
+getuid/geteuid/getpid/getppid now use typed native exports with 32-bit scalar ABI
+checks, guest errno preservation and isolated native errno. These entries are
+present in the installed libkernel export library. fchown has an explicit error
+boundary: the installed SDK and generic syscall objects return -1/ENOSYS (78),
+and the adapter translates this to Android ENOSYS (38), not success. Native
+ownership changes remain unsupported; whether the client tolerates this error
+has not yet been observed. No ownership registry or raw syscall was introduced.
+
+Host: 25/25 pass. NDK fixtures test current-owner/-1 sentinel requests on the
+host; Orbis requires ENOSYS for valid and invalid descriptors without metadata
+change. Returning unconditional fchown success fails case 153; restored code
+passes (build/owner-negative-success.log). Getter calls match native values,
+repeat consistently and preserve errno; new files report the effective UID.
+
+The Linux runner independently captures /proc UID/eUID/PID/PPID for the exact
+emulator executable descended from its own xvfb-run process. Wrong/missing or
+duplicate identity data rejects the result, including guest PASS plus exit(0).
+Oracle controls: build/owner-identity-controls.log. The same-artifact prepatch
+run printed PASS but failed this independent check:
+build/orbis-loader/emulator-runs/run-45dm4j5l/results.json
+Its binary is retained at build/emulator-fd-build/shadps4-before-identity.
+The old model had virtual UID 1/PID 0xBAD1 and missing geteuid/getppid imports.
+The separate test patch uses host UID/eUID/parent PID, copies actual stat UID/GID,
+and changes shared GLOBAL_PID on POSIX so all existing PID validation sites agree.
+The existing getpid registration remains in pthread.cpp. Initial duplicate
+getpid linkage was corrected by using this shared source, not a second handler.
+This is the host-backed test model, not a claim about physical PS4 identity.
+
+All 16 selected native probes pass, including loader/TLS, assets and GLES/EGL.
+Descriptor core passes twice with different observed host PIDs and exact identity
+matches, plus the separate read-only run:
+- build/orbis-loader/emulator-runs/run-79i8iz2j/results.json
+- build/orbis-loader/emulator-runs/run-6nfout6y/results.json
+- build/orbis-loader/emulator-runs/run-ain0v4n6/results.json
+
+Artifact hashes match executed reports. Guest PASS and exit(0) precede supervised
+-15 cleanup; the independent identity check is additionally required. See
+verification.json:process_identity/ownership_boundary and runtime/IDENTITY.md.
+The cumulative GPL patch now also changes kernel/process.cpp and
+kernel/threads/pthread.h, besides the earlier three files. Original sibling
+emulator repositories remain untouched. No build is pending.
+
+Client relocation now stops at **mmap**:
+build/orbis-loader/emulator-runs/run-2zm0lrn0/results.json
+Next: implement a general Android mapping boundary with native flag translation,
+16KiB page semantics, anonymous mappings and tested file/shared behavior as
+supported. Do not relabel the loader's private eager-copy mapper as general mmap.
+Inspect existing ports/orbis/linker/io.c and VM evidence first. Constructors,
+JNI_OnLoad, login, gameplay and physical PS4 remain unverified; native ownership
+changes remain a separate capability gap.
+
+## Permission changes — preceding milestone
 
 chmod/fchmod now call typed sceKernelChmod/sceKernelFchmod on Orbis, translating
 kernel errors and preserving native errno. Android mode bits are masked to

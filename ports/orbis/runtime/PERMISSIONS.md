@@ -23,7 +23,8 @@ Windows permission mutation is unsupported.
 
 Host-backed stat now reads actual modes, sizes, block counts, block size and
 times; regular-file fstat reads them from the open descriptor, so unlink does
-not invalidate metadata. IDs/link counts and non-host metadata remain incomplete.
+not invalidate metadata. Device/inode identities, link counts and non-host metadata remain incomplete;
+the later identity patch also copies host UID/GID.
 This replaces the old synthetic 0777 permission result only where a real host
 stat source exists. Read-only-mount errors, ACLs, ownership changes, special bits,
 multiple users, symlink races and physical PS4 remain unverified. The tests do
@@ -31,5 +32,5 @@ not establish denial of read/write access for every caller or privilege level.
 
 Reports, matching hashes and controls are in verification.json:permissions.
 The prepatch binary is build/emulator-fd-build/shadps4-before-chmod. Cordial MCP
-cannot exercise this pre-client Orbis ABI. Client relocation now stops at fchown;
+cannot exercise this pre-client Orbis ABI. At this milestone client relocation stopped at fchown;
 constructors, JNI_OnLoad and gameplay have not run.

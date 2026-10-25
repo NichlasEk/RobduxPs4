@@ -1,4 +1,4 @@
-# File-descriptor verification emulator
+# Native runtime verification emulator
 
 The original e3ce810 AppImage remains untouched. Its file backend was observed
 to lose read-only write errno, recursively remove nonempty directories via
@@ -48,3 +48,12 @@ and pathname-only descriptor metadata. IDs/link counts remain separate. Path
 mutation is limited to host-backed mounts; other backends and Windows mutation
 are unsupported. The pre-permission binary is retained as
 build/emulator-fd-build/shadps4-before-chmod. See ../runtime/PERMISSIONS.md.
+
+The identity extension uses host real/effective UID and parent PID on POSIX,
+and changes the shared GLOBAL_PID source to host getpid so existing process-ID
+validation remains coherent. It reuses the original getpid registration and
+copies host UID/GID into host-backed stat/fstat. The Linux runner independently
+matches identities against /proc for its own emulator child process. This model
+does not assert hardware PS4 IDs or validate Windows identity behavior. The old
+binary is retained as build/emulator-fd-build/shadps4-before-identity. No ownership
+mutation API is added: the SDK fchown ENOSYS boundary remains explicit.

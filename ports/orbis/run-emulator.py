@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -16,6 +17,27 @@ import sys
 import tempfile
 import time
 
+
+def emulator_identity(root_pid, executable):
+    # Inspect only descendants of our own runner, never unrelated processes.
+    pending=[root_pid];seen=set()
+    while pending:
+        pid=pending.pop()
+        if pid in seen:continue
+        seen.add(pid);base=Path('/proc')/str(pid)
+        try:
+            pending.extend(int(x) for x in (base/'task'/str(pid)/'children').read_text().split())
+            if (base/'exe').resolve(strict=True)!=executable:continue
+            fields=dict(line.split(':',1) for line in (base/'status').read_text().splitlines())
+            uids=[int(x) for x in fields['Uid'].split()]
+            return dict(uid=uids[0],euid=uids[1],pid=int(fields['Pid']),ppid=int(fields['PPid']))
+        except (OSError,KeyError,ValueError):
+            continue
+    return None
+
+def identity_matches(log, expected):
+    matches=re.findall(r'^IDENTITY uid=(\d+) euid=(\d+) pid=(\d+) ppid=(\d+)$',log,re.MULTILINE)
+    return expected is not None and len(matches)==1 and dict(zip(('uid','euid','pid','ppid'),map(int,matches[0])))==expected
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -81,7 +103,7 @@ def main():
     if args.probe == "descriptors_probe":
         cases = [("descriptors_probe", build / "linker/descriptors_probe/eboot.bin", "cordial-descriptors-probe.log",
                   "PASS Android read-only descriptor write rejected with EBADF" if args.fd_readonly else
-                  "PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl/permissions")]
+                  "PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl/permissions/ownership-error/identity")]
     if args.probe == "stack_probe":
         cases = [("stack_probe", build / "linker/stack_probe/eboot.bin", "cordial-stack-probe.log",
                   "PASS compiler-protected Android global guard/import/identity/stability; no TLS guard claim")]
@@ -198,6 +220,7 @@ def main():
             return complete and "FAIL" not in guest
 
         observed = False
+        host_identity = None
         cleanup_requested = False
         with (stage / "emulator.log").open("w") as output:
             process = subprocess.Popen(command, env=env, stdout=output,
@@ -205,6 +228,8 @@ def main():
             deadline = time.monotonic() + 30
             try:
                 while time.monotonic() < deadline:
+                    if name=="descriptors_probe" and host_identity is None:
+                        host_identity=emulator_identity(process.pid,emulator)
                     observed = observe()
                     if observed or process.poll() is not None:
                         break
@@ -227,7 +252,12 @@ def main():
                     os.killpg(process.pid, signal.SIGKILL)
                     process.wait()
         passed = observed or (not cleanup_requested and observe())
+        identity_verified = None
+        if name=="descriptors_probe":
+            identity_verified=identity_matches(guest_log.read_text() if guest_log.exists() else "",host_identity)
+            passed=passed and identity_verified
         results.append(dict(probe=name, guest_pass=passed,
+                            host_process_identity=host_identity, identity_matches_host=identity_verified,
                             gpu_readbacks_mode=2 if name in ("gl_probe", "egl_probe") else None,
                             client_started=False if name in ("client_probe", "asset_audit") and passed else None,
                             emulator_exit=process.returncode,
