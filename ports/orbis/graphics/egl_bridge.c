@@ -1,5 +1,6 @@
 #include "egl_abi.h"
 #include "gl_bridge.h"
+#include "../runtime/window.h"
 #include <orbis/libkernel.h>
 #include <string.h>
 
@@ -12,6 +13,7 @@ static OrbisPthread owner;
 static OrbisPthreadKey error_key;
 static int attached, initialized, backend, bound, dead_context, dead_surface;
 static char display_token, config_token, window_token;
+static void* native_window;
 static EGLContext context_handle;
 static EGLSurface surface_handle;
 static unsigned presentations;
@@ -41,7 +43,10 @@ static int collect(void) {
         if (cordial_gl_reset()) return fail(EGL_BAD_ALLOC);
         context_handle=NULL; dead_context=0;
     }
-    if (dead_surface) { surface_handle=NULL; dead_surface=0; }
+    if (dead_surface) {
+        if(surface_handle)cordial_window_release(native_window);
+        surface_handle=NULL; dead_surface=0;
+    }
     if (!initialized && backend && !context_handle && !surface_handle) {
         if (cordial_gl_stop()) return fail(EGL_BAD_ALLOC);
         backend=0;
@@ -54,11 +59,28 @@ int cordial_egl_attach(FILE* log) {
 }
 int cordial_egl_detach(void) {
     if (!owned() || bound || context_handle || surface_handle || backend) return 1;
+    if(native_window && cordial_window_references(native_window)!=1)return 1;
     if (scePthreadKeyDelete(error_key)) return 1;
+    cordial_window_release(native_window);native_window=NULL;
     attached=initialized=0; output=NULL; return 0;
 }
 unsigned cordial_egl_presentations(void) { return presentations; }
-void* cordial_egl_native_window(void) { return &window_token; }
+static int start_backend(void) {
+    if(!backend){
+        if(cordial_gl_start(output))return fail(EGL_NOT_INITIALIZED);
+        backend=1;
+        if(cordial_gl_bind(0))return fail(EGL_NOT_INITIALIZED);
+    }
+    int width,height;
+    if(cordial_gl_geometry(&width,&height))return fail(EGL_NOT_INITIALIZED);
+    if(!native_window)native_window=cordial_window_create(width,height,&window_token);
+    if(!native_window)return fail(EGL_BAD_ALLOC);
+    if(cordial_window_width(native_window)!=width||cordial_window_height(native_window)!=height)return fail(EGL_BAD_MATCH);
+    return 1;
+}
+void* cordial_egl_native_window(void) {
+    return owned()&&start_backend()?native_window:NULL;
+}
 static EGLint egl_error(void) {
     if (!attached) return EGL_SUCCESS;
     uintptr_t value=(uintptr_t)scePthreadGetspecific(error_key);
@@ -72,11 +94,7 @@ static EGLDisplay egl_display(void* native) {
 }
 static EGLBoolean egl_initialize(EGLDisplay display, EGLint* major, EGLint* minor) {
     if (!display_valid(display,0)) return EGL_FALSE;
-    if (!backend) {
-        if (cordial_gl_start(output)) return fail(EGL_NOT_INITIALIZED);
-        backend=1;
-        if (cordial_gl_bind(0)) return fail(EGL_NOT_INITIALIZED);
-    }
+    if(!start_backend())return EGL_FALSE;
     initialized=1;
     if (major) *major=1;
     if (minor) *minor=4;
@@ -155,12 +173,13 @@ static EGLContext egl_create_context(EGLDisplay display, EGLConfig config, EGLCo
 }
 static EGLSurface egl_window(EGLDisplay display, EGLConfig config, void* native, const EGLint* list) {
     if (!config_valid(display,config)) return NULL;
-    if (native!=&window_token) { fail(EGL_BAD_NATIVE_WINDOW); return NULL; }
+    if (native!=native_window || !native || cordial_window_owner(native)!=&window_token) { fail(EGL_BAD_NATIVE_WINDOW); return NULL; }
     if (list) for(unsigned i=0;list[i]!=EGL_NONE;i+=2) {
         if(i>=128 || list[i]!=EGL_RENDER_BUFFER) { fail(EGL_BAD_ATTRIBUTE); return NULL; }
         if(list[i+1]!=EGL_BACK_BUFFER) { fail(EGL_BAD_MATCH); return NULL; }
     }
     if(surface_handle) { fail(EGL_BAD_ALLOC); return NULL; }
+    if(!cordial_window_acquire(native_window)){fail(EGL_BAD_NATIVE_WINDOW);return NULL;}
     surface_handle=(void*)(++serial); return surface_handle;
 }
 static EGLSurface egl_pbuffer(EGLDisplay display, EGLConfig config, const EGLint* list) {
@@ -198,8 +217,8 @@ static EGLBoolean egl_surface_query(EGLDisplay display, EGLSurface surface, EGLi
     if(!surface || surface!=surface_handle || dead_surface) return fail(EGL_BAD_SURFACE);
     if(!value) return fail(EGL_BAD_PARAMETER);
     switch(key) {
-    case EGL_WIDTH: *value=1280; break;
-    case EGL_HEIGHT: *value=720; break;
+    case EGL_WIDTH: *value=cordial_window_width(native_window); break;
+    case EGL_HEIGHT: *value=cordial_window_height(native_window); break;
     case EGL_CONFIG_ID: *value=1; break;
     case EGL_RENDER_BUFFER: *value=EGL_BACK_BUFFER; break;
     case EGL_SWAP_BEHAVIOR: *value=EGL_BUFFER_DESTROYED; break;

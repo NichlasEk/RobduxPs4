@@ -177,6 +177,7 @@ extern "C" {
 int cordial_egl_attach(FILE* log);
 int cordial_egl_detach(void);
 unsigned cordial_egl_presentations(void);
+/* Borrowed platform reference; starts the native backend lazily. */
 void* cordial_egl_native_window(void);
 void* cordial_egl_proc(const char* name);
 #ifdef __cplusplus

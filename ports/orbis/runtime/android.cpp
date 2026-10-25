@@ -1,4 +1,5 @@
 #include "android.h"
+#include "surface.h"
 #include <ziparchive/zip_archive.h>
 #include <zlib.h>
 #include <atomic>
@@ -149,6 +150,7 @@ Symbols android_symbols() {
 #undef ANDROID_SYMBOL
     };
     auto loopers=looper_symbols();symbols.insert(loopers.begin(),loopers.end());
+    auto windows=window_symbols();symbols.insert(windows.begin(),windows.end());
     return symbols;
 }
 }

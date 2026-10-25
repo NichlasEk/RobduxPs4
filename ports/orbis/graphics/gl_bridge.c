@@ -81,6 +81,10 @@ int cordial_gl_reset(void) {
     ps4glMakeCurrent(NULL);
     return 0;
 }
+int cordial_gl_geometry(int* width,int* height) {
+    if(!context || !display.ready || !width || !height)return 1;
+    *width=(int)display.width;*height=(int)display.height;return 0;
+}
 int cordial_gl_stop(void) {
     if (frames.state && ps4glFramePresent(&frames)) return 1;
     if (ps4glFrameDestroy(&frames)) return 2;

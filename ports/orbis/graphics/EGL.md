@@ -4,17 +4,20 @@ The optional Orbis graphics build implements the 17 EGL names imported by the
 inspected Android client. This is a bounded adapter to the existing native
 PS4GL owner, not a conformant EGL/GLES implementation.
 
-`eglInitialize` creates the native 1280x720 display, command owner and compiler.
+`eglInitialize`, or a platform request for its native window, creates the native
+1280x720 display, command owner and compiler.
 A single configuration describes RGBA8-sRGB FIFO images with D32/S8 depth and
 stencil, window rendering and interval clamping to 1. It reports a non-conformant
 config and no conformance bits. Config selection supports the represented
 attributes and explicit config ID selection; unsupported attributes fail.
 The default client version is ES1, which is refused; version 2 is accepted.
 
-One context and one window surface may exist. The surface currently accepts only
-an opaque token supplied by the native owner. **This token is not an Android
-ANativeWindow implementation.** Connecting Android/JNI surface objects to it is
-still required. Pbuffer creation, shared contexts, additional simultaneous
+One context and one window surface may exist. The surface accepts the opaque,
+reference-counted native window supplied by the platform owner. The subsequent
+[JNI Surface bridge](../runtime/WINDOW.md) connects Android window references to
+this object, retains it through deferred EGL deletion, and obtains query dimensions
+from the actual backend geometry. This is not a complete Android BufferQueue or
+activity integration. Pbuffer creation, shared contexts, additional simultaneous
 contexts/windows and ES3 contexts are refused. Config selection does not claim
 pbuffer support. The limited inherited shader/types/filter/depth capabilities
 also remain constraints on real client rendering.
@@ -53,11 +56,12 @@ deferred deletion, stale handle refusal, fresh context state and termination
 while current. A native worker checks wrong-thread refusal and error isolation.
 Two final runs pass. Omitting native presentation leaves the count at zero;
 omitting context reset fails guest case 120. Both controls are rejected.
-The ordinary GPU fixture still passes; all 16 host CTests pass. Host tests do
+At that original EGL increment the ordinary GPU fixture and all 16 host CTests passed. Host tests do
 not run this native EGL owner. Exact reports/hashes are in verification.json.
 
-The real-client diagnostic now registers EGL and GLES without eagerly creating
-a display. After registering the dependency-only OpenSLES library, the walk now reaches
-the unresolved **AMediaCodec_delete** function, before client constructors. This does not establish JNI bootstrap, Android window integration,
-audio, Roblox rendering, login/gameplay or physical PS4 behavior. Initialisation
+The real-client diagnostic registers EGL and GLES without eagerly creating a
+display. With the native-window provider added it reaches **fprintf**, before
+constructors. The standalone JNI/window probe runs two complete EGL/GPU cycles
+through its real Surface peer, but client JNI bootstrap, activity/window delivery,
+audio, Roblox rendering, login/gameplay and physical PS4 remain unverified. Initialisation
 failure recovery and general EGL conformance have not been validated.

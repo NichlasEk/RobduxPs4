@@ -605,8 +605,10 @@ presentations, deferred destruction and fresh-context state. Two final emulator
 runs pass; omitted-presentation and omitted-reset controls fail. Wrong-thread
 calls are refused and error slots are isolated. See [graphics/EGL.md](graphics/EGL.md)
 for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
-contexts/ES3, and no Android ANativeWindow bridge yet. The native client diagnostic
-now stops at the unresolved AMediaCodec_delete symbol before constructors; this is not a client start.
+contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
+connects native-window ownership and geometry to this EGL owner; its standalone
+fixture renders through two complete EGL cycles. The native client diagnostic
+now stops at fprintf before constructors; this is not a client start.
 
 The inspected APK has no static OpenSLES imports. Its dependency is discoverable
 but exports no audio functions: slCreateEngine lookup must fail. This advances

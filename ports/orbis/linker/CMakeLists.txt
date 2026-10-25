@@ -213,10 +213,10 @@ else()
 endif()
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
-add_library(cordial_android STATIC ../runtime/android.cpp ../runtime/looper.cpp)
+add_library(cordial_android STATIC ../runtime/android.cpp ../runtime/looper.cpp ../runtime/surface.cpp)
 target_compile_definitions(cordial_android PRIVATE _GNU_SOURCE)
 target_include_directories(cordial_android PRIVATE "${_overlay}/core/libziparchive/include" "${_overlay}/core/base/include")
-target_link_libraries(cordial_android PRIVATE ZLIB::ZLIB cordial_guest_mutex)
+target_link_libraries(cordial_android PRIVATE ZLIB::ZLIB cordial_guest_mutex cordial_window jnivm)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_android PRIVATE CORDIAL_ORBIS=1)
   target_include_directories(cordial_android PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -591,4 +591,28 @@ else()
   target_link_libraries(looper_probe PRIVATE Threads::Threads m)
   add_test(NAME android_looper COMMAND looper_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_looper_guest.so")
   set_tests_properties(android_looper PROPERTIES TIMEOUT 20)
+endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_window_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -fno-exceptions -fno-rtti -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/window_guest.cpp"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libandroid.so"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_window_guest.so"
+  DEPENDS ../runtime/window_guest.cpp VERBATIM)
+add_custom_target(window_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_window_guest.so")
+add_executable(window_probe ../runtime/window_probe.cpp)
+target_compile_definitions(window_probe PRIVATE _GNU_SOURCE)
+add_dependencies(window_probe window_guest)
+target_link_libraries(window_probe PRIVATE cordial_android cordial_window jnivm linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(window_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(window_probe PRIVATE c++ c++abi m)
+  orbis_executable(window_probe)
+else()
+  target_link_libraries(window_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_native_window COMMAND window_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_window_guest.so")
+  set_tests_properties(android_native_window PROPERTIES TIMEOUT 20)
 endif()

@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android looper and native readiness (latest increment)
+## Android native window, JNI Surface and EGL (latest increment)
+
+The Android provider now implements native-window ownership and geometry through
+an actual libjnivm android/view/Surface peer. fromSurface acquires a native
+reference; Java release and reference destruction release the peer. EGL window
+surfaces hold references through deferred deletion, and platform detach refuses
+outstanding Android references. Dimensions come from the native display backend.
+The NDK/PS4 fixture performs two EGL/GPU cycles and four presentations through the
+JNI-returned window. See ports/orbis/runtime/WINDOW.md and verification.json
+`window` for scope, controls and exact reports. Verification: 29/29 host tests,
+20 repeated host window tests, 20 native emulator probes plus an identical-artifact
+window/GPU repeat, Cargo release build and 1885 passing Rust tests (38 ignored).
+All emulator groups were cleaned up.
+
+The client diagnostic now stops at `fprintf`, before constructors. Next extend
+the existing guest stdio provider with verified formatted output through its
+opaque FILE ownership and Android/native varargs ABI. Client activity/Surface
+bootstrap, JNI_OnLoad, login/gameplay and physical PS4 remain unverified.
+
+## Android looper and native readiness
 
 The Android provider now implements prepare/forThread/acquire/release/addFd/
 removeFd/wake/pollOnce using per-thread ownership, native pipe wakeups and poll.
@@ -26,9 +45,9 @@ Verification: 28/28 host tests; ten repeats of each new host probe; 19 native
 probes plus identical-artifact repeats of both new probes; Cargo release build
 and 1885 passing Rust tests (38 ignored). All emulator groups were cleaned up.
 
-The client diagnostic now stops at `ANativeWindow_release`, before constructors.
-Next connect real native-window ownership/dimensions to the existing graphics/WSI
-provider, then Android/JNI activity integration. Roblox has not started, logged in
+At that increment the client diagnostic stopped at `ANativeWindow_release`.
+The subsequent JNI Surface/window bridge above resolves that import; actual
+client activity integration remains ahead. Roblox has not started, logged in
 or played; physical PS4 is still unverified. The Android event loop is not yet
 connected to application/window events, input or rendering.
 

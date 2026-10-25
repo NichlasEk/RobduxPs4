@@ -86,6 +86,8 @@ else()
   add_test(NAME jni_roundtrip COMMAND jni_probe)
 endif()
 
+add_library(cordial_window STATIC runtime/window.cpp)
+
 if(CORDIAL_LINKER_AUDIT)
   add_subdirectory(linker)
 endif()

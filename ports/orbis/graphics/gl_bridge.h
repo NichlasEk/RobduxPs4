@@ -5,6 +5,7 @@ extern "C" {
 #endif
 int cordial_gl_start(FILE* log);
 int cordial_gl_stop(void);
+int cordial_gl_geometry(int* width,int* height);
 int cordial_gl_bind(int active);
 int cordial_gl_reset(void);
 int cordial_gl_present(void);

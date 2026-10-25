@@ -174,7 +174,9 @@ See [EGL.md](EGL.md) for the bounded native display/context/window lifecycle,
 NDK GPU tests, negative controls and unsupported features. The current client
 diagnostic registers EGL/GLES and a dependency-only OpenSLES library, then
 refuses close during relocation, before constructors.
-The EGL native-window token has not yet been connected to Android/JNI surfaces.
+The [native-window/JNI Surface bridge](../runtime/WINDOW.md) now connects window
+references to the EGL owner and has two-cycle emulator GPU evidence. Client
+activity delivery and physical-console behavior remain unverified.
 
 
 ## GitHub refresh and remaining feature map (2026-10-25)
