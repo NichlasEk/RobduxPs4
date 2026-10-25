@@ -608,7 +608,7 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at sched_yield before constructors, after the
+now stops at __fread_chk before constructors, after the
 [formatted-output](runtime/FORMATTED.md), [removal](runtime/REMOVE.md) and
 [numeric](runtime/NUMBERS.md) adapters; this is not a client start.
 
@@ -677,3 +677,7 @@ proof, which is still unavailable. Current reports are in verification.json.
 Detached pthread creation and parent/self detach now use the native thread
 implementation. [DETACH.md](runtime/DETACH.md) describes the real-state checks,
 TLS destructor fixture and the requirement to retain code while it is executing.
+
+Native scheduler yield and the Android-compatible default BSD PRNG are covered
+by [SCHEDULER.md](runtime/SCHEDULER.md) and [RANDOM.md](runtime/RANDOM.md).
+The client now reaches fortified stdio imports; it still has not started.

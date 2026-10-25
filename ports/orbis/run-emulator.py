@@ -81,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -145,6 +145,12 @@ def main():
     if args.probe == "error_strings_probe":
         cases = [("error_strings_probe", build / "linker/error_strings_probe/eboot.bin", "cordial-error-strings-probe.log",
                   "PASS Android strerror/POSIX/GNU bounds/unknown errors/four thread buffers; native errno isolated")]
+    if args.probe == "random_probe":
+        cases = [("random_probe", build / "linker/random_probe/eboot.bin", "cordial-random-probe.log",
+                  "PASS Android rand/random reference sequences, seed boundaries and four-thread shared state; native errno isolated")]
+    if args.probe == "scheduler_probe":
+        cases = [("scheduler_probe", build / "linker/scheduler_probe/eboot.bin", "cordial-scheduler-probe.log",
+                  "PASS Android sched_yield invokes native backend 1024 times across four threads; no fairness claim")]
     if args.probe == "detach_probe":
         cases = [("detach_probe", build / "linker/detach_probe/eboot.bin", "cordial-detach-probe.log",
                   "PASS Android parent/self/attribute detach, native state and TLS destructors; DSO retained")]
@@ -228,6 +234,10 @@ def main():
                 (stage / "fd-readonly").write_text("exact EBADF test\n")
         if name == "error_strings_probe":
             shutil.copy2(build / "linker/libcordial_error_strings_guest.so", stage)
+        if name == "random_probe":
+            shutil.copy2(build / "linker/libcordial_random_guest.so", stage)
+        if name == "scheduler_probe":
+            shutil.copy2(build / "linker/libcordial_scheduler_guest.so", stage)
         if name == "detach_probe":
             shutil.copy2(build / "linker/libcordial_detach_guest.so", stage)
         if name == "clocks_probe":

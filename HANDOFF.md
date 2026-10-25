@@ -13,7 +13,38 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Detached pthreads (latest increment)
+## Scheduler yield and Android PRNG (latest increment)
+
+sched_yield now calls native scePthreadYield on Orbis and adapts host sched_yield
+errors. The Orbis function is void; its return register is not a status. The NDK
+probe counts 1,024 real native calls from four workers and preserves errno.
+A success-only no-op adapter fails the independent call count.
+
+rand/srand/random/srandom share a synchronized default BSD 31-word engine matching
+Android's public implementation. The unmodified BSD reference is retained with
+its license and compiled separately to generate independent golden vectors:
+128 unseeded values and 128 values for eight boundary seeds through both aliases.
+A four-worker multiset check covers 1,024 shared draws. Mapping seed zero to one
+fails the control. No cryptographic, initstate/setstate or fairness claims.
+See ports/orbis/runtime/SCHEDULER.md, RANDOM.md and verification.json
+`scheduler_and_random` for exact scope and reports. Verification: 40 host tests,
+20 repetitions each of scheduler/random, 27 native emulator probes plus both
+new probes repeated with identical artifacts, Cargo release build and 1885
+passing Rust tests (38 ignored).
+
+The client now refuses __fread_chk before constructors; __fwrite_chk is also an
+actual import. Next implement fortified stdio counts and bounds without losing
+Android's error distinction. Pinned AOSP fortify.cpp delegates multiplication
+overflow to fread/fwrite, which in libc/stdio/stdio.cpp return zero, set EOVERFLOW
+and set the stream error flag. A non-overflowing request above compiler-known
+buffer capacity aborts. The current plain stream adapters do not yet supply this
+overflow policy. Local public reference files are build/reference-fortify.cpp
+and build/reference-stdio.cpp. Do not forward overflow into native unchecked I/O.
+The installed SDK archive exports __fseterr, flockfile and funlockfile; audit
+__fseterr before using it to set the native stream flag under its lock.
+No client startup, constructors, JNI_OnLoad, login/gameplay or physical PS4 proof.
+
+## Detached pthreads (previous increment)
 
 pthread_detach now calls the native thread implementation. Detached creation
 attributes are supported and attr_getdetachstate reads native state with Android
@@ -31,12 +62,8 @@ and two identical-artifact detach repeats; Cargo release build and 1885 passing
 Rust tests (38 ignored). See ports/orbis/runtime/DETACH.md and verification.json
 `detached_threads` for exact reports and hashes.
 
-The actual client now refuses sched_yield before constructors. Next provide a
-real native scheduler yield and continue import-driven bring-up. The installed
-SDK sched_yield.lo has no symbols/code; scePthreadYield is declared void and
-the pinned emulator implements it with std::this_thread::yield. Audit that ABI
-and use an actual native call, not an unconditional success export. No client
-startup, JNI_OnLoad, login/gameplay or physical PS4 proof yet.
+At this previous increment the client refused sched_yield. The scheduler/PRNG
+increment above advances relocation to __fread_chk.
 
 ## Android clocks and error strings (previous increment)
 
@@ -1398,7 +1425,8 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Extend scheduling/signal APIs, starting with sched_yield. Guest detached
+1. Implement __fread_chk/__fwrite_chk and the plain stdio overflow policy.
+   Continue remaining scheduling/signal APIs as actual imports require. Guest detached
    threads now have NDK/native-state tests; arbitrary concurrent DSO unload
    and physical thread reclamation remain unverified.
 2. Extend the shared pthread/libm tables into full libc/libm/Android providers.

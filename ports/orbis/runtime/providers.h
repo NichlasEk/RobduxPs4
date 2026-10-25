@@ -7,6 +7,8 @@ Symbols pthread_symbols();
 Symbols libc_symbols();
 Symbols number_symbols();
 Symbols clock_symbols();
+Symbols scheduler_symbols();
+Symbols random_symbols();
 Symbols error_string_symbols();
 Symbols calendar_symbols();
 Symbols stack_symbols();

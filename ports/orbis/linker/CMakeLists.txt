@@ -152,7 +152,7 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/numbers.cpp ../runtime/clocks.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/numbers.cpp ../runtime/clocks.cpp ../runtime/scheduler.cpp ../runtime/random.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_loader_io)
 if(CORDIAL_ORBIS)
@@ -755,4 +755,53 @@ else()
   target_link_libraries(detach_probe PRIVATE Threads::Threads m)
   add_test(NAME android_detach COMMAND detach_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_detach_guest.so")
   set_tests_properties(android_detach PROPERTIES TIMEOUT 20)
+endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scheduler_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/scheduler_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scheduler_guest.so"
+  DEPENDS ../runtime/scheduler_guest.c VERBATIM)
+add_custom_target(scheduler_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scheduler_guest.so")
+add_executable(scheduler_probe ../runtime/scheduler_probe.cpp)
+target_compile_definitions(scheduler_probe PRIVATE _GNU_SOURCE)
+add_dependencies(scheduler_probe scheduler_guest)
+target_link_libraries(scheduler_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(scheduler_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(scheduler_probe PRIVATE c++ c++abi m)
+  target_link_options(scheduler_probe PRIVATE "-Wl,--wrap=scePthreadYield")
+  orbis_executable(scheduler_probe)
+else()
+  target_link_options(scheduler_probe PRIVATE "-Wl,--wrap=sched_yield")
+  target_link_libraries(scheduler_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_scheduler COMMAND scheduler_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scheduler_guest.so")
+  set_tests_properties(android_scheduler PROPERTIES TIMEOUT 20)
+endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_random_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/random_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_random_guest.so"
+  DEPENDS ../runtime/random_guest.c ../third_party/bionic/random_vectors.inc VERBATIM)
+add_custom_target(random_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_random_guest.so")
+add_executable(random_probe ../runtime/random_probe.cpp)
+target_compile_definitions(random_probe PRIVATE _GNU_SOURCE)
+add_dependencies(random_probe random_guest)
+target_link_libraries(random_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(random_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(random_probe PRIVATE c++ c++abi m)
+  orbis_executable(random_probe)
+else()
+  target_link_libraries(random_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_random COMMAND random_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_random_guest.so")
+  add_test(NAME android_random_vectors COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/generate-random-vectors.py" "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/random.c" "${CLANG}" "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/random_vectors.inc" --check)
+  set_tests_properties(android_random android_random_vectors PROPERTIES TIMEOUT 20)
 endif()

@@ -117,7 +117,7 @@ remain unimplemented. Base-provider name inventory (without stdio/native graphic
 is now 136 matched / 440 missing. No client constructors have run.
 
 Current relocation checkpoint (2026-10-26): the native diagnostic refuses
-sched_yield after clock/error-string and detached-thread providers were added.
+__fread_chk after scheduler-yield and Android PRNG providers were added.
 The client has not run constructors or JNI_OnLoad. See HANDOFF.md and
 verification.json for the current test reports; numerical inventories above
 record earlier milestones, not current coverage.
