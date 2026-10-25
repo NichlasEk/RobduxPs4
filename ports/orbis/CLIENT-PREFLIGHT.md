@@ -40,7 +40,9 @@ startup requirement for this exact client.
 The next runtime boundary is Bionic-to-Orbis ABI conversion and Android APIs.
 The existing Rust pthread bridge targets glibc; equal type sizes cannot establish
 compatible initialisers or object layouts on Orbis. The loader's own host mutex
-and LLVM emutls tests do not exercise guest Bionic pthread objects. Graphics needs
+and LLVM emutls tests do not exercise guest Bionic pthread objects. A separate
+NDK-compiled fixture now validates a small guest mutex adapter; the remaining
+pthread operations and actual client integration are still missing. Graphics needs
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 

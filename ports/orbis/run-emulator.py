@@ -20,7 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -41,6 +41,8 @@ def main():
          "PASS Android ELF load/relocations/constructor/call/unload"),
         ("tls_probe", build / "linker/tls_probe/eboot.bin", "cordial-tls-probe.log",
          "PASS emulated TLS initial/zero/alignment/thread isolation"),
+        ("mutex_probe", build / "linker/mutex_probe/eboot.bin", "cordial-mutex-probe.log",
+         "PASS Bionic mutex types/errno/canaries/4000 increments"),
     ]
     for name, binary, log_name, marker in cases:
         if args.probe and args.probe != name:
@@ -52,6 +54,8 @@ def main():
         if name == "loader_probe":
             fixture = "libcordial_guest_android.so" if args.loader_fixture == "android" else "libcordial_guest.so"
             shutil.copy2(build / "linker" / fixture, stage / "libcordial_guest.so")
+        if name == "mutex_probe":
+            shutil.copy2(build / "linker/libcordial_mutex_guest.so", stage)
         if name == "tls_probe":
             for mode in ("emulated", "native"):
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)

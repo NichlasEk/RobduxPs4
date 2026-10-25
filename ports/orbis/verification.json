@@ -65,19 +65,29 @@
     "build/orbis-loader/linker/libcordial_guest_android.so": {
       "sha256": "808874aa68ac3ca471d7f84ad42939064d6a997e495562252d3ccaaa2e8df414",
       "bytes": 3448
+    },
+    "build/orbis-loader/linker/mutex_probe/eboot.bin": {
+      "sha256": "96ad7fe526341bb270871ce2c59796d33820b9ae445f89865f0982990473a996",
+      "bytes": 1907600
+    },
+    "build/orbis-loader/linker/libcordial_mutex_guest.so": {
+      "sha256": "d71442c68d0c95c0d5805f133612ad9988f41a6c7e97c477fade5957edc70aab",
+      "bytes": 5400
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-yy3l8ztt/results.json",
     "build/orbis-loader/emulator-runs/run-81lghp0x/results.json",
-    "build/orbis-loader/emulator-runs/run-eg90mlbr/results.json"
+    "build/orbis-loader/emulator-runs/run-eg90mlbr/results.json",
+    "build/orbis-loader/emulator-runs/run-mjlli6y2/results.json",
+    "build/orbis-loader/emulator-runs/run-h4cxwfcb/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
     "imported_constructor_callback": true,
     "same_thread_dlsym_reentry": true,
     "lock_errors_checked": true,
-    "host_ctests_passed": 7,
+    "host_ctests_passed": 8,
     "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
     "concurrent_dlsym_tested": true,
     "per_thread_dlerror_tested": true,
@@ -99,5 +109,20 @@
     "concurrent_workers": 4,
     "update_rounds_per_worker": 1000,
     "distinct_live_addresses": true
+  },
+  "guest_mutex_checks": {
+    "ndk_types": true,
+    "mutex_bytes": 40,
+    "mutex_alignment": 4,
+    "attribute_bytes": 8,
+    "normal_recursive_errorcheck": true,
+    "guest_errno_translation": true,
+    "wrong_owner_unlock_rejected": true,
+    "canaries": true,
+    "concurrent_workers": 4,
+    "increments": 4000,
+    "concurrent_lazy_init": true,
+    "general_dso_cleanup": false,
+    "registered_for_roblox": false
   }
 }

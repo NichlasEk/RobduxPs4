@@ -3,7 +3,7 @@
 ## Current state
 
 Native Orbis port started in `ports/orbis/`. This is **not yet a Roblox client or
-an installable game PKG**. The current milestone is four standalone PS4 probes,
+an installable game PKG**. The current milestone is five standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.
@@ -53,6 +53,24 @@ and `emulator_exit: -15`; that is supervised cleanup, not a clean emulator exit.
 This emulator also calls unresolved `_fcntl` and `writev` stubs during the loader
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
+
+## Guest mutex milestone (latest)
+
+- `runtime/mutex.cpp` adapts Bionic normal/recursive/errorcheck mutexes and
+  mutex attributes using a synchronised host-side table, never pointer storage
+  inside the guest's only 4-byte-aligned object. Android type/error numbers are
+  converted explicitly. Unsupported process-shared initialisers are refused.
+- The Android NDK-compiled fixture checks busy trylock, recursive depth,
+  EDEADLK/EPERM, wrong-owner unlock, explicit attributes, canaries and 4,000
+  increments with four workers. A distinct static mutex is first used by those
+  concurrent workers. All fixture mutexes are destroyed before guest unload.
+- Eight host CTests pass in build/mutex-host-test.log. The mutex eboot passes
+  in build/orbis-loader/emulator-runs/run-mjlli6y2/results.json; verification.json
+  records the repeat run and artifact hashes as well.
+- Android headers are a new configurable build dependency:
+  CORDIAL_ANDROID_SYSROOT (default /opt/android-ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot).
+- Native host mutex tests, guest mutex tests and actual client runtime remain
+  separate. No Roblox constructor or gameplay has been executed.
 
 ## Earlier TLS milestone
 
@@ -125,9 +143,10 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Implement and test Bionic-to-Orbis pthread ABI conversion. The downloaded
-   client imports pthread keys/once/mutexes/conditions/attributes; existing probes
-   exercise host pthreads, not guest Bionic objects. Do not forward based on size.
+1. Extend Bionic-to-Orbis pthread conversion beyond mutexes: conditions,
+   thread creation/attributes, keys/once, plus unload lifecycle. The new guest
+   mutex adapter is tested against NDK types but only registered in its probe.
+   Do not forward the remaining interfaces based on matching size.
 2. Define explicit libc/libm/Android symbol providers. The inspected client needs
    576 symbols and ten libraries; none of the synthetic virtual libraries is a
    substitute for these. Preserve unresolved-symbol errors rather than success stubs.

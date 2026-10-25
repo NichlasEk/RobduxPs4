@@ -134,3 +134,40 @@ if(NOT CORDIAL_ORBIS)
     message(STATUS "pyelftools unavailable: ELF preflight test omitted")
   endif()
 endif()
+
+set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+  CACHE PATH "Android NDK sysroot for real Bionic ABI fixtures")
+if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
+  message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
+endif()
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_guest_mutex PRIVATE CORDIAL_ORBIS=1)
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/link-stubs"
+  COMMAND "${CLANG}" --target=x86_64-linux-android23 -fuse-ld=lld -fPIC -shared -nostdlib
+    -Wl,-soname,libcordial_mutex.so "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mutex_imports.c"
+    -o "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so"
+  DEPENDS ../runtime/mutex_imports.c VERBATIM)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android23 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -shared -nostdlib -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mutex_guest.c"
+    "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_mutex -Wl,--no-undefined
+    -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so"
+  DEPENDS ../runtime/mutex_guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so" VERBATIM)
+add_custom_target(mutex_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so")
+add_executable(mutex_probe ../runtime/mutex_probe.cpp)
+add_dependencies(mutex_probe mutex_guest)
+target_compile_definitions(mutex_probe PRIVATE _GNU_SOURCE)
+target_link_libraries(mutex_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(mutex_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(mutex_probe PRIVATE c++ c++abi m)
+  orbis_executable(mutex_probe)
+else()
+  target_link_libraries(mutex_probe PRIVATE Threads::Threads)
+  add_test(NAME bionic_mutex COMMAND mutex_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so")
+  set_tests_properties(bionic_mutex PROPERTIES TIMEOUT 20)
+endif()

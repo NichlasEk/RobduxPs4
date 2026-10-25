@@ -1,7 +1,7 @@
 # Orbis bring-up
 
 This directory starts a native PS4 port of Cordial. It builds standalone memory,
-JNI, Android ELF-loader and TLS probes with OpenOrbis. It does **not** build a playable
+JNI, Android ELF-loader, TLS and guest mutex probes with OpenOrbis. It does **not** build a playable
 Roblox client, initialise the Android framework, render a game, or sign in.
 No Roblox binary, APK or account data is included.
 
@@ -37,6 +37,12 @@ cmake -S ports/orbis -B build/orbis-loader -G Ninja \
 cmake --build build/orbis-loader -j 4
 ```
 
+The guest mutex fixture also requires an Android NDK sysroot (headers only).
+Set `-DCORDIAL_ANDROID_SYSROOT=/path/to/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot`
+if it is not under `/opt/android-ndk`. The fixture uses the real Android pthread
+layout and errno definitions. It disables stack protection only for this own
+minimal guest, which has no libc stack-canary runtime; no Roblox binary is changed.
+
 The zlib paths are local dependency locations, not downloaded or vendored inputs.
 Do not substitute a Linux `libz.a`. Without `CORDIAL_LINKER_AUDIT`, only the VM
 and JNI probes build and zlib is not needed. Upstream submodules stay pristine;
@@ -48,12 +54,13 @@ patched overlays are created inside the build directory.
 | `jni_probe/eboot.bin` | Cordial's pinned libjnivm: strings, arrays, local references |
 | `linker/loader_probe/eboot.bin` | Bionic loader initialisation, symbols, missing-symbol errors, synthetic ELF |
 | `linker/libcordial_guest.so` | Own Android x86-64 ELF with RELR and an ELF constructor |
+| `linker/mutex_probe/eboot.bin` | Android NDK mutex types/errno/canaries and concurrent increments |
 | `linker/tls_probe/eboot.bin` | Missing runtime/native TLS rejection, emulated TLS values/alignment, thread isolation and reload |
 | `linker/libcordial_tls_{emulated,native}.so` | Same C fixture compiled with explicit emulated/native TLS |
 
 These are diagnostic eboots, not installable PKGs. The ELF test needs
 `libcordial_guest.so` next to its eboot. Logs are written to
-`/data/cordial-{vm,jni,loader,tls}-probe.log` in the guest. The TLS probe needs both
+`/data/cordial-{vm,jni,loader,tls,mutex}-probe.log` in the guest. The TLS probe needs both
 TLS fixture libraries beside its eboot; never stage the link-stubs directory.
 
 ## Emulator check
@@ -161,3 +168,20 @@ covers that encoding independently of the RELR fixture. Run it with:
 python3 ports/orbis/run-emulator.py --probe loader_probe --loader-fixture android \
   --emulator /path/to/shadps4
 ```
+
+## Bionic mutex adapter
+
+`runtime/mutex.cpp` implements the private x86-64 Bionic mutex/attribute calls
+used by `mutex_probe`. Guest objects key a host-side table; no native pointer is
+stored inside their 4-byte-aligned storage. Static normal/recursive/errorcheck
+initialisers are resolved lazily with synchronised table creation. Type numbers
+and returned errors are translated explicitly. Process-shared initialisers and
+unsupported attributes are refused. Matching object sizes is not ABI compatibility.
+
+The NDK-compiled guest tests trylock busy, recursive acquisition, EDEADLK/EPERM,
+wrong-owner unlock, explicit attributes, adjacent canaries and four simultaneous
+workers incrementing a counter 4,000 times. This covers concurrent first use of
+a separate static mutex. The fixture explicitly destroys all guest mutexes before
+unload. General DSO-unload cleanup, robust/process-shared/timed mutexes, condition
+variables, thread creation/attributes and the rest of Bionic pthread remain work.
+The adapter is only registered in this probe; it is not a complete libc provider.
