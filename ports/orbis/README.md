@@ -608,7 +608,7 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at clock_gettime before constructors, after the
+now stops at pthread_detach before constructors, after the
 [formatted-output](runtime/FORMATTED.md), [removal](runtime/REMOVE.md) and
 [numeric](runtime/NUMBERS.md) adapters; this is not a client start.
 
@@ -667,3 +667,9 @@ is checked as sixteen aligned network-order bytes; it adds no socket support.
 
 The global stack-protector guard, compiler-generated corruption test and native
 termination/entropy limitations are documented in [STACK.md](runtime/STACK.md).
+
+Android clocks and error strings are described in [CLOCKS.md](runtime/CLOCKS.md)
+and [ERROR_STRINGS.md](runtime/ERROR_STRINGS.md). These providers cover six clock
+IDs, five time/sleep exports and four error-text exports. Unsupported suspend/raw
+clocks remain explicit errors. Emulator validation is separate from physical PS4
+proof, which is still unavailable. Current reports are in verification.json.

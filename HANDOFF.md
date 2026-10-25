@@ -1,4 +1,4 @@
-# Cordial / RobduxPs4 — 2026-10-25
+# Cordial / RobduxPs4 — 2026-10-26
 
 ## Current state
 
@@ -13,7 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Removal, numeric conversion and fatal/process imports (latest increment)
+## Android clocks and error strings (latest increment)
+
+Five clock/sleep exports now translate Android IDs, time structures and errno.
+Realtime, monotonic, coarse and process/thread CPU clocks are covered; RAW,
+BOOTTIME, alarm and TAI clocks explicitly fail. The independent Linux emulator
+patch corrects PROF to include both user and system CPU and supports CPU clock
+resolution. Physical Orbis CPU semantics remain INFERRED from FreeBSD's contract.
+Host signal interruption is tested; physical console signal delivery is not.
+
+Four strerror exports implement Android numeric messages, POSIX/GNU return rules,
+bounded writes and per-thread unknown-message storage. The public AOSP error table
+is pinned with its BSD license and regenerated against Android headers.
+
+Verification: 36 host tests; ten repeats each of clock/error-string fixtures;
+24 native emulator probes plus repeats of both new probes; Cargo release build
+and 1885 passing workspace tests (38 ignored). Deliberately wrong monotonic IDs, shared message storage,
+and GNU static-message returns fail. The same final clock artifact fails with
+the pre-clock emulator. See ports/orbis/runtime/CLOCKS.md, ERROR_STRINGS.md and
+ports/orbis/verification.json `time_and_error_strings` for exact evidence.
+
+The actual private client now refuses pthread_detach before constructors.
+Next audit pthread thread-handle ownership and implement detach with real native
+lifetime semantics. No JNI_OnLoad, login/gameplay or physical PS4 execution has
+been demonstrated. This remains a port in progress, not an installable game.
+
+## Removal, numeric conversion and fatal/process imports (previous increment)
 
 The libc provider now implements remove with the native path/errno policy and
 an EPERM/EISDIR directory retry guarded by no-follow lstat. NDK tests remove
@@ -40,16 +65,9 @@ integer-ERANGE and same-artifact prepatch-emulator controls fail. See
 ports/orbis/runtime/REMOVE.md, NUMBERS.md, ATFORK.md and verification.json
 `removal_numbers_process` for precise scope and evidence.
 
-Client relocation progressed through remove, atoi, system, abort and __assert;
-it now refuses clock_gettime before constructors. Next implement Android clock
-IDs and timespec/errno semantics using verified Orbis clocks. The SDK's
-CLOCK_MONOTONIC constant cannot be forwarded blindly (see looper_backend_probe's
-sceKernelGetProcessTime timing source). In the pinned emulator time.cpp/h,
-Orbis 0 is realtime, 4 monotonic, 14 thread CPU; 15 PROCTIME uses elapsed
-process time, not CPU time. Do not map Android process CPU time to 15. VIRTUAL
-and PROF currently use host user/system rusage separately; audit their actual
-Orbis semantics before choosing a CPU mapping. No JNI_OnLoad, login/gameplay or
-physical PS4 execution has been demonstrated.
+At this earlier increment relocation progressed through remove, atoi, system,
+abort and __assert to clock_gettime. The current clock/error-string increment
+above advances it to pthread_detach.
 
 ## Android formatted output
 

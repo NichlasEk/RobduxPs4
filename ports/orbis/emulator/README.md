@@ -96,3 +96,11 @@ longer terminate the emulator for a file used as an intermediate directory.
 ENOTDIR is mapped explicitly. Null/empty path checks precede strlen. The previous
 executable is retained as build/emulator-fd-build/shadps4-before-remove-path-errors.
 See [REMOVE.md](../runtime/REMOVE.md) for the NDK tests and same-artifact control.
+
+## Linux CPU clocks
+
+PROF now uses CLOCK_PROCESS_CPUTIME_ID (user plus system CPU). getres handles
+process/thread CPU clocks and returns EINVAL for unknown IDs instead of aborting.
+The pre-change binary is retained as shadps4-before-clocks. The same final clock
+probe fails there and passes with this patch. Windows is unchanged and unverified;
+physical Orbis CPU semantics remain inferred. See ../runtime/CLOCKS.md.

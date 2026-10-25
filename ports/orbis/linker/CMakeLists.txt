@@ -152,7 +152,7 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/numbers.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/numbers.cpp ../runtime/clocks.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_loader_io)
 if(CORDIAL_ORBIS)
@@ -683,4 +683,53 @@ else()
   target_link_libraries(numbers_probe PRIVATE Threads::Threads m)
   add_test(NAME android_numeric_conversion COMMAND numbers_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so")
   set_tests_properties(android_numeric_conversion PROPERTIES TIMEOUT 20)
+endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_clocks_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/clocks_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_clocks_guest.so"
+  DEPENDS ../runtime/clocks_guest.c VERBATIM)
+add_custom_target(clocks_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_clocks_guest.so")
+add_executable(clocks_probe ../runtime/clocks_probe.cpp)
+target_compile_definitions(clocks_probe PRIVATE _GNU_SOURCE)
+add_dependencies(clocks_probe clocks_guest)
+target_link_libraries(clocks_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(clocks_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(clocks_probe PRIVATE c++ c++abi m)
+  orbis_executable(clocks_probe)
+else()
+  target_link_libraries(clocks_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_clocks COMMAND clocks_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_clocks_guest.so")
+  set_tests_properties(android_clocks PROPERTIES TIMEOUT 20)
+endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_error_strings_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/error_strings_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_error_strings_guest.so"
+  DEPENDS ../runtime/error_strings_guest.c VERBATIM)
+add_custom_target(error_strings_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_error_strings_guest.so")
+add_executable(error_strings_probe ../runtime/error_strings_probe.cpp)
+target_compile_definitions(error_strings_probe PRIVATE _GNU_SOURCE)
+add_dependencies(error_strings_probe error_strings_guest)
+target_link_libraries(error_strings_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(error_strings_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(error_strings_probe PRIVATE c++ c++abi m)
+  orbis_executable(error_strings_probe)
+else()
+  target_link_libraries(error_strings_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_error_strings COMMAND error_strings_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_error_strings_guest.so")
+  add_test(NAME android_error_table COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/generate-error-strings.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/bionic_errdefs.h" "${CLANG}" "${CORDIAL_ANDROID_SYSROOT}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/error_strings.inc" --check)
+  set_tests_properties(android_error_strings android_error_table PROPERTIES TIMEOUT 20)
 endif()
