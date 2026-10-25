@@ -55,7 +55,27 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Legacy Android standard streams (latest)
+## Android nonlocal jumps (latest)
+
+The shared jump provider implements setjmp/_setjmp/sigsetjmp and the three
+longjmp variants with an original x86-64 register boundary. Android's 88-byte
+jmp_buf holds registers, caller stack/PC, mask flag and 16 native mask bytes;
+no native SDK jmp_buf is copied into guest storage. See runtime/JUMPS.md under
+ports/orbis. Mask failures or unrepresentable native mask tails fail closed.
+
+NDK guests verify deep/nested jumps, zero/positive/negative values, canaries,
+errno, six callee-saved registers and saved/unsaved masks. Native mask readback
+passes independently. Two final emulator jump runs pass; separate disabled-R14
+and disabled-mask controls fail. Host CTest has 21 passing tests. Signal delivery,
+Android signal-number translation, concurrent jumping threads and physical PS4
+remain unverified. No pthread_sigmask guest export was added.
+
+The official client's relocation now refuses **atan**, after passing longjmp.
+No constructors, JNI_OnLoad, login or gameplay ran. Next: expand the missing
+trigonometric libm surface with Android ABI, errno and floating-point tests;
+then continue the measured loader walk. Exact report hashes are in verification.json.
+
+## Legacy Android standard streams (previous milestone)
 
 The libc stdio provider now exposes __sF as three 152-byte, aligned opaque
 identities, shared with the API23+ stdin/stdout/stderr pointer slots. Every

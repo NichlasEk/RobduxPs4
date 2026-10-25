@@ -63,8 +63,9 @@ probes are revalidated with current hashes in verification.json. Host CTest has
 17 passing tests. The runner checkpoints measured results atomically after each
 probe; a partial report lists requested probes and is not marked completed.
 
-The current native client diagnostic gets past __sF and refuses longjmp during
-relocation. Constructors, JNI_OnLoad, login and gameplay have not run.
+The legacy-stdio milestone got past __sF and refused longjmp during
+relocation. The later jump provider now reaches atan; see JUMPS.md. Constructors,
+JNI_OnLoad, login and gameplay have not run.
 
 ## Legacy and modern stream validation
 

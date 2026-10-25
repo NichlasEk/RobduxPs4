@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -72,6 +72,12 @@ def main():
     if args.probe == "shader_probe":
         cases = [("shader_probe", build / "graphics/shader_probe/eboot.bin", "cordial-shader-probe.log",
                   "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested")]
+    if args.probe == "jump_probe":
+        cases = [("jump_probe", build / "linker/jump_probe/eboot.bin", "cordial-jump-probe.log",
+                  "PASS NDK jumps/registers/stack/values/canaries/mask save and no-save; client NOT started")]
+    if args.probe == "signal_probe":
+        cases = [("signal_probe", build / "linker/signal_probe/eboot.bin", "cordial-signal-probe.log",
+                  "PASS native signal mask query/block/readback/restore; no signal delivered")]
     if args.probe == "codec_probe":
         cases = [("codec_probe", build / "codec/codec_probe/eboot.bin", "cordial-codec-probe.log",
                   "PASS NDK MediaCodec H264 exact YUV/PTS/EOS/flush/restart; client NOT started")]
@@ -115,6 +121,8 @@ def main():
             shutil.copy2(args.client_apk.resolve(strict=True), stage / "assets.apk")
             subprocess.run([sys.executable, str(Path(__file__).parent / "runtime/asset-manifest.py"),
                             str(stage / "assets.apk"), str(stage / "assets.manifest")], check=True)
+        if name == "jump_probe":
+            shutil.copy2(build / "linker/libcordial_jump_guest.so", stage)
         if name == "stdio_probe":
             shutil.copy2(build / "linker/libcordial_stdio_guest.so", stage)
             shutil.copy2(build / "linker/libcordial_stdio_legacy_guest.so", stage)

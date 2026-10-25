@@ -1,5 +1,6 @@
 #include <mcpelauncher/linker.h>
 #include "../runtime/providers.h"
+#include "../runtime/jump.h"
 #include "../runtime/android.h"
 #include "../runtime/log.h"
 #include "../runtime/media.h"
@@ -20,6 +21,7 @@ int main(int argc, char** argv) {
     const char* path = argc > 1 ? argv[1] : "/app0/libroblox.so";
     linker::init();
     auto libc=cordial::libc_symbols();
+    auto jumps=cordial::jump_symbols();libc.insert(jumps.begin(),jumps.end());
     auto stdio=cordial::stdio_symbols();libc.insert(stdio.begin(),stdio.end());
     linker::load_library("libc.so",libc);
     linker::load_library("libm.so", cordial::math_symbols());
@@ -68,7 +70,7 @@ int main(int argc, char** argv) {
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"cannot locate symbol \"longjmp\"")) return 1;
+    if (!std::strstr(error,"cannot locate symbol \"atan\"")) return 1;
     if (cordial_egl_detach()) return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;
