@@ -61,6 +61,26 @@ int cordial_gl_start(FILE* log) {
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
     return 0;
 }
+int cordial_gl_bind(int active) {
+    if (!active && frames.state == 1 && ps4glFrameSubmit(&frames)) return 1;
+    ps4glMakeCurrent(active ? context : NULL);
+    return 0;
+}
+int cordial_gl_present(void) { return ps4glFramePresent(&frames); }
+unsigned cordial_gl_present_count(void) { return frames.frames; }
+int cordial_gl_reset(void) {
+    if (ps4glFrameQuiesce(&frames)) return 1;
+    ps4glReleaseVertexSnapshots(context);
+    ps4glDestroyFramebuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
+    ps4glDestroyPrograms(display.device,context);
+    if (!ps4glInit(context,display.width,display.height)) return 1;
+    context->default_depth_stencil=1; context->begin_frame=begin_frame;
+    ps4glMakeCurrent(context);
+    ps4glConfigureVertexDevice(display.physical,display.device);
+    ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
+    ps4glMakeCurrent(NULL);
+    return 0;
+}
 int cordial_gl_stop(void) {
     if (frames.state && ps4glFramePresent(&frames)) return 1;
     if (ps4glFrameDestroy(&frames)) return 2;

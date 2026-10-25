@@ -55,7 +55,25 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Native GLES registered for the client (latest)
+## Native EGL lifecycle and client registration (latest)
+
+The optional native EGL bridge now creates/binds a real context/window owner,
+presents via PS4GL, defers current-object deletion, resets resources/state for a
+fresh context and terminates after unbinding. Native keys isolate EGL errors;
+a wrong render thread is explicitly rejected. The NDK fixture verifies FBO
+pixels, two native presentations, proc-address invocation, config selection,
+invalid operations and context recreation. Two final emulator runs pass;
+no-present and no-reset controls fail. The ordinary GL fixture and 16 host tests
+also pass. See graphics/EGL.md and verification.json: native_egl.
+
+The real-client Orbis diagnostic registers EGL/GLES and now stops at
+libOpenSLES.so before constructors. The EGL window token is still a native test
+owner, not Android ANativeWindow/JNI integration. Only one owner thread/context/
+window is supported; pbuffer/shared contexts/ES3 remain refused. No physical PS4
+or actual Roblox startup. Next: OpenSLES dependency/provider and Android window/
+JNI lifecycle, alongside remaining GLES functionality.
+
+## Native GLES registered for the client (previous milestone)
 
 The optional Orbis graphics build now shares one real 135-entry GL export table
 between gl_probe and client_probe. The latter initialises native graphics,
@@ -67,7 +85,7 @@ GLES and still refuses libGLESv2.so; all 16 host CTests pass. Exact artifact/rep
 bindings: verification.json native_gles_client_provider. No client start or
 physical test. Next: EGL lifecycle/surfaces and remaining GLES semantics.
 
-## GLES linked-uniform reflection (latest)
+## GLES linked-uniform reflection
 
 The bridge now implements glGetActiveUniform plus active-uniform count and
 maximum-name-length program queries from linked PS4GL metadata. The NDK guest
@@ -82,7 +100,7 @@ reflection, inactive-uniform elimination and every sampler type are not proven.
 Polygon offset is still absent: the imported backend stores its enable flag but
 does not wire it into pipeline depth bias. EGL/client startup are still pending.
 
-## GLES float adapters (latest)
+## GLES float adapters
 
 Three missing direct client entry points now reuse PS4GL state: glClearDepthf,
 glTexParameterf and glTexParameterfv. The depth-clear float query is added at
@@ -93,7 +111,7 @@ verification.json: gles_float_adapters. Imported sources remain unchanged.
 Ten of the original 13 missing GL functions and all EGL integration remain;
 no client startup or physical-console result is established.
 
-## NDK GLES to native GPU integration (latest)
+## NDK GLES to native GPU integration
 
 The pinned MIT PS4GL core, Vulkan backend and frame/display owners are now copied
 into this repo (27 source/license files total, all provenance hashes unchanged).

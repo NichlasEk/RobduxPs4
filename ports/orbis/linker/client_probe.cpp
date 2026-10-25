@@ -5,6 +5,7 @@
 #include "../runtime/media.h"
 #ifdef CORDIAL_NATIVE_GL
 #include "gl_bridge.h"
+#include "egl_abi.h"
 #endif
 #include <cstdio>
 #include <cstring>
@@ -33,9 +34,11 @@ int main(int argc, char** argv) {
     }
     std::fprintf(out, "PASS OpenMAXAL dependency present; xaCreateEngine unavailable\n");
 #ifdef CORDIAL_NATIVE_GL
-    if (cordial_gl_start(out)) return 1;
+    if (cordial_egl_attach(out)) return 1;
     auto graphics = cordial::gl_symbols();
     void* gles = linker::load_library("libGLESv2.so", graphics);
+    if (!linker::load_library("libEGL.so",cordial::egl_symbols())) return 1;
+    std::fprintf(out,"PASS bounded native EGL provider registered; window bridge not attached to Android yet\n");
     if (!gles || !linker::dlsym(gles,"glGetActiveUniform")) return 1;
     if (linker::dlsym(gles,"glGenRenderbuffers") || !linker::dlerror() || linker::dlerror()) {
         std::fprintf(out,"FAIL unsupported GLES renderbuffer lookup contract\n");return 1;
@@ -54,8 +57,8 @@ int main(int argc, char** argv) {
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error || !std::strstr(error, "library \"") || !std::strstr(error, "\" not found")) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"library \"libEGL.so\" not found")) return 1;
-    if (cordial_gl_stop()) return 1;
+    if (!std::strstr(error,"library \"libOpenSLES.so\" not found")) return 1;
+    if (cordial_egl_detach()) return 1;
 #endif
     std::fprintf(out, "PASS client missing platform dependency reported; client NOT started\n");
     if (out != stdout) std::fclose(out);

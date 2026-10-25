@@ -8,4 +8,5 @@ Symbols libc_symbols();
 Symbols math_symbols();
 // Available only when the native graphics integration is configured.
 Symbols gl_symbols();
+Symbols egl_symbols();
 }

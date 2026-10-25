@@ -75,7 +75,7 @@
       "bytes": 39896
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "948e3aa4620b1c24d574f9cb1d52f93e9ddbb1d9a3071aeb714bb48e876bea14",
+      "sha256": "a8588407ebad941a1cecbbe8c4ea328ae7f7354a748dcddfcebb7ecfeb46bb85",
       "bytes": 19846688
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -135,12 +135,20 @@
       "bytes": 3747680
     },
     "build/orbis-loader/graphics/gl_probe/eboot.bin": {
-      "sha256": "75a464a8c2012d837616607c40c5ec94ac8f8aa76e5e70ada695c2c17ba3edd3",
-      "bytes": 19778224
+      "sha256": "5e85ce905f425adae148906edbf52062a2b4c7900de2c536293094e3b7bb6f61",
+      "bytes": 19778576
     },
     "build/orbis-loader/graphics/libcordial_gl_guest.so": {
       "sha256": "e53f3164d2a58f9aeb9e8ff8ec8bcd60b130040141551252ea86d123623ab539",
       "bytes": 12512
+    },
+    "build/orbis-loader/graphics/egl_probe/eboot.bin": {
+      "sha256": "7f92364b4babe9b449a3200ce1f03c4936a71e0d5e759bc5be65604f79349ded",
+      "bytes": 19778704
+    },
+    "build/orbis-loader/graphics/libcordial_egl_guest.so": {
+      "sha256": "005d70a7464754dc1147f6033b5d92bb8f5a693f84fc352fbef1b64d8d399dac",
+      "bytes": 17088
     }
   },
   "emulator_reports": [
@@ -416,12 +424,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-gb3amld5/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-3dq7ztix/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
-    "expected_missing_library": "libGLESv2.so",
+    "expected_missing_library": "libOpenSLES.so",
     "constructors_executed": false,
     "jni_onload_called": false,
-    "diagnostic_pass_is_client_startup": false
+    "diagnostic_pass_is_client_startup": false,
+    "previous_report": "build/orbis-loader/emulator-runs/run-gb3amld5/results.json"
   },
   "android_checks": {
     "exports": 15,
@@ -664,5 +673,38 @@
     "host_tests": "build/gl-provider-host-tests.log",
     "client_started": false,
     "physical_ps4_tested": false
+  },
+  "native_egl": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-e5mp4a3z/results.json",
+      "build/orbis-loader/emulator-runs/run-9s76t7uv/results.json"
+    ],
+    "shared_gl_regression_report": "build/orbis-loader/emulator-runs/run-arqptl6t/results.json",
+    "client_reports": [
+      "build/orbis-loader/emulator-runs/run-ip1gu1e_/results.json",
+      "build/orbis-loader/emulator-runs/run-3dq7ztix/results.json"
+    ],
+    "negative_no_present": "build/orbis-loader/emulator-runs/run-0p4wvfph/results.json",
+    "negative_no_context_reset": "build/orbis-loader/emulator-runs/run-b_ctrtay/results.json",
+    "exports": 17,
+    "native_window_presentations": 2,
+    "framebuffer_pixels_verified": true,
+    "default_window_pixels_read_back": false,
+    "context_recreation_resets_state": true,
+    "deferred_deletion": true,
+    "terminate_while_current": true,
+    "dynamic_gl_function_called": true,
+    "config_id_selection": true,
+    "thread_error_isolation": true,
+    "wrong_thread_refused": true,
+    "pbuffer_refused": true,
+    "shared_contexts_supported": false,
+    "multi_context_supported": false,
+    "android_native_window_connected": false,
+    "client_missing_library": "libOpenSLES.so",
+    "host_tests": "build/egl-host-tests.log",
+    "physical_ps4_tested": false,
+    "roblox_client_started": false,
+    "documentation": "ports/orbis/graphics/EGL.md"
   }
 }

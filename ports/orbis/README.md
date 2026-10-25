@@ -463,8 +463,8 @@ python3 ports/orbis/run-emulator.py --probe client_probe \
   --client-library build/roblox-input/libroblox.so --emulator /path/to/shadps4
 ```
 
-With optional native graphics configured, it now observes missing libEGL.so
-after registering the native GLES table alongside the other providers. Without
+With optional native graphics configured, it now observes missing libOpenSLES.so
+after registering the bounded native EGL and GLES tables alongside the other providers. Without
 that option, and on host, it still refuses libGLESv2.so. Its PASS reports correct refusal,
 not a loaded client. The loader has not run Roblox constructors or JNI_OnLoad.
 No client file is staged unless this explicit option is supplied. The input's hash is
@@ -573,7 +573,7 @@ The first optional integration reuses ScummVM's MIT shader wrapper and pinned
 native glslang build. Our GLES100 pair compiles/links on host and Orbis, preserves
 attribute bindings, rejects invalid inputs and survives compiler reinitialization.
 Sixteen host tests pass with this option enabled. The subsequent GPU fixture and
-shared native client provider are described below. EGL remains unimplemented.
+shared native client provider are described below. The bounded EGL lifecycle is described below.
 
 ## Android GLES GPU fixture
 
@@ -589,8 +589,19 @@ EGL or Roblox rendering result. Sixteen host tests remain passing.
 
 The optional Orbis build shares the 135-entry native GL table between the GPU
 fixture and the real-client diagnostic. Both initialise the same graphics owner.
-The client diagnostic now refuses libEGL.so; explicitly missing renderbuffer
+The current client diagnostic registers EGL too and refuses libOpenSLES.so; explicitly missing renderbuffer
 entry points remain unresolved. Disabling native GLES registration restores the
 libGLESv2.so refusal. Export names do not imply complete GLES semantics, and this
 dependency progress is not client startup. Host diagnostics have no native GPU
 provider and continue to stop at libGLESv2.so.
+
+## Native EGL lifecycle
+
+`--probe egl_probe` exercises the real display/context owner from an NDK guest,
+including config selection, dynamic GL lookup/call, FBO pixels, two native window
+presentations, deferred destruction and fresh-context state. Two final emulator
+runs pass; omitted-presentation and omitted-reset controls fail. Wrong-thread
+calls are refused and error slots are isolated. See [graphics/EGL.md](graphics/EGL.md)
+for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
+contexts/ES3, and no Android ANativeWindow bridge yet. The native client diagnostic
+now stops at libOpenSLES.so before constructors; this is not a client start.

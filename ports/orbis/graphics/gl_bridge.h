@@ -5,6 +5,10 @@ extern "C" {
 #endif
 int cordial_gl_start(FILE* log);
 int cordial_gl_stop(void);
+int cordial_gl_bind(int active);
+int cordial_gl_reset(void);
+int cordial_gl_present(void);
+unsigned cordial_gl_present_count(void);
 void* cordial_gl_proc(const char* name);
 #ifdef __cplusplus
 }

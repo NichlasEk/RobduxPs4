@@ -101,8 +101,8 @@ GPU/ABI path for this fixture, not arbitrary Roblox shaders or GLES conformance.
 The inherited readback routine requires completed recording. Our boundary submits
 and waits for pending drawing before calling it; the next draw presents/releases
 the completed owner and starts another frame. Context, compiler and queue are
-currently owned by one main thread. There is no EGL adapter or multi-thread
-context lifecycle yet. The shared provider integration below now registers this table for the client.
+currently owned by one main thread. A bounded EGL adapter is now described in EGL.md; multi-thread context
+lifecycle is still unsupported. The shared provider integration below now registers this table for the client.
 
 ```sh
 python3 ports/orbis/run-emulator.py --emulator /path/to/shadPS4 --probe gl_probe
@@ -136,8 +136,8 @@ runs pass; exact reports are in verification.json under gles_float_adapters.
 This closes three of the 13 direct client GL names absent from the imported
 proc table. The original audit remains a record of upstream capabilities;
 ten of those names still need implementation. The bridge still inherits the
-backend's limited set of texture filter/wrap modes. EGL is not implemented and
-the optional real-client provider is now registered as described below.
+backend's limited set of texture filter/wrap modes. The bounded EGL adapter is now described in EGL.md, and
+the optional real-client provider is registered as described below.
 
 ## Linked-uniform queries
 
@@ -167,3 +167,10 @@ refuse the official local client at libEGL.so. A build with registration disable
 again refuses libGLESv2.so. The GPU fixture also passes with this shared table.
 No client constructors or JNI_OnLoad ran; host remains without native graphics.
 Reports and exact artifacts: verification.json native_gles_client_provider.
+
+## Native EGL lifecycle (current)
+
+See [EGL.md](EGL.md) for the bounded native display/context/window lifecycle,
+NDK GPU tests, negative controls and unsupported features. The current client
+diagnostic registers EGL and GLES, then refuses libOpenSLES.so before constructors.
+The EGL native-window token has not yet been connected to Android/JNI surfaces.

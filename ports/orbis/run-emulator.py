@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -72,6 +72,9 @@ def main():
     if args.probe == "shader_probe":
         cases = [("shader_probe", build / "graphics/shader_probe/eboot.bin", "cordial-shader-probe.log",
                   "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested")]
+    if args.probe == "egl_probe":
+        cases = [("egl_probe", build / "graphics/egl_probe/eboot.bin", "cordial-egl-probe.log",
+                  "PASS Android EGL window/context/deferred deletion/GPU; client NOT started")]
     if args.probe == "gl_probe":
         cases = [("gl_probe", build / "graphics/gl_probe/eboot.bin", "cordial-gl-probe.log",
                   "PASS Android GLES shader/triangle/two-frame GPU pixels/canaries; client NOT started")]
@@ -90,6 +93,8 @@ def main():
             shutil.copy2(args.client_apk.resolve(strict=True), stage / "assets.apk")
             subprocess.run([sys.executable, str(Path(__file__).parent / "runtime/asset-manifest.py"),
                             str(stage / "assets.apk"), str(stage / "assets.manifest")], check=True)
+        if name == "egl_probe":
+            shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "gl_probe":
             shutil.copy2(args.gl_guest.resolve(strict=True) if args.gl_guest else build / "graphics/libcordial_gl_guest.so", stage / "libcordial_gl_guest.so")
         if name == "media_probe":
@@ -112,7 +117,7 @@ def main():
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
         profile = stage / "profile"
         profile.mkdir()
-        if name == "gl_probe":
+        if name in ("gl_probe", "egl_probe"):
             # Match the existing ScummVM GPU readback runner for this pinned emulator.
             config_path = profile / "shadPS4/config.json"
             config_path.parent.mkdir(parents=True, exist_ok=True)
@@ -166,7 +171,7 @@ def main():
                     process.wait()
         passed = observed or (not cleanup_requested and observe())
         results.append(dict(probe=name, guest_pass=passed,
-                            gpu_readbacks_mode=2 if name == "gl_probe" else None,
+                            gpu_readbacks_mode=2 if name in ("gl_probe", "egl_probe") else None,
                             client_started=False if name in ("client_probe", "asset_audit") and passed else None,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,

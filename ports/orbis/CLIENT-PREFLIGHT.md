@@ -47,8 +47,8 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-The native-graphics Orbis diagnostic now refuses libEGL.so after registering
-its shared GLES provider. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
+The native-graphics Orbis diagnostic now refuses libOpenSLES.so after registering
+its shared GLES and bounded EGL providers. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
 The compiled-provider comparison now matches 61 import names: 39 pthread, __errno and
@@ -92,3 +92,9 @@ Two runs stop at libEGL.so, before client constructors. A registration-disabled
 control again stops at libGLESv2.so. Host remains at libGLESv2.so. These are
 library dependency results, not proof of resolving all client imports or of
 running the engine. See native_gles_client_provider in verification.json.
+
+The bounded EGL milestone now registers all 17 statically imported EGL names,
+backed by the native display/context lifecycle tested in egl_probe. The current
+Orbis dependency refusal is libOpenSLES.so. Android ANativeWindow/JNI integration
+and remaining graphics semantics are still required; no client constructors ran.
+See graphics/EGL.md and native_egl in verification.json.

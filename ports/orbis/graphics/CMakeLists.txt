@@ -31,7 +31,7 @@ endif()
 
 if(CORDIAL_ORBIS)
   set(_native "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
-  add_library(cordial_gl STATIC gl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
+  add_library(cordial_gl STATIC gl_bridge.c egl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
     ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c)
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
   target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include"
@@ -62,4 +62,24 @@ if(CORDIAL_ORBIS)
     "${CORDIAL_SCUMMVM_ROOT}/build/glslang-orbis/libglslang-ps4.a"
     c++ c++abi unwind m SceGnmDriver SceVideoOut SceSysmodule SceSystemService SceUserService)
   orbis_executable(gl_probe)
+endif()
+
+if(CORDIAL_ORBIS)
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_egl_guest.so"
+    COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+      -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+      -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+      "${CMAKE_CURRENT_SOURCE_DIR}/egl_guest.c" "${CMAKE_CURRENT_SOURCE_DIR}/gl_guest.c"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libGLESv2.so"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libEGL.so"
+      -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_egl_guest.so"
+    DEPENDS egl_guest.c gl_guest.c VERBATIM)
+  add_custom_target(egl_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_egl_guest.so")
+  add_executable(egl_probe egl_probe.cpp)
+  add_dependencies(egl_probe egl_guest)
+  target_compile_definitions(egl_probe PRIVATE _GNU_SOURCE)
+  target_include_directories(egl_probe PRIVATE "${CMAKE_BINARY_DIR}/linker/mcpelauncher-linker/include"
+    "${CMAKE_SOURCE_DIR}/linker/include")
+  target_link_libraries(egl_probe PRIVATE cordial_gl linker)
+  orbis_executable(egl_probe)
 endif()
