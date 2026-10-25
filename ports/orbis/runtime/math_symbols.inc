@@ -1,0 +1,7 @@
+MATH_SYMBOL(ceilf, float(*)(float))
+MATH_SYMBOL(floorf, float(*)(float))
+MATH_SYMBOL(frexp, double(*)(double, int*))
+MATH_SYMBOL(frexpf, float(*)(float, int*))
+MATH_SYMBOL(modf, double(*)(double, double*))
+MATH_SYMBOL(modff, float(*)(float, float*))
+MATH_SYMBOL(round, double(*)(double))

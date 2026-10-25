@@ -54,7 +54,32 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Concurrent loader lifetime milestone (latest)
+## Shared provider and first libm milestone (latest)
+
+- Runtime/providers.cpp now supplies reusable pthread and math symbol tables;
+  the existing guest probe uses these instead of a separate binding list.
+  The pthread table has 45 exports, 39 imported by this client. Its synthetic
+  test dependency stays libcordial_mutex.so; the future client provider is libc.so.
+  Probe-only clock/name callbacks are not included in the shared table.
+- Added seven libm exports: ceilf, floorf, frexp, frexpf, modf, modff and round.
+  The NDK guest now has a real libm.so DT_NEEDED, resolved only by our table.
+  It tests both rounding directions, half ties, output-pointer canaries, signed
+  zero, infinity and NaN. -fno-builtin prevents folding away imported calls;
+  ELF imports were checked. powl remains unresolved deliberately.
+- Android x86-64 long double has 113 mantissa bits, versus Orbis 64. The current
+  client imports fmal and powl among 63 NDK libm symbols. Never directly forward
+  these two functions. Broader libm needs errno and floating-environment work.
+  Subnormal/rounding-mode/exception-flag behaviour is not verified by this test.
+- provider-coverage.py queries the compiled host probe's --symbols output and
+  compares it to preflight metadata without executing Roblox. Current report:
+  build/roblox-input/provider-coverage.json, 46 matching names and 530 missing
+  out of 576. This is name coverage, not complete semantics or startup readiness.
+- Eight host tests pass (build/providers-host-test.log). Wrong-floor negative
+  control fails with FAIL math provider 1 (build/providers-wrong-floor.log).
+  Empty, duplicate and malformed provider inventories are rejected. Current
+  emulator evidence and artifact hashes are in ports/orbis/verification.json.
+
+## Concurrent loader lifetime milestone
 
 - The loader probe now performs 16 fresh-load rounds, four threads per round,
   two dlopen references per thread. It checks one constructor, continued calls
@@ -253,7 +278,9 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
    detach and unload lifecycle. Guest create/join/self/exit and stack attributes
    now have NDK-guest tests. Detached state is deliberately refused; do not infer
    support from the presence of attr_setdetachstate in the synthetic provider.
-2. Define explicit libc/libm/Android symbol providers. The inspected client needs
+2. Extend the shared pthread/libm tables into full libc/libm/Android providers.
+   Next: guest errno and floating-environment semantics, then broader math/libc.
+   The inspected client needs
    576 symbols and ten libraries; none of the synthetic virtual libraries is a
    substitute for these. Preserve unresolved-symbol errors rather than success stubs.
 3. Extend TLS tests to memory reclamation/C++ destructors and loader tests to

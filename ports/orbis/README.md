@@ -315,3 +315,34 @@ The negative host control omits the final close and fails with
 build/lifecycle-leaked-reference.log. This verifies that an unload leak is caught,
 not just that guest functions return 42. The development MCP cannot exercise
 this pre-client Orbis loader; the standalone probe remains the appropriate gate.
+
+## Shared runtime providers and coverage
+
+`runtime/providers.cpp` is the reusable binding table for the implemented pthread
+adapters and the first seven libm operations: ceilf, floorf, frexp, frexpf, modf,
+modff and round. The mutex probe now consumes these tables. Its own NDK guest
+imports libm.so and calls all seven operations with builtin substitution disabled.
+It checks rounding, pointer-output canaries, signed zero, NaN and infinity.
+The NDK link-time libm is never staged or executed. A wrong-floor control fails
+`FAIL math provider 1`; unsupported powl stays unresolved.
+
+These functions avoid the missing guest errno conversion path. Other operations,
+floating-environment flags/modes and subnormal behaviour remain separate work.
+Android x86-64 long double uses binary128; Orbis uses extended80. In particular,
+client imports fmal and powl cannot safely use the native functions directly.
+
+Generate a fresh name-coverage report from the actual compiled tables:
+
+```sh
+python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
+  --provider build/orbis-loader-host/linker/mutex_probe \
+  > build/roblox-input/provider-coverage.json
+```
+
+For the inspected client this matches 46 of 576 unique imports (39 pthread and
+seven math), with 530 missing. This is not a percentage of game compatibility.
+Some exported pthread operations intentionally refuse unsupported states. The
+shared pthread table is intended for libc.so; the probe still exposes it under
+its synthetic libcordial_mutex.so dependency with two private test callbacks.
+No Roblox constructors or JNI_OnLoad have run. Metadata and local executable
+hashes identify the coverage inputs; the input ELF is not opened by this script.

@@ -67,18 +67,19 @@
       "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "a438a645e01faa03133e523e4672be1433d3ed3e4d9dca6185fca865df1290e3",
+      "sha256": "2c439bfd5d8539783a645a37d443f503a57286ce723b0930ead6e0aa3684544d",
       "bytes": 1926224
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
-      "sha256": "aace794c674a9e6beb16886adb47466299dfe45ebcc63f0be56d68c22e062c54",
-      "bytes": 20312
+      "sha256": "c5153be04b21442a40befef0ca2a77f9bacafec1bc174bb2241112ede56503cf",
+      "bytes": 23424
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-2fx5c6u0/results.json",
-    "build/orbis-loader/emulator-runs/run-it7aryjm/results.json",
-    "build/orbis-loader/emulator-runs/run-0qgk9yj8/results.json"
+    "build/orbis-loader/emulator-runs/run-0qgk9yj8/results.json",
+    "build/orbis-loader/emulator-runs/run-1gxvp3l6/results.json",
+    "build/orbis-loader/emulator-runs/run-v2hnyh5c/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -213,6 +214,32 @@
     "canaries": true,
     "orbis_native_32_byte_name_refused_without_guest_write": true,
     "negative_host_control": "build/thread-name-noop.log",
+    "registered_for_roblox": false
+  },
+  "provider_checks": {
+    "shared_pthread_exports": 45,
+    "math_exports": [
+      "ceilf",
+      "floorf",
+      "frexp",
+      "frexpf",
+      "modf",
+      "modff",
+      "round"
+    ],
+    "client_import_name_matches": 46,
+    "client_missing_names": 530,
+    "coverage_report": "build/roblox-input/provider-coverage.json",
+    "name_coverage_is_runtime_compatibility": false,
+    "ndk_libm_dependency_tested": true,
+    "builtin_folding_disabled": true,
+    "signed_zero_nan_infinity": true,
+    "output_pointer_canaries": true,
+    "unsupported_powl_unresolved": true,
+    "long_double_abi_bridge": false,
+    "guest_errno_bridge": false,
+    "floating_environment_verified": false,
+    "negative_host_control": "build/providers-wrong-floor.log",
     "registered_for_roblox": false
   }
 }

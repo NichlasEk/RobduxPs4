@@ -32,7 +32,8 @@ There are 576 unique undefined dynamic symbols and ten dependencies:
 
 The four names absent from the upstream TSV are ceilf, floorf, hypot and system.
 Absence from that TSV does not imply absence from the desktop resolver. None of
-these names is newly implemented for Orbis here. No emutls or native TLS resolver
+these names was implemented at the initial preflight. ceilf and floorf are now
+in the shared Orbis math provider; hypot and system remain missing. No emutls or native TLS resolver
 is imported; pthread key/once and many other pthread operations are imported.
 The generic TLS probe therefore tests a platform capability, not a demonstrated
 startup requirement for this exact client.
@@ -48,3 +49,10 @@ audio, networking and authentication also remain unported.
 
 No client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
+
+The compiled-provider comparison now matches 46 import names: 39 pthread and
+seven libm (ceilf, floorf, frexp, frexpf, modf, modff, round). 530 remain absent.
+See build/roblox-input/provider-coverage.json and provider-coverage.py. Exported
+names do not establish full semantics: detached threads are still refused, for
+example. Of 63 imports exported by NDK libm, fmal and powl need a long-double ABI
+bridge (Android binary128 versus Orbis extended80), not native forwarding.

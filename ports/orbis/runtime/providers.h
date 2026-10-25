@@ -1,0 +1,8 @@
+#pragma once
+#include <string>
+#include <unordered_map>
+namespace cordial {
+using Symbols = std::unordered_map<std::string, void*>;
+Symbols pthread_symbols();
+Symbols math_symbols();
+}
