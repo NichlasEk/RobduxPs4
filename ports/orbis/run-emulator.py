@@ -42,7 +42,7 @@ def main():
         ("tls_probe", build / "linker/tls_probe/eboot.bin", "cordial-tls-probe.log",
          "PASS emulated TLS initial/zero/alignment/thread isolation"),
         ("mutex_probe", build / "linker/mutex_probe/eboot.bin", "cordial-mutex-probe.log",
-         "PASS Bionic mutex types/errno/canaries/4000 increments"),
+         "PASS Bionic condition wait/signal/broadcast/ownership/canaries"),
     ]
     for name, binary, log_name, marker in cases:
         if args.probe and args.probe != name:

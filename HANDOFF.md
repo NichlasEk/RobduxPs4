@@ -54,7 +54,28 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Guest mutex milestone (latest)
+## Guest condition milestone (latest)
+
+- runtime/mutex.cpp now provides Bionic condition init/destroy/wait/timedwait,
+  signal/broadcast and attribute init/destroy/setclock, sharing the actual host
+  mutex objects already registered by the mutex adapter.
+- The NDK guest verifies wait/signal/broadcast with four workers, mutex ownership
+  after wake/timeout, busy destruction, 48-byte/4-byte-aligned condition storage,
+  canaries and valid/invalid attributes. Timed waits cover both realtime and
+  monotonic clocks, invalid nanoseconds and Android ETIMEDOUT=110.
+- The kernel condition-attribute clock must map Android monotonic 1 to Orbis 4.
+  Native absolute pthread_cond_timedwait returns raw Orbis errno, unlike sce*
+  calls; these error paths are translated separately. A probe-only clock reader
+  supplies test deadlines; no guest clock_gettime wrapper is claimed.
+- All eight host tests pass in build/condition-host-test.log. Emulator runs
+  run-v64tdc7j and run-31rwnzrk pass under build/orbis-loader/emulator-runs.
+- Negative host control build/condition-wrong-clock.log changes only the host
+  condition clock to realtime. It fails deadlines case 6 (early timeout), while
+  the normal host and emulator fixtures pass. The control stays in build/.
+- Thread cancellation and general DSO-unload cleanup remain unsupported. The
+  adapter is registered only in the synthetic probe, not a Roblox runtime.
+
+## Earlier guest mutex milestone
 
 - `runtime/mutex.cpp` adapts Bionic normal/recursive/errorcheck mutexes and
   mutex attributes using a synchronised host-side table, never pointer storage
@@ -143,9 +164,9 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Extend Bionic-to-Orbis pthread conversion beyond mutexes: conditions,
-   thread creation/attributes, keys/once, plus unload lifecycle. The new guest
-   mutex adapter is tested against NDK types but only registered in its probe.
+1. Extend Bionic-to-Orbis pthread conversion beyond mutexes/conditions:
+   thread creation/attributes, keys/once, plus unload lifecycle. Guest mutex and
+   condition adapters are tested against NDK types but only registered in their probe.
    Do not forward the remaining interfaces based on matching size.
 2. Define explicit libc/libm/Android symbol providers. The inspected client needs
    576 symbols and ten libraries; none of the synthetic virtual libraries is a

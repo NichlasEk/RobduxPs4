@@ -7,3 +7,13 @@ int pthread_mutex_unlock(void* a) { return 38; }
 int pthread_mutexattr_init(void* a) { return 38; }
 int pthread_mutexattr_settype(void* a, int b) { return 38; }
 int pthread_mutexattr_destroy(void* a) { return 38; }
+int pthread_cond_init(void* a, const void* b) { return 38; }
+int pthread_cond_destroy(void* a) { return 38; }
+int pthread_cond_wait(void* a, void* b) { return 38; }
+int pthread_cond_signal(void* a) { return 38; }
+int pthread_cond_broadcast(void* a) { return 38; }
+int pthread_condattr_init(void* a) { return 38; }
+int pthread_condattr_destroy(void* a) { return 38; }
+int pthread_condattr_setclock(void* a, int b) { return 38; }
+int pthread_cond_timedwait(void* a, void* b, const void* c) { return 38; }
+int cordial_probe_clock(int clock, void* result) { return 38; }

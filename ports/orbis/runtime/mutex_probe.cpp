@@ -4,10 +4,20 @@
 #include <pthread.h>
 #include <atomic>
 #include <unistd.h>
+#include <ctime>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
 extern "C" {
+int cordial_guest_cond_timedwait(void*, void*, const void*);
+int cordial_guest_cond_init(void*, const void*);
+int cordial_guest_cond_destroy(void*);
+int cordial_guest_cond_wait(void*, void*);
+int cordial_guest_cond_signal(void*);
+int cordial_guest_cond_broadcast(void*);
+int cordial_guest_condattr_init(void*);
+int cordial_guest_condattr_destroy(void*);
+int cordial_guest_condattr_setclock(void*, int);
 int cordial_guest_mutex_init(void*, const void*);
 int cordial_guest_mutexattr_init(void*);
 int cordial_guest_mutexattr_settype(void*, int);
@@ -16,6 +26,18 @@ int cordial_guest_mutex_destroy(void*);
 int cordial_guest_mutex_lock(void*);
 int cordial_guest_mutex_trylock(void*);
 int cordial_guest_mutex_unlock(void*);
+}
+#ifdef CORDIAL_ORBIS
+extern "C" int native_probe_clock(int, timespec*) __asm__("sceKernelClockGettime");
+#endif
+static int probe_clock(int clock, void* result) {
+    if (!result || (clock != 0 && clock != 1)) return 22;
+    static_assert(sizeof(timespec) == 16, "guest timespec ABI");
+#ifdef CORDIAL_ORBIS
+    return native_probe_clock(clock == 1 ? 4 : 0, static_cast<timespec*>(result));
+#else
+    return clock_gettime(clock == 1 ? CLOCK_MONOTONIC : CLOCK_REALTIME, static_cast<timespec*>(result));
+#endif
 }
 static int (*increment)();
 static std::atomic<int> ready{0};
@@ -49,7 +71,10 @@ int main(int argc, char** argv) {
     linker::load_library("libcordial_mutex.so", {
 #define BIND(name) {"pthread_" #name, reinterpret_cast<void*>(&cordial_guest_##name)}
         BIND(mutex_init), BIND(mutex_destroy), BIND(mutex_lock), BIND(mutex_trylock),
-        BIND(mutex_unlock), BIND(mutexattr_init), BIND(mutexattr_settype), BIND(mutexattr_destroy)
+        BIND(mutex_unlock), BIND(mutexattr_init), BIND(mutexattr_settype), BIND(mutexattr_destroy),
+        BIND(cond_init), BIND(cond_destroy), BIND(cond_wait), BIND(cond_signal), BIND(cond_broadcast),
+        BIND(condattr_init), BIND(condattr_destroy), BIND(condattr_setclock), BIND(cond_timedwait),
+        {"cordial_probe_clock", reinterpret_cast<void*>(&probe_clock)}
 #undef BIND
     });
     void* guest = linker::dlopen(argc > 1 ? argv[1] : "/app0/libcordial_mutex_guest.so", 2);
@@ -81,8 +106,46 @@ int main(int argc, char** argv) {
 #endif
         passed = passed && !error && !value;
     }
-    if (!passed || finish() || linker::dlclose(guest)) { std::fprintf(out, "FAIL contention or cleanup\n"); return 1; }
+    if (!passed || finish()) { std::fprintf(out, "FAIL contention or cleanup\n"); return 1; }
     std::fprintf(out, "PASS Bionic mutex types/errno/canaries/4000 increments\n");
+    auto timed = resolve(guest, "cordial_condition_timed");
+    int timed_result = timed ? timed() : -1;
+    if (timed_result) { std::fprintf(out, "FAIL condition deadlines %d\n", timed_result); return 1; }
+    std::fprintf(out, "PASS realtime/monotonic deadlines/timeout errno/mutex ownership\n");
+    auto condition_basics = resolve(guest, "cordial_condition_basics");
+    auto release = resolve(guest, "cordial_condition_release");
+    auto condition_finish = resolve(guest, "cordial_condition_finish");
+    increment = resolve(guest, "cordial_condition_worker");
+    if (!condition_basics || !release || !condition_finish || !increment || condition_basics()) {
+        std::fprintf(out, "FAIL condition setup\n"); return 1;
+    }
+    ready.store(0);
+    start.store(false);
+    count = 0;
+    for (; count < 4; ++count) {
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadCreate(&threads[count], nullptr, worker, nullptr, "cordial-cond");
+#else
+        int error = pthread_create(&threads[count], nullptr, worker, nullptr);
+#endif
+        if (error) { std::fprintf(out, "FAIL condition thread creation\n"); return 1; }
+    }
+    start.store(true);
+    result = release();
+    if (result) { std::fprintf(out, "FAIL condition release %d\n", result); return 1; }
+    for (int i = 0; i < count; ++i) {
+        void* value = reinterpret_cast<void*>(1);
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadJoin(threads[i], &value);
+#else
+        int error = pthread_join(threads[i], &value);
+#endif
+        if (error || value) { std::fprintf(out, "FAIL condition worker\n"); return 1; }
+    }
+    if (condition_finish() || linker::dlclose(guest)) {
+        std::fprintf(out, "FAIL condition cleanup\n"); return 1;
+    }
+    std::fprintf(out, "PASS Bionic condition wait/signal/broadcast/ownership/canaries\n");
     if (out != stdout) std::fclose(out);
     return 0;
 }

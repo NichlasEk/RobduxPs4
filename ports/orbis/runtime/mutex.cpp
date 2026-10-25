@@ -6,8 +6,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <pthread.h>
+#include <ctime>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
+// SDK declares this as void(); the kernel ABI takes an attribute handle and clock ID.
+extern "C" int native_cond_setclock(OrbisPthreadCondattr*, int) __asm__("scePthreadCondattrSetclock");
 #endif
 
 namespace {
@@ -18,12 +21,14 @@ struct Guard {
     Guard() { while (registry.test_and_set(std::memory_order_acquire)) {} }
     ~Guard() { registry.clear(std::memory_order_release); }
 };
-int guest_error(int value) {
+int guest_error(int value, bool kernel = true) {
     if (!value) return 0;
 #ifdef CORDIAL_ORBIS
-    const unsigned code = static_cast<unsigned>(value);
-    if ((code & 0xffff0000u) != 0x80020000u) return 5; // Unknown kernel error: EIO.
-    value = code & 0xffffu;
+    if (kernel) {
+        const unsigned code = static_cast<unsigned>(value);
+        if ((code & 0xffff0000u) != 0x80020000u) return 5; // Unknown kernel error: EIO.
+        value = code & 0xffffu;
+    }
 #endif
     switch (value) {
         case EPERM: return 1;
@@ -32,6 +37,7 @@ int guest_error(int value) {
         case EINVAL: return 22;
         case EDEADLK: return 35;
         case EAGAIN: return 11;
+        case ETIMEDOUT: return 110;
         default: return 5;
     }
 }
@@ -150,4 +156,150 @@ static int cordial_guest_mutex_operation(void* guest, int operation) {
 int cordial_guest_mutex_lock(void* g) { return cordial_guest_mutex_operation(g, 0); }
 int cordial_guest_mutex_trylock(void* g) { return cordial_guest_mutex_operation(g, 1); }
 int cordial_guest_mutex_unlock(void* g) { return cordial_guest_mutex_operation(g, 2); }
+}
+
+namespace {
+struct Condition { void* guest; pthread_cond_t host; Condition* next; unsigned waiters; Entry* bound; };
+Condition* conditions;
+Condition* get_condition(void* guest, int* error, bool initialise = false, int64_t flags = 0) {
+    if (!guest) { *error = 22; return nullptr; }
+    for (Condition* c = conditions; c; c = c->next) {
+        if (c->guest == guest) {
+            if (initialise) { *error = 16; return nullptr; }
+            return c;
+        }
+    }
+    if (!initialise) {
+        uint32_t state;
+        std::memcpy(&state, guest, sizeof(state));
+        flags = state;
+    }
+    if (flags & 1) { *error = 95; return nullptr; }
+    if (flags & ~2LL) { *error = 22; return nullptr; }
+    auto* c = static_cast<Condition*>(std::calloc(1, sizeof(Condition)));
+    if (!c) { *error = 12; return nullptr; }
+    const bool monotonic = (flags & 2) != 0;
+#ifdef CORDIAL_ORBIS
+    union { OrbisPthreadCondattr attr; void* handle; } storage{};
+    *error = guest_error(scePthreadCondattrInit(&storage.attr));
+    if (!*error) {
+        // Android/Linux monotonic is 1; the Orbis kernel ID is 4.
+        *error = guest_error(native_cond_setclock(&storage.attr, monotonic ? 4 : 0));
+        if (!*error) *error = guest_error(scePthreadCondInit(&c->host, &storage.attr, "cordial-guest-cond"));
+        int released = guest_error(scePthreadCondattrDestroy(&storage.attr));
+        if (!*error && released) {
+            scePthreadCondDestroy(&c->host);
+            *error = released;
+        }
+    }
+#else
+    pthread_condattr_t attr;
+    *error = guest_error(pthread_condattr_init(&attr));
+    if (!*error) {
+        *error = guest_error(pthread_condattr_setclock(&attr, monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME));
+        if (!*error) *error = guest_error(pthread_cond_init(&c->host, &attr));
+        int released = guest_error(pthread_condattr_destroy(&attr));
+        if (!*error && released) {
+            pthread_cond_destroy(&c->host);
+            *error = released;
+        }
+    }
+#endif
+    if (*error) { std::free(c); return nullptr; }
+    c->guest = guest;
+    c->next = conditions;
+    conditions = c;
+    return c;
+}
+}
+extern "C" {
+int cordial_guest_condattr_init(void* attr) { return cordial_guest_mutexattr_init(attr); }
+int cordial_guest_condattr_destroy(void* attr) { return attr ? 0 : 22; }
+int cordial_guest_condattr_setclock(void* attr, int clock) {
+    if (!attr || (clock != 0 && clock != 1)) return 22;
+    int64_t flags;
+    std::memcpy(&flags, attr, sizeof(flags));
+    flags = (flags & ~2LL) | (static_cast<int64_t>(clock) << 1);
+    std::memcpy(attr, &flags, sizeof(flags));
+    return 0;
+}
+int cordial_guest_cond_init(void* guest, const void* attr) {
+    int64_t flags = 0;
+    if (attr) std::memcpy(&flags, attr, sizeof(flags));
+    Guard guard;
+    int error = 0;
+    get_condition(guest, &error, true, flags);
+    return error;
+}
+int cordial_guest_cond_destroy(void* guest) {
+    Guard guard;
+    int error = 0;
+    Condition* c = get_condition(guest, &error);
+    if (!c) return error;
+    if (c->waiters) return 16;
+#ifdef CORDIAL_ORBIS
+    error = guest_error(scePthreadCondDestroy(&c->host));
+#else
+    error = guest_error(pthread_cond_destroy(&c->host));
+#endif
+    if (error) return error;
+    Condition** link = &conditions;
+    while (*link != c) link = &(*link)->next;
+    *link = c->next;
+    std::free(c);
+    const uint32_t invalid = 0xffffffffu;
+    std::memcpy(guest, &invalid, sizeof(invalid));
+    return 0;
+}
+static int wait_condition(void* guest, void* mutex, const timespec* deadline) {
+    int error = 0;
+    Condition* c;
+    Entry* m;
+    {
+        Guard guard;
+        c = get_condition(guest, &error);
+        if (!c) return error;
+        m = get(mutex, &error);
+        if (!m) return error;
+        if (c->waiters && c->bound != m) return 22;
+        c->bound = m;
+        ++c->waiters;
+    }
+    // Never hold the registry across a blocking wait; the kernel atomically
+    // releases/reacquires the actual mutex used by the mutex adapter.
+#ifdef CORDIAL_ORBIS
+    // The POSIX entry point uses an absolute deadline and returns raw Orbis
+    // errno, unlike scePthreadCondTimedwait's relative duration/kernel errors.
+    error = deadline ? guest_error(pthread_cond_timedwait(&c->host, &m->host, deadline), false)
+                     : guest_error(scePthreadCondWait(&c->host, &m->host));
+#else
+    error = guest_error(deadline ? pthread_cond_timedwait(&c->host, &m->host, deadline)
+                                : pthread_cond_wait(&c->host, &m->host));
+#endif
+    { Guard guard; if (!--c->waiters) c->bound = nullptr; }
+    return error;
+}
+int cordial_guest_cond_wait(void* guest, void* mutex) { return wait_condition(guest, mutex, nullptr); }
+int cordial_guest_cond_timedwait(void* guest, void* mutex, const void* timeout) {
+    if (!timeout) return 22;
+    struct GuestTime { int64_t sec, nsec; } value;
+    std::memcpy(&value, timeout, sizeof(value));
+    if (value.nsec < 0 || value.nsec >= 1000000000) return 22;
+    if (value.sec < 0) return 110;
+    timespec deadline{value.sec, value.nsec};
+    return wait_condition(guest, mutex, &deadline);
+}
+static int notify_condition(void* guest, bool all) {
+    Guard guard;
+    int error = 0;
+    Condition* c = get_condition(guest, &error);
+    if (!c) return error;
+#ifdef CORDIAL_ORBIS
+    return guest_error(all ? scePthreadCondBroadcast(&c->host) : scePthreadCondSignal(&c->host));
+#else
+    return guest_error(all ? pthread_cond_broadcast(&c->host) : pthread_cond_signal(&c->host));
+#endif
+}
+int cordial_guest_cond_signal(void* guest) { return notify_condition(guest, false); }
+int cordial_guest_cond_broadcast(void* guest) { return notify_condition(guest, true); }
 }

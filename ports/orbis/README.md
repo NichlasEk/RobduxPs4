@@ -169,7 +169,7 @@ python3 ports/orbis/run-emulator.py --probe loader_probe --loader-fixture androi
   --emulator /path/to/shadps4
 ```
 
-## Bionic mutex adapter
+## Bionic mutex and condition adapter
 
 `runtime/mutex.cpp` implements the private x86-64 Bionic mutex/attribute calls
 used by `mutex_probe`. Guest objects key a host-side table; no native pointer is
@@ -182,6 +182,28 @@ The NDK-compiled guest tests trylock busy, recursive acquisition, EDEADLK/EPERM,
 wrong-owner unlock, explicit attributes, adjacent canaries and four simultaneous
 workers incrementing a counter 4,000 times. This covers concurrent first use of
 a separate static mutex. The fixture explicitly destroys all guest mutexes before
-unload. General DSO-unload cleanup, robust/process-shared/timed mutexes, condition
-variables, thread creation/attributes and the rest of Bionic pthread remain work.
+unload. General DSO-unload cleanup, robust/process-shared/timed mutexes,
+thread creation/attributes and the rest of Bionic pthread remain work.
 The adapter is only registered in this probe; it is not a complete libc provider.
+
+The same guest tests 48-byte, 4-byte-aligned Bionic conditions: wait/signal,
+broadcast to four waiters, mutex ownership after wakeup, busy destruction and
+adjacent canaries. Condition attributes accept CLOCK_REALTIME and CLOCK_MONOTONIC;
+process-shared conditions are refused. Absolute timed waits use the native POSIX
+entry point, retaining the mutex on timeout and translating Orbis ETIMEDOUT to
+Android's 110. Invalid nanoseconds are rejected before waiting.
+
+Orbis's monotonic clock ID is 4, against Android's 1. The condition-attribute
+bridge maps this explicitly. The SDK's incomplete void() declaration for
+scePthreadCondattrSetclock is corrected locally via a typed symbol alias. The
+ABI is cross-checked against the [pinned shadPS4 condition implementation](https://github.com/shadps4-emu/shadPS4/blob/e3ce810f3a653f43ac64ebab63023de281a4103a/src/core/libraries/kernel/threads/condvar.cpp)
+and [clock identifiers](https://github.com/shadps4-emu/shadPS4/blob/e3ce810f3a653f43ac64ebab63023de281a4103a/src/core/libraries/kernel/time.h),
+and exercised in the emulator. Physical-console validation is still absent.
+
+The test's clock reader is a probe-only callback, not a guest clock_gettime
+implementation. Both clock domains must reach a 20 ms deadline without returning
+early, and timed workers must wake successfully on broadcast before a three-second
+deadline. A host-only negative control deliberately used realtime for the
+monotonic condition and failed with `FAIL condition deadlines 6`; source and log
+are under ignored build/condition-wrong-clock*. No control code is shipped.
+Thread cancellation and arbitrary DSO-unload cleanup are not implemented.
