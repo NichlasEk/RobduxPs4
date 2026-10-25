@@ -733,3 +733,26 @@ else()
     "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/error_strings.inc" --check)
   set_tests_properties(android_error_strings android_error_table PROPERTIES TIMEOUT 20)
 endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_detach_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/detach_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_detach_guest.so"
+  DEPENDS ../runtime/detach_guest.c VERBATIM)
+add_custom_target(detach_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_detach_guest.so")
+add_executable(detach_probe ../runtime/detach_probe.cpp)
+target_compile_definitions(detach_probe PRIVATE _GNU_SOURCE)
+add_dependencies(detach_probe detach_guest)
+target_link_libraries(detach_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(detach_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(detach_probe PRIVATE c++ c++abi m)
+  orbis_executable(detach_probe)
+else()
+  target_link_libraries(detach_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_detach COMMAND detach_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_detach_guest.so")
+  set_tests_properties(android_detach PROPERTIES TIMEOUT 20)
+endif()

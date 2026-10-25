@@ -13,7 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android clocks and error strings (latest increment)
+## Detached pthreads (latest increment)
+
+pthread_detach now calls the native thread implementation. Detached creation
+attributes are supported and attr_getdetachstate reads native state with Android
+ABI translation. The previous blanket ENOTSUP is removed. Native pthread owns
+stack/handle reclamation; the caller must retain guest code and TLS callbacks
+until execution has ended. Arbitrary concurrent dlclose remains unsupported.
+
+The real NDK fixture checks parent/self detach, initially detached creation,
+explicit pthread_exit and four TLS destructor notifications. An independent
+native attribute reader checks each live thread before and after detach. The
+success-without-detaching negative control fails. DSO/key mappings are retained
+through process exit; notification is not proof of native thread termination.
+Verification: 37 host tests, 20 detach repetitions, 25 native emulator probes
+and two identical-artifact detach repeats; Cargo release build and 1885 passing
+Rust tests (38 ignored). See ports/orbis/runtime/DETACH.md and verification.json
+`detached_threads` for exact reports and hashes.
+
+The actual client now refuses sched_yield before constructors. Next provide a
+real native scheduler yield and continue import-driven bring-up. The installed
+SDK sched_yield.lo has no symbols/code; scePthreadYield is declared void and
+the pinned emulator implements it with std::this_thread::yield. Audit that ABI
+and use an actual native call, not an unconditional success export. No client
+startup, JNI_OnLoad, login/gameplay or physical PS4 proof yet.
+
+## Android clocks and error strings (previous increment)
 
 Five clock/sleep exports now translate Android IDs, time structures and errno.
 Realtime, monotonic, coarse and process/thread CPU clocks are covered; RAW,
@@ -33,9 +58,8 @@ and GNU static-message returns fail. The same final clock artifact fails with
 the pre-clock emulator. See ports/orbis/runtime/CLOCKS.md, ERROR_STRINGS.md and
 ports/orbis/verification.json `time_and_error_strings` for exact evidence.
 
-The actual private client now refuses pthread_detach before constructors.
-Next audit pthread thread-handle ownership and implement detach with real native
-lifetime semantics. No JNI_OnLoad, login/gameplay or physical PS4 execution has
+At this previous increment the client refused pthread_detach; the detached
+thread increment above now advances relocation to sched_yield. No JNI_OnLoad, login/gameplay or physical PS4 execution has
 been demonstrated. This remains a port in progress, not an installable game.
 
 ## Removal, numeric conversion and fatal/process imports (previous increment)
@@ -1374,10 +1398,9 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Extend the remaining pthread surface: scheduling/signal APIs,
-   detach and unload lifecycle. Guest create/join/self/exit and stack attributes
-   now have NDK-guest tests. Detached state is deliberately refused; do not infer
-   support from the presence of attr_setdetachstate in the synthetic provider.
+1. Extend scheduling/signal APIs, starting with sched_yield. Guest detached
+   threads now have NDK/native-state tests; arbitrary concurrent DSO unload
+   and physical thread reclamation remain unverified.
 2. Extend the shared pthread/libm tables into full libc/libm/Android providers.
    Next: broader errno and
    floating-environment semantics before more math/libc.

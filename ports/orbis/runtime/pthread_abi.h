@@ -21,6 +21,8 @@ int cordial_guest_attr_getstack(const void*, void**, size_t*);
 int cordial_guest_attr_setdetachstate(void*, int);
 int cordial_guest_getattr_np(uint64_t, void*);
 int cordial_guest_create(void*, const void*, void*(*)(void*), void*);
+int cordial_guest_detach(uint64_t);
+int cordial_guest_attr_getdetachstate(const void*, int*);
 int cordial_guest_join(uint64_t, void**);
 uint64_t cordial_guest_self();
 int cordial_guest_equal(uint64_t, uint64_t);

@@ -113,12 +113,33 @@ int cordial_guest_attr_setdetachstate(void* guest, int state) {
     Guard guard;
     Attr* attr = *find(guest);
     if (!guest || !attr) return 22;
-    // Detached thread lifetime cannot yet be tied to a loaded guest DSO.
-    if (state == 1) return 95;
+    // Native pthread owns the detached lifetime. Callers must keep guest code
+    // and TLS destructors mapped until all users have stopped, as for joinable threads.
+    const int native = state ? PTHREAD_CREATE_DETACHED : PTHREAD_CREATE_JOINABLE;
 #ifdef CORDIAL_ORBIS
-    return guest_error(scePthreadAttrSetdetachstate(&attr->host, PTHREAD_CREATE_JOINABLE));
+    return guest_error(scePthreadAttrSetdetachstate(&attr->host, native));
 #else
-    return guest_error(pthread_attr_setdetachstate(&attr->host, PTHREAD_CREATE_JOINABLE));
+    return guest_error(pthread_attr_setdetachstate(&attr->host, native));
+#endif
+}
+int cordial_guest_attr_getdetachstate(const void* guest, int* state) {
+    Guard guard;
+    Attr* attr = *find(guest);
+    if (!guest || !attr || !state) return 22;
+    int native = 0;
+#ifdef CORDIAL_ORBIS
+    int error = guest_error(scePthreadAttrGetdetachstate(&attr->host, &native));
+#else
+    int error = guest_error(pthread_attr_getdetachstate(&attr->host, &native));
+#endif
+    if (!error) *state = native == PTHREAD_CREATE_DETACHED ? 1 : 0;
+    return error;
+}
+int cordial_guest_detach(uint64_t id) {
+#ifdef CORDIAL_ORBIS
+    return guest_error(scePthreadDetach(host_thread(id)));
+#else
+    return guest_error(pthread_detach(host_thread(id)));
 #endif
 }
 int cordial_guest_create(void* destination, const void* guest_attr, void* (*routine)(void*), void* argument) {

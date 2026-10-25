@@ -217,7 +217,7 @@ int cordial_thread_creation(void) {
     size_t size;
     if (pthread_attr_getstacksize(&configured.attr, &size) || size != 524288) return 3;
     if (pthread_attr_setdetachstate(&configured.attr, 2) != EINVAL ||
-        pthread_attr_setdetachstate(&configured.attr, PTHREAD_CREATE_DETACHED) != ENOTSUP ||
+        pthread_attr_setdetachstate(&configured.attr, PTHREAD_CREATE_DETACHED) ||
         pthread_attr_setdetachstate(&configured.attr, PTHREAD_CREATE_JOINABLE)) return 4;
     parent_thread = pthread_self();
     if (pthread_key_create(&creation_key, created_destructor)) return 5;

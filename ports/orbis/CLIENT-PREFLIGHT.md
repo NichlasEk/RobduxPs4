@@ -47,7 +47,7 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-The native-graphics Orbis diagnostic now refuses the unresolved AMediaCodec_delete function after
+At the earlier media milestone, the native-graphics Orbis diagnostic refused AMediaCodec_delete after
 registering GLES, bounded EGL and the dependency-only OpenSLES library. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
@@ -56,8 +56,8 @@ The compiled-provider comparison now matches 61 import names: 39 pthread, __errn
 log2f, log10, log10f, asin, asinf, acos, acosf, fmod, fmodf, remainderf, remquof).
 515 remain absent.
 See build/roblox-input/provider-coverage.json and provider-coverage.py. Exported
-names do not establish full semantics: detached threads are still refused, for
-example. Of 63 imports exported by NDK libm, fmal and powl need a long-double ABI
+names do not establish full semantics. At that milestone detached threads were
+refused; they now have native-state and TLS destructor checks (runtime/DETACH.md). Of 63 imports exported by NDK libm, fmal and powl need a long-double ABI
 bridge (Android binary128 versus Orbis extended80), not native forwarding.
 
 The memory/fortify milestone reached 92 matches / 484 missing. The additional
@@ -115,3 +115,9 @@ Latest: all ten imported MediaFormat key data symbols pass NDK metadata tests.
 The native client now stops at AMediaCodec_delete. All 14 imported codec functions
 remain unimplemented. Base-provider name inventory (without stdio/native graphics)
 is now 136 matched / 440 missing. No client constructors have run.
+
+Current relocation checkpoint (2026-10-26): the native diagnostic refuses
+sched_yield after clock/error-string and detached-thread providers were added.
+The client has not run constructors or JNI_OnLoad. See HANDOFF.md and
+verification.json for the current test reports; numerical inventories above
+record earlier milestones, not current coverage.
