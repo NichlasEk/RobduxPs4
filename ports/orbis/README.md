@@ -339,7 +339,7 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this now matches 117 of 576 unique imports, with 459 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 126 of 576 unique imports, with 450 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
@@ -463,7 +463,7 @@ python3 ports/orbis/run-emulator.py --probe client_probe \
   --client-library build/roblox-input/libroblox.so --emulator /path/to/shadps4
 ```
 
-It currently observes missing libOpenMAXAL.so after registering the implemented Android and log providers. Its PASS reports correct refusal,
+It currently observes missing libGLESv2.so after registering Android, log and media-format providers plus the upstream-compatible empty OpenMAXAL dependency. Its PASS reports correct refusal,
 not a loaded client. The loader has not run Roblox constructors or JNI_OnLoad.
 No client file is staged unless this explicit option is supplied. Host and
 Orbis currently agree on the missing platform dependency. The input's hash is
@@ -544,3 +544,18 @@ verification.json for the exact input and report. No Roblox code is executed.
 The own-data CTest also checks binary/UTF-8/empty resources and requires failures
 for incorrect manifest CRC, length and missing resource names. Fourteen host
 tests pass. Actual files and names stay local; only aggregate evidence is committed.
+
+## Media format metadata
+
+Nine AMediaFormat functions support int32, float, string and copied binary buffers.
+The NDK guest tests missing/wrong-type reads, preserved outputs, int32 boundaries,
+input ownership, type replacement, empty buffers, independent formats and output
+canaries. Description text is human-readable, not an Android byte-for-byte format.
+Host and Orbis tests pass. Negative type/copy controls fail the expected cases.
+No AMediaCodec entry points are exported; decoding and encoding remain unported.
+Add `--provider build/orbis-loader-host/linker/media_probe` to the inventory command.
+
+The client diagnostic follows upstream's EMPTY_LIBRARIES policy for OpenMAXAL:
+an empty dependency with failed xaCreateEngine lookup. It does not simulate a
+working media engine. The next observed missing dependency is libGLESv2.so.
+Fifteen host CTests pass; no client startup or physical-console result exists.

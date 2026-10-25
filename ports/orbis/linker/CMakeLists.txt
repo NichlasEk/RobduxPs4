@@ -347,3 +347,30 @@ if(NOT CORDIAL_ORBIS)
     "$<TARGET_FILE:asset_audit>" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_asset_audit.so")
   set_tests_properties(android_asset_audit PROPERTIES TIMEOUT 30)
 endif()
+
+add_library(cordial_media STATIC ../runtime/media.cpp)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_media_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/media_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libmediandk.so"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_media_guest.so"
+  DEPENDS ../runtime/media_guest.c VERBATIM)
+add_custom_target(media_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_media_guest.so")
+add_executable(media_probe ../runtime/media_probe.cpp)
+add_dependencies(media_probe media_guest)
+target_compile_definitions(media_probe PRIVATE _GNU_SOURCE)
+target_link_libraries(media_probe PRIVATE cordial_media linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(media_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(media_probe PRIVATE c++ c++abi m)
+  orbis_executable(media_probe)
+else()
+  target_link_libraries(media_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_media_format COMMAND media_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_media_guest.so")
+  set_tests_properties(android_media_format PROPERTIES TIMEOUT 20)
+endif()
+
+target_link_libraries(client_probe PRIVATE cordial_media)

@@ -3,7 +3,7 @@
 ## Current state
 
 Native Orbis port started in `ports/orbis/`. This is **not yet a Roblox client or
-an installable game PKG**. The current milestone is eight standalone PS4 probes,
+an installable game PKG**. The current milestone is nine standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.
@@ -54,7 +54,28 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Actual APK resource readback (latest)
+## Media format metadata and OpenMAXAL dependency (latest)
+
+Nine AMediaFormat exports now store typed int32/float/string/buffer metadata,
+copy caller inputs, replace types and preserve output buffers when a getter
+fails. Description text is human-readable, not byte-identical Android output.
+The actual client diagnostic registers this partial provider; no AMediaCodec
+functions are exported and no decoding/encoding is claimed.
+
+Fifteen host tests pass (`build/media-host-test.log`), and the Orbis media probe
+passes `run-i23lgocc`. Removing type checking fails guest case 5; removing buffer
+copying fails case 6. Concurrent mutation of one format is not tested.
+
+OpenMAXAL follows upstream's explicit EMPTY_LIBRARIES policy. It contributes no
+static imports in this inspected client; runtime xaCreateEngine lookup is tested
+and remains unavailable. This satisfies dependency discovery without providing
+media functions. The actual client now refuses **libGLESv2.so** on host and Orbis
+(`run-gb3amld5`), still before client constructors/JNI_OnLoad. Name inventory is
+126 matched / 450 absent. Graphics/EGL, codecs, audio, remaining libc and JNI
+lifecycle are still required. Next priority: the real GLES implementation and
+its shader/presentation requirements, alongside missing runtime interfaces.
+
+## Actual APK resource readback (previous milestone)
 
 All 596 assets in the locally downloaded Roblox APK pass independent readback
 on the host and Orbis (`run-ik4p0pqf`): 87,090,374 uncompressed bytes, 393 stored

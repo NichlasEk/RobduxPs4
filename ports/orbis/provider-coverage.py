@@ -15,7 +15,7 @@ def inventory(text):
     symbols = {}
     for line in text.splitlines():
         fields = line.split("\t")
-        if len(fields) != 2 or fields[0] not in ("libc.so", "libm.so", "libandroid.so", "liblog.so", "libdl.so"):
+        if len(fields) != 2 or fields[0] not in ("libc.so", "libm.so", "libandroid.so", "liblog.so", "libdl.so", "libmediandk.so"):
             raise ValueError("invalid provider inventory line")
         library, name = fields
         if not name or name in symbols:

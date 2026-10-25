@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -58,6 +58,8 @@ def main():
                   "PASS Android logging/variadic ABI/four workers/write failure; no client startup"))
     cases.append(("dl_probe", build / "linker/dl_probe/eboot.bin", "cordial-dl-probe.log",
                   "PASS Android libdl/RTLD_NEXT/caller identity/phdr callbacks/address canaries"))
+    cases.append(("media_probe", build / "linker/media_probe/eboot.bin", "cordial-media-probe.log",
+                  "PASS media format types/copies/replacement/output canaries; codecs unavailable"))
     if args.probe == "client_probe":
         cases = [("client_probe", build / "linker/client_probe/eboot.bin", "cordial-client-probe.log",
                   "PASS client missing platform dependency reported; client NOT started")]
@@ -79,6 +81,8 @@ def main():
             shutil.copy2(args.client_apk.resolve(strict=True), stage / "assets.apk")
             subprocess.run([sys.executable, str(Path(__file__).parent / "runtime/asset-manifest.py"),
                             str(stage / "assets.apk"), str(stage / "assets.manifest")], check=True)
+        if name == "media_probe":
+            shutil.copy2(build / "linker/libcordial_media_guest.so", stage)
         if name == "dl_probe":
             shutil.copy2(build / "linker/libcordial_dl_guest.so", stage)
             shutil.copy2(build / "linker/libcordial_dl_next.so", stage)

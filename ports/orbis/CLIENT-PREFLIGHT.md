@@ -47,8 +47,8 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-A real loader attempt now refuses missing libOpenMAXAL.so on host and Orbis
-(run-jjyris97); no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
+A real loader attempt now refuses missing libGLESv2.so on host and Orbis
+(run-gb3amld5); no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
 The compiled-provider comparison now matches 61 import names: 39 pthread, __errno and
@@ -79,3 +79,9 @@ An explicit resource audit now verifies all 596 APK assets, 87,090,374 bytes, vi
 an NDK guest and independent Python manifest on host and Orbis (run-ik4p0pqf).
 This exercises assets only, without loading the Roblox engine. Physical PS4,
 JNI lifecycle, rendering and gameplay remain unverified.
+
+Latest: nine typed AMediaFormat operations are registered, while codec functions
+remain unresolved. OpenMAXAL matches upstream's empty dependency policy with
+xaCreateEngine explicitly unavailable. The client now stops at libGLESv2.so
+(run-gb3amld5). Latest name inventory: 126 matched / 450 missing. No client
+constructors have run; this does not prove graphics, codecs or gameplay.

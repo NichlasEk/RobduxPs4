@@ -2,6 +2,7 @@
 #include "../runtime/providers.h"
 #include "../runtime/android.h"
 #include "../runtime/log.h"
+#include "../runtime/media.h"
 #include <cstdio>
 #include <cstring>
 
@@ -18,7 +19,17 @@ int main(int argc, char** argv) {
     linker::load_library("libm.so", cordial::math_symbols());
     linker::load_library("libandroid.so", cordial::android_symbols());
     linker::load_library("liblog.so", cordial::log_symbols());
-    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log providers registered\n");
+    linker::load_library("libmediandk.so", cordial::media_format_symbols());
+    // Match upstream EMPTY_LIBRARIES: OpenMAXAL contributes no static imports
+    // in the inspected client. Keep the dependency discoverable, but expose no
+    // media entry points and verify runtime feature lookup still fails.
+    void* openmax = linker::load_library("libOpenMAXAL.so", {});
+    if (!openmax || linker::dlsym(openmax, "xaCreateEngine") || !linker::dlerror() || linker::dlerror()) {
+        std::fprintf(out, "FAIL unsupported OpenMAXAL engine lookup contract\n");
+        return 1;
+    }
+    std::fprintf(out, "PASS OpenMAXAL dependency present; xaCreateEngine unavailable\n");
+    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media-format providers registered; codecs unavailable\n");
     void* guest = linker::dlopen(path, 2);
     if (guest) {
         // Reaching this changes the prerequisite: constructors may have run.

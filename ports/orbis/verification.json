@@ -75,8 +75,8 @@
       "bytes": 39896
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "6a7b77b6afad53784d04d250b9732ac0bb21e5d18cbafca5b0268751f2c6ed3d",
-      "bytes": 1959008
+      "sha256": "e958c4417bc13e8242117f196f8c9dbca71aa84c26cdf026d9db2ee1570d1797",
+      "bytes": 1991840
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
       "sha256": "ae319597ce92f736109a9c47bbdd75fb62d030f2b1d32b17188c8196ba36b36c",
@@ -121,19 +121,28 @@
     "build/orbis-loader/linker/libcordial_asset_audit.so": {
       "sha256": "ca4124d304b20a332a79392c0a0141cbe02d2608db87ac6d5b218e76c88daff6",
       "bytes": 3640
+    },
+    "build/orbis-loader/linker/media_probe/eboot.bin": {
+      "sha256": "437f79555c052c23c6cd40fa9a287d8b0517d3d355492d5862cd6fe76cb1e5b5",
+      "bytes": 1975424
+    },
+    "build/orbis-loader/linker/libcordial_media_guest.so": {
+      "sha256": "d575d8d391e39adb0d6b3760e001941747825770359a0836185d97e62bd7cfc6",
+      "bytes": 5744
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-prtcuxbf/results.json",
     "build/orbis-loader/emulator-runs/run-qza85td1/results.json",
-    "build/orbis-loader/emulator-runs/run-41fypmzm/results.json"
+    "build/orbis-loader/emulator-runs/run-41fypmzm/results.json",
+    "build/orbis-loader/emulator-runs/run-i23lgocc/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
     "imported_constructor_callback": true,
     "same_thread_dlsym_reentry": true,
     "lock_errors_checked": true,
-    "host_ctests_passed": 14,
+    "host_ctests_passed": 15,
     "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
     "concurrent_dlsym_tested": true,
     "per_thread_dlerror_tested": true,
@@ -294,8 +303,8 @@
       "remainderf",
       "remquof"
     ],
-    "client_import_name_matches": 117,
-    "client_missing_names": 459,
+    "client_import_name_matches": 126,
+    "client_missing_names": 450,
     "coverage_report": "build/roblox-input/provider-coverage.json",
     "name_coverage_is_runtime_compatibility": false,
     "ndk_libm_dependency_tested": true,
@@ -394,9 +403,9 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-jjyris97/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-gb3amld5/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
-    "expected_missing_library": "libOpenMAXAL.so",
+    "expected_missing_library": "libGLESv2.so",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false
@@ -462,5 +471,30 @@
     "negative_crc_length_missing_asset_controls": true,
     "client_started": false,
     "physical_ps4_tested": false
+  },
+  "media_format_checks": {
+    "exports": 9,
+    "types": [
+      "int32",
+      "float",
+      "string",
+      "buffer"
+    ],
+    "copied_inputs": true,
+    "replacement_changes_type": true,
+    "missing_or_wrong_type_preserves_outputs": true,
+    "canaries": true,
+    "human_readable_description": true,
+    "codec_exports_available": false,
+    "same_format_concurrent_mutation_tested": false,
+    "host_tests": "build/media-host-test.log",
+    "negative_type_control": "build/media-wrong-type.log",
+    "negative_copy_control": "build/media-no-copy.log"
+  },
+  "openmax_dependency": {
+    "matches_upstream_empty_library_policy": true,
+    "exports": 0,
+    "xaCreateEngine_lookup_fails": true,
+    "runtime_media_functionality": false
   }
 }
