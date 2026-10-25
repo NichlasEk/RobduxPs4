@@ -67,20 +67,20 @@
       "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "74e301332941a83a5e9174d4431c25d9e79734031b2af1417df0c758da525311",
+      "sha256": "9a90f6cc86cc9089ea69fe72335db558fe24009e68e765c840168ac43cd97d7f",
       "bytes": 1959072
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
-      "sha256": "15a7e816607e25eb0bb1806954cf9e49f76dd215d8d860d85612dc04ab8c0a7b",
-      "bytes": 29512
+      "sha256": "df5e72dba407623b55ecac60f8ccc0d3eb05c16e050ed6569d986ffdcd57d75e",
+      "bytes": 31848
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-wfzhym9e/results.json",
     "build/orbis-loader/emulator-runs/run-i5sui_wl/results.json",
     "build/orbis-loader/emulator-runs/run-tdtg7qq4/results.json",
-    "build/orbis-loader/emulator-runs/run-n3da7ok_/results.json",
-    "build/orbis-loader/emulator-runs/run-vgdgt8ty/results.json"
+    "build/orbis-loader/emulator-runs/run-qrbrty8j/results.json",
+    "build/orbis-loader/emulator-runs/run-065gcq00/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -242,10 +242,14 @@
       "asin",
       "asinf",
       "acos",
-      "acosf"
+      "acosf",
+      "fmod",
+      "fmodf",
+      "remainderf",
+      "remquof"
     ],
-    "client_import_name_matches": 57,
-    "client_missing_names": 519,
+    "client_import_name_matches": 61,
+    "client_missing_names": 515,
     "coverage_report": "build/roblox-input/provider-coverage.json",
     "name_coverage_is_runtime_compatibility": false,
     "ndk_libm_dependency_tested": true,
@@ -304,5 +308,25 @@
     "subnormal_accuracy_verified": false,
     "negative_endpoint_control": "build/math-reject-endpoints.log",
     "negative_base_control": "build/math-wrong-log-base.log"
+  },
+  "unchanged_probe_reports": {
+    "vm_probe": "build/orbis-loader/emulator-runs/run-n3da7ok_/results.json",
+    "jni_probe": "build/orbis-loader/emulator-runs/run-n3da7ok_/results.json",
+    "loader_probe": "build/orbis-loader/emulator-runs/run-n3da7ok_/results.json",
+    "tls_probe": "build/orbis-loader/emulator-runs/run-n3da7ok_/results.json"
+  },
+  "remainder_checks": {
+    "concurrent_workers": 4,
+    "truncate_vs_nearest_even": true,
+    "operand_and_quotient_signs": true,
+    "quotient_magnitude_bits_checked": 3,
+    "output_int_bytes": 4,
+    "quotient_output_canaries": true,
+    "negative_zero_nan_infinity": true,
+    "mixed_nan_invalid_preserves_errno": true,
+    "native_errno_preserved": true,
+    "negative_rounding_control": "build/remainder-wrong-rounding.log",
+    "negative_quotient_sign_control": "build/remainder-wrong-quotient-sign.log",
+    "floating_environment_verified": false
   }
 }

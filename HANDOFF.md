@@ -54,7 +54,26 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Additional math domains milestone (latest)
+## Remainder and quotient milestone (latest)
+
+- Added fmod/fmodf/remainderf/remquof with native errno preservation and Android
+  domain errors for non-NaN infinite numerators or zero denominators. Quiet NaN
+  propagates without overwriting guest errno, including mixed NaN/invalid cases.
+- NDK tests distinguish truncation from nearest-even remainder, positive and
+  negative operands/divisors, negative zero, infinity and NaN. remquof checks
+  quotient sign and the three guaranteed low magnitude bits, plus output
+  canaries around the four-byte int. It does not require a full quotient value.
+  All checks run in four guest errno workers; all four names are real ELF imports.
+- Eight host tests pass (build/remainder-host-test.log). Replacing remainderf
+  with fmodf fails worker 206 (build/remainder-wrong-rounding.log). Reversing
+  quotient sign fails worker 223 (build/remainder-wrong-quotient-sign.log).
+  The changed emulator probe is repeated; other probe artifacts are unchanged.
+  verification.json retains their earlier evidence under unchanged_probe_reports,
+  selecting only the named probe from each multi-probe report.
+- Current coverage: 61 matching imports / 515 missing out of 576, including 21
+  math exports. No Roblox startup, complete fenv support or physical PS4 claim.
+
+## Additional math domains milestone
 
 - Added log2/log2f/log10/log10f and asin/asinf/acos/acosf. math_wrappers.inc is
   shared by declarations, implementations and exported bindings. All wrappers

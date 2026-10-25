@@ -117,6 +117,49 @@ static int domains_float(void) {
     return 0;
 }
 
+static float remquo_value(float x, float y) {
+    int quotient;
+    return remquof(x, y, &quotient);
+}
+static int remainder_tests(void) {
+    errno = 77;
+    if (fmod(7, 2) != 1 || fmod(-7, 2) != -1 || fmod(7, -2) != 1 || errno != 77) return 200;
+    if (!__builtin_signbit(fmod(-0.0, 2)) || errno != 77 ||
+        fmod(3, INFINITY) != 3 || errno != 77) return 201;
+    if (!__builtin_isnan(fmod(INFINITY, 2)) || errno != EDOM) return 202;
+    errno = 77;
+    if (!__builtin_isnan(fmod(2, -0.0)) || errno != EDOM) return 203;
+    errno = 77;
+    if (!__builtin_isnan(fmod(NAN, 0)) || errno != 77 ||
+        !__builtin_isnan(fmod(INFINITY, NAN)) || errno != 77) return 204;
+    float (*functions[3])(float, float) = {fmodf, remainderf, remquo_value};
+    for (int i = 0; i < 3; ++i) {
+        errno = 77;
+        float expected = i == 0 ? 1 : -1;
+        if (functions[i](7, 2) != expected || functions[i](-7, 2) != -expected ||
+            functions[i](7, -2) != expected || errno != 77) return 205 + i;
+        if (functions[i](5, 2) != 1 || errno != 77) return 208 + i;
+        if (!__builtin_signbit(functions[i](-0.0f, 2)) || errno != 77 ||
+            functions[i](3, INFINITY) != 3 || errno != 77) return 211 + i;
+        if (!__builtin_isnan(functions[i](INFINITY, 2)) || errno != EDOM) return 214 + i;
+        errno = 77;
+        if (!__builtin_isnan(functions[i](2, -0.0f)) || errno != EDOM) return 217 + i;
+        errno = 77;
+        if (!__builtin_isnan(functions[i](NAN, 0)) || errno != 77 ||
+            !__builtin_isnan(functions[i](INFINITY, NAN)) || errno != 77) return 220 + i;
+    }
+    // C guarantees at least three quotient magnitude bits, not the full value.
+    struct { uint32_t before; int quotient; uint32_t after; } q = {123, 0, 456};
+    errno = 77;
+    if (remquof(29, 2, &q.quotient) != 1 || q.quotient <= 0 || (q.quotient & 7) != 6) return 223;
+    if (remquof(-29, 2, &q.quotient) != -1 || q.quotient >= 0 || ((-q.quotient) & 7) != 6) return 224;
+    if (remquof(29, -2, &q.quotient) != 1 || q.quotient >= 0 || ((-q.quotient) & 7) != 6) return 225;
+    if (remquof(7, 2, &q.quotient) != -1 || q.quotient <= 0 || (q.quotient & 7) != 4) return 226;
+    if (remquof(5, 2, &q.quotient) != 1 || q.quotient <= 0 || (q.quotient & 7) != 2) return 227;
+    if (q.before != 123 || q.after != 456 || errno != 77) return 228;
+    return 0;
+}
+
 int cordial_errno_worker(int id) {
     int saved = cordial_probe_native_errno(1000 + id);
     int* cell = __errno();
@@ -144,6 +187,8 @@ int cordial_errno_worker(int id) {
     if (domain_result) return domain_result;
     domain_result = domains_float();
     if (domain_result) return 100 + domain_result;
+    domain_result = remainder_tests();
+    if (domain_result) return domain_result;
     if (cordial_probe_native_errno(-1) != 1000 + id || __errno() != cell) return 21;
     cordial_probe_native_errno(saved);
     return 0;

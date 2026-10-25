@@ -50,9 +50,10 @@ audio, networking and authentication also remain unported.
 No client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
-The compiled-provider comparison now matches 57 import names: 39 pthread, __errno and
-17 libm (ceilf, floorf, frexp, frexpf, modf, modff, round, log, logf, log2,
-log2f, log10, log10f, asin, asinf, acos, acosf). 519 remain absent.
+The compiled-provider comparison now matches 61 import names: 39 pthread, __errno and
+21 libm (ceilf, floorf, frexp, frexpf, modf, modff, round, log, logf, log2,
+log2f, log10, log10f, asin, asinf, acos, acosf, fmod, fmodf, remainderf, remquof).
+515 remain absent.
 See build/roblox-input/provider-coverage.json and provider-coverage.py. Exported
 names do not establish full semantics: detached threads are still refused, for
 example. Of 63 imports exported by NDK libm, fmal and powl need a long-double ABI

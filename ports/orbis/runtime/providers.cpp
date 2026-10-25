@@ -28,6 +28,11 @@ Symbols math_symbols() {
 #define MATH_WRAPPER(name, type, domain) {#name, reinterpret_cast<void*>(&cordial_guest_##name)},
 #include "math_wrappers.inc"
 #undef MATH_WRAPPER
+#define MATH_BINARY(name, type) {#name, reinterpret_cast<void*>(&cordial_guest_##name)},
+#define MATH_QUOTIENT(name, type) MATH_BINARY(name, type)
+#include "math_remainders.inc"
+#undef MATH_BINARY
+#undef MATH_QUOTIENT
 #define MATH_SYMBOL(name, type) {#name, reinterpret_cast<void*>(static_cast<type>(&::name))},
 #include "math_symbols.inc"
 #undef MATH_SYMBOL

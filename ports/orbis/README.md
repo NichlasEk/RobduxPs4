@@ -339,8 +339,8 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this now matches 57 of 576 unique imports (39 pthread,
-__errno and 17 math), with 519 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 61 of 576 unique imports (39 pthread,
+__errno and 21 math), with 515 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
@@ -421,3 +421,23 @@ The endpoint-rejection control fails worker code 48; substituting natural log
 for log2 fails code 45 (build/math-reject-endpoints.log and
 build/math-wrong-log-base.log). The pre-client Orbis probe is necessary because
 Cordial's desktop MCP cannot exercise this platform boundary.
+
+## Remainders and quotient output
+
+The provider adds fmod/fmodf/remainderf/remquof. fmod uses a truncated quotient;
+remainder/remquo choose the nearest integer quotient, with ties to even. Wrappers
+preserve native errno and report Android EDOM for infinite numerators or zero
+denominators when neither operand is NaN. Finite values modulo infinity remain
+valid; quiet NaN propagates without clearing or replacing guest errno.
+
+The NDK fixture checks signs, ties, negative zero, NaN/infinity and invalid cases.
+remquof writes a native four-byte int: tests check canaries, sign, and at least
+three low quotient magnitude bits, rather than requiring a full quotient. The
+same tests execute in four independent guest errno workers. Wrong rounding fails
+worker 206; reversed quotient sign fails worker 223. Floating exception flags,
+rounding modes and exhaustive subnormal behaviour remain unverified.
+
+Evidence for unchanged binaries may be retained in verification.json under
+unchanged_probe_reports. Each entry selects only that probe from its earlier
+multi-probe report; its eboot and fixture hashes must still match. This avoids
+rerunning unrelated binaries when only a runtime provider probe changes.

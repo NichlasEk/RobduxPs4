@@ -28,3 +28,33 @@ extern "C" type cordial_guest_##name(type value) { \
 }
 #include "math_wrappers.inc"
 #undef MATH_WRAPPER
+
+namespace {
+template<class T> void remainder_error(T numerator, T denominator) {
+    // Quiet NaNs propagate without turning the other operand into a domain
+    // error. A finite numerator divided by infinity has a valid remainder.
+    if (!__builtin_isnan(numerator) && !__builtin_isnan(denominator) &&
+        (__builtin_isinf(numerator) || denominator == 0))
+        *cordial_guest_errno() = 33;
+}
+}
+#define MATH_BINARY(name, type) \
+extern "C" type cordial_guest_##name(type numerator, type denominator) { \
+    const int saved = errno; \
+    const type result = ::name(numerator, denominator); \
+    remainder_error(numerator, denominator); \
+    errno = saved; \
+    return result; \
+}
+#define MATH_QUOTIENT(name, type) \
+extern "C" type cordial_guest_##name(type numerator, type denominator, int* quotient) { \
+    static_assert(sizeof(int) == 4, "Android quotient output ABI"); \
+    const int saved = errno; \
+    const type result = ::name(numerator, denominator, quotient); \
+    remainder_error(numerator, denominator); \
+    errno = saved; \
+    return result; \
+}
+#include "math_remainders.inc"
+#undef MATH_BINARY
+#undef MATH_QUOTIENT
