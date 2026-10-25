@@ -339,7 +339,7 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this now matches 107 of 576 unique imports, with 469 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 111 of 576 unique imports, with 465 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
@@ -463,7 +463,7 @@ python3 ports/orbis/run-emulator.py --probe client_probe \
   --client-library build/roblox-input/libroblox.so --emulator /path/to/shadps4
 ```
 
-It currently observes missing liblog.so after registering the implemented Android provider. Its PASS reports correct refusal,
+It currently observes missing libOpenMAXAL.so after registering the implemented Android and log providers. Its PASS reports correct refusal,
 not a loaded client. The loader has not run Roblox constructors or JNI_OnLoad.
 No client file is staged unless this explicit option is supplied. Host and
 Orbis currently agree on the missing platform dependency. The input's hash is
@@ -498,3 +498,19 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   --provider build/orbis-loader-host/linker/mutex_probe \
   --provider build/orbis-loader-host/linker/android_probe
 ```
+
+## Android logging
+
+`log_probe` loads a real NDK guest against five liblog exports. Integer, double,
+string and va_list formats are checked by exact output readback. Four native
+threads each write 32 records; every record must occur exactly once. Invalid fd
+writes fail. Two host fatal tests verify exact assertion output followed by
+SIGABRT. Negative controls remove output and remove abort; both are detected.
+Orbis nonfatal output passes; Orbis fatal behavior still needs validation.
+
+The logger writes bounded records to a caller-owned descriptor, serializes
+records, and retains buffer/priority ids. No Android logd filtering is claimed.
+Android binary128 long-double formatting cannot use native Orbis vsnprintf;
+only the tested common scalar formats are currently supported. Include
+`--provider build/orbis-loader-host/linker/log_probe` in combined inventories.
+The desktop MCP cannot exercise these pre-client Orbis runtime boundaries.

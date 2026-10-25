@@ -75,7 +75,7 @@
       "bytes": 39896
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "009b8e61da9fd49342515e6167715130af507a11b2caf1ca0e060ac9e682fd0a",
+      "sha256": "6a7b77b6afad53784d04d250b9732ac0bb21e5d18cbafca5b0268751f2c6ed3d",
       "bytes": 1959008
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -89,17 +89,26 @@
     "build/orbis-loader/linker/cordial-assets.apk": {
       "sha256": "2b12644cf283118cec82fd6e360642878dbdd1e796374ca032d7e355c0cc68a9",
       "bytes": 883
+    },
+    "build/orbis-loader/linker/log_probe/eboot.bin": {
+      "sha256": "254eee9e51fa4bee787dfdbff3aa7363f0bb3168511a44d335d51bdeabe1ab96",
+      "bytes": 1907344
+    },
+    "build/orbis-loader/linker/libcordial_log_guest.so": {
+      "sha256": "f114d974afa704a042c67fa4c5ea2146d67b6d3de74cca7c9ace597e92fc6a60",
+      "bytes": 4528
     }
   },
   "emulator_reports": [
-    "build/orbis-loader/emulator-runs/run-prtcuxbf/results.json"
+    "build/orbis-loader/emulator-runs/run-prtcuxbf/results.json",
+    "build/orbis-loader/emulator-runs/run-qza85td1/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
     "imported_constructor_callback": true,
     "same_thread_dlsym_reentry": true,
     "lock_errors_checked": true,
-    "host_ctests_passed": 10,
+    "host_ctests_passed": 12,
     "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
     "concurrent_dlsym_tested": true,
     "per_thread_dlerror_tested": true,
@@ -260,8 +269,8 @@
       "remainderf",
       "remquof"
     ],
-    "client_import_name_matches": 107,
-    "client_missing_names": 469,
+    "client_import_name_matches": 111,
+    "client_missing_names": 465,
     "coverage_report": "build/roblox-input/provider-coverage.json",
     "name_coverage_is_runtime_compatibility": false,
     "ndk_libm_dependency_tested": true,
@@ -360,9 +369,9 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-vw9vq6as/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-jjyris97/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
-    "expected_missing_library": "liblog.so",
+    "expected_missing_library": "libOpenMAXAL.so",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false
@@ -381,5 +390,21 @@
     "negative_crc_control": "build/android-no-crc.log",
     "java_object_validation": false,
     "real_client_assets_tested": false
+  },
+  "log_checks": {
+    "exports": 5,
+    "matched_client_imports": 4,
+    "variadic_and_va_list": true,
+    "integer_double_string_formats": true,
+    "workers": 4,
+    "records_per_worker": 32,
+    "exact_records_checked": 132,
+    "invalid_fd_reports_failure": true,
+    "host_fatal_cases": 2,
+    "orbis_fatal_cases_tested": false,
+    "negative_output_control": "build/log-no-output.log",
+    "negative_abort_control": "build/log-no-abort.log",
+    "android_binary128_format_supported": false,
+    "android_logd_filtering_implemented": false
   }
 }

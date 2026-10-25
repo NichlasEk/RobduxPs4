@@ -15,7 +15,7 @@ def inventory(text):
     symbols = {}
     for line in text.splitlines():
         fields = line.split("\t")
-        if len(fields) != 2 or fields[0] not in ("libc.so", "libm.so", "libandroid.so"):
+        if len(fields) != 2 or fields[0] not in ("libc.so", "libm.so", "libandroid.so", "liblog.so"):
             raise ValueError("invalid provider inventory line")
         library, name = fields
         if not name or name in symbols:
@@ -30,7 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("preflight", type=Path)
     parser.add_argument("--provider", required=True, type=Path, action="append",
-                        help="trusted locally built host mutex_probe executable")
+                        help="trusted locally built host provider probe executable")
     args = parser.parse_args()
     metadata = json.loads(args.preflight.read_text())
     imports = metadata["imports"]

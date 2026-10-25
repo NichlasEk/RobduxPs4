@@ -47,8 +47,8 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-A real loader attempt now refuses missing liblog.so on host and Orbis
-(run-vw9vq6as); no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
+A real loader attempt now refuses missing libOpenMAXAL.so on host and Orbis
+(run-jjyris97); no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
 The compiled-provider comparison now matches 61 import names: 39 pthread, __errno and
@@ -67,3 +67,6 @@ operations. The earlier 61-name figure above records the preceding math stage.
 The latest Android asset/configuration provider adds 15 matched names: now 107
 matched / 469 missing. It is registered in the real-client diagnostic, which
 still refuses a missing platform dependency before client constructors.
+
+The log provider adds four client imports (five exports total): latest inventory
+111 matched / 465 missing. Host and Orbis diagnostics now stop at libOpenMAXAL.so.

@@ -3,7 +3,7 @@
 ## Current state
 
 Native Orbis port started in `ports/orbis/`. This is **not yet a Roblox client or
-an installable game PKG**. The current milestone is six standalone PS4 probes,
+an installable game PKG**. The current milestone is seven standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.
@@ -54,7 +54,27 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Android assets/configuration (latest)
+## Android log provider (latest)
+
+Five liblog exports are implemented; four match this client's imports. The log
+probe checks NDK integer/double/string variadics and va_list, 128 worker records
+plus four exact formatted records, and failure on an invalid output descriptor.
+Records are bounded and serialized to a caller-owned fd; buffer/priority ids are
+preserved in text. This is not Android logd or its filtering policy. Android
+binary128 long-double formatting is not supported by native vsnprintf.
+
+Twelve host tests pass (`build/log-final-host-test.log`), including two fatal
+assertions which write exact messages and terminate via SIGABRT. Orbis nonfatal
+log probe passes `run-qza85td1`. Disabling output or removing abort both fail
+negative controls. Fatal assertions have not been tested on Orbis/physical PS4.
+
+The real client now stops on **libOpenMAXAL.so** (`run-jjyris97`), before any
+client constructors. Name inventory: 111 matched / 465 absent. Upstream treats
+OpenMAXAL as an empty dependency, and this exact client imports no XA/OpenSL
+symbols directly; dynamic lookup and actual audio/media paths still need proper
+handling. Next: libdl bridge, media, remaining libc/Android and graphics/JNI.
+
+## Android assets/configuration (previous milestone)
 
 15 Android exports now pass a real NDK guest on host and Orbis: ZIP stored,
 deflated, empty and corrupt resources; traversal rejection; independently owned

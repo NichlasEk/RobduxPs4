@@ -1,6 +1,7 @@
 #include <mcpelauncher/linker.h>
 #include "../runtime/providers.h"
 #include "../runtime/android.h"
+#include "../runtime/log.h"
 #include <cstdio>
 #include <cstring>
 
@@ -16,7 +17,8 @@ int main(int argc, char** argv) {
     linker::load_library("libc.so", cordial::libc_symbols());
     linker::load_library("libm.so", cordial::math_symbols());
     linker::load_library("libandroid.so", cordial::android_symbols());
-    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android providers registered\n");
+    linker::load_library("liblog.so", cordial::log_symbols());
+    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log providers registered\n");
     void* guest = linker::dlopen(path, 2);
     if (guest) {
         // Reaching this changes the prerequisite: constructors may have run.

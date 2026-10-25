@@ -243,3 +243,34 @@ else()
 endif()
 
 target_link_libraries(client_probe PRIVATE cordial_android linker)
+
+add_library(cordial_log STATIC ../runtime/log.cpp)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/log_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/liblog.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so"
+  DEPENDS ../runtime/log_guest.c VERBATIM)
+add_custom_target(log_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so")
+add_executable(log_probe ../runtime/log_probe.cpp)
+target_compile_definitions(log_probe PRIVATE _GNU_SOURCE)
+add_dependencies(log_probe log_guest)
+target_link_libraries(log_probe PRIVATE cordial_log linker)
+if(CORDIAL_ORBIS)
+  target_include_directories(log_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(log_probe PRIVATE c++ c++abi m)
+  orbis_executable(log_probe)
+else()
+  target_link_libraries(log_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_log COMMAND log_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so"
+    "${CMAKE_CURRENT_BINARY_DIR}/android-log-output.txt")
+  set_tests_properties(android_log PROPERTIES TIMEOUT 20)
+  add_test(NAME android_log_assert COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/log-test.py"
+    "$<TARGET_FILE:log_probe>" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so")
+  set_tests_properties(android_log_assert PROPERTIES TIMEOUT 30)
+endif()
+
+target_link_libraries(client_probe PRIVATE cordial_log)
