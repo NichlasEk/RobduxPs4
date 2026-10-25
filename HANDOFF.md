@@ -13,6 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Android page-size boundary (latest increment)
+
+The shared libc provider now exports `getpagesize()` and the two distinct
+Bionic `sysconf` page-size selectors (`_SC_PAGESIZE=0x27`, `_SC_PAGE_SIZE=0x28`).
+All report the port's 16384-byte granularity, including the host ABI harness.
+Other `sysconf` selectors currently fail with Android EINVAL; processor counts,
+limits and physical-memory queries are **not implemented**. Native selectors
+must never be forwarded using Android's numeric enumeration.
+
+The NDK descriptor fixture checks both aliases, unsupported names, and guest
+and native errno preservation. Removing the second alias is the negative control.
+See `verification.json` section `page_size` for current execution evidence.
+This does not implement general Android mmap; the real-client guard remains mmap.
+
+Next mmap work has two emulator obstacles identified by **source inspection**
+(not yet experimentally corrected): in the pinned separate shadPS4 checkout,
+`core/address_space.cpp` selects MAP_SHARED for every file mapping and the
+`MemoryManager::MapFile` callback does not pass the private/shared distinction;
+`kernel/memory.cpp::posix_msync` unconditionally returns success. A private COW
+and a shared writeback fixture must distinguish these before accepting native
+file mapping results. Keep the loader's eager private snapshot adapter separate:
+it requires a complete pread and cannot supply shared/writeback semantics.
+Native SDK MAP_ANON is 0x1000 (Android 0x20), MS_SYNC is 0 (Android 4).
+Check alignment, EOF tails, protection changes, MAP_FIXED ownership and failures
+with independent NDK fixtures. Do not silently map unsupported flags to success.
+
 ## Verified
 
 - `cargo build --release --locked`: passed for the original Linux workspace.

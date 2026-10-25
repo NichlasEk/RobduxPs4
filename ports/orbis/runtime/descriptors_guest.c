@@ -172,3 +172,15 @@ int cordial_identity_test(uint32_t real,uint32_t effective,int32_t process,int32
     }
     return 0;
 }
+
+int cordial_page_size_test(void) {
+    // Independent NDK declarations/selectors, not the adapter's constants.
+    errno=77;
+    CHECK(getpagesize()==16384 && errno==77);
+    CHECK(sysconf(_SC_PAGESIZE)==16384 && errno==77);
+    CHECK(sysconf(_SC_PAGE_SIZE)==16384 && errno==77);
+    errno=0;CHECK(sysconf(-1)==-1 && errno==EINVAL);
+    errno=0;CHECK(sysconf(_SC_NPROCESSORS_ONLN)==-1 && errno==EINVAL);
+    errno=77;CHECK(getpagesize()==sysconf(_SC_PAGESIZE) && errno==77);
+    return 0;
+}

@@ -3,6 +3,7 @@
 #include "math_abi.h"
 #include "fortify.h"
 #include "getopt_abi.h"
+#include "../vm.h"
 #include <math.h>
 #include <cfloat>
 #include <cstring>
@@ -24,6 +25,14 @@ IDENTITY(uid_t,geteuid)
 IDENTITY(pid_t,getpid)
 IDENTITY(pid_t,getppid)
 #undef IDENTITY
+int guest_getpagesize() { return static_cast<int>(CORDIAL_ORBIS_PAGE_SIZE); }
+long guest_sysconf(int name) {
+    // Bionic uses two distinct numbers for these aliases. Never forward an
+    // Android selector to the host libc's unrelated sysconf enumeration.
+    if(name==0x27 || name==0x28) return CORDIAL_ORBIS_PAGE_SIZE;
+    *cordial_guest_errno()=22; // Android EINVAL: unsupported configuration name.
+    return -1;
+}
 char* guest_getenv(const char* name) {
     const int saved=errno;
     char* value=::getenv(name);
@@ -51,6 +60,8 @@ Symbols libc_symbols() {
 #define IDENTITY(name) symbols.emplace(#name,reinterpret_cast<void*>(&guest_##name));
     IDENTITY(getuid) IDENTITY(geteuid) IDENTITY(getpid) IDENTITY(getppid)
 #undef IDENTITY
+    symbols.emplace("getpagesize",reinterpret_cast<void*>(&guest_getpagesize));
+    symbols.emplace("sysconf",reinterpret_cast<void*>(&guest_sysconf));
     symbols.emplace("free",reinterpret_cast<void*>(&guest_free));
     symbols.emplace("getenv",reinterpret_cast<void*>(&guest_getenv));
     const auto calendar=calendar_symbols();

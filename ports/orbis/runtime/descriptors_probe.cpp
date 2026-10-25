@@ -69,6 +69,12 @@ int main(int argc,char** argv) {
         errno=1234;result=identity?identity(real,effective,process,parent):-5;
         if(errno!=1234)result=-2;
     }
+    if(!result){
+        auto pages=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_page_size_test"));
+        errno=1234;result=pages?pages():-6;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS Android getpagesize/sysconf aliases report 16384; unsupported selectors EINVAL\n");
+    }
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());
