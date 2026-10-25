@@ -1,8 +1,8 @@
 #include <GLES2/gl2.h>
 #include <stdint.h>
 unsigned char cordial_gl_observed[16];
-static const char* vs_source = "#version 100\nattribute vec2 position; void main(){gl_Position=vec4(position,0.0,1.0);}";
-static const char* fs_source = "#version 100\nprecision mediump float; uniform vec4 tint; void main(){gl_FragColor=tint;}";
+static const char* vs_source = "#version 100\nattribute vec2 position; uniform mat4 transform; void main(){gl_Position=transform*vec4(position,0.0,1.0);}";
+static const char* fs_source = "#version 100\nprecision mediump float; uniform vec4 tint; uniform float weights[2]; void main(){gl_FragColor=tint*(weights[0]+weights[1]);}";
 static int channel(unsigned char actual, int expected) { return actual >= expected-2 && actual <= expected+2; }
 int cordial_gl_test(void) {
     GLfloat depth = -1;
@@ -19,6 +19,41 @@ int cordial_gl_test(void) {
     glBindAttribLocation(program,3,"position"); glLinkProgram(program); glGetProgramiv(program,GL_LINK_STATUS,&status);
     if (!status) return 3;
     glUseProgram(program); GLint tint=glGetUniformLocation(program,"tint"); if(tint<0)return 4;
+    GLint count=-1, longest=-1;
+    glGetProgramiv(program,GL_ACTIVE_UNIFORMS,&count);
+    glGetProgramiv(program,GL_ACTIVE_UNIFORM_MAX_LENGTH,&longest);
+    if(count!=3 || longest!=11)return 18;
+    unsigned found=0;
+    for(GLuint i=0;i<(GLuint)count;++i) {
+        struct { char name[68]; uint32_t guard; } entry;
+        entry.guard=0x12345678;
+        GLsizei length=-1; GLint size=-1; GLenum type=0;
+        glGetActiveUniform(program,i,sizeof(entry.name),&length,&size,&type,entry.name);
+        if(entry.guard!=0x12345678 || length<1 || entry.name[length]!=0)return 19;
+        if(type==GL_FLOAT_MAT4 && size==1 && length==9) found|=1;
+        else if(type==GL_FLOAT_VEC4 && size==1 && length==4) found|=2;
+        else if(type==GL_FLOAT && size==2 && length==10) found|=4;
+        else return 21;
+        if(glGetUniformLocation(program,entry.name)<0)return 22;
+        char tiny[3]={'x','x','x'}; GLsizei short_length=-1;
+        glGetActiveUniform(program,i,2,&short_length,&size,&type,tiny);
+        if(short_length!=1 || tiny[0]!=entry.name[0] || tiny[1]!=0 || tiny[2]!='x')return 23;
+        tiny[0]='q';
+        glGetActiveUniform(program,i,0,&short_length,&size,&type,tiny);
+        if(short_length!=0 || tiny[0]!='q' || tiny[2]!='x')return 24;
+    }
+    if(found!=7)return 25;
+    GLsizei untouched_length=77; GLint untouched_size=88; GLenum untouched_type=99; char untouched_name='q';
+    glGetActiveUniform(program,count,1,&untouched_length,&untouched_size,&untouched_type,&untouched_name);
+    if(glGetError()!=GL_INVALID_VALUE || untouched_length!=77 || untouched_size!=88 || untouched_type!=99 || untouched_name!='q')return 26;
+    glGetActiveUniform(program,0,-1,&untouched_length,&untouched_size,&untouched_type,&untouched_name);
+    if(glGetError()!=GL_INVALID_VALUE || untouched_name!='q')return 27;
+    glGetActiveUniform(0,0,1,&untouched_length,&untouched_size,&untouched_type,&untouched_name);
+    if(glGetError()!=GL_INVALID_VALUE || untouched_name!='q')return 28;
+    static const GLfloat identity[]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    const GLfloat weights[]={.25f,.75f};
+    glUniformMatrix4fv(glGetUniformLocation(program,"transform"),1,GL_FALSE,identity);
+    glUniform1fv(glGetUniformLocation(program,"weights[0]"),2,weights);
     GLuint texture=0,fbo=0,vbo=0;
     glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);
     glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,(GLfloat)GL_NEAREST);

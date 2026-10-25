@@ -55,6 +55,21 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
+## GLES linked-uniform reflection (latest)
+
+The bridge now implements glGetActiveUniform plus active-uniform count and
+maximum-name-length program queries from linked PS4GL metadata. The NDK guest
+verifies mat4/vec4/float-array types, names/locations, lengths, truncation,
+zero-capacity buffers and invalid requests, then uploads the matrix/array and
+renders the same verified pixels. Two final emulator runs pass. Forcing arrays
+to report size 1 fails guest case 21. Reports: gles_uniform_reflection in
+verification.json. Imported PS4GL files remain unchanged.
+
+This is bounded by the existing translator/reflection types; general GLSL
+reflection, inactive-uniform elimination and every sampler type are not proven.
+Polygon offset is still absent: the imported backend stores its enable flag but
+does not wire it into pipeline depth bias. EGL/client startup are still pending.
+
 ## GLES float adapters (latest)
 
 Three missing direct client entry points now reuse PS4GL state: glClearDepthf,

@@ -138,3 +138,20 @@ proc table. The original audit remains a record of upstream capabilities;
 ten of those names still need implementation. The bridge still inherits the
 backend's limited set of texture filter/wrap modes. EGL is not implemented and
 the real-client provider is still not registered.
+
+## Linked-uniform queries
+
+The local bridge provides glGetActiveUniform and the GL_ACTIVE_UNIFORMS /
+GL_ACTIVE_UNIFORM_MAX_LENGTH queries using PS4GL's linked metadata. Internal
+translator fields are excluded. Array names include [0], lengths exclude the
+terminator, and invalid requests leave result storage unchanged. Semantics are
+based on the Khronos GLES2 glGetActiveUniform reference. The NDK GPU fixture
+verifies a mat4, vec4 and float[2], truncation, zero capacity, invalid requests,
+and name-to-location resolution; the matrix and array are then uploaded and used
+in the GPU draw. Two final runs pass; a native implementation reporting array
+size 1 fails case 21. See gles_uniform_reflection in verification.json.
+
+This adds a fourth of the original 13 absent direct GL names; nine remain.
+General shader conformance, inactive-uniform elimination and other reflected
+types are not established by this fixture. Polygon offset requires pipeline
+changes beyond storing GL state and remains unimplemented.

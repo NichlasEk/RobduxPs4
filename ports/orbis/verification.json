@@ -135,12 +135,12 @@
       "bytes": 3747680
     },
     "build/orbis-loader/graphics/gl_probe/eboot.bin": {
-      "sha256": "a04e580e663561c3fc3ac5a2f9b761befa15b759d354bc1f0423c5fa5b201e95",
+      "sha256": "2d77fd84e5b869ed9b45c2be264d71454cb374732c9853bb98c1a5f6ee221923",
       "bytes": 19745120
     },
     "build/orbis-loader/graphics/libcordial_gl_guest.so": {
-      "sha256": "2b82d2d8e4924beb4fd79236f11358c8ebe54415cc836dc15848efa323683637",
-      "bytes": 10784
+      "sha256": "e53f3164d2a58f9aeb9e8ff8ec8bcd60b130040141551252ea86d123623ab539",
+      "bytes": 12512
     }
   },
   "emulator_reports": [
@@ -614,6 +614,35 @@
       "negative",
       "NaN",
       "out of integer range"
+    ],
+    "physical_ps4_tested": false,
+    "client_started": false
+  },
+  "gles_uniform_reflection": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-fac4th8j/results.json",
+      "build/orbis-loader/emulator-runs/run-h0swpnhk/results.json"
+    ],
+    "negative_scalar_array_size": "build/orbis-loader/emulator-runs/run-qs4opie6/results.json",
+    "new_entry_point": "glGetActiveUniform",
+    "program_queries": [
+      "GL_ACTIVE_UNIFORMS",
+      "GL_ACTIVE_UNIFORM_MAX_LENGTH"
+    ],
+    "verified_uniforms": {
+      "transform": "mat4, size 1",
+      "tint": "vec4, size 1",
+      "weights[0]": "float, size 2"
+    },
+    "verified_checks": [
+      "count and maximum name length",
+      "type and array length",
+      "name resolves to uniform location",
+      "name truncation and null termination",
+      "zero-capacity buffer unchanged",
+      "invalid index and negative capacity preserve outputs",
+      "invalid program",
+      "matrix and array uploads affect GPU drawing"
     ],
     "physical_ps4_tested": false,
     "client_started": false
