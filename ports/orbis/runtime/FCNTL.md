@@ -36,5 +36,5 @@ CLOEXEC readback is not an exec test. No physical PS4 validation is claimed.
 The existing emulator's O_SYNC/open permission handling is not repaired here.
 
 Reports, binary/patch hashes and controls are in verification.json:descriptor_control.
-Cordial MCP cannot execute this pre-client Orbis ABI. Client relocation reaches
+Cordial MCP cannot execute this pre-client Orbis ABI. At that milestone client relocation reached
 fchmod; constructors and gameplay have not run.

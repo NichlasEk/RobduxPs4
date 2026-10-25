@@ -55,7 +55,47 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Descriptor control — current verified milestone
+## Permission changes — current verified milestone
+
+chmod/fchmod now call typed sceKernelChmod/sceKernelFchmod on Orbis, translating
+kernel errors and preserving native errno. Android mode bits are masked to
+07777; relative chmod uses the shared directory resolver. Host: 25/25 pass.
+NDK tests verify EBADF/ENOENT, mode readback via stat/fstat, executable-access
+changes, directory mode/restoration, and fchmod through a read-only descriptor
+after unlink with size retained. Forcing mode 0600 fails case 58; restoration
+passes (build/chmod-negative-mode.log). Special bits/ACLs/ownership are untested.
+
+The old emulator fails the exact final artifacts at invalid-fd fchmod:
+build/orbis-loader/emulator-runs/run-6aqs3dh8/results.json
+Its executable is retained at build/emulator-fd-build/shadps4-before-chmod.
+The GPL test-tool patch uses real host chmod/fchmod, checks read-only mounts and
+limits pathname mutation to host-backed mounts. Host-backed stat and regular
+host-file fstat now copy actual mode/size/blocks/times; fstat uses the descriptor
+and remains valid after unlink. IDs/link counts and non-host metadata remain
+incomplete. Unsupported backends/descriptors and Windows mutation fail explicitly.
+Only fs.h, kernel/file_system.cpp and kernel/kernel.cpp differ from pinned
+shadPS4 e3ce810. Patch, license and reproduction steps: ports/orbis/emulator/.
+
+All 16 selected native probes pass, including loader/TLS, assets, GLES/EGL and
+runtime regressions. Descriptor core passes twice, plus the separate EBADF case:
+- build/orbis-loader/emulator-runs/run-r1vqc2k_/results.json
+- build/orbis-loader/emulator-runs/run-amie7rba/results.json
+- build/orbis-loader/emulator-runs/run-elzo39t7/results.json
+
+Changed artifact hashes match successful execution reports. Guest PASS and
+exit(0) precede supervised -15 cleanup. Binary/patch hashes and same-artifact
+prepatch failure are recorded in verification.json:permissions.
+
+Client relocation now stops at **fchown**:
+build/orbis-loader/emulator-runs/run-ngm5stnc/results.json
+The installed libkernel stub library has no chown/fchown export or declared
+sceKernelFchown. The SDK's own fchown object returns -1 and native ENOSYS (78),
+confirmed in build/chmod-next-fchown-sdk.o. Next: establish the correct ownership
+API boundary; do not replace this known failure with synthetic success or claim
+that forwarding the SDK stub implements ownership changes. Constructors,
+JNI_OnLoad, login, gameplay and physical PS4 remain unverified.
+
+## Descriptor control — preceding milestone
 
 fcntl now supports F_GETFD/F_SETFD/F_GETFL/F_SETFL with typed integer varargs,
 Android/native status flag translation and preserved native errno. APPEND and

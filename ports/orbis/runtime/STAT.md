@@ -23,10 +23,11 @@ a sparse size above 8GiB, unchanged file position, stat/fstat modification-time
 agreement, ENOENT/EBADF and unchanged output/canaries on failure. Host tests and
 hash-matched native reports are recorded under file_metadata in verification.json.
 
-The pinned emulator synthesises permission bits, IDs, link counts and allocated
-block counts in its regular-file stat implementation. Native probe success proves
-ABI conversion and the tested file operations, not correctness of those emulator
-metadata fields. The seeded conversion tests check how those fields are copied;
+The original pinned emulator synthesised permission bits, IDs, link counts and
+allocated block counts. The later permission patch now uses actual host modes,
+sizes, blocks and times for host-backed paths and regular-file descriptors.
+IDs/link counts and non-host metadata remain incomplete. Native probe success
+proves ABI conversion and the tested file operations, not all metadata semantics. The seeded conversion tests check how those fields are copied;
 physical PS4 metadata remains untested. No emulator metadata success stub was
 added by this milestone.
 

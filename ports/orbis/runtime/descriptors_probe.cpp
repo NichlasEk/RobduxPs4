@@ -57,6 +57,6 @@ int main(int argc,char** argv) {
 #endif
     if(result){std::fprintf(out,"FAIL Android descriptors %d\n",result);return 1;}
     if(linker::dlclose(guest))return 1;
-    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl\n");
+    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl/permissions\n");
     if(out!=stdout)std::fclose(out);return 0;
 }

@@ -40,3 +40,11 @@ sceKernelFcntl) register the POSIX and kernel-error entry points. Other commands
 non-host backends and non-regular descriptors fail with ENOTSUP; Windows control
 is unsupported. This is not a socket/nonblocking or exec-inheritance proof.
 The prior binary is retained as build/emulator-fd-build/shadps4-before-fcntl.
+
+Permission entry points now use actual host chmod/fchmod, including open files
+whose names have been removed. Host-backed stat and regular-file fstat copy mode,
+size, allocation and timestamps from host stat/fstat instead of synthetic modes
+and pathname-only descriptor metadata. IDs/link counts remain separate. Path
+mutation is limited to host-backed mounts; other backends and Windows mutation
+are unsupported. The pre-permission binary is retained as
+build/emulator-fd-build/shadps4-before-chmod. See ../runtime/PERMISSIONS.md.

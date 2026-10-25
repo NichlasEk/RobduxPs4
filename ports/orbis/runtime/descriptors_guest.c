@@ -24,6 +24,7 @@ int cordial_stat_layout_test(const struct stat* s) {
     return 0;
 }
 int cordial_descriptors_test(const char* dir,const char* path,const char* moved) {
+    errno=0;CHECK(fchmod(-1,0600)==-1&&errno==EBADF);
     errno=0;CHECK(fcntl(-1,F_GETFL)==-1&&errno==EBADF);
     char cwd[4096],expected[4096];
     size_t rootlen=strlen(dir)-strlen("/work");memcpy(expected,dir,rootlen);expected[rootlen]=0;
@@ -46,12 +47,23 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     errno=0;CHECK(fstat(-1,&metadata.value)==-1&&errno==EBADF);
     for(size_t i=0;i<sizeof(metadata.value);++i)CHECK(((unsigned char*)&metadata.value)[i]==0xa5);
     CHECK(metadata.before==0x123456789abcdef0ULL&&metadata.after==0xfedcba9876543210ULL);
+    errno=0;CHECK(chmod(path,0600)==-1&&errno==ENOENT);
     errno=0;CHECK(open(path,O_RDONLY)==-1&&errno==ENOENT);
     errno=0;CHECK(access(path,F_OK)==-1&&errno==ENOENT);
     errno=77;int fd=open("work/payload",O_CREAT|O_EXCL|O_RDWR,0600);CHECK(fd>=0&&errno==77);
     errno=0;CHECK(open(path,O_CREAT|O_EXCL|O_RDWR,0600)==-1&&errno==EEXIST);
     errno=77;CHECK(access(path,F_OK)==0&&access("work/payload",R_OK|W_OK)==0&&errno==77);
     errno=0;CHECK(access(path,X_OK)==-1&&errno==EACCES);
+    errno=77;CHECK(fchmod(fd,0700)==0&&errno==77);
+    CHECK(fstat(fd,&metadata.value)==0&&(metadata.value.st_mode&07777)==0700&&S_ISREG(metadata.value.st_mode));
+    CHECK(stat("work/payload",&metadata.value)==0&&(metadata.value.st_mode&07777)==0700);
+    CHECK(access("work/payload",X_OK)==0);
+    CHECK(chmod("work/payload",0400)==0&&errno==77);
+    CHECK(fstat(fd,&metadata.value)==0&&(metadata.value.st_mode&07777)==0400);
+    errno=0;CHECK(access(path,X_OK)==-1&&errno==EACCES);
+    CHECK(fchmod(fd,0600)==0);
+    CHECK(chmod("work",0500)==0&&stat("work",&metadata.value)==0&&(metadata.value.st_mode&07777)==0500&&S_ISDIR(metadata.value.st_mode));
+    CHECK(chmod("work",0700)==0);
     errno=0;CHECK(access(path,8)==-1&&errno==EINVAL);
     struct {unsigned char a;char data[16];unsigned char b;} buf={0x5a,{0},0xa5};
     const char bytes[]={'a',0,'b','c','d'};
@@ -116,7 +128,11 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     CHECK(rename("work/payload","work/renamed")==0);
     errno=0;CHECK(open(path,O_RDONLY)==-1&&errno==ENOENT);
     errno=0;CHECK(rmdir(dir)==-1&&errno==ENOTEMPTY);
-    CHECK(unlink("work/renamed")==0&&rmdir("work")==0);
+    fd=open("work/renamed",O_RDONLY);CHECK(fd>=0);
+    CHECK(unlink("work/renamed")==0);
+    errno=77;CHECK(fchmod(fd,0700)==0&&errno==77);
+    CHECK(fstat(fd,&metadata.value)==0&&(metadata.value.st_mode&07777)==0700&&metadata.value.st_size==6);
+    CHECK(close(fd)==0&&rmdir("work")==0);
     errno=0;CHECK(unlink(moved)==-1&&errno==ENOENT);
     return 0;
 }

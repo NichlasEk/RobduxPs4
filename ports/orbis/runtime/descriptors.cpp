@@ -12,6 +12,9 @@
 #include <cstdint>
 #include <climits>
 #include <cstdio>
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#endif
 extern "C" int* cordial_guest_errno();
 namespace {
 static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8&&sizeof(size_t)==8,"Android descriptor scalar ABI");
@@ -104,6 +107,28 @@ int bridge_fcntl(int fd,int command,...) {
     if(result&large_status)flags|=00100000;
     return flags;
 }
+int bridge_fchmod(int fd,mode_t mode) {
+    static_assert(sizeof(mode_t)==4&&S_IRWXU==0700&&S_IRWXG==070&&S_IRWXO==07&&S_ISUID==04000&&S_ISGID==02000&&S_ISVTX==01000,"permission mode ABI");
+    Error error;
+#ifdef CORDIAL_ORBIS
+    const int result=sceKernelFchmod(fd,mode&07777);
+    if(result<0){*cordial_guest_errno()=cordial::guest_error(result);return -1;}
+    return result;
+#else
+    return error.finish(::fchmod(fd,mode&07777));
+#endif
+}
+int bridge_chmod(const char* path,mode_t mode) {
+    Error error;std::string absolute;
+    if(!cordial::guest_path(path,absolute))return error.finish(-1);
+#ifdef CORDIAL_ORBIS
+    const int result=sceKernelChmod(absolute.c_str(),mode&07777);
+    if(result<0){*cordial_guest_errno()=cordial::guest_error(result);return -1;}
+    return result;
+#else
+    return error.finish(::chmod(absolute.c_str(),mode&07777));
+#endif
+}
 int bridge_close(int fd){Error e;return e.finish(::close(fd));}
 ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::read(fd,p,n));}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::write(fd,p,n));}
@@ -120,7 +145,7 @@ int bridge_rmdir(const char* path){Error e;std::string p;if(!cordial::guest_path
 namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
-    FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
+    FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
     FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}
