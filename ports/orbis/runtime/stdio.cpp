@@ -9,6 +9,10 @@
 #include <sys/types.h>
 #include <cerrno>
 #include <cstring>
+#include <stdint.h>
+#ifdef CORDIAL_ORBIS
+#include <stdio_ext.h>
+#endif
 extern "C" int* cordial_guest_errno();
 namespace {
 // Old Android headers compute &__sF[index] with a 152-byte x86-64 stride.
@@ -44,13 +48,40 @@ FILE* bridge_fopen(const char* path,const char* mode) {
 STDIO(FILE*, fdopen, (int fd,const char* mode), (fd,mode))
 STDIO(int, fclose, (FILE* f), (native_stream(f)))
 STDIO(int, fflush, (FILE* f), (native_stream(f)))
-STDIO(size_t, fread, (void* p,size_t s,size_t n,FILE* f), (p,s,n,native_stream(f)))
+bool block_overflow(size_t size,size_t count,FILE* stream) {
+    if(!size||count<=SIZE_MAX/size)return false;
+    ::flockfile(stream);
+#ifdef CORDIAL_ORBIS
+    // Audited hash-pinned SDK __fseterr sets F_ERR without moving the stream.
+    ::__fseterr(stream);
+#elif defined(__GLIBC__)
+    stream->_flags|=_IO_ERR_SEEN;
+#else
+#error Native stdio error-flag adapter required
+#endif
+    ::funlockfile(stream);errno=EOVERFLOW;return true;
+}
+size_t bridge_fread(void* p,size_t s,size_t n,FILE* f) {
+    ErrnoScope error;f=native_stream(f);
+    if(block_overflow(s,n,f))return 0;
+    return ::fread(p,s,n,f);
+}
 size_t bridge_fwrite(const void* p,size_t s,size_t n,FILE* f) {
     ErrnoScope error;
     f=native_stream(f);
+    if(block_overflow(s,n,f))return 0;
     size_t result=::fwrite(p,s,n,f);
     cordial::complete_stream_error(f,s && result<n);
     return result;
+}
+size_t bridge___fread_chk(void* p,size_t s,size_t n,FILE* f,size_t available) {
+    // Multiplication overflow belongs to the ordinary stream error path.
+    if((!s||n<=SIZE_MAX/s)&&s*n>available)std::abort();
+    return bridge_fread(p,s,n,f);
+}
+size_t bridge___fwrite_chk(const void* p,size_t s,size_t n,FILE* f,size_t available) {
+    if((!s||n<=SIZE_MAX/s)&&s*n>available)std::abort();
+    return bridge_fwrite(p,s,n,f);
 }
 STDIO(char*, fgets, (char* p,int n,FILE* f), (p,n,native_stream(f)))
 STDIO(int, fgetc, (FILE* f), (native_stream(f)))

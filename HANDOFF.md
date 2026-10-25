@@ -13,7 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Scheduler yield and Android PRNG (latest increment)
+## Fortified block I/O (latest increment)
+
+__fread_chk/__fwrite_chk now enforce compiler-known capacities and reuse the
+opaque FILE adapter. Non-overflowing requests above capacity abort. Plain and
+fortified fread/fwrite now reject size*count overflow before native I/O, returning
+zero with Android EOVERFLOW and a stream error flag. Native errno is preserved.
+The flag is set under native stream locking; Orbis uses audited SDK __fseterr.
+
+The NDK fixture checks exact bounds, full/partial elements, zero-size transfers,
+canaries, file position, EOF/error/clearerr, standard-stream identity translation
+and independent native readback. Host subprocesses prove both SIGABRT bounds
+failures. Removing the flag or the bounds checks fails separate controls.
+Verification: 42 host tests, 20 repeated block-I/O runs, five affected/new
+native emulator probes plus an identical-artifact repeat, Cargo release build
+and 1885 passing Rust tests (38 ignored). Earlier native reports are retained
+only for byte-identical executables and guest libraries. See
+ports/orbis/runtime/BLOCK_IO.md and verification.json `fortified_block_io`.
+
+The client now refuses setpriority before constructors. The actual client also
+imports getpriority, sched_getparam/getscheduler/setscheduler, priority min/max,
+sched_getcpu and pthread scheduling functions. The installed SDK declares
+setpriority/getpriority but libc.a defines neither. scePthreadGetprio/Setprio are
+available, while several schedparam declarations are incomplete/void. Audit
+actual Orbis process/thread priority semantics before choosing a mapping; do not
+pretend Linux nice values and Orbis native priorities are interchangeable.
+No client startup, JNI_OnLoad, login/gameplay or physical PS4 execution yet.
+
+## Scheduler yield and Android PRNG (previous increment)
 
 sched_yield now calls native scePthreadYield on Orbis and adapts host sched_yield
 errors. The Orbis function is void; its return register is not a status. The NDK
@@ -32,17 +59,9 @@ See ports/orbis/runtime/SCHEDULER.md, RANDOM.md and verification.json
 new probes repeated with identical artifacts, Cargo release build and 1885
 passing Rust tests (38 ignored).
 
-The client now refuses __fread_chk before constructors; __fwrite_chk is also an
-actual import. Next implement fortified stdio counts and bounds without losing
-Android's error distinction. Pinned AOSP fortify.cpp delegates multiplication
-overflow to fread/fwrite, which in libc/stdio/stdio.cpp return zero, set EOVERFLOW
-and set the stream error flag. A non-overflowing request above compiler-known
-buffer capacity aborts. The current plain stream adapters do not yet supply this
-overflow policy. Local public reference files are build/reference-fortify.cpp
-and build/reference-stdio.cpp. Do not forward overflow into native unchecked I/O.
-The installed SDK archive exports __fseterr, flockfile and funlockfile; audit
-__fseterr before using it to set the native stream flag under its lock.
-No client startup, constructors, JNI_OnLoad, login/gameplay or physical PS4 proof.
+At this previous increment the client refused __fread_chk; the fortified block
+I/O increment above advances relocation to setpriority. Reference files remain
+at build/reference-fortify.cpp and build/reference-stdio.cpp.
 
 ## Detached pthreads (previous increment)
 
@@ -1425,8 +1444,8 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Implement __fread_chk/__fwrite_chk and the plain stdio overflow policy.
-   Continue remaining scheduling/signal APIs as actual imports require. Guest detached
+1. Audit and implement the scheduling/priority surface, starting with the
+   observed setpriority import. Keep unsupported native operations explicit. Guest detached
    threads now have NDK/native-state tests; arbitrary concurrent DSO unload
    and physical thread reclamation remain unverified.
 2. Extend the shared pthread/libm tables into full libc/libm/Android providers.

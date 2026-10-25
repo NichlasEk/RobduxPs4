@@ -805,3 +805,27 @@ else()
   add_test(NAME android_random_vectors COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/generate-random-vectors.py" "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/random.c" "${CLANG}" "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/random_vectors.inc" --check)
   set_tests_properties(android_random android_random_vectors PROPERTIES TIMEOUT 20)
 endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_block_io_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/block_io_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_block_io_guest.so"
+  DEPENDS ../runtime/block_io_guest.c VERBATIM)
+add_custom_target(block_io_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_block_io_guest.so")
+add_executable(block_io_probe ../runtime/block_io_probe.cpp)
+target_compile_definitions(block_io_probe PRIVATE _GNU_SOURCE)
+add_dependencies(block_io_probe block_io_guest)
+target_link_libraries(block_io_probe PRIVATE cordial_stdio linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(block_io_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(block_io_probe PRIVATE c++ c++abi m)
+  orbis_executable(block_io_probe)
+else()
+  target_link_libraries(block_io_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_block_io COMMAND block_io_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_block_io_guest.so")
+  add_test(NAME android_block_io_fatal COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/block-io-test.py" "$<TARGET_FILE:block_io_probe>" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_block_io_guest.so")
+  set_tests_properties(android_block_io android_block_io_fatal PROPERTIES TIMEOUT 20)
+endif()
