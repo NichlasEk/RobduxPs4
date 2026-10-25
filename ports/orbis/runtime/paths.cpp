@@ -1,4 +1,5 @@
 #include "paths.h"
+#include "../linker/io.h"
 #include <mutex>
 #include <cerrno>
 #include <cstdlib>
@@ -26,7 +27,7 @@ bool set_initial_guest_directory(const char* directory) {
     if(used||configured){errno=EBUSY;return false;}
     if(!directory||directory[0]!='/'){errno=EINVAL;return false;}
     struct stat info{};
-    if(::stat(directory,&info)<0)return false;
+    if(cordial_loader_stat(directory,&info)<0)return false;
     if(!S_ISDIR(info.st_mode)){errno=ENOTDIR;return false;}
     initial_directory=directory;
     while(initial_directory.size()>1&&initial_directory.back()=='/')initial_directory.pop_back();

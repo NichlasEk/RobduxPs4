@@ -34,6 +34,26 @@ static int posix_result(int32_t result) {
         ? (int)((uint32_t)result & 0xffffu) : EIO;
     return -1;
 }
+static void copy_kernel_stat(struct stat *value, const struct kernel_stat *native) {
+    memset(value, 0, sizeof(*value));
+    value->st_dev = native->device;
+    value->st_ino = native->inode;
+    value->st_mode = native->mode;
+    value->st_nlink = native->links;
+    value->st_uid = native->uid;
+    value->st_gid = native->gid;
+    value->st_rdev = native->rdevice;
+    value->st_atim = native->access;
+    value->st_mtim = native->modification;
+    value->st_ctim = native->change;
+    value->st_size = native->size;
+    value->st_blocks = native->blocks;
+    value->st_blksize = native->block_size;
+    value->st_flags = native->flags;
+    value->st_gen = native->generation;
+    value->st_birthtim = native->birth;
+}
+
 #endif
 
 int cordial_loader_fstat(int fd, struct stat *value) {
@@ -42,26 +62,23 @@ int cordial_loader_fstat(int fd, struct stat *value) {
     struct kernel_stat native = {0};
     int result = posix_result(sceKernelFstat(fd, (OrbisKernelStat *)&native));
     if (result) return result;
-    memset(value, 0, sizeof(*value));
-    value->st_dev = native.device;
-    value->st_ino = native.inode;
-    value->st_mode = native.mode;
-    value->st_nlink = native.links;
-    value->st_uid = native.uid;
-    value->st_gid = native.gid;
-    value->st_rdev = native.rdevice;
-    value->st_atim = native.access;
-    value->st_mtim = native.modification;
-    value->st_ctim = native.change;
-    value->st_size = native.size;
-    value->st_blocks = native.blocks;
-    value->st_blksize = native.block_size;
-    value->st_flags = native.flags;
-    value->st_gen = native.generation;
-    value->st_birthtim = native.birth;
+    copy_kernel_stat(value, &native);
     return 0;
 #else
     return fstat(fd, value);
+#endif
+}
+
+int cordial_loader_stat(const char *path, struct stat *value) {
+#ifdef CORDIAL_ORBIS
+    if (!path || !value) { errno = EFAULT; return -1; }
+    struct kernel_stat native = {0};
+    int result = posix_result(sceKernelStat(path, (OrbisKernelStat *)&native));
+    if (result) return result;
+    copy_kernel_stat(value, &native);
+    return 0;
+#else
+    return stat(path, value);
 #endif
 }
 

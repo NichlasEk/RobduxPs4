@@ -8,6 +8,7 @@ Symbols libc_symbols();
 Symbols calendar_symbols();
 Symbols stack_symbols();
 Symbols descriptor_symbols();
+Symbols stat_symbols();
 Symbols stdio_symbols();
 Symbols math_symbols();
 // Available only when the native graphics integration is configured.

@@ -23,8 +23,9 @@ traversal. The runtime does not change the host/native process directory.
 
 The inspected client imports getcwd but neither chdir nor fchdir. Those calls
 remain unavailable. Dynamic-loader search paths, Android asset-manager paths,
-stat/realpath/readlink and future path APIs still need individual integration;
-this milestone does not claim a complete POSIX filesystem. Directory rename or
+realpath/readlink and future path APIs still need individual integration;
+stat now uses the shared directory (see STAT.md).
+This milestone does not claim a complete POSIX filesystem. Directory rename or
 removal after bootstrap, filesystem namespace races, allocation failure injection
 and physical PS4 behavior are unverified.
 

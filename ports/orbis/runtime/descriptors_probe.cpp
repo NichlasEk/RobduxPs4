@@ -1,5 +1,6 @@
 #include "providers.h"
 #include "paths.h"
+#include "stat_abi.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
 #include <cstdlib>
@@ -39,6 +40,15 @@ int main(int argc,char** argv) {
         ::close(descriptor);::unlink(native_path.c_str());
         std::fprintf(out,"OBSERVE native read-only write result=%lld errno=%d\n",static_cast<long long>(count),native_error);
     }
+    struct stat seed{};
+    seed.st_dev=0xf1234567u;seed.st_ino=0xfedcba98u;seed.st_nlink=0x7654;
+    seed.st_mode=S_IFREG|0640;seed.st_uid=123456789;seed.st_gid=987654321;seed.st_rdev=0xe1234567u;
+    seed.st_size=0x20000007bLL;seed.st_blksize=65536;seed.st_blocks=0x100000003LL;
+    seed.st_atim={-123456789,123456789};seed.st_mtim={0x100000001LL,987654321};seed.st_ctim={3141592653LL,246813579};
+    auto converted=cordial::android_stat(seed);
+    auto layout=reinterpret_cast<int(*)(const void*)>(linker::dlsym(guest,"cordial_stat_layout_test"));
+    int layout_result=layout?layout(&converted):-1;
+    if(layout_result){std::fprintf(out,"FAIL Android stat layout %d\n",layout_result);return 1;}
     errno=1234;int result=readonly?(ro?ro((root+"/readonly").c_str()):-1):(run?run(dir.c_str(),path.c_str(),moved.c_str()):-1);
     if(errno!=1234)result=-2;
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
@@ -47,6 +57,6 @@ int main(int argc,char** argv) {
 #endif
     if(result){std::fprintf(out,"FAIL Android descriptors %d\n",result);return 1;}
     if(linker::dlclose(guest))return 1;
-    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd\n");
+    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat\n");
     if(out!=stdout)std::fclose(out);return 0;
 }

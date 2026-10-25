@@ -55,7 +55,46 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Working directory — current verified milestone
+## File metadata — current verified milestone
+
+stat and fstat now convert PS4 kernel metadata through the SDK layout into the
+144-byte Android x86-64 structure. The kernel's 16-bit mode differs from the
+SDK's 32-bit mode: io.c shares its existing fstat field conversion with a new
+sceKernelStat wrapper. Working-directory bootstrap validation uses that wrapper
+as well. Relative stat paths use the existing guest directory resolver.
+
+The NDK fixture independently asserts its own structure size, alignment and
+field offsets. Distinct seeded values test IDs, mode, link count, >32-bit sizes
+and blocks, negative/post-2038 timestamps, nanoseconds and zero padding.
+Truncating link count to 8 bits fails layout case 15; restoration passes
+(build/stat-negative-links.log). Actual file tests cover sparse sizes above 8GiB,
+file/directory types, relative paths, stat/fstat mtime agreement, unchanged file
+position, ENOENT/EBADF and unchanged failure output/canaries. Host: 25/25 pass.
+
+Sixteen changed native probe binaries were run successfully, including loader,
+TLS, asset audit, GLES/EGL readbacks and the existing runtime regressions.
+Descriptor/stat core passed twice, plus the separate EBADF test:
+- build/orbis-loader/emulator-runs/run-0tij337z/results.json
+- build/orbis-loader/emulator-runs/run-f1bnkusk/results.json
+- build/orbis-loader/emulator-runs/run-gowbuixw/results.json
+
+All changed recorded artifacts match executed report hashes. Native PASS and
+exit(0) were observed before supervised -15 cleanup. The emulator synthesises
+some IDs, link counts, permissions and block counts; these tests do not establish
+that metadata's physical correctness. The typed conversion is separately checked
+with seeded values. See runtime/STAT.md and verification.json:file_metadata.
+
+Client loading now stops at **fcntl**:
+build/orbis-loader/emulator-runs/run-ynczzo_w/results.json
+Constructors, JNI_OnLoad, login, gameplay and physical PS4 remain unverified.
+Next: implement Android fcntl command/flag translation with exact native error
+semantics. The existing loader-only wrapper covers four commands but is not a
+general Android fcntl adapter. Pinned emulator kernel sources lack a registered
+fcntl implementation, so test its native behavior before relying on HLE results.
+lstat remains separate: SDK libc routes through Linux-style fstatat constants,
+while libkernel separately exports lstat; do not forward blindly.
+
+## Working directory — preceding milestone
 
 getcwd now reports the same runtime-owned initial directory used by open/access/
 mkdir/rmdir/unlink/rename/fopen. The native default is /app0; the NDK test selects

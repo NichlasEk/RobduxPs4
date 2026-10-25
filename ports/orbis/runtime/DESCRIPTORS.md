@@ -27,8 +27,8 @@ See ../emulator/README.md and HANDOFF.md for exact build/report state.
 
 Not yet established: physical-console semantics, concurrent descriptor lifecycle,
 interrupted/partial I/O, symlink/no-follow rules, close-on-exec, general permission handling,
-durable storage after fsync, and arbitrary descriptor types. stat/lstat/fstat,
-fcntl, pipe and general mmap are not supplied by this new table.
+durable storage after fsync, and arbitrary descriptor types. stat/fstat have a separate typed table documented in STAT.md. lstat,
+fcntl, pipe and general mmap remain unavailable.
 No descriptors are tracked in a synthetic registry, and no emulator-specific
 success or guessed error is substituted into the production adapter. A native
 failure without errno maps to EIO rather than inventing EBADF.

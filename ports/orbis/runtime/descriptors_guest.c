@@ -5,9 +5,24 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <sys/stat.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 _Static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8,"NDK 64-bit file ABI");
+_Static_assert(sizeof(struct stat)==144&&_Alignof(struct stat)==8,"NDK stat ABI");
+_Static_assert(offsetof(struct stat,st_nlink)==16&&offsetof(struct stat,st_mode)==24&&offsetof(struct stat,st_size)==48&&offsetof(struct stat,st_atim)==72,"NDK stat fields");
+int cordial_stat_layout_test(const struct stat* s) {
+    CHECK(s->st_dev==0xf1234567u&&s->st_ino==0xfedcba98u&&s->st_nlink==0x7654);
+    CHECK(s->st_mode==(S_IFREG|0640)&&s->st_uid==123456789u&&s->st_gid==987654321u&&s->st_rdev==0xe1234567u);
+    CHECK(s->st_size==0x20000007bLL&&s->st_blksize==65536&&s->st_blocks==0x100000003LL);
+    CHECK(s->st_atim.tv_sec==-123456789&&s->st_atim.tv_nsec==123456789);
+    CHECK(s->st_mtim.tv_sec==0x100000001LL&&s->st_mtim.tv_nsec==987654321);
+    CHECK(s->st_ctim.tv_sec==3141592653LL&&s->st_ctim.tv_nsec==246813579);
+    const unsigned char* bytes=(const unsigned char*)s;
+    for(size_t i=36;i<40;++i)CHECK(bytes[i]==0);
+    for(size_t i=120;i<144;++i)CHECK(bytes[i]==0);
+    return 0;
+}
 int cordial_descriptors_test(const char* dir,const char* path,const char* moved) {
     char cwd[4096],expected[4096];
     size_t rootlen=strlen(dir)-strlen("/work");memcpy(expected,dir,rootlen);expected[rootlen]=0;
@@ -22,6 +37,14 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     errno=0;CHECK(access("",F_OK)==-1&&errno==ENOENT);
     errno=77;CHECK(mkdir("work",0700)==0&&errno==77);
     errno=0;CHECK(mkdir(dir,0700)==-1&&errno==EEXIST);
+    struct {uint64_t before;struct stat value;uint64_t after;} metadata={0x123456789abcdef0ULL,{0},0xfedcba9876543210ULL};
+    errno=77;CHECK(stat("work",&metadata.value)==0&&S_ISDIR(metadata.value.st_mode)&&errno==77);
+    memset(&metadata.value,0xa5,sizeof(metadata.value));
+    errno=0;CHECK(stat(path,&metadata.value)==-1&&errno==ENOENT);
+    for(size_t i=0;i<sizeof(metadata.value);++i)CHECK(((unsigned char*)&metadata.value)[i]==0xa5);
+    errno=0;CHECK(fstat(-1,&metadata.value)==-1&&errno==EBADF);
+    for(size_t i=0;i<sizeof(metadata.value);++i)CHECK(((unsigned char*)&metadata.value)[i]==0xa5);
+    CHECK(metadata.before==0x123456789abcdef0ULL&&metadata.after==0xfedcba9876543210ULL);
     errno=0;CHECK(open(path,O_RDONLY)==-1&&errno==ENOENT);
     errno=0;CHECK(access(path,F_OK)==-1&&errno==ENOENT);
     errno=77;int fd=open("work/payload",O_CREAT|O_EXCL|O_RDWR,0600);CHECK(fd>=0&&errno==77);
@@ -45,6 +68,12 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     CHECK(ftruncate(fd,big+1)==0&&lseek(fd,0,SEEK_END)==big+1);
     CHECK(pwrite(fd,"Q",1,big)==1&&pread(fd,buf.data,1,big)==1&&buf.data[0]=='Q');
     CHECK(lseek(fd,0,SEEK_CUR)==big+1);
+    errno=77;CHECK(fstat(fd,&metadata.value)==0&&S_ISREG(metadata.value.st_mode)&&metadata.value.st_size==big+1&&errno==77);
+    CHECK(lseek(fd,0,SEEK_CUR)==big+1);
+    struct stat named;CHECK(stat("work/payload",&named)==0&&named.st_size==metadata.value.st_size);
+    CHECK(named.st_mtim.tv_sec==metadata.value.st_mtim.tv_sec&&named.st_mtim.tv_nsec==metadata.value.st_mtim.tv_nsec);
+    CHECK(metadata.value.st_atim.tv_nsec>=0&&metadata.value.st_atim.tv_nsec<1000000000);
+    CHECK(metadata.before==0x123456789abcdef0ULL&&metadata.after==0xfedcba9876543210ULL);
     CHECK(pread(fd,buf.data,4,big-4)==4&&!memcmp(buf.data,"\0\0\0\0",4));
     CHECK(ftruncate(fd,5)==0&&lseek(fd,0,SEEK_END)==5);
     CHECK(fsync(fd)==0&&errno==77);

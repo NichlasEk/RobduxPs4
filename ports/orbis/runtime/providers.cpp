@@ -35,6 +35,7 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+    const auto metadata=stat_symbols();symbols.insert(metadata.begin(),metadata.end());
     const auto descriptors=descriptor_symbols();symbols.insert(descriptors.begin(),descriptors.end());
     const auto stack=stack_symbols();symbols.insert(stack.begin(),stack.end());
     // Export the pointer slot itself: guest replacement must affect getenv,
