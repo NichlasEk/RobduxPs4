@@ -96,6 +96,36 @@ int main(int argc,char** argv) {
         else std::fprintf(out,"PASS host protected guest write raises SIGSEGV\n");
     }
 #endif
+    if(!result){
+        auto remap=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_remap_test"));
+        errno=1234;result=remap?remap():-9;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS Android mremap shrink/move/contents/zero-tail/neighbour/hole/ownership/errors\n");
+    }
+#ifndef CORDIAL_ORBIS
+    if(!result){
+        auto fault=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_remap_fault_test"));
+        pid_t child=fork();
+        if(child==0){struct rlimit limit{0,0};setrlimit(RLIMIT_CORE,&limit);_exit(fault?fault():5);}
+        int status=0;
+        if(child<0||waitpid(child,&status,0)!=child||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGSEGV)result=-10;
+        else std::fprintf(out,"PASS host remapped read-only guest page raises SIGSEGV\n");
+    }
+#endif
+    if(!result){
+        auto concurrent=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_remap_threads_test"));
+        errno=1234;result=concurrent?concurrent():-11;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS Android concurrent mapping/remap contents/neighbours/errno\n");
+    }
+#ifndef CORDIAL_ORBIS
+    if(!result){
+        auto failure=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_protect_failure_test"));
+        errno=1234;result=failure?failure():-12;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS host failed partial mprotect restores tracked permissions\n");
+    }
+#endif
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());

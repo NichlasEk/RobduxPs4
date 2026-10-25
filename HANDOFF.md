@@ -13,7 +13,47 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Anonymous Android memory mappings (latest increment)
+## Android mremap and mapping ownership (latest increment)
+
+The provider tracks its anonymous mappings under a native mutex. Protection
+changes, partial unmaps and fixed replacements split/update those intervals.
+`mremap` supports same-size requests, shrinking, safe in-place growth and
+MREMAP_MAYMOVE relocation of a contiguous range from one provider allocation.
+Moves preserve contents and each segment's protection, including PROT_NONE;
+new pages are zero-filled and inherit the final segment's protection. A hint
+is accepted for growth only when it returns the exact free tail; live neighbours
+are never deliberately overwritten. Untracked ranges, holes and ranges spanning
+separate allocations fail EFAULT. Fixed destinations, DONTUNMAP and zero-size
+cloning remain explicitly unsupported (ENOTSUP); malformed flags fail EINVAL.
+
+Metadata capacity is reserved before native changes. On failed mprotect, known
+pages are restored: a host test reproduced Linux changing the first VMA before
+failing at a hole. Failure to restore a known permission is fatal rather than
+returning with falsely unchanged state. External/native mappings remain outside
+the ownership registry; this is not a general process VMA inventory.
+
+NDK probes cover shrink, in-place growth, forced movement, contents/zero tails,
+PROT_NONE, neighbour preservation, holes/replacement ownership and two concurrent
+Android threads. Host-only child faults verify relocated read-only pages; a
+control dropping that protection fails. The partial-mprotect rollback test fails
+before the correction and passes afterwards. Native fault enforcement and native
+failed-partial-protect behaviour are not established by these host tests. The
+emulator source currently skips free VMAs during mprotect, a remaining difference
+from Android; do not infer hole/error compatibility from emulator success.
+The real-client diagnostic now stops at `readlink`, before constructors. See
+verification.json `anonymous_remap` for exact reports. No physical PS4 test.
+
+The emulator runner now waits for the entire isolated process group, not just
+xvfb-run. A live descendant that ignores SIGTERM is killed after the grace
+period, and a run cannot pass without complete group cleanup. Actual completed
+probes were observed leaving emulator descendants alive during shutdown; this
+could overlap later probes. The synthetic regression reproduces an exited
+wrapper with a live SIGTERM-ignoring child. Run it with
+`python3 ports/orbis/test-emulator-cleanup.py`. Final client/descriptor/repeat
+reports record `cleanup_complete`; earlier guest results remain separately valid.
+The cause of the interrupted build jobs was not established.
+
+## Anonymous Android memory mappings
 
 The libc provider now implements `mmap`, `mprotect` and `munmap` for private
 anonymous memory with 16 KiB alignment/rounding, zero fill, fixed replacement,
@@ -30,7 +70,7 @@ requests. A host-only child writes to a read-only guest mapping and must die
 with SIGSEGV. A no-op mprotect control fails that check. The emulator verifies
 successful protection calls and restored bytes, not fault enforcement or real
 PS4 behaviour. Current evidence is in verification.json `anonymous_mapping`.
-The actual client diagnostic now stops at `mremap`, before constructors.
+At that increment the client diagnostic stopped at `mremap`, before constructors.
 
 ## Android page-size boundary
 

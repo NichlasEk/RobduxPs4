@@ -5,6 +5,12 @@
 #include <cerrno>
 #include <cstdint>
 #include <limits>
+#include <vector>
+#include <mutex>
+#include <algorithm>
+#include <cstring>
+#include <new>
+#include <cstdlib>
 extern "C" int* cordial_guest_errno();
 namespace {
 constexpr size_t page=CORDIAL_ORBIS_PAGE_SIZE;
@@ -21,7 +27,7 @@ bool rounded(size_t length,size_t& bytes) {
     bytes=(length+page-1)&~(page-1);return true;
 }
 bool aligned(const void* address){return !(reinterpret_cast<uintptr_t>(address)&(page-1));}
-void* guest_mmap(void* address,size_t length,int protection,int flags,int fd,int64_t offset) {
+void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64_t offset) {
     constexpr int shared=1,priv=2,fixed=0x10,anon=0x20,noreserve=0x4000;
     size_t bytes;
     if(!rounded(length,bytes) || (protection&~7) || offset<0 || (offset&(page-1)) ||
@@ -62,22 +68,150 @@ void* guest_mmap(void* address,size_t length,int protection,int flags,int fd,int
     if(result==MAP_FAILED)error.failed();
     return result;
 }
-int guest_munmap(void* address,size_t length) {
+int raw_munmap(void* address,size_t length) {
     size_t bytes;
     if(!aligned(address)||!rounded(length,bytes)||reinterpret_cast<uintptr_t>(address)>UINTPTR_MAX-bytes)return reject(22);
     Error error;int result=::munmap(address,bytes);if(result<0)error.failed();return result;
 }
-int guest_mprotect(void* address,size_t length,int protection) {
+int raw_mprotect(void* address,size_t length,int protection) {
     if(!aligned(address)||(protection&~7))return reject(22);
     // A zero-length interval changes no pages.
     if(!length)return 0;
     size_t bytes;if(!rounded(length,bytes)||reinterpret_cast<uintptr_t>(address)>UINTPTR_MAX-bytes)return reject(22);
     Error error;int result=::mprotect(address,bytes,protection);if(result<0)error.failed();return result;
 }
+
+// Only mappings created through this provider may be resized. Loader-owned and
+// native-runtime memory must never be inferred from a guessed page permission.
+struct Region {uintptr_t begin,end;int protection;uint64_t owner;};
+std::vector<Region> regions;
+std::mutex mapping_mutex;
+uint64_t next_owner=1;
+void normalise(std::vector<Region>& result) {
+    std::sort(result.begin(),result.end(),[](const Region& a,const Region& b){return a.begin<b.begin;});
+    size_t count=0;
+    for(auto r:result){
+        if(count&&result[count-1].end==r.begin&&result[count-1].owner==r.owner&&result[count-1].protection==r.protection)result[count-1].end=r.end;
+        else result[count++]=r;
+    }
+    result.resize(count);
+}
+void edit(std::vector<Region>& result,uintptr_t begin,uintptr_t end,bool protect,int protection,uint64_t owner=0) {
+    // Callers reserve before changing native memory, so this cannot allocate.
+    for(auto r:regions){
+        if(r.end<=begin||r.begin>=end){result.push_back(r);continue;}
+        if(r.begin<begin)result.push_back({r.begin,begin,r.protection,r.owner});
+        if(protect)result.push_back({std::max(r.begin,begin),std::min(r.end,end),protection,r.owner});
+        if(r.end>end)result.push_back({end,r.end,r.protection,r.owner});
+    }
+    if(owner)result.push_back({begin,end,protection,owner});
+    normalise(result);
+}
+template<class F,class T>T guarded(F action,T failure) {
+    Error error;
+    std::lock_guard<std::mutex> lock(mapping_mutex);
+    try{return action();}catch(const std::bad_alloc&){reject(12);return failure;}
+}
+void* guest_mmap(void* address,size_t length,int protection,int flags,int fd,int64_t offset) {
+    return guarded([&]() -> void* {
+        std::vector<Region> updated;updated.reserve(regions.size()+3);
+        if(!next_owner){reject(12);return MAP_FAILED;}
+        void* result=raw_mmap(address,length,protection,flags,fd,offset);
+        if(result==MAP_FAILED)return result;
+        size_t bytes;rounded(length,bytes);uintptr_t begin=reinterpret_cast<uintptr_t>(result);
+        edit(updated,begin,begin+bytes,false,protection,next_owner++);
+        regions.swap(updated);return result;
+    },MAP_FAILED);
+}
+int guest_munmap(void* address,size_t length) {
+    return guarded([&](){
+        std::vector<Region> updated;updated.reserve(regions.size()+3);
+        int result=raw_munmap(address,length);if(result<0)return result;
+        size_t bytes;rounded(length,bytes);uintptr_t begin=reinterpret_cast<uintptr_t>(address);
+        edit(updated,begin,begin+bytes,false,0);regions.swap(updated);return 0;
+    },-1);
+}
+int guest_mprotect(void* address,size_t length,int protection) {
+    return guarded([&](){
+        std::vector<Region> updated;updated.reserve(regions.size()+3);
+        size_t bytes;uintptr_t begin=reinterpret_cast<uintptr_t>(address);
+        if(!length||!aligned(address)||(protection&~7)||!rounded(length,bytes)||begin>UINTPTR_MAX-bytes)
+            return raw_mprotect(address,length,protection);
+        int result=raw_mprotect(address,length,protection);
+        if(result<0){
+            // Linux can protect an initial VMA and then fail at a hole. Restore
+            // tracked pages so later remaps never inherit stale permissions.
+            int saved=*cordial_guest_errno();
+            for(auto r:regions){
+                uintptr_t first=std::max(begin,r.begin),last=std::min(begin+bytes,r.end);
+                if(first<last&&raw_mprotect(reinterpret_cast<void*>(first),last-first,r.protection)<0)std::abort();
+            }
+            *cordial_guest_errno()=saved;return result;
+        }
+        edit(updated,begin,begin+bytes,true,protection);regions.swap(updated);return 0;
+    },-1);
+}
+void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,...) {
+    return guarded([&]() -> void* {
+        constexpr int maymove=1,fixed=2,dontunmap=4;
+        size_t old_bytes,new_bytes;uintptr_t begin=reinterpret_cast<uintptr_t>(address);
+        if((flags&~(maymove|fixed|dontunmap)) || ((flags&(fixed|dontunmap))&&!(flags&maymove)) ||
+           !aligned(address)||!rounded(new_length,new_bytes)) {reject(22);return MAP_FAILED;}
+        if(!old_length || (flags&(fixed|dontunmap))){reject(95);return MAP_FAILED;}
+        if(!rounded(old_length,old_bytes)||begin>UINTPTR_MAX-old_bytes){reject(22);return MAP_FAILED;}
+        uintptr_t end=begin+old_bytes,cursor=begin;uint64_t owner=0;
+        std::vector<Region> source;source.reserve(regions.size());
+        for(auto r:regions){
+            if(r.end<=begin||r.begin>=end)continue;
+            if(r.begin>cursor || (owner&&owner!=r.owner)){reject(14);return MAP_FAILED;}
+            owner=r.owner;r.begin=std::max(r.begin,begin);r.end=std::min(r.end,end);
+            source.push_back(r);cursor=r.end;
+        }
+        if(cursor!=end||source.empty()){reject(14);return MAP_FAILED;}
+        if(new_bytes==old_bytes)return address;
+        std::vector<Region> updated;updated.reserve(regions.size()+source.size()+4);
+        if(new_bytes<old_bytes){
+            if(raw_munmap(reinterpret_cast<void*>(begin+new_bytes),old_bytes-new_bytes)<0)return MAP_FAILED;
+            edit(updated,begin+new_bytes,end,false,0);regions.swap(updated);return address;
+        }
+        if(begin<=UINTPTR_MAX-new_bytes){
+            // A hint can allocate elsewhere, but must never overwrite a live
+            // neighbour. Accept in-place growth only if the returned tail agrees.
+            void* tail=::mmap(reinterpret_cast<void*>(end),new_bytes-old_bytes,source.back().protection,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+            if(tail==reinterpret_cast<void*>(end)){
+                edit(updated,end,begin+new_bytes,false,source.back().protection,owner);
+                regions.swap(updated);return address;
+            }
+            if(tail!=MAP_FAILED)::munmap(tail,new_bytes-old_bytes);
+        }
+        if(!(flags&maymove)){reject(12);return MAP_FAILED;}
+        void* destination=raw_mmap(nullptr,new_bytes,PROT_READ|PROT_WRITE,2|0x20,-1,0);
+        if(destination==MAP_FAILED)return destination;
+        uintptr_t target=reinterpret_cast<uintptr_t>(destination);
+        auto discard=[&](){int saved=*cordial_guest_errno();::munmap(destination,new_bytes);*cordial_guest_errno()=saved;return MAP_FAILED;};
+        for(auto r:source){
+            bool readable=r.protection&PROT_READ;
+            if(!readable&&raw_mprotect(reinterpret_cast<void*>(r.begin),r.end-r.begin,r.protection|PROT_READ)<0)return discard();
+            std::memcpy(reinterpret_cast<void*>(target+r.begin-begin),reinterpret_cast<void*>(r.begin),r.end-r.begin);
+            // Failure to restore an originally inaccessible page cannot safely
+            // be reported as an ordinary failed remap with unchanged source.
+            if(!readable&&raw_mprotect(reinterpret_cast<void*>(r.begin),r.end-r.begin,r.protection)<0)std::abort();
+            if(raw_mprotect(reinterpret_cast<void*>(target+r.begin-begin),r.end-r.begin,r.protection)<0)return discard();
+        }
+        if(raw_mprotect(reinterpret_cast<void*>(target+old_bytes),new_bytes-old_bytes,source.back().protection)<0)return discard();
+        if(raw_munmap(address,old_bytes)<0)return discard();
+        edit(updated,begin,end,false,0);
+        for(auto r:source)updated.push_back({target+r.begin-begin,target+r.end-begin,r.protection,owner});
+        updated.push_back({target+old_bytes,target+new_bytes,source.back().protection,owner});
+        normalise(updated);regions.swap(updated);return destination;
+    },MAP_FAILED);
+}
+
 }
 namespace cordial {
 Symbols mapping_symbols(){return {
     {"mmap",reinterpret_cast<void*>(&guest_mmap)},
+    {"mremap",reinterpret_cast<void*>(&guest_mremap)},
     {"munmap",reinterpret_cast<void*>(&guest_munmap)},
     {"mprotect",reinterpret_cast<void*>(&guest_mprotect)}
 };}

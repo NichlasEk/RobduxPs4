@@ -18,6 +18,44 @@ import tempfile
 import time
 
 
+def group_running(group):
+    # The wrapper may exit before shadPS4. Only inspect its isolated session,
+    # and exclude zombies which can no longer consume memory or execute code.
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            fields=(entry/'stat').read_text().rsplit(')',1)[1].split()
+            if fields[0]!='Z' and int(fields[2])==group and int(fields[3])==group:
+                return True
+        except (OSError,ValueError,IndexError):
+            continue
+    return False
+
+
+def stop_process_group(process, grace=5):
+    requested=group_running(process.pid)
+    def send(sig):
+        try:
+            os.killpg(process.pid,sig)
+        except ProcessLookupError:
+            pass
+    if requested:
+        send(signal.SIGTERM)
+    deadline=time.monotonic()+grace
+    while group_running(process.pid) and time.monotonic()<deadline:
+        process.poll()
+        time.sleep(0.05)
+    forced=group_running(process.pid)
+    if forced:
+        send(signal.SIGKILL)
+    process.wait(timeout=5)
+    deadline=time.monotonic()+5
+    while group_running(process.pid) and time.monotonic()<deadline:
+        time.sleep(0.05)
+    return requested,forced,not group_running(process.pid)
+
+
 def emulator_identity(root_pid, executable):
     # Inspect only descendants of our own runner, never unrelated processes.
     pending=[root_pid];seen=set()
@@ -240,18 +278,8 @@ def main():
                 # shadPS4 e3ce810 reports guest exit(0) through a fatal-error
                 # dialog, which can keep Xvfb alive. Stop only our process group
                 # after observing the result, or after the bounded deadline.
-                if process.poll() is None:
-                    cleanup_requested = True
-                    try:
-                        os.killpg(process.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
-        passed = observed or (not cleanup_requested and observe())
+                cleanup_requested, cleanup_forced, cleanup_complete = stop_process_group(process)
+        passed = (observed or (not cleanup_requested and observe())) and cleanup_complete
         identity_verified = None
         if name=="descriptors_probe":
             identity_verified=identity_matches(guest_log.read_text() if guest_log.exists() else "",host_identity)
@@ -262,6 +290,7 @@ def main():
                             client_started=False if name in ("client_probe", "asset_audit") and passed else None,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,
+                            cleanup_forced=cleanup_forced, cleanup_complete=cleanup_complete,
                             observed_before_cleanup=observed,
                             eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()

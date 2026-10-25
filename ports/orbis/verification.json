@@ -67,20 +67,20 @@
       "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "7fd51f39cd70e0b3d03d6c6ea356c26a8d6d07ad0c53ef607ee3683e4b13f9b6",
-      "bytes": 2060048
+      "sha256": "f6b7a0859790a8cfc93e5707d6f60889dbf6b25c4f6a5d9d0351f9da5d079b1c",
+      "bytes": 2076544
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
       "sha256": "ae6cb9da3b79ccf784d713010042b7b36eca9af06452c81d898f92a54f542aed",
       "bytes": 67064
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "5c3c620e279acf3d7809c209848b475386b56211065c4ea5a67256306fd74620",
-      "bytes": 34185488
+      "sha256": "4b653f983a2a405784321b571b41a66e5f6eb21258897b1c6333d90b0f423575",
+      "bytes": 34201968
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
-      "sha256": "1cc6288878bf366b75490a2ef156e8c78b3378bffd9458d7209f99a29d255011",
-      "bytes": 2043296
+      "sha256": "eb952469214db85e21c433e3f98c47b3974ab3f6b5fbf0cb7c7d3f3d47052eb7",
+      "bytes": 2059792
     },
     "build/orbis-loader/linker/libcordial_android_guest.so": {
       "sha256": "323408071ef0510e0324b08ad9d3f513a7b23f667b08c5ab9caf7b3cbfe2e6e9",
@@ -99,8 +99,8 @@
       "bytes": 4528
     },
     "build/orbis-loader/linker/dl_probe/eboot.bin": {
-      "sha256": "5c0113b5443ac22467a96043c4547ebbcfa630249e90647007721bf033855a56",
-      "bytes": 2027008
+      "sha256": "739f1827fe8399cc1e8d32ce96fa34efb2a39637075aee28c10c6d24655a5bf2",
+      "bytes": 2059920
     },
     "build/orbis-loader/linker/libcordial_dl_guest.so": {
       "sha256": "32ddcc360ebb45555d5ff1a84d8f0d1a00a62b160f01f487ffbbd893e8b4d885",
@@ -123,8 +123,8 @@
       "bytes": 3640
     },
     "build/orbis-loader/linker/media_probe/eboot.bin": {
-      "sha256": "75a06a314b4335c4281e850ffa2cc7228394520e78cad3a8446626c8f40d3008",
-      "bytes": 2060096
+      "sha256": "868122483fdb66bfd07122d7db199c22d565e9dd40b2629b90fa59357a90c69a",
+      "bytes": 2076592
     },
     "build/orbis-loader/linker/libcordial_media_guest.so": {
       "sha256": "cef6d4219bc468540c2a33b66ff58020152eded52b56fcace2ec8f027c1f4e25",
@@ -151,16 +151,16 @@
       "bytes": 17088
     },
     "build/orbis-loader/linker/stdio_probe/eboot.bin": {
-      "sha256": "6e9f52e80eb1de3734818b2a9c826d249ce177579e4672077fcd69540ce2f306",
-      "bytes": 2044016
+      "sha256": "74d4b5f65d0346b8f104092b4b00f44c54244ddc6930b3e3476396c26d749f43",
+      "bytes": 2060512
     },
     "build/orbis-loader/linker/libcordial_stdio_guest.so": {
       "sha256": "9fd002d53201ed8a9062d046303e6d1609558c5bdb3e17b1ab15f23947ea8af8",
       "bytes": 8560
     },
     "build/orbis-loader/codec/codec_probe/eboot.bin": {
-      "sha256": "17a5625eec1c37d3b4bd8b0079d6d0b6f11aa3d222ec7b5946171d32669a3cf8",
-      "bytes": 16346128
+      "sha256": "1aa718fe65e49c8c76252dee1a6c807c56c3220824d69581947fdb1bb7e4b1cd",
+      "bytes": 16362608
     },
     "build/orbis-loader/codec/codec_backend_probe/eboot.bin": {
       "sha256": "e73bf6d0dad48c306ea9e1e5ae775a98eff39267d5b2c0cf697c6a1562038b87",
@@ -195,8 +195,8 @@
       "bytes": 86784
     },
     "build/orbis-loader/linker/jump_probe/eboot.bin": {
-      "sha256": "2d9b45a6f950c2c8bcbfa7a5b480910224447158cacb33b4d7e387d45292565b",
-      "bytes": 2026864
+      "sha256": "45f75cf5e854afa044d64c1cb48496177566333d544c827eccd42ea31a9d6742",
+      "bytes": 2059776
     },
     "build/orbis-loader/linker/libcordial_jump_guest.so": {
       "sha256": "f451a554eea3edd1c8baa6c87617f4e98b27362e99d05f5776621e4651c950ca",
@@ -215,12 +215,12 @@
       "bytes": 13888
     },
     "build/orbis-loader/linker/descriptors_probe/eboot.bin": {
-      "sha256": "0f7ac1ad358f932b543cc4ae23f5b0c86ae5307049b72cb28bc88f03b930a7b7",
-      "bytes": 2044064
+      "sha256": "9f4f01d62dd371131a1b8a4528dc99f8f167b4f64a42056b1555b940df40f14b",
+      "bytes": 2060560
     },
     "build/orbis-loader/linker/libcordial_descriptors_guest.so": {
-      "sha256": "5de416c92514d4443881e2ddf737e5e54f8993a13af3ff22afb3d39dc8039e25",
-      "bytes": 19928
+      "sha256": "8fba819bee98e315469f8755ddec7f8592cc5d1b111ba72d9db9f144ced045a4",
+      "bytes": 24432
     }
   },
   "emulator_reports": [
@@ -497,13 +497,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-9hdaxsmn/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-flmgl_69/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-ur_fjjjk/results.json",
-    "expected_missing_symbol": "mremap"
+    "previous_report": "build/orbis-loader/emulator-runs/run-9hdaxsmn/results.json",
+    "expected_missing_symbol": "readlink"
   },
   "android_checks": {
     "exports": 15,
@@ -808,25 +808,25 @@
   "current_probe_reports": {
     "vm_probe": "build/orbis-loader/emulator-runs/run-ek85zieg/results.json",
     "jni_probe": "build/orbis-loader/emulator-runs/run-ek85zieg/results.json",
-    "loader_probe": "build/orbis-loader/emulator-runs/run-rznik2f7/results.json",
-    "tls_probe": "build/orbis-loader/emulator-runs/run-0868ukrf/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-hu4tehff/results.json",
-    "android_probe": "build/orbis-loader/emulator-runs/run-271vbg1w/results.json",
-    "log_probe": "build/orbis-loader/emulator-runs/run-n0c448tw/results.json",
-    "dl_probe": "build/orbis-loader/emulator-runs/run-2qvb02pv/results.json",
-    "media_probe": "build/orbis-loader/emulator-runs/run-rljqt6n_/results.json",
-    "stdio_probe": "build/orbis-loader/emulator-runs/run-j3hcisbv/results.json",
+    "loader_probe": "build/orbis-loader/emulator-runs/run-a6ccqo98/results.json",
+    "tls_probe": "build/orbis-loader/emulator-runs/run-3h286ud7/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-51vqpy9n/results.json",
+    "android_probe": "build/orbis-loader/emulator-runs/run-n5dkfqe4/results.json",
+    "log_probe": "build/orbis-loader/emulator-runs/run-vv8bthla/results.json",
+    "dl_probe": "build/orbis-loader/emulator-runs/run-n44lsq4l/results.json",
+    "media_probe": "build/orbis-loader/emulator-runs/run-aspsol63/results.json",
+    "stdio_probe": "build/orbis-loader/emulator-runs/run-7igame3t/results.json",
     "shader_probe": "build/orbis-loader/emulator-runs/run-o7euhnbn/results.json",
-    "gl_probe": "build/orbis-loader/emulator-runs/run-mvjma8dh/results.json",
-    "egl_probe": "build/orbis-loader/emulator-runs/run-y3lj4kxv/results.json",
-    "asset_audit": "build/orbis-loader/emulator-runs/run-ek1z9imz/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-9hdaxsmn/results.json",
-    "codec_probe": "build/orbis-loader/emulator-runs/run-i52z4s3m/results.json",
+    "gl_probe": "build/orbis-loader/emulator-runs/run-nxm2mga2/results.json",
+    "egl_probe": "build/orbis-loader/emulator-runs/run-n75kdq3w/results.json",
+    "asset_audit": "build/orbis-loader/emulator-runs/run-tljxpsd1/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-flmgl_69/results.json",
+    "codec_probe": "build/orbis-loader/emulator-runs/run-j_xs1ipf/results.json",
     "codec_backend_probe": "build/orbis-loader/emulator-runs/run-upz3dm0i/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-y7fl95ct/results.json",
-    "jump_probe": "build/orbis-loader/emulator-runs/run-p7h6eg27/results.json",
-    "stack_probe": "build/orbis-loader/emulator-runs/run-sh8gsxg_/results.json",
-    "descriptors_probe": "build/orbis-loader/emulator-runs/run-ojka8wwx/results.json"
+    "jump_probe": "build/orbis-loader/emulator-runs/run-__45yiwm/results.json",
+    "stack_probe": "build/orbis-loader/emulator-runs/run-almizjmg/results.json",
+    "descriptors_probe": "build/orbis-loader/emulator-runs/run-rr5udcau/results.json"
   },
   "native_stdio": {
     "reports": [
@@ -1719,5 +1719,65 @@
       "groups": 35
     },
     "cargo_build": "build/mapping-cargo-build.log"
+  },
+  "anonymous_remap": {
+    "export": "mremap",
+    "granularity": 16384,
+    "supported": "provider-owned private anonymous mappings: same size, shrink, in-place growth, MAYMOVE with per-region permissions",
+    "unsupported": "fixed destinations, DONTUNMAP, zero-size clone, external or multiple-allocation ranges",
+    "metadata": "mutex-protected intervals; partial unmap/protect and fixed replacement tracked; capacity reserved before mutations",
+    "host_tests": "build/remap-host-tests.log",
+    "host_passed": 25,
+    "negative_protection_control": "build/remap-negative-protection.log",
+    "host_fault_proof": "NDK write to relocated read-only page must raise SIGSEGV; dropping destination protection fails -10",
+    "partial_protect_before": "build/remap-rollback-before.log",
+    "partial_protect_after": "build/remap-host-tests.log",
+    "host_partial_protect_rollback_verified": true,
+    "native_partial_protect_failure_verified": false,
+    "emulator_limitation": "ProtectBytes skips free VMAs, unlike Android unmapped mprotect failure",
+    "native_fault_enforcement_tested": false,
+    "thread_test": "two Android pthreads each perform 16 forced moves, checking bytes, zero tail, neighbours and thread errno",
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-a6ccqo98/results.json",
+      "build/orbis-loader/emulator-runs/run-3h286ud7/results.json",
+      "build/orbis-loader/emulator-runs/run-51vqpy9n/results.json",
+      "build/orbis-loader/emulator-runs/run-n5dkfqe4/results.json",
+      "build/orbis-loader/emulator-runs/run-vv8bthla/results.json",
+      "build/orbis-loader/emulator-runs/run-n44lsq4l/results.json",
+      "build/orbis-loader/emulator-runs/run-tljxpsd1/results.json",
+      "build/orbis-loader/emulator-runs/run-aspsol63/results.json",
+      "build/orbis-loader/emulator-runs/run-nxm2mga2/results.json",
+      "build/orbis-loader/emulator-runs/run-n75kdq3w/results.json",
+      "build/orbis-loader/emulator-runs/run-7igame3t/results.json",
+      "build/orbis-loader/emulator-runs/run-j_xs1ipf/results.json",
+      "build/orbis-loader/emulator-runs/run-__45yiwm/results.json",
+      "build/orbis-loader/emulator-runs/run-almizjmg/results.json",
+      "build/orbis-loader/emulator-runs/run-flmgl_69/results.json",
+      "build/orbis-loader/emulator-runs/run-rr5udcau/results.json"
+    ],
+    "repeat_report": "build/orbis-loader/emulator-runs/run-lccnfrwv/results.json",
+    "physical_ps4_tested": false,
+    "client_discovery_report": "build/orbis-loader/emulator-runs/run-6_biyo8y/results.json",
+    "cargo_tests": {
+      "log": "build/remap-cargo-tests.log",
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38,
+      "groups": 35
+    },
+    "cargo_build": "build/remap-cargo-build.log",
+    "next_readlink_sdk_object_sha256": "6f5aeb31e51e43e3b6b08993e9508640525a44b05e59f13d50aad69450c2268b",
+    "next_readlink_sdk_status": "readlink.lo returns native ENOSYS 78; not a usable native implementation"
+  },
+  "emulator_cleanup": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-flmgl_69/results.json",
+      "build/orbis-loader/emulator-runs/run-rr5udcau/results.json",
+      "build/orbis-loader/emulator-runs/run-lccnfrwv/results.json"
+    ],
+    "regression": "ports/orbis/test-emulator-cleanup.py",
+    "log": "build/remap-cleanup-regression.log",
+    "runner_sha256": "6b27238b8f756fc1103a67eb424c5c46aeb4300d88a8f9d214e566f712d4dcbe",
+    "scope": "whole isolated session/process group; zombies excluded; forced kill after grace; failure if live members remain"
   }
 }

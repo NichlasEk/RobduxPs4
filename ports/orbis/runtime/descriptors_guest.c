@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
+#include <pthread.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 _Static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8,"NDK 64-bit file ABI");
 _Static_assert(sizeof(struct stat)==144&&_Alignof(struct stat)==8,"NDK stat ABI");
@@ -224,4 +225,85 @@ int cordial_mapping_fault_test(void) {
     if(mprotect((void*)p,16384,PROT_READ))return 2;
     *p=42; // The parent must observe SIGSEGV, not this return.
     return 3;
+}
+
+int cordial_remap_test(void) {
+    const size_t page=16384;
+    errno=0;CHECK(mremap((void*)page,page,page,0)==MAP_FAILED&&errno==EFAULT);
+    errno=0;CHECK(mremap((void*)page,page,0,0)==MAP_FAILED&&errno==EINVAL);
+    errno=0;CHECK(mremap((void*)page,page,page,8)==MAP_FAILED&&errno==EINVAL);
+    errno=0;CHECK(mremap((void*)page,page,page,MREMAP_FIXED,(void*)(page*8))==MAP_FAILED&&errno==EINVAL);
+    errno=77;unsigned char* p=mmap(0,3*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    CHECK(p!=MAP_FAILED);memset(p,0x31,page);memset(p+page,0x72,page);memset(p+2*page,0x5a,page);
+    CHECK(mremap(p,2*page,2*page-1,0)==p&&errno==77);
+    errno=0;CHECK(mremap(p,2*page,4*page,MREMAP_FIXED|MREMAP_MAYMOVE,(void*)(page*8))==MAP_FAILED&&errno==ENOTSUP);
+    errno=0;CHECK(mremap(p,2*page,2*page,MREMAP_MAYMOVE|4)==MAP_FAILED&&errno==ENOTSUP);
+    errno=0;CHECK(mremap(p,0,page,MREMAP_MAYMOVE)==MAP_FAILED&&errno==ENOTSUP);
+    errno=0;CHECK(mremap(p,2*page,4*page,0)==MAP_FAILED&&errno==ENOMEM);
+    CHECK(p[0]==0x31&&p[page]==0x72&&p[2*page]==0x5a);
+    CHECK(mprotect(p+page,page,PROT_NONE)==0);
+    errno=77;unsigned char* moved=mremap(p,2*page,4*page,MREMAP_MAYMOVE);
+    CHECK(moved!=MAP_FAILED&&moved!=p&&((uintptr_t)moved%page)==0&&errno==77);
+    CHECK(p[2*page]==0x5a);
+    CHECK(mprotect(moved+page,3*page,PROT_READ|PROT_WRITE)==0&&errno==77);
+    for(size_t i=0;i<page;i++)CHECK(moved[i]==0x31&&moved[page+i]==0x72&&moved[2*page+i]==0&&moved[3*page+i]==0);
+    errno=0;CHECK(mremap(p,page,page,0)==MAP_FAILED&&errno==EFAULT);
+    errno=77;CHECK(mremap(moved,4*page,page-7,0)==moved&&errno==77);
+    for(size_t i=0;i<page;i++)CHECK(moved[i]==0x31);
+    errno=0;CHECK(mremap(moved+page,page,page,0)==MAP_FAILED&&errno==EFAULT);
+    errno=77;CHECK(munmap(moved,page)==0&&munmap(p+2*page,page)==0&&errno==77);
+    p=mmap(0,3*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    CHECK(munmap(p+page,page)==0);
+    errno=0;CHECK(mremap(p,3*page,4*page,MREMAP_MAYMOVE)==MAP_FAILED&&errno==EFAULT);
+    CHECK(mmap(p+page,page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0)==p+page);
+    errno=0;CHECK(mremap(p,3*page,4*page,MREMAP_MAYMOVE)==MAP_FAILED&&errno==EFAULT);
+    CHECK(munmap(p,3*page)==0);
+    p=mmap(0,4*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    memset(p,0x64,page);CHECK(munmap(p+page,3*page)==0);
+    errno=77;CHECK(mremap(p,page,3*page,0)==p&&errno==77);
+    for(size_t i=0;i<page;i++)CHECK(p[i]==0x64&&p[page+i]==0&&p[2*page+i]==0);
+    CHECK(munmap(p,3*page)==0);
+    return 0;
+}
+int cordial_remap_fault_test(void) {
+    const size_t page=16384;
+    unsigned char* p=mmap(0,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(p==MAP_FAILED)return 1;
+    p[0]=123;if(mprotect(p,page,PROT_READ))return 2;
+    volatile unsigned char* moved=mremap(p,page,3*page,MREMAP_MAYMOVE);
+    if((void*)moved==MAP_FAILED||moved[0]!=123)return 3;
+    *moved=42;return 4;
+}
+
+static void* remap_worker(void* argument) {
+    const size_t page=16384;
+    unsigned char value=(unsigned char)(uintptr_t)argument;
+    errno=77;
+    for(int i=0;i<16;i++){
+        unsigned char* p=mmap(0,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+        if(p==MAP_FAILED)return (void*)1;
+        memset(p,value,2*page);
+        unsigned char* moved=mremap(p,page,3*page,MREMAP_MAYMOVE);
+        if(moved==MAP_FAILED)return (void*)2;
+        for(size_t j=0;j<page;j++)if(moved[j]!=value||moved[page+j]!=0||p[page+j]!=value)return (void*)3;
+        if(munmap(moved,3*page)||munmap(p+page,page)||errno!=77)return (void*)4;
+    }
+    return 0;
+}
+int cordial_remap_threads_test(void) {
+    pthread_t a,b;void *ra,*rb;
+    CHECK(pthread_create(&a,0,remap_worker,(void*)0x53)==0);
+    CHECK(pthread_create(&b,0,remap_worker,(void*)0x27)==0);
+    CHECK(pthread_join(a,&ra)==0&&pthread_join(b,&rb)==0);
+    CHECK(!ra&&!rb);return 0;
+}
+
+int cordial_protect_failure_test(void) {
+    const size_t page=16384;
+    unsigned char* p=mmap(0,3*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    CHECK(p!=MAP_FAILED);p[0]=23;
+    CHECK(munmap(p+page,page)==0);
+    errno=0;CHECK(mprotect(p,3*page,PROT_READ)==-1&&errno==ENOMEM);
+    p[0]=42;CHECK(p[0]==42); // Failed native mprotect may already have changed this page.
+    CHECK(munmap(p,page)==0&&munmap(p+2*page,page)==0);return 0;
 }
