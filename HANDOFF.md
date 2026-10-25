@@ -40,8 +40,10 @@ The complete recursive clone is present. The port is published separately to
 The loader fixture is our own small x86-64 Android ELF, with 16 KiB-compatible
 segments, RELR, a constructor and an imported host callback which re-enters
 `dlsym`. A separate guest fixture now tests **emulated TLS** through LLVM
-compiler-rt. Native ELF TLS is rejected explicitly. No
-Roblox APK or native library has been acquired, loaded or inspected in this work.
+compiler-rt. Native ELF TLS is rejected explicitly. Roblox Android 2.742.1059 (3222) has now
+been downloaded with Cordial's signature-verifying fetch_probe and inspected
+read-only. The client has not been loaded or executed. See
+[CLIENT-PREFLIGHT.md](ports/orbis/CLIENT-PREFLIGHT.md).
 No physical PS4, login, game, graphics, network or audio result exists.
 
 The emulator reports guest `exit(0)` through its fatal-error path and may keep a
@@ -52,7 +54,7 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## TLS milestone (latest)
+## Earlier TLS milestone
 
 - All five host CTests pass: `build/tls-host-test.log`.
 - All four OpenOrbis probes pass in shadPS4 in
@@ -69,6 +71,27 @@ output through those functions have **not** been validated.
 - Emulated TLS is linked into the new standalone probe only. No Rust runtime or
   Roblox integration exists. C++ TLS destructors and memory reclamation are not
   measured, and native ELF TLS is unsupported.
+
+## Latest verified continuation
+
+- First port commit `eb586d1` pushed to private `NichlasEk/RobduxPs4`; origin is
+  that repository and upstream is the original luohoa97/cordial repository.
+- Seven host CTests pass: `build/final-host-test.log` (including malformed ELF,
+  wrong architecture, page conflicts, native TLS and Android-packed fixtures).
+- All four current eboots pass in `emulator-runs/run-yy3l8ztt/results.json` under
+  build/orbis-loader. The same loader eboot passes with Android-packed relocations
+  in `run-81lghp0x/results.json`. These reports record staged guest library hashes.
+- Four workers concurrently initialise the emutls runtime/controls, retain
+  distinct live addresses, run 1,000 updates each and perform concurrent dlsym.
+  Their pending dlerror messages and main's message remain independent. Earlier
+  runs of this version also pass in run-hxacz432 and run-eg90mlbr.
+- The downloaded signed client is under ignored build/roblox-input. Its x86-64
+  library passes the 16 KiB layout check and has no PT_TLS; it uses DT_ANDROID_RELA.
+  No Roblox code, APK, assets or library is committed or staged. Only hashes and
+  interface/layout findings are recorded in CLIENT-PREFLIGHT.md.
+- pyelftools 0.33 supports the read-only inspector. Host CMake uses
+  `-DPython3_EXECUTABLE=/usr/bin/python3` here because another installed Python
+  lacks that module; without it CMake explicitly omits the optional preflight test.
 
 ## Changes
 
@@ -102,16 +125,15 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Extend TLS testing to concurrent first access, memory reclamation and C++
-   thread-local destructors. The two workers currently run successively, with
-   main retaining separate values. Native TLS relocations/registration are not
-   implemented; the standalone build refuses PT_TLS before executable mapping.
-2. Exercise concurrent loader calls and thread-local dlerror state. The current
-   callback tests same-thread dlsym reentry during dlopen, not nested dlopen or
-   cross-thread exclusion. Do not infer those features from the existing test.
-3. Obtain a user-supplied official Android x86-64 Roblox build locally. Inspect
-   PT_LOAD alignment/page sharing, imports, PT_TLS and relocations before running.
-   Keep APKs and libraries ignored; do not commit or redistribute them.
+1. Implement and test Bionic-to-Orbis pthread ABI conversion. The downloaded
+   client imports pthread keys/once/mutexes/conditions/attributes; existing probes
+   exercise host pthreads, not guest Bionic objects. Do not forward based on size.
+2. Define explicit libc/libm/Android symbol providers. The inspected client needs
+   576 symbols and ten libraries; none of the synthetic virtual libraries is a
+   substitute for these. Preserve unresolved-symbol errors rather than success stubs.
+3. Extend TLS tests to memory reclamation/C++ destructors and loader tests to
+   nested/concurrent dlopen/dlclose. Concurrent dlsym and thread-local dlerror are
+   verified, but those other operations are not. Native PT_TLS stays refused.
 4. Define the Rust/Orbis runtime boundary. The existing Rust runtime still depends
    on GTK, glibc, D-Bus and Linux primitives; those have not been ported.
 5. Bring up Android activity/JNI classes, then graphics/WSI, input, audio and

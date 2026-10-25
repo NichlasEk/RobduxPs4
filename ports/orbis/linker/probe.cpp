@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
         std::memcpy(&function, &symbol, sizeof(function));
         if (function && function() == 42 && reentries == 1 && linker::dlclose(guest) == 0) {
             std::fprintf(report, "PASS DT_NEEDED/import/constructor reentry\n");
-            std::fprintf(report, "PASS Android ELF load/RELR/constructor/call/unload\n");
+            std::fprintf(report, "PASS Android ELF load/relocations/constructor/call/unload\n");
         } else {
             const char *error = linker::dlerror();
             std::fprintf(report, "FAIL ELF: %s\n", error ? error : "fixture mismatch");

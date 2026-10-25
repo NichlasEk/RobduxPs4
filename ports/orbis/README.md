@@ -15,12 +15,12 @@ Run commands from the Cordial checkout. Clang, LLD, CMake, Ninja and Rust are
 needed. Rust compiles a small host-side helper which reuses `patches/apply.rs`;
 the Orbis executables themselves currently contain C/C++ only.
 
-Host controls:
+Host controls (the optional ELF inspector test needs Python `pyelftools`):
 
 ```sh
 cmake -S ports/orbis -B build/orbis-loader-host -G Ninja \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-  -DCORDIAL_LINKER_AUDIT=ON
+  -DCORDIAL_LINKER_AUDIT=ON -DPython3_EXECUTABLE=/usr/bin/python3
 cmake --build build/orbis-loader-host -j 4
 ctest --test-dir build/orbis-loader-host --output-on-failure
 ```
@@ -126,9 +126,38 @@ now rejects any PT_TLS program header before loading executable segments.
 
 The TLS probe links LLVM compiler-rt's emulated TLS runtime and publishes its
 entry point through a virtual DT_NEEDED library. It checks initialised and zero
-values, 64-byte alignment, two successive worker threads while main retains its
-own values, and a clean value after unloading/reloading the guest. Workers run
-one at a time: concurrent first access, allocation stress, C++ thread-local
+values, 64-byte alignment, four simultaneous first-access workers with distinct live addresses and 1,000
+update rounds per thread, plus two successive workers while main retains its
+own values, and a clean value after unloading/reloading the guest. Concurrent
+dlsym and per-thread dlerror isolation are also checked. C++ thread-local
 destructors and allocation reclamation have not been validated. This is a probe
 runtime, not integration into the Rust client. Source and licence are under
 `third_party/compiler-rt/` in this directory.
+
+## Inspecting an Android library
+
+`python3 ports/orbis/inspect-android.py /path/to/libroblox.so` reads ELF metadata
+without executing it. Requires pyelftools (tested 0.33). Exit 0 means only the
+layout checks passed, 1 means a layout blocker, and 2 means inspection failed.
+It reports imports and dynamic tags; numeric relocation counts cover standard
+relocation sections only, not Android packed relocations or RELR decoding.
+
+To obtain a signed client locally, use Cordial's existing downloader:
+
+```sh
+cargo run --release --locked -p cordial-update --example fetch_probe -- build/roblox-input
+```
+
+The first downloaded build was 2.742.1059 (3222), signature-verified by that tool.
+Its x86-64 library passes these layout checks and has no PT_TLS, but needs 576
+imports across ten libraries. This does not establish runtime compatibility.
+See [the measured client requirements](CLIENT-PREFLIGHT.md). Keep downloaded
+archives and extracted libraries under ignored build/; none are shipped here.
+
+The client uses DT_ANDROID_RELA. The own `libcordial_guest_android.so` fixture
+covers that encoding independently of the RELR fixture. Run it with:
+
+```sh
+python3 ports/orbis/run-emulator.py --probe loader_probe --loader-fixture android \
+  --emulator /path/to/shadps4
+```

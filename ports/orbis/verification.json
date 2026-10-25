@@ -19,7 +19,7 @@
       "bytes": 1800464
     },
     "build/orbis-loader/linker/loader_probe/eboot.bin": {
-      "sha256": "59ef1aab1cb921aae17eeabcd137147f5a179c301c958e2abed1d14524b5dff5",
+      "sha256": "227001996d3ee47f9466229fbc1e1995f6fd44782c8ce49924ef263f03de6a1c",
       "bytes": 1890672
     },
     "build/orbis-loader/linker/libcordial_guest.so": {
@@ -43,16 +43,16 @@
       "bytes": 137468
     },
     "build/orbis-loader/linker/tls_probe/eboot.bin": {
-      "sha256": "d19ee49da7fcc341421a9cd1374fcc6c8c92cba726a00a6e582b7892830a5e27",
-      "bytes": 1890800
+      "sha256": "56eba8158596d32bccaa1d02b7ef73e23f4113fa2aef1545d43ed3d59bd0651e",
+      "bytes": 1907296
     },
     "build/orbis-loader/linker/libcordial_tls_emulated.so": {
-      "sha256": "76ba03a2c92a834d16d6f139ae8b92a3cad534a695404f891d6e6767644bc7e0",
-      "bytes": 3520
+      "sha256": "b54849f7a1bf4405934e6baee87ceb2867aa2bd9cb8a0209363d50df51a351c1",
+      "bytes": 3688
     },
     "build/orbis-loader/linker/libcordial_tls_native.so": {
-      "sha256": "2fb5c6c76ba5f8a3c336dc9b6168fd538ec0294432bd7a2fc67dfed59db74c20",
-      "bytes": 3448
+      "sha256": "31444e11ddafdc50ebaaf24d2e2d5829c522ef8cddd1e35ba6f9d89c6acbcded",
+      "bytes": 3616
     },
     "ports/orbis/third_party/compiler-rt/emutls.c": {
       "sha256": "a4437f3e329a0835adbc7df38e36df12f358d05c073b11813c409f849c2345d2",
@@ -61,20 +61,27 @@
     "ports/orbis/third_party/compiler-rt/LICENSE.TXT": {
       "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
       "bytes": 16708
+    },
+    "build/orbis-loader/linker/libcordial_guest_android.so": {
+      "sha256": "808874aa68ac3ca471d7f84ad42939064d6a997e495562252d3ccaaa2e8df414",
+      "bytes": 3448
     }
   },
   "emulator_reports": [
-    "build/orbis-loader/emulator-runs/run-jv4fa4z_/results.json",
-    "build/orbis-loader/emulator-runs/run-fxyp7fcz/results.json"
+    "build/orbis-loader/emulator-runs/run-yy3l8ztt/results.json",
+    "build/orbis-loader/emulator-runs/run-81lghp0x/results.json",
+    "build/orbis-loader/emulator-runs/run-eg90mlbr/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
     "imported_constructor_callback": true,
     "same_thread_dlsym_reentry": true,
     "lock_errors_checked": true,
-    "concurrent_loader_tested": false,
-    "host_ctests_passed": 5,
-    "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json"
+    "host_ctests_passed": 7,
+    "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
+    "concurrent_dlsym_tested": true,
+    "per_thread_dlerror_tested": true,
+    "android_packed_fixture_tested": true
   },
   "tls_checks": {
     "emulated_tls_tested": true,
@@ -86,8 +93,11 @@
     "successive_worker_threads": 2,
     "main_thread_isolation": true,
     "unload_reload_resets_values": true,
-    "concurrent_first_access_tested": false,
+    "concurrent_first_access_tested": true,
     "cpp_thread_local_destructors_tested": false,
-    "allocation_reclamation_measured": false
+    "allocation_reclamation_measured": false,
+    "concurrent_workers": 4,
+    "update_rounds_per_worker": 1000,
+    "distinct_live_addresses": true
   }
 }

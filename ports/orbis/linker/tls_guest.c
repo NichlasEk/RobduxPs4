@@ -12,3 +12,5 @@ int cordial_tls_step(int expected, int replacement) {
     aligned[63] = (unsigned char)(replacement - 17);
     return 42;
 }
+
+void *cordial_tls_address(void) { return &initial; }

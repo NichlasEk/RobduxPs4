@@ -1,3 +1,6 @@
+> **RobduxPs4:** experimental native PS4 port of Cordial. See [port status and tests](ports/orbis/README.md).
+> Roblox gameplay on PS4 is not working yet; the upstream Linux documentation follows below.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/luohoa97/cordial/main/packaging/banner.svg" alt="Cordial" width="460">
 </p>

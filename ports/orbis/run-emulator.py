@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
+    parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
     args = parser.parse_args()
     build = args.build_dir.resolve()
     emulator = args.emulator.resolve(strict=True)
@@ -37,7 +38,7 @@ def main():
         ("jni_probe", build / "jni_probe/eboot.bin", "cordial-jni-probe.log",
          "PASS libjnivm string/array/reference roundtrip"),
         ("loader_probe", build / "linker/loader_probe/eboot.bin", "cordial-loader-probe.log",
-         "PASS Android ELF load/RELR/constructor/call/unload"),
+         "PASS Android ELF load/relocations/constructor/call/unload"),
         ("tls_probe", build / "linker/tls_probe/eboot.bin", "cordial-tls-probe.log",
          "PASS emulated TLS initial/zero/alignment/thread isolation"),
     ]
@@ -49,7 +50,8 @@ def main():
         shutil.copy2(binary, stage / "eboot.bin")
         shutil.copytree(modules, stage / "sce_module")
         if name == "loader_probe":
-            shutil.copy2(build / "linker/libcordial_guest.so", stage)
+            fixture = "libcordial_guest_android.so" if args.loader_fixture == "android" else "libcordial_guest.so"
+            shutil.copy2(build / "linker" / fixture, stage / "libcordial_guest.so")
         if name == "tls_probe":
             for mode in ("emulated", "native"):
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
@@ -113,7 +115,7 @@ def main():
                             log=str(guest_log), command=command))
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",
               flush=True)
-    report = dict(emulator=str(emulator),
+    report = dict(loader_fixture=args.loader_fixture, emulator=str(emulator),
                   emulator_sha256=hashlib.sha256(emulator.read_bytes()).hexdigest(),
                   physical_ps4_tested=False, results=results)
     (run / "results.json").write_text(json.dumps(report, indent=2) + "\n")

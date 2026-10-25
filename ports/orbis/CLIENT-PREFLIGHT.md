@@ -1,0 +1,48 @@
+# Roblox 2.742.1059: read-only preflight
+
+Measured 2026-10-25. Cordial's existing fetch_probe obtained Android build 3222
+from APKPure and verified Roblox's pinned signing certificate:
+`44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477`.
+This is the mirror's offered build, not a claim about the newest Google Play build.
+
+APK SHA-256: `86eb9e513c01b0d9f2b5658b390e53b9b9fb192aae307d91dd4792a57bc0e2f1`.
+Extracted x86-64 library SHA-256:
+`4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338` (120,604,544 bytes).
+Both files stay in ignored `build/roblox-input/`. No client code is committed.
+The local full metadata report is `build/roblox-input/preflight.json`.
+
+The three PT_LOAD segments have 16 KiB alignment, matching file/virtual offsets
+at that granularity, and do not share host pages. No PT_TLS is present. Dynamic
+tags include DT_ANDROID_RELA/DT_ANDROID_RELASZ; the packed table is 2,027,597 bytes.
+The inspector does not decode this table. The own Android-packed fixture tests
+that loader path separately; it does not validate this client's relocations.
+
+There are 576 unique undefined dynamic symbols and ten dependencies:
+
+- `libEGL.so`
+- `libGLESv2.so`
+- `libOpenMAXAL.so`
+- `libOpenSLES.so`
+- `libandroid.so`
+- `libc.so`
+- `libdl.so`
+- `liblog.so`
+- `libm.so`
+- `libmediandk.so`
+
+The four names absent from the upstream TSV are ceilf, floorf, hypot and system.
+Absence from that TSV does not imply absence from the desktop resolver. None of
+these names is newly implemented for Orbis here. No emutls or native TLS resolver
+is imported; pthread key/once and many other pthread operations are imported.
+The generic TLS probe therefore tests a platform capability, not a demonstrated
+startup requirement for this exact client.
+
+The next runtime boundary is Bionic-to-Orbis ABI conversion and Android APIs.
+The existing Rust pthread bridge targets glibc; equal type sizes cannot establish
+compatible initialisers or object layouts on Orbis. The loader's own host mutex
+and LLVM emutls tests do not exercise guest Bionic pthread objects. Graphics needs
+an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
+audio, networking and authentication also remain unported.
+
+No client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
+layout check is not a successful load or a promise of eventual compatibility.

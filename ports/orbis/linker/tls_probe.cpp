@@ -2,6 +2,8 @@
 #include <cstdio>
 #include <cstring>
 #include <pthread.h>
+#include <atomic>
+#include <unistd.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
@@ -9,6 +11,82 @@ extern "C" void* cordial_emutls_get_address(void*);
 static int (*step)(int, int);
 static void* worker(void*) {
     return step(17, 23) == 42 && step(23, 17) == 42 ? nullptr : reinterpret_cast<void*>(1);
+}
+static std::atomic<int> ready{0}, entered{0};
+static std::atomic<bool> start{false}, finish{false};
+static void* (*address)();
+static void* shared_guest;
+struct Race { int id; void* storage; bool passed; };
+static void pause_thread() {
+#ifdef CORDIAL_ORBIS
+    sceKernelUsleep(1000);
+#else
+    usleep(1000);
+#endif
+}
+static void* concurrent_worker(void* argument) {
+    auto* state = static_cast<Race*>(argument);
+    ready.fetch_add(1);
+    while (!start.load()) pause_thread();
+    state->storage = address();
+    const int value = 40 + state->id;
+    state->passed = step(17, value) == 42;
+    char missing[64];
+    std::snprintf(missing, sizeof(missing), "cordial_missing_thread_%d", state->id);
+    (void)linker::dlerror();
+    state->passed = state->passed && linker::dlsym(shared_guest, missing) == nullptr;
+    entered.fetch_add(1);
+    // Keep every allocation alive for the distinct-address check.
+    while (!finish.load()) pause_thread();
+    const char* error = linker::dlerror();
+    state->passed = state->passed && error && std::strstr(error, missing) && !linker::dlerror();
+    for (int i = 0; i < 1000 && state->passed; ++i) {
+        void* symbol = linker::dlsym(shared_guest, "cordial_tls_step");
+        int (*resolved)(int, int) = nullptr;
+        std::memcpy(&resolved, &symbol, sizeof(resolved));
+        state->passed = resolved == step && resolved(value, value + 1) == 42 && step(value + 1, value) == 42;
+    }
+    return nullptr;
+}
+static bool concurrent_test() {
+    pthread_t threads[4];
+    Race states[4]{};
+    int count = 0;
+    for (; count < 4; ++count) {
+        states[count].id = count;
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadCreate(&threads[count], nullptr, concurrent_worker,
+                                    &states[count], "cordial-tls-race");
+#else
+        int error = pthread_create(&threads[count], nullptr, concurrent_worker, &states[count]);
+#endif
+        if (error) break;
+    }
+    for (int i = 0; i < 5000 && ready.load() != count; ++i) pause_thread();
+    bool passed = count == 4 && ready.load() == count;
+    start.store(true);
+    for (int i = 0; i < 5000 && entered.load() != count; ++i) pause_thread();
+    passed = passed && entered.load() == count;
+    if (entered.load() == count) {
+        for (int i = 0; i < count; ++i) {
+            passed = passed && states[i].storage;
+            for (int j = 0; j < i; ++j)
+                passed = passed && states[i].storage != states[j].storage;
+        }
+    }
+    (void)linker::dlerror();
+    passed = passed && !linker::dlsym(shared_guest, "cordial_missing_main_thread");
+    finish.store(true);
+    for (int i = 0; i < count; ++i) {
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadJoin(threads[i], nullptr);
+#else
+        int error = pthread_join(threads[i], nullptr);
+#endif
+        passed = passed && !error && states[i].passed;
+    }
+    const char* error = linker::dlerror();
+    return passed && error && std::strstr(error, "cordial_missing_main_thread") && !linker::dlerror();
 }
 int main(int argc, char** argv) {
     FILE* report = stdout;
@@ -40,6 +118,15 @@ int main(int argc, char** argv) {
     void* guest = linker::dlopen(emulated, 2);
     void* symbol = guest ? linker::dlsym(guest, "cordial_tls_step") : nullptr;
     std::memcpy(&step, &symbol, sizeof(step));
+    symbol = guest ? linker::dlsym(guest, "cordial_tls_address") : nullptr;
+    std::memcpy(&address, &symbol, sizeof(address));
+    shared_guest = guest;
+    if (!step || !address || !concurrent_test()) {
+        std::fprintf(report, "FAIL concurrent TLS or loader symbol/error isolation\n");
+        return 1;
+    }
+    std::fprintf(report, "PASS four concurrent TLS threads/distinct storage/1000 rounds\n");
+    std::fprintf(report, "PASS concurrent dlsym and per-thread dlerror\n");
     if (!step || step(17, 42) != 42) {
         error = linker::dlerror();
         std::fprintf(report, "FAIL main TLS: %s\n", error ? error : "values/alignment");

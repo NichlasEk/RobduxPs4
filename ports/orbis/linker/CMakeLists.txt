@@ -48,15 +48,22 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_pro
     -Wl,-soname,libcordial_probe.so "${CMAKE_CURRENT_SOURCE_DIR}/imports.c"
     -o "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_probe.so"
   DEPENDS imports.c VERBATIM)
-add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so"
-  COMMAND "${CLANG}" --target=x86_64-linux-android23 -fuse-ld=lld -fPIC
-    -shared -nostdlib -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=relr
-    -Wl,-soname,libcordial_guest.so "${CMAKE_CURRENT_SOURCE_DIR}/guest.c"
-    "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_probe -Wl,--no-undefined
-    -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so"
-  DEPENDS guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_probe.so" VERBATIM)
-add_custom_target(cordial_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so")
-add_dependencies(loader_probe cordial_guest)
+foreach(packing relr android)
+  if(packing STREQUAL "relr")
+    set(guest_name libcordial_guest.so)
+  else()
+    set(guest_name libcordial_guest_android.so)
+  endif()
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${guest_name}"
+    COMMAND "${CLANG}" --target=x86_64-linux-android23 -fuse-ld=lld -fPIC
+      -shared -nostdlib -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=${packing}
+      -Wl,-soname,libcordial_guest.so "${CMAKE_CURRENT_SOURCE_DIR}/guest.c"
+      "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_probe -Wl,--no-undefined
+      -o "${CMAKE_CURRENT_BINARY_DIR}/${guest_name}"
+    DEPENDS guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_probe.so" VERBATIM)
+  add_custom_target(cordial_guest_${packing} ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${guest_name}")
+  add_dependencies(loader_probe cordial_guest_${packing})
+endforeach()
 target_link_libraries(loader_probe PRIVATE linker)
 target_compile_definitions(loader_probe PRIVATE _GNU_SOURCE)
 if(CORDIAL_ORBIS)
@@ -66,7 +73,8 @@ if(CORDIAL_ORBIS)
   orbis_executable(loader_probe)
 else()
   add_test(NAME loader_fixture COMMAND loader_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so")
-  set_tests_properties(loader_fixture PROPERTIES TIMEOUT 20)
+  add_test(NAME loader_android_packed COMMAND loader_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest_android.so")
+  set_tests_properties(loader_fixture loader_android_packed PROPERTIES TIMEOUT 20)
   add_executable(loader_io_test io_test.c)
   target_link_libraries(loader_io_test PRIVATE cordial_loader_io)
   add_test(NAME loader_file_mapping COMMAND loader_io_test)
@@ -111,4 +119,18 @@ else()
     "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_emulated.so"
     "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_native.so")
   set_tests_properties(loader_tls PROPERTIES TIMEOUT 20)
+endif()
+
+if(NOT CORDIAL_ORBIS)
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import elftools"
+    RESULT_VARIABLE _elftools_result OUTPUT_QUIET ERROR_QUIET)
+  if(_elftools_result EQUAL 0)
+    add_test(NAME elf_preflight COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/../inspect-test.py"
+      "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_emulated.so"
+      "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_native.so")
+  else()
+    message(STATUS "pyelftools unavailable: ELF preflight test omitted")
+  endif()
 endif()
