@@ -55,7 +55,21 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Android getopt state and parser (latest)
+## Calendar and timezone ABI (latest)
+
+Nine calendar functions plus tzname/timezone/daylight now use native calendar
+state through checked Android x86-64 layouts. Wrappers isolate errno, translate
+overflow and provide separate gmtime/localtime static buffers with Android UTC
+spelling. NDK tests cover UTC/DST/reset, epoch/leap/2038, normalization, exact
+spring transition, formatting bounds and data canaries. Removing tzset fails
+the data-state negative control. See runtime/CALENDAR.md and verification.json.
+Client relocation advances to **environ**; no constructors or JNI_OnLoad ran.
+Next: implement coherent Android environment APIs and environ data, including
+how TZ/POSIXLY_CORRECT reach these native calendar/parser implementations.
+strftime_l still needs compatible locale handles. Physical PS4, login and
+Roblox gameplay remain unverified.
+
+## Android getopt state and parser (historical)
 
 The imported getopt_long/optarg/optind now use Bionic's BSD/ISC implementation,
 with isolated writable Android globals and scanning state. All parser state

@@ -22,6 +22,8 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+    const auto calendar=calendar_symbols();
+    symbols.insert(calendar.begin(),calendar.end());
 #define GETOPT_DATA(name) symbols.emplace(#name,static_cast<void*>(&cordial_guest_##name));
     GETOPT_DATA(optarg) GETOPT_DATA(optind) GETOPT_DATA(opterr) GETOPT_DATA(optopt) GETOPT_DATA(optreset)
 #undef GETOPT_DATA

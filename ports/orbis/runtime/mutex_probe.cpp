@@ -236,6 +236,25 @@ int main(int argc, char** argv) {
     int memory_result = memory ? memory() : -1;
     if (memory_result) { std::fprintf(out, "FAIL memory provider %d\n", memory_result); return 1; }
     std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks/IPv6 unspecified data\n");
+    int (*calendar)(int)=nullptr;
+    void* calendar_symbol=linker::dlsym(guest,"cordial_calendar_test");
+    std::memcpy(&calendar,&calendar_symbol,sizeof(calendar));
+    const char* old_tz=std::getenv("TZ");
+    const bool had_tz=old_tz!=nullptr;const std::string saved_tz=old_tz?old_tz:"";
+    int calendar_result=0;
+    for(int phase=0;phase<3&&!calendar_result;++phase) {
+        if(setenv("TZ",phase==1?"EST5EDT,M3.2.0/2,M11.1.0/2":"UTC0",1))calendar_result=-2;
+        else {
+            const int saved_errno=errno;errno=1234;
+            calendar_result=calendar?calendar(phase==1):-1;
+            if(errno!=1234)calendar_result=-3;
+            errno=saved_errno;
+        }
+    }
+    if(had_tz)setenv("TZ",saved_tz.c_str(),1);else unsetenv("TZ");
+    tzset();
+    if(calendar_result){std::fprintf(out,"FAIL Android calendar %d\n",calendar_result);return 1;}
+    std::fprintf(out,"PASS Android calendar UTC/DST/epoch/leap/2038/format/overflow/data ABI\n");
     auto parse_options=resolve(guest,"cordial_getopt_test");
     const int native_optind=optind,native_opterr=opterr,native_optopt=optopt;
     char* native_optarg=optarg;

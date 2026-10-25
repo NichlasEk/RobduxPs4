@@ -144,7 +144,7 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/math.cpp ../runtime/fortify.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_guest_mutex PRIVATE CORDIAL_ORBIS=1)
@@ -163,13 +163,14 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/math_trig_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/math_power_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/getopt_guest.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/calendar_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/memory_guest.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/fortify_guest.c"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libm.so"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
     "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_mutex -Wl,--no-undefined
     -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so"
-  DEPENDS ../runtime/getopt_guest.c ../runtime/mutex_guest.c ../runtime/math_guest.c ../runtime/math_trig_guest.c ../runtime/math_power_guest.c ../runtime/memory_guest.c ../runtime/fortify_guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so" VERBATIM)
+  DEPENDS ../runtime/calendar_guest.c ../runtime/getopt_guest.c ../runtime/mutex_guest.c ../runtime/math_guest.c ../runtime/math_trig_guest.c ../runtime/math_power_guest.c ../runtime/memory_guest.c ../runtime/fortify_guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_mutex.so" VERBATIM)
 add_custom_target(mutex_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_mutex_guest.so")
 add_executable(mutex_probe ../runtime/mutex_probe.cpp)
 add_dependencies(mutex_probe mutex_guest)
