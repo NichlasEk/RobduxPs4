@@ -173,7 +173,7 @@ Reports and exact artifacts: verification.json native_gles_client_provider.
 See [EGL.md](EGL.md) for the bounded native display/context/window lifecycle,
 NDK GPU tests, negative controls and unsupported features. The current client
 diagnostic registers EGL/GLES and a dependency-only OpenSLES library, then
-refuses AMediaCodec_delete during relocation, before constructors.
+refuses ldexp during relocation, before constructors.
 The EGL native-window token has not yet been connected to Android/JNI surfaces.
 
 
@@ -198,7 +198,7 @@ Concrete source review narrows the next graphics work:
 
 Keep ScummVM PS4GL -> Vulkan -> OpenGNM/PSBC as the main route. The source-level
 map above is an integration plan (INFERRED), not new runtime evidence. Existing
-NDK GPU fixture results remain the rendering evidence. The latest real-client
-loader report still stops at AMediaCodec_delete before constructors, so graphics
-reuse alone cannot make this client start. The uncommitted MediaCodec work is
-separate and was not included in this audit.
+NDK GPU fixture results remain the rendering evidence. At audit time the real-client
+loader stopped at AMediaCodec_delete before constructors. The subsequent codec
+milestone moves that stop to ldexp; see ../codec/README.md. Graphics reuse alone
+cannot make this client start.

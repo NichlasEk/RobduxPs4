@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -72,6 +72,12 @@ def main():
     if args.probe == "shader_probe":
         cases = [("shader_probe", build / "graphics/shader_probe/eboot.bin", "cordial-shader-probe.log",
                   "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested")]
+    if args.probe == "codec_probe":
+        cases = [("codec_probe", build / "codec/codec_probe/eboot.bin", "cordial-codec-probe.log",
+                  "PASS NDK MediaCodec H264 exact YUV/PTS/EOS/flush/restart; client NOT started")]
+    if args.probe == "codec_backend_probe":
+        cases = [("codec_backend_probe", build / "codec/codec_backend_probe/eboot.bin", "cordial-codec-backend.log",
+                  "PASS native H264 decode/two-frame exact YUV/flush/reuse; client NOT started")]
     if args.probe == "stdio_probe":
         cases = [("stdio_probe", build / "linker/stdio_probe/eboot.bin", "cordial-stdio-probe.log",
                   "PASS Android stdio streams/data/seek/EOF/errors/descriptor ownership; formatted IO unavailable")]
@@ -115,6 +121,8 @@ def main():
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "gl_probe":
             shutil.copy2(args.gl_guest.resolve(strict=True) if args.gl_guest else build / "graphics/libcordial_gl_guest.so", stage / "libcordial_gl_guest.so")
+        if name == "codec_probe":
+            shutil.copy2(build / "codec/libcordial_codec_guest.so", stage)
         if name == "media_probe":
             shutil.copy2(build / "linker/libcordial_media_guest.so", stage)
         if name == "dl_probe":

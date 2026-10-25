@@ -74,3 +74,7 @@ if(CORDIAL_LINKER_AUDIT)
 endif()
 
 add_subdirectory(graphics)
+
+if(CORDIAL_LINKER_AUDIT)
+  add_subdirectory(codec)
+endif()

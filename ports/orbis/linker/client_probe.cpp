@@ -25,7 +25,9 @@ int main(int argc, char** argv) {
     linker::load_library("libm.so", cordial::math_symbols());
     linker::load_library("libandroid.so", cordial::android_symbols());
     linker::load_library("liblog.so", cordial::log_symbols());
-    linker::load_library("libmediandk.so", cordial::media_format_symbols());
+    auto media=cordial::media_format_symbols();auto codecs=cordial::codec_symbols();
+    media.insert(codecs.begin(),codecs.end());
+    linker::load_library("libmediandk.so", media);
     // Match upstream EMPTY_LIBRARIES: OpenMAXAL contributes no static imports
     // in the inspected client. Keep the dependency discoverable, but expose no
     // media entry points and verify runtime feature lookup still fails.
@@ -54,7 +56,7 @@ int main(int argc, char** argv) {
     }
     std::fprintf(out,"PASS native GLES provider registered: %zu entries; renderbuffers unavailable\n",graphics.size());
 #endif
-    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media-format providers registered; codecs unavailable\n");
+    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media/codec providers registered; H264 byte buffers only\n");
     void* guest = linker::dlopen(path, 2);
     if (guest) {
         // Reaching this changes the prerequisite: constructors may have run.
@@ -66,7 +68,7 @@ int main(int argc, char** argv) {
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"cannot locate symbol \"AMediaCodec_delete\"")) return 1;
+    if (!std::strstr(error,"cannot locate symbol \"ldexp\"")) return 1;
     if (cordial_egl_detach()) return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;

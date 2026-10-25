@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <utility>
+#include <memory>
 namespace {
 #define MEDIA_KEY(name, value) const char* key_##name = value;
 #include "media_keys.inc"
@@ -80,6 +81,26 @@ const char* describe(Format* format) {
 }
 }
 namespace cordial {
+const char* media_string(void* object,const char* key) {
+    auto* format=static_cast<Format*>(object);if(!format||!key)return nullptr;
+    auto it=format->values.find(key);
+    return it!=format->values.end() && it->second.type==Type::String ? it->second.string.c_str() : nullptr;
+}
+bool media_integer(void* object,const char* key,int32_t* value) {
+    return get_integer(static_cast<Format*>(object),key,value);
+}
+bool media_buffer(void* object,const char* key,const uint8_t** data,size_t* size) {
+    void* bytes=nullptr;
+    if(!get_buffer(static_cast<Format*>(object),key,&bytes,size))return false;
+    *data=static_cast<const uint8_t*>(bytes);return true;
+}
+void* media_video_format(int width,int height) {
+    std::unique_ptr<Format> owned(create());
+    Format* format=owned.get();set_string(format,"mime","video/raw");
+    set_integer(format,"width",width);set_integer(format,"height",height);
+    set_integer(format,"stride",width);set_integer(format,"slice-height",height);
+    set_integer(format,"color-format",19);return owned.release();
+}
 Symbols media_format_symbols() {
     return {
 #define MEDIA_KEY(name, value) {"AMEDIAFORMAT_KEY_" #name, &key_##name},

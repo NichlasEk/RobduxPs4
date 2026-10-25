@@ -55,7 +55,23 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## MediaFormat key data symbols (latest)
+## Native H.264 MediaCodec (latest)
+
+The NDK byte-buffer MediaCodec adapter now passes host and native emulator tests:
+exact YUV/PTS for two original frames, EOS, format metadata, flush, stop/configure/
+restart, lease invalidation and timed input exhaustion. A deliberately corrupted
+luma byte fails guest line 41. Two runs of the final native binary pass. Native
+libc++ timed waits failed on ETIMEDOUT; the adapter uses native pthread waits.
+See ports/orbis/codec/README.md for limits, fixture provenance and test commands.
+
+The real client now links past its 14 MediaCodec imports and refuses **ldexp**.
+No constructors, JNI_OnLoad, login or gameplay ran. Next: implement and NDK-test
+the missing libm operations, then continue the measured relocation walk. Codec
+surface rendering, encoding, other MIME types and concurrency are not verified.
+Host CTest: 19/19 passing. No physical PS4 or package delivery evidence exists.
+Exact reports and dependency hashes are in ports/orbis/verification.json.
+
+## MediaFormat key data symbols (previous milestone)
 
 Ten Android metadata key pointer slots are now exported, alongside the nine
 MediaFormat operations. Values were verified against pinned AOSP source. The
