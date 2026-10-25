@@ -18,6 +18,6 @@ fn main() {
         "",
         output,
         &root.join("ports/orbis/linker/patches"),
-        &["0001-orbis-host", "0002-orbis-fragment-range", "0003-orbis-loader-lock", "0004-reject-native-tls"],
+        &["0001-orbis-host", "0002-orbis-fragment-range", "0003-orbis-loader-lock", "0004-reject-native-tls", "0005-orbis-library-identity"],
     );
 }

@@ -54,7 +54,31 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Guest read/write lock and name milestone (latest)
+## Concurrent loader lifetime milestone (latest)
+
+- The loader probe now performs 16 fresh-load rounds, four threads per round,
+  two dlopen references per thread. It checks one constructor, continued calls
+  after closing the first reference, no premature destructor, and exactly one
+  destructor after the last close. Each round joins all workers.
+- This exposed a real emulator-path failure: run-4vafiis4 produced eight
+  constructors/eight destructors in its first round. Pinned shadPS4 fstat leaves
+  regular-file device/inode IDs zero; Bionic therefore could not recognise the
+  already loaded DSO. Patch 0005 adds an Orbis-only exact absolute-path fallback
+  when identity is missing. Normal inode lookup stays first; force-load,
+  caller-supplied descriptors and nonzero file offsets do not use the fallback.
+  Symlink/hardlink aliases and filesystem replacement with missing IDs remain
+  unverified. This is not evidence of a physical-console fstat defect.
+- Host tests: all eight pass, build/lifecycle-host-test.log. An intentionally
+  leaked second reference fails round zero with constructors=1/destructors=0,
+  build/lifecycle-leaked-reference.log. The pre-fix emulator failure is the
+  control for the actual loader fix. Final report paths/hashes are in
+  ports/orbis/verification.json.
+- Scheduling/signal inspection found native scheduler policy IDs 1/2/3 versus
+  Android 1/0/2; pinned shadPS4 pthread_sigmask forwards `how` directly to the
+  Linux host. These require deliberate ABI translation and separate runtime
+  checks before adding providers. No new scheduling/signal support is claimed.
+
+## Guest read/write lock and name milestone
 
 - Added runtime/rwlock.cpp: native-object registry for 56-byte, 4-byte-aligned
   Bionic rwlocks. Supports private/default init/destroy, rdlock/wrlock and both
@@ -233,8 +257,9 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
    576 symbols and ten libraries; none of the synthetic virtual libraries is a
    substitute for these. Preserve unresolved-symbol errors rather than success stubs.
 3. Extend TLS tests to memory reclamation/C++ destructors and loader tests to
-   nested/concurrent dlopen/dlclose. Concurrent dlsym and thread-local dlerror are
-   verified, but those other operations are not. Native PT_TLS stays refused.
+   nested constructor-driven dlopen/dlclose. Concurrent open/close reference
+   lifetime, dlsym and thread-local dlerror are verified in the probes; nested
+   loads and C++ TLS destruction are not. Native PT_TLS stays refused.
 4. Define the Rust/Orbis runtime boundary. The existing Rust runtime still depends
    on GTK, glibc, D-Bus and Linux primitives; those have not been ported.
 5. Bring up Android activity/JNI classes, then graphics/WSI, input, audio and

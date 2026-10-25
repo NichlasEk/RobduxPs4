@@ -15,7 +15,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/patches/0001-orbis-host.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/patches/0002-orbis-fragment-range.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/patches/0003-orbis-loader-lock.patch"
-  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0004-reject-native-tls.patch")
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0004-reject-native-tls.patch"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0005-orbis-library-identity.patch")
 add_subdirectory("${_overlay}" objects)
 # The loader's bare -lz cannot find a cross library outside the SDK. Keep an
 # explicit imported dependency so host headers/libraries cannot slip in.
@@ -72,6 +73,8 @@ if(CORDIAL_ORBIS)
   target_link_libraries(loader_probe PRIVATE c++ c++abi m)
   orbis_executable(loader_probe)
 else()
+  find_package(Threads REQUIRED)
+  target_link_libraries(loader_probe PRIVATE Threads::Threads)
   add_test(NAME loader_fixture COMMAND loader_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so")
   add_test(NAME loader_android_packed COMMAND loader_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest_android.so")
   set_tests_properties(loader_fixture loader_android_packed PROPERTIES TIMEOUT 20)

@@ -19,12 +19,12 @@
       "bytes": 1800464
     },
     "build/orbis-loader/linker/loader_probe/eboot.bin": {
-      "sha256": "227001996d3ee47f9466229fbc1e1995f6fd44782c8ce49924ef263f03de6a1c",
-      "bytes": 1890672
+      "sha256": "ffeab9459fc8677087e90eefe2ce73a27e0635bd8a0e7d14de1be7e5328aff8f",
+      "bytes": 1907296
     },
     "build/orbis-loader/linker/libcordial_guest.so": {
-      "sha256": "beb8994315d04c343fe7263048823f2f735637927b04105c13fb6d4ca083f062",
-      "bytes": 3432
+      "sha256": "ea0d6cdb40c499b64f184ccb7918886ba65dd21a8ede3a3ff571b15e5dd26b40",
+      "bytes": 3792
     },
     "/opt/openorbis/OpenOrbis/PS4Toolchain/lib/crt1.o": {
       "sha256": "4173c4401c0b5d0a72c2641f712982bb38a78e346515278a32fa99d4bbf9dd86",
@@ -43,7 +43,7 @@
       "bytes": 137468
     },
     "build/orbis-loader/linker/tls_probe/eboot.bin": {
-      "sha256": "56eba8158596d32bccaa1d02b7ef73e23f4113fa2aef1545d43ed3d59bd0651e",
+      "sha256": "1d1ad419143d92fec4667a831fb2304ab6fdfa0d31a522d53524cb811525fa5f",
       "bytes": 1907296
     },
     "build/orbis-loader/linker/libcordial_tls_emulated.so": {
@@ -63,11 +63,11 @@
       "bytes": 16708
     },
     "build/orbis-loader/linker/libcordial_guest_android.so": {
-      "sha256": "808874aa68ac3ca471d7f84ad42939064d6a997e495562252d3ccaaa2e8df414",
-      "bytes": 3448
+      "sha256": "64a66788a7eb7f8c1aac392a17ae36dd7dc79095db15645c3920b83236b3fee3",
+      "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "672dd6ad410b6c7dbf8ca179a242b967f4873aea62a6e5d9d6b3faf92ccaa913",
+      "sha256": "a438a645e01faa03133e523e4672be1433d3ed3e4d9dca6185fca865df1290e3",
       "bytes": 1926224
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
@@ -76,11 +76,9 @@
     }
   },
   "emulator_reports": [
-    "build/orbis-loader/emulator-runs/run-yy3l8ztt/results.json",
-    "build/orbis-loader/emulator-runs/run-81lghp0x/results.json",
-    "build/orbis-loader/emulator-runs/run-eg90mlbr/results.json",
-    "build/orbis-loader/emulator-runs/run-0l1jb369/results.json",
-    "build/orbis-loader/emulator-runs/run-kxb6pmaa/results.json"
+    "build/orbis-loader/emulator-runs/run-2fx5c6u0/results.json",
+    "build/orbis-loader/emulator-runs/run-it7aryjm/results.json",
+    "build/orbis-loader/emulator-runs/run-0qgk9yj8/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -91,7 +89,17 @@
     "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
     "concurrent_dlsym_tested": true,
     "per_thread_dlerror_tested": true,
-    "android_packed_fixture_tested": true
+    "android_packed_fixture_tested": true,
+    "concurrent_dlopen_dlclose_tested": true,
+    "lifetime_rounds": 16,
+    "lifetime_workers": 4,
+    "references_per_worker": 2,
+    "constructor_once_per_round": true,
+    "destructor_after_last_close": true,
+    "zero_identity_absolute_path_fallback": true,
+    "nested_constructor_dlopen_tested": false,
+    "pre_fix_identity_control": "build/orbis-loader/emulator-runs/run-4vafiis4/results.json",
+    "negative_reference_leak_control": "build/lifecycle-leaked-reference.log"
   },
   "tls_checks": {
     "emulated_tls_tested": true,

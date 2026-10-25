@@ -100,7 +100,7 @@ constructor-driven dlsym reentry. Separate fixtures exercise emulated guest TLS
 and rejection of native ELF TLS. These are not
 evidence that the current Roblox ELF has a compatible layout. Sharing a host page
 between differently protected Android segments, executable-memory policy on real
-hardware, native ELF TLS, concurrent loader calls and broader Android/Bionic ABI conversions
+hardware, native ELF TLS, nested constructor loads and broader Android/Bionic ABI conversions
 remain separate gates. The simple VM API in `vm.c` is not yet the loader's full
 address-space manager.
 
@@ -126,7 +126,8 @@ Orbis uses an explicitly initialized recursive kernel mutex. Scoped lock and
 unlock failures abort instead of allowing a false positive. With those checks
 alone the old default mutex aborted in run-fdksu1_t. The corrected build passes in
 `build/orbis-loader/emulator-runs/run-darqhn_y/results.json`; all four host CTests
-also pass. This tests same-thread reentry, not concurrency or nested dlopen.
+also pass. That original check tested same-thread reentry; the newer concurrent
+open/close check below extends it. Nested constructor-driven dlopen is untested.
 
 Native guest ELF TLS handling remains disabled upstream. The standalone build
 now rejects any PT_TLS program header before loading executable segments.
@@ -290,3 +291,27 @@ replace name setting with a no-op. They fail `FAIL guest rwlock 8` and
 `FAIL guest thread creation 121`, respectively; build/rwlock-writer-is-reader.log
 and build/thread-name-noop.log retain the results. Control binaries and altered
 source stay under ignored build/. Tests reject lost exclusivity and false success.
+
+## Concurrent library lifetime
+
+The loader probe now runs 16 rounds of four threads, each holding two references
+from dlopen. The constructor must run exactly once per round. Closing one
+reference must leave callable code and initialised state behind; the destructor
+must run exactly once after all remaining references close. Both RELR and Android
+packed relocation fixtures run this check. The fixture is our own code.
+
+This failed on the pinned shadPS4 before patch 0005: eight copies of one DSO were
+loaded in round zero (run-4vafiis4). Its regular-file fstat leaves device/inode
+zero, so upstream Bionic cannot identify an existing load. The Orbis overlay
+now falls back to exact absolute-path identity only when these IDs are missing,
+with matching stored IDs and zero file offset. It excludes force-load and
+caller-supplied descriptors. It does not canonicalise aliases; symlink/hardlink
+identity and replacement of files lacking IDs are unverified. See
+[the pinned fstat implementation](https://github.com/shadps4-emu/shadPS4/blob/e3ce810f3a653f43ac64ebab63023de281a4103a/src/core/libraries/kernel/file_system.cpp#L789).
+Physical-console behaviour remains untested.
+
+The negative host control omits the final close and fails with
+`FAIL concurrent lifecycle round=0 constructors=1 destructors=0` in
+build/lifecycle-leaked-reference.log. This verifies that an unload leak is caught,
+not just that guest functions return 42. The development MCP cannot exercise
+this pre-client Orbis loader; the standalone probe remains the appropriate gate.

@@ -1,0 +1,27 @@
+--- a/bionic/linker/linker.cpp
++++ b/bionic/linker/linker.cpp
+@@ -1259,7 +1259,23 @@
+   // file can have different names, unless ANDROID_DLEXT_FORCE_LOAD is set
+   if (extinfo == nullptr || (extinfo->flags & ANDROID_DLEXT_FORCE_LOAD) == 0) {
+     soinfo* si = nullptr;
+-    if (find_loaded_library_by_inode(ns, file_stat, file_offset, search_linked_namespaces, &si)) {
++    bool already_loaded = find_loaded_library_by_inode(ns, file_stat, file_offset,
++                                                       search_linked_namespaces, &si);
++#if defined(CORDIAL_ORBIS)
++    // shadPS4 supplies zero device/inode for regular files. Without this narrow
++    // fallback each open creates a fresh DSO, duplicating its global state.
++    // Never apply path identity to caller-supplied descriptors or archive slices.
++    if (!already_loaded && (file_stat.st_dev == 0 || file_stat.st_ino == 0) &&
++        (extinfo == nullptr || (extinfo->flags & ANDROID_DLEXT_USE_LIBRARY_FD) == 0) &&
++        file_offset == 0 && !realpath.empty() && realpath[0] == '/') {
++      already_loaded = find_loaded_library_by_realpath(ns, realpath.c_str(),
++                                                       search_linked_namespaces, &si) &&
++                       si->get_file_offset() == 0 &&
++                       si->get_st_dev() == file_stat.st_dev &&
++                       si->get_st_ino() == file_stat.st_ino;
++    }
++#endif
++    if (already_loaded) {
+       LD_LOG(kLogDlopen,
+              "load_library(ns=%s, task=%s): Already loaded under different name/path \"%s\" - "
+              "will return existing soinfo",
