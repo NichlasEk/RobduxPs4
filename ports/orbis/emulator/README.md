@@ -67,3 +67,15 @@ becomes ENOTDIR instead of aborting the emulator. Other backends and Windows
 lstat remain unsupported. The previous binary is retained as
 build/emulator-fd-build/shadps4-before-lstat. Test fixtures are host symlinks;
 physical PS4 filesystem behaviour and link creation are not verified.
+
+
+## Native looper pipe/poll support
+
+The cumulative patch additionally implements Linux host-backed pipe endpoints
+and poll, including actual readiness, timeouts, nonblocking fcntl, HUP/EOF and
+NVAL. The pipe endpoints are owned devices and close on destruction. Unsupported
+backends/poll flags and Windows return ENOTSUP. This does not complete kqueue
+read/write filters or prove socket polling, concurrent descriptor close/reuse,
+guest SIGPIPE behavior, or physical PS4 behavior. See
+[LOOPER.md](../runtime/LOOPER.md) for the native and Android fixtures, independent
+controls and the prepatch executable retained locally for comparison.

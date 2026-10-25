@@ -1,0 +1,173 @@
+#include "android.h"
+#include "error.h"
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <cstdint>
+#include <limits>
+#include <mutex>
+#include <new>
+#include <vector>
+#include <fcntl.h>
+#include <poll.h>
+#include <pthread.h>
+#include <unistd.h>
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#endif
+extern "C" int* cordial_guest_errno();
+namespace {
+using Callback=int(*)(int,int,void*);
+struct Registration {int fd,ident,events;Callback callback;void* data;uint64_t generation;};
+struct Response {Registration registration;int events;};
+struct Looper {
+    std::atomic<unsigned> refs{1}; // The preparing thread owns one reference.
+    std::mutex mutex;
+    std::vector<Registration> registrations;
+    std::vector<Response> pending;
+    uint64_t generation=0;
+    int wake_read=-1,wake_write=-1;
+    bool allow_non_callbacks;
+    explicit Looper(bool allow):allow_non_callbacks(allow){}
+    ~Looper(){if(wake_read>=0)::close(wake_read);if(wake_write>=0)::close(wake_write);}
+};
+struct NativeError {int saved=errno;~NativeError(){errno=saved;}};
+int fail(int error){*cordial_guest_errno()=error;return -1;}
+void release(Looper* looper){NativeError saved;if(looper&&looper->refs.fetch_sub(1,std::memory_order_acq_rel)==1)delete looper;}
+void acquire(Looper* looper){if(looper)looper->refs.fetch_add(1,std::memory_order_relaxed);}
+pthread_key_t key;
+std::once_flag key_once;
+int key_error;
+void thread_exit(void* value){release(static_cast<Looper*>(value));}
+void initialise_key(){
+#ifdef CORDIAL_ORBIS
+    key_error=cordial::guest_error(scePthreadKeyCreate(&key,thread_exit));
+#else
+    key_error=cordial::guest_error(pthread_key_create(&key,thread_exit));
+#endif
+}
+Looper* for_thread(){NativeError saved;std::call_once(key_once,initialise_key);return key_error?nullptr:static_cast<Looper*>(pthread_getspecific(key));}
+Looper* prepare(int options){
+    NativeError saved;
+    if(auto* existing=for_thread())return existing;
+    if(key_error){fail(key_error);return nullptr;}
+    if(options&~1){fail(22);return nullptr;}
+    auto* looper=new(std::nothrow) Looper((options&1)!=0);
+    if(!looper){fail(12);return nullptr;}
+    int descriptors[2];
+    if(::pipe(descriptors)){int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;}
+    looper->wake_read=descriptors[0];looper->wake_write=descriptors[1];
+    for(int fd:descriptors){
+        int flags=::fcntl(fd,F_GETFL);
+        if(flags<0||::fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0||::fcntl(fd,F_SETFD,FD_CLOEXEC)<0){
+            int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;
+        }
+    }
+#ifdef CORDIAL_ORBIS
+    int error=cordial::guest_error(scePthreadSetspecific(key,looper));
+#else
+    int error=cordial::guest_error(pthread_setspecific(key,looper));
+#endif
+    if(error){delete looper;fail(error);return nullptr;}
+    return looper;
+}
+void wake(Looper* looper){
+    NativeError saved;if(!looper)return;
+    char byte=1;ssize_t count;
+    do{count=::write(looper->wake_write,&byte,1);}while(count<0&&errno==EINTR);
+    // A full pipe already represents a pending wake; no notification is lost.
+    if(count<0&&errno!=EAGAIN)fail(cordial::guest_error(errno,false));
+}
+bool matches(const Looper* looper,const Registration& expected){
+    return std::any_of(looper->registrations.begin(),looper->registrations.end(),
+        [&](const Registration& current){return current.fd==expected.fd&&current.generation==expected.generation;});
+}
+int add_fd(Looper* looper,int fd,int ident,int events,Callback callback,void* data){
+    NativeError saved;
+    if(!looper||fd<0||(!callback&&(!looper->allow_non_callbacks||ident<0)))return fail(22);
+    if(::fcntl(fd,F_GETFD)<0)return fail(cordial::guest_error(errno,false));
+    try{
+        std::lock_guard<std::mutex> lock(looper->mutex);
+        if(looper->generation==std::numeric_limits<uint64_t>::max())return fail(12);
+        Registration entry{fd,callback?-2:ident,events,callback,data,looper->generation+1};
+        auto current=std::find_if(looper->registrations.begin(),looper->registrations.end(),[fd](const Registration& r){return r.fd==fd;});
+        if(current==looper->registrations.end())looper->registrations.push_back(entry);else *current=entry;
+        ++looper->generation;
+    }catch(const std::bad_alloc&){return fail(12);}
+    wake(looper);return 1;
+}
+int remove_fd(Looper* looper,int fd){
+    NativeError saved;if(!looper||fd<0)return fail(22);
+    {
+        std::lock_guard<std::mutex> lock(looper->mutex);
+        auto& list=looper->registrations;
+        auto found=std::find_if(list.begin(),list.end(),[fd](const Registration& r){return r.fd==fd;});
+        if(found==list.end())return 0;
+        list.erase(found);
+    }
+    wake(looper);return 1;
+}
+int take_pending(Looper* looper,int* fd,int* events,void** data){
+    std::lock_guard<std::mutex> lock(looper->mutex);
+    while(!looper->pending.empty()){
+        Response response=looper->pending.front();looper->pending.erase(looper->pending.begin());
+        if(!matches(looper,response.registration))continue;
+        if(fd)*fd=response.registration.fd;if(events)*events=response.events;if(data)*data=response.registration.data;
+        return response.registration.ident;
+    }
+    return -1;
+}
+int poll_once(int timeout,int* out_fd,int* out_events,void** out_data){
+    NativeError saved;
+    if(out_fd)*out_fd=0;if(out_events)*out_events=0;if(out_data)*out_data=nullptr;
+    auto* looper=for_thread();if(!looper){fail(22);return -4;}
+    int ready=take_pending(looper,out_fd,out_events,out_data);if(ready>=0)return ready;
+    try{
+        std::vector<Registration> registrations;
+        {std::lock_guard<std::mutex> lock(looper->mutex);registrations=looper->registrations;}
+        std::vector<pollfd> fds;fds.reserve(registrations.size()+1);
+        fds.push_back({looper->wake_read,POLLIN,0});
+        for(const auto& r:registrations)fds.push_back({r.fd,static_cast<short>(((r.events&1)?POLLIN:0)|((r.events&2)?POLLOUT:0)),0});
+        int count=::poll(fds.data(),fds.size(),timeout);
+        if(count<0){if(errno==EINTR)return -1;fail(cordial::guest_error(errno,false));return -4;}
+        if(!count)return -3;
+        if(fds[0].revents&(POLLERR|POLLHUP|POLLNVAL)){fail(5);return -4;}
+        if(fds[0].revents&POLLIN){
+            char bytes[128];ssize_t n;
+            do{n=::read(looper->wake_read,bytes,sizeof(bytes));}while(n>0||(n<0&&errno==EINTR));
+            if(n==0||(n<0&&errno!=EAGAIN)){fail(5);return -4;}
+        }
+        bool callbacks=false;
+        for(size_t i=0;i<registrations.size();++i){
+            const auto& r=registrations[i];int bits=fds[i+1].revents;if(!bits)continue;
+            int events=((bits&POLLIN)?1:0)|((bits&POLLOUT)?2:0)|((bits&POLLERR)?4:0)|((bits&POLLHUP)?8:0)|((bits&POLLNVAL)?16:0);
+            {std::lock_guard<std::mutex> lock(looper->mutex);if(!matches(looper,r))continue;}
+            if(r.callback){
+                callbacks=true;
+                int keep=r.callback(r.fd,events,r.data);
+                if(!keep){
+                    std::lock_guard<std::mutex> lock(looper->mutex);
+                    auto& list=looper->registrations;
+                    list.erase(std::remove_if(list.begin(),list.end(),[&](const Registration& current){return current.generation==r.generation;}),list.end());
+                }
+            }else{
+                std::lock_guard<std::mutex> lock(looper->mutex);looper->pending.push_back({r,events});
+            }
+        }
+        ready=take_pending(looper,out_fd,out_events,out_data);
+        return ready>=0?ready:callbacks?-2:-1;
+    }catch(const std::bad_alloc&){fail(12);return -4;}
+}
+}
+namespace cordial {
+Symbols looper_symbols(){return {
+    {"ALooper_prepare",reinterpret_cast<void*>(&prepare)},
+    {"ALooper_forThread",reinterpret_cast<void*>(&for_thread)},
+    {"ALooper_acquire",reinterpret_cast<void*>(&acquire)},
+    {"ALooper_release",reinterpret_cast<void*>(&release)},
+    {"ALooper_addFd",reinterpret_cast<void*>(&add_fd)},
+    {"ALooper_removeFd",reinterpret_cast<void*>(&remove_fd)},
+    {"ALooper_wake",reinterpret_cast<void*>(&wake)},
+    {"ALooper_pollOnce",reinterpret_cast<void*>(&poll_once)}
+};}
+}

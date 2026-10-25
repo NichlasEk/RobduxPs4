@@ -7,4 +7,5 @@ namespace cordial {
 bool android_open_apk(const char* path);
 bool android_configure(int width_dp, int height_dp, const char* language, const char* country);
 Symbols android_symbols();
+Symbols looper_symbols();
 }

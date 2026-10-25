@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"cannot locate symbol \"ALooper_acquire\"")) return 1;
+    if (!std::strstr(error,"cannot locate symbol \"ANativeWindow_release\"")) return 1;
     if (cordial_egl_detach()) return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;

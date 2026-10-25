@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Atfork registration and fork failure (latest increment)
+## Android looper and native readiness (latest increment)
+
+The Android provider now implements prepare/forThread/acquire/release/addFd/
+removeFd/wake/pollOnce using per-thread ownership, native pipe wakeups and poll.
+NDK tests exercise timing, thread transfer/exit, callback replacement, pending
+registration removal, HUP/NVAL and repeated lifecycles without descriptor leaks.
+The independent emulator patch adds real host pipe/poll behavior. A same-artifact
+prepatch control and a deliberately leaking host implementation fail the tests.
+See ports/orbis/runtime/LOOPER.md and verification.json `looper` for scope/evidence.
+Verification: 28/28 host tests; ten repeats of each new host probe; 19 native
+probes plus identical-artifact repeats of both new probes; Cargo release build
+and 1885 passing Rust tests (38 ignored). All emulator groups were cleaned up.
+
+The client diagnostic now stops at `ANativeWindow_release`, before constructors.
+Next connect real native-window ownership/dimensions to the existing graphics/WSI
+provider, then Android/JNI activity integration. Roblox has not started, logged in
+or played; physical PS4 is still unverified. The Android event loop is not yet
+connected to application/window events, input or rendering.
+
+## Atfork registration and fork failure
 
 Atfork callbacks now have real DSO-owned registration, ordered dispatch and
 selective cleanup after C++ finalization. The NDK fixtures exercise the CRT's
@@ -26,9 +45,8 @@ exact artifact hashes are tracked under `atfork` in ports/orbis/verification.jso
 All 17 affected native probes pass in shadPS4, including an identical-artifact
 finalizer/atfork repeat. Every emulator process group was cleaned up.
 
-The client diagnostic now stops at `ALooper_acquire`, before constructors.
-Next implement Android looper lifetime, wake/poll and descriptor readiness;
-no looper implementation exists yet in ports/orbis/runtime/android.cpp.
+At that increment the client diagnostic stopped at `ALooper_acquire`, before
+constructors. The subsequent looper provider above resolves that import.
 Roblox has not started, logged in or played, and physical PS4 is unverified.
 
 ## Android C++ finalizers

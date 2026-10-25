@@ -143,10 +143,12 @@ bool android_configure(int width, int height, const char* language, const char* 
     return true;
 }
 Symbols android_symbols() {
-    return {
+    Symbols symbols = {
 #define ANDROID_SYMBOL(name, function) {#name, reinterpret_cast<void*>(&function)},
 #include "android_symbols.inc"
 #undef ANDROID_SYMBOL
     };
+    auto loopers=looper_symbols();symbols.insert(loopers.begin(),loopers.end());
+    return symbols;
 }
 }
