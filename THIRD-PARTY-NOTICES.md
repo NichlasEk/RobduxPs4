@@ -238,6 +238,14 @@ compiled only by the OpenXR layout test, not into any binary.
 
 ---
 
+## LLVM compiler-rt (Orbis probe)
+
+`ports/orbis/third_party/compiler-rt/emutls.c` is the unmodified LLVM
+llvmorg-17.0.6 emulated TLS implementation, under Apache-2.0 with LLVM exceptions.
+The full licence is beside the source in `LICENSE.TXT`. This is linked into the
+standalone Orbis TLS probe, not the desktop application. The adjacent README
+records the source URL and local build adapter.
+
 ## What is *not* here
 
 **Roblox.** Cordial contains no Roblox code, APK, asset or decompiled material,

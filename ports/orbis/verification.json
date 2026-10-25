@@ -1,0 +1,93 @@
+{
+  "date": "2026-10-25",
+  "base_commit": "cf8aa92fe0055e652ff0aa8dc01d146979d20d6b",
+  "working_tree": "Orbis bring-up milestone; see Git history",
+  "physical_ps4_tested": false,
+  "roblox_client_loaded": false,
+  "cargo_tests": {
+    "passed": 1885,
+    "failed": 0,
+    "ignored": 38
+  },
+  "artifacts": {
+    "build/orbis-loader/vm_probe/eboot.bin": {
+      "sha256": "f6bbb6b05bc6ea6f3345f1182fd49adea51563709a0c969093961bb9daf26459",
+      "bytes": 86512
+    },
+    "build/orbis-loader/jni_probe/eboot.bin": {
+      "sha256": "a00f55d8fe7363a5d9e009b51c3447f3fcf61e5ada5f4f6c41f58f4fbc61c8ea",
+      "bytes": 1800464
+    },
+    "build/orbis-loader/linker/loader_probe/eboot.bin": {
+      "sha256": "59ef1aab1cb921aae17eeabcd137147f5a179c301c958e2abed1d14524b5dff5",
+      "bytes": 1890672
+    },
+    "build/orbis-loader/linker/libcordial_guest.so": {
+      "sha256": "beb8994315d04c343fe7263048823f2f735637927b04105c13fb6d4ca083f062",
+      "bytes": 3432
+    },
+    "/opt/openorbis/OpenOrbis/PS4Toolchain/lib/crt1.o": {
+      "sha256": "4173c4401c0b5d0a72c2641f712982bb38a78e346515278a32fa99d4bbf9dd86",
+      "bytes": 3624
+    },
+    "/opt/openorbis/OpenOrbis/PS4Toolchain/lib/libc.a": {
+      "sha256": "dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7",
+      "bytes": 2466712
+    },
+    "/opt/openorbis/OpenOrbis/PS4Toolchain/lib/libkernel.so": {
+      "sha256": "0b52fd74a9ec02eed0e03a691b087cc2910f0901d0bcdd643c5d666aaa76d9c3",
+      "bytes": 147608
+    },
+    "/opt/pacbrew/ps4/openorbis/usr/lib/libz.a": {
+      "sha256": "fd49caf39aaa7669abaa5613049d44eda74190135a11c25650630e6aff377577",
+      "bytes": 137468
+    },
+    "build/orbis-loader/linker/tls_probe/eboot.bin": {
+      "sha256": "d19ee49da7fcc341421a9cd1374fcc6c8c92cba726a00a6e582b7892830a5e27",
+      "bytes": 1890800
+    },
+    "build/orbis-loader/linker/libcordial_tls_emulated.so": {
+      "sha256": "76ba03a2c92a834d16d6f139ae8b92a3cad534a695404f891d6e6767644bc7e0",
+      "bytes": 3520
+    },
+    "build/orbis-loader/linker/libcordial_tls_native.so": {
+      "sha256": "2fb5c6c76ba5f8a3c336dc9b6168fd538ec0294432bd7a2fc67dfed59db74c20",
+      "bytes": 3448
+    },
+    "ports/orbis/third_party/compiler-rt/emutls.c": {
+      "sha256": "a4437f3e329a0835adbc7df38e36df12f358d05c073b11813c409f849c2345d2",
+      "bytes": 13660
+    },
+    "ports/orbis/third_party/compiler-rt/LICENSE.TXT": {
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+      "bytes": 16708
+    }
+  },
+  "emulator_reports": [
+    "build/orbis-loader/emulator-runs/run-jv4fa4z_/results.json",
+    "build/orbis-loader/emulator-runs/run-fxyp7fcz/results.json"
+  ],
+  "loader_checks": {
+    "missing_dependency_rejected": true,
+    "imported_constructor_callback": true,
+    "same_thread_dlsym_reentry": true,
+    "lock_errors_checked": true,
+    "concurrent_loader_tested": false,
+    "host_ctests_passed": 5,
+    "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json"
+  },
+  "tls_checks": {
+    "emulated_tls_tested": true,
+    "native_tls_supported": false,
+    "native_pt_tls_rejected": true,
+    "missing_runtime_rejected": true,
+    "initial_and_zero_values": true,
+    "alignment_bytes": 64,
+    "successive_worker_threads": 2,
+    "main_thread_isolation": true,
+    "unload_reload_resets_values": true,
+    "concurrent_first_access_tested": false,
+    "cpp_thread_local_destructors_tested": false,
+    "allocation_reclamation_measured": false
+  }
+}

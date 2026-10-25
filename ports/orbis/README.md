@@ -1,0 +1,134 @@
+# Orbis bring-up
+
+This directory starts a native PS4 port of Cordial. It builds standalone memory,
+JNI, Android ELF-loader and TLS probes with OpenOrbis. It does **not** build a playable
+Roblox client, initialise the Android framework, render a game, or sign in.
+No Roblox binary, APK or account data is included.
+
+The fork starts at Cordial `cf8aa92fe0055e652ff0aa8dc01d146979d20d6b`
+(`0.34.0`). The Linux Cargo workspace remains unchanged. Read [the handoff](../../HANDOFF.md)
+for the latest observed results and exact remaining blockers.
+
+## Build
+
+Run commands from the Cordial checkout. Clang, LLD, CMake, Ninja and Rust are
+needed. Rust compiles a small host-side helper which reuses `patches/apply.rs`;
+the Orbis executables themselves currently contain C/C++ only.
+
+Host controls:
+
+```sh
+cmake -S ports/orbis -B build/orbis-loader-host -G Ninja \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DCORDIAL_LINKER_AUDIT=ON
+cmake --build build/orbis-loader-host -j 4
+ctest --test-dir build/orbis-loader-host --output-on-failure
+```
+
+Orbis, with the installed OpenOrbis SDK and a PS4 build of zlib:
+
+```sh
+cmake -S ports/orbis -B build/orbis-loader -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=openorbis.cmake \
+  -DOO_PS4_TOOLCHAIN=/opt/openorbis/OpenOrbis/PS4Toolchain \
+  -DCORDIAL_LINKER_AUDIT=ON \
+  -DZLIB_INCLUDE_DIR=/opt/pacbrew/ps4/openorbis/usr/include \
+  -DZLIB_LIBRARY=/opt/pacbrew/ps4/openorbis/usr/lib/libz.a
+cmake --build build/orbis-loader -j 4
+```
+
+The zlib paths are local dependency locations, not downloaded or vendored inputs.
+Do not substitute a Linux `libz.a`. Without `CORDIAL_LINKER_AUDIT`, only the VM
+and JNI probes build and zlib is not needed. Upstream submodules stay pristine;
+patched overlays are created inside the build directory.
+
+| Output under `build/orbis-loader` | What it exercises |
+|---|---|
+| `vm_probe/eboot.bin` | 16 KiB allocation, bounds checking, RX protection, own x86-64 function |
+| `jni_probe/eboot.bin` | Cordial's pinned libjnivm: strings, arrays, local references |
+| `linker/loader_probe/eboot.bin` | Bionic loader initialisation, symbols, missing-symbol errors, synthetic ELF |
+| `linker/libcordial_guest.so` | Own Android x86-64 ELF with RELR and an ELF constructor |
+| `linker/tls_probe/eboot.bin` | Missing runtime/native TLS rejection, emulated TLS values/alignment, thread isolation and reload |
+| `linker/libcordial_tls_{emulated,native}.so` | Same C fixture compiled with explicit emulated/native TLS |
+
+These are diagnostic eboots, not installable PKGs. The ELF test needs
+`libcordial_guest.so` next to its eboot. Logs are written to
+`/data/cordial-{vm,jni,loader,tls}-probe.log` in the guest. The TLS probe needs both
+TLS fixture libraries beside its eboot; never stage the link-stubs directory.
+
+## Emulator check
+
+```sh
+python3 ports/orbis/run-emulator.py \
+  --emulator /path/to/shadps4 \
+  --build-dir build/orbis-loader
+```
+
+The runner requires `xvfb-run`, creates fresh profiles under the build directory,
+copies the SDK's sample support modules, and reads guest-written test results.
+Use `--probe loader_probe` to repeat only the loader test. Its JSON records binary
+hashes, the emulator hash, guest result, and whether cleanup was requested.
+
+The tested shadPS4 revision can show a fatal-error dialogue even for guest
+`exit(0)`. A passing test therefore requires both its PASS marker and the
+emulator's explicit guest exit-zero record; the runner then terminates its own
+process group. Emulator process termination is reported separately. No emulator
+result establishes physical-console support.
+
+## Port boundary and limitations
+
+The source of the loader's host `mmap`, `fstat` and `fcntl` calls is redirected
+only in the Orbis build. Private file maps are copied into complete 16 KiB
+anonymous pages, with errors propagated for short reads or unsupported modes.
+This is a loader-specific contract, not a general implementation of Android's
+memory API. `MAP_SHARED` and unaligned file offsets are refused.
+
+The installed SDK declares a 32-bit `mode_t` in `struct stat`; Orbis's kernel
+layout uses 16 bits. `io.c` converts the kernel layout explicitly so the loader
+gets the actual file size and inode, rather than reading the next field. The
+layout is cross-checked against [shadPS4's pinned declaration](https://github.com/shadps4-emu/shadPS4/blob/e3ce810f3a653f43ac64ebab63023de281a4103a/src/core/libraries/kernel/file_system.h).
+
+The fixture has 16 KiB-compatible segments, a DT_NEEDED imported callback and
+constructor-driven dlsym reentry. Separate fixtures exercise emulated guest TLS
+and rejection of native ELF TLS. These are not
+evidence that the current Roblox ELF has a compatible layout. Sharing a host page
+between differently protected Android segments, executable-memory policy on real
+hardware, native ELF TLS, concurrent loader calls and broader Android/Bionic ABI conversions
+remain separate gates. The simple VM API in `vm.c` is not yet the loader's full
+address-space manager.
+
+The probes deliberately avoid GTK, D-Bus and the Rust runtime, but those
+dependencies have not been removed from Cordial's application. JNI framework
+classes, graphics/WSI, input, audio, networking and authentication still need an
+Orbis implementation. The Android binary stays unmodified.
+
+These probes use their own runner because Cordial's development MCP requires a
+running Linux client; it cannot exercise pre-client Orbis code. The desktop
+architecture decisions remain in force for the desktop. The rationale for this
+additional build is recorded in [the port decision](DESIGN.md).
+
+## Imported callback and recursive lock verification
+
+The virtual dependency is deliberately absent for the first dlopen, which must
+report libcordial_probe.so missing. After registration, the guest constructor
+calls its imported callback; that callback re-enters dlsym while dlopen holds the
+loader lock. Both the constructor result and exactly one callback are checked.
+The link-time stub is never staged beside the guest.
+
+Orbis uses an explicitly initialized recursive kernel mutex. Scoped lock and
+unlock failures abort instead of allowing a false positive. With those checks
+alone the old default mutex aborted in run-fdksu1_t. The corrected build passes in
+`build/orbis-loader/emulator-runs/run-darqhn_y/results.json`; all four host CTests
+also pass. This tests same-thread reentry, not concurrency or nested dlopen.
+
+Native guest ELF TLS handling remains disabled upstream. The standalone build
+now rejects any PT_TLS program header before loading executable segments.
+
+The TLS probe links LLVM compiler-rt's emulated TLS runtime and publishes its
+entry point through a virtual DT_NEEDED library. It checks initialised and zero
+values, 64-byte alignment, two successive worker threads while main retains its
+own values, and a clean value after unloading/reloading the guest. Workers run
+one at a time: concurrent first access, allocation stress, C++ thread-local
+destructors and allocation reclamation have not been validated. This is a probe
+runtime, not integration into the Rust client. Source and licence are under
+`third_party/compiler-rt/` in this directory.

@@ -1,0 +1,94 @@
+--- a/core/base/file.cpp
++++ b/core/base/file.cpp
+@@ -442,7 +442,10 @@
+ #endif
+ 
+ std::string GetExecutablePath() {
+-#if defined(__linux__)
++#if defined(CORDIAL_ORBIS)
++  // The Orbis bring-up target is an application, not a dynamically loaded PRX.
++  return "/app0/eboot.bin";
++#elif defined(__linux__)
+   std::string path;
+   android::base::Readlink("/proc/self/exe", &path);
+   return path;
+--- a/core/base/logging.cpp
++++ b/core/base/logging.cpp
+@@ -67,9 +67,11 @@
+ namespace base {
+ 
+ // BSD-based systems like Android/macOS have getprogname(). Others need us to provide one.
+-#if defined(__GLIBC__) || defined(_WIN32)
++#if defined(__GLIBC__) || defined(_WIN32) || defined(CORDIAL_ORBIS)
+ static const char* getprogname() {
+-#if defined(__GLIBC__)
++#if defined(CORDIAL_ORBIS)
++  return "eboot.bin";
++#elif defined(__GLIBC__)
+   return program_invocation_short_name;
+ #elif defined(_WIN32)
+   static bool first = true;
+--- a/core/base/threads.cpp
++++ b/core/base/threads.cpp
+@@ -33,7 +33,9 @@
+ namespace base {
+ 
+ uint64_t GetThreadId() {
+-#if defined(__BIONIC__)
++#if defined(CORDIAL_ORBIS)
++  return gettid();
++#elif defined(__BIONIC__)
+   return gettid();
+ #elif defined(__APPLE__)
+   uint64_t tid;
+--- a/core/liblog/logger_write.cpp
++++ b/core/liblog/logger_write.cpp
+@@ -110,9 +110,11 @@
+ #endif
+ }
+ 
+-#if defined(__GLIBC__) || defined(_WIN32)
++#if defined(__GLIBC__) || defined(_WIN32) || defined(CORDIAL_ORBIS)
+ static const char* getprogname() {
+-#if defined(__GLIBC__)
++#if defined(CORDIAL_ORBIS)
++  return "eboot.bin";
++#elif defined(__GLIBC__)
+   return program_invocation_short_name;
+ #elif defined(_WIN32)
+   static bool first = true;
+@@ -230,7 +232,9 @@
+ 
+ // Copied from base/threads.cpp
+ static uint64_t GetThreadId() {
+-#if defined(__BIONIC__)
++#if defined(CORDIAL_ORBIS)
++  return gettid();
++#elif defined(__BIONIC__)
+   return gettid();
+ #elif defined(__APPLE__)
+   uint64_t tid;
+--- a/core/liblog/logger.h
++++ b/core/liblog/logger.h
+@@ -17,6 +17,9 @@
+ #pragma once
+ 
+ #include <stdatomic.h>
++#if defined(CORDIAL_ORBIS)
++#include <atomic>
++#endif
+ #include <sys/cdefs.h>
+ 
+ #include <log/log.h>
+@@ -26,7 +29,11 @@
+ __BEGIN_DECLS
+ 
+ struct logger_list {
++#if defined(CORDIAL_ORBIS)
++  std::atomic_int fd;
++#else
+   atomic_int fd;
++#endif
+   int mode;
+   unsigned int tail;
+   log_time start;

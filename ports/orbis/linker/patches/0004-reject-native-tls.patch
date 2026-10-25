@@ -1,0 +1,19 @@
+--- a/bionic/linker/linker_phdr.cpp
++++ b/bionic/linker/linker_phdr.cpp
+@@ -342,6 +342,16 @@
+   }
+ 
+   phdr_table_ = static_cast<ElfW(Phdr)*>(phdr_fragment_.data());
++#if defined(CORDIAL_REJECT_NATIVE_TLS)
++  // No native guest TLS registration/relocation support exists in this port.
++  // Reject before mapping executable segments or running constructors.
++  for (size_t i = 0; i < phdr_num_; ++i) {
++    if (phdr_table_[i].p_type == PT_TLS) {
++      DL_ERR("\"%s\": native ELF TLS is unsupported", name_.c_str());
++      return false;
++    }
++  }
++#endif
+   return true;
+ }
+ 

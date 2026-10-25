@@ -76,3 +76,9 @@ not compiled into any binary: the OpenXR layout-diff gate
 tools/vr/gen-guest-xr.py generates the guest's OpenXR tables from the matching
 xr.xml, which is not vendored. Each header carries its SPDX line.
 -------------------------------------------------------------------------------
+LLVM compiler-rt emulated TLS (standalone Orbis TLS probe only)
+Part of the LLVM Project, licensed under Apache-2.0 WITH LLVM-exception.
+Source: llvmorg-17.0.6, compiler-rt/lib/builtins/emutls.c (unmodified).
+Licence: ports/orbis/third_party/compiler-rt/LICENSE.TXT.
+The local int_lib.h adapter is not an upstream LLVM file.
+-------------------------------------------------------------------------------

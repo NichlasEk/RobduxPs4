@@ -1,0 +1,56 @@
+cmake_minimum_required(VERSION 3.20)
+project(cordial_orbis_bringup LANGUAGES C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+option(CORDIAL_LINKER_AUDIT "Compile the Android loader to expose remaining port blockers" OFF)
+add_library(cordial_orbis_vm STATIC vm.c)
+target_compile_options(cordial_orbis_vm PRIVATE -Wall -Wextra -Werror)
+target_include_directories(cordial_orbis_vm PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+add_executable(vm_probe vm_probe.c)
+target_compile_options(vm_probe PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(vm_probe PRIVATE cordial_orbis_vm)
+function(orbis_executable target)
+  target_compile_definitions(${target} PRIVATE CORDIAL_ORBIS=1)
+  target_link_options(${target} PRIVATE -nostdlib -fuse-ld=lld
+    "-Wl,-pie,--no-dynamic-linker,--script=${OO_PS4_TOOLCHAIN}/link.x,--eh-frame-hdr"
+    "-L${OO_PS4_TOOLCHAIN}/lib")
+  target_link_libraries(${target} PRIVATE "${OO_PS4_TOOLCHAIN}/lib/crt1.o" c kernel)
+  set_target_properties(${target} PROPERTIES SUFFIX .elf)
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/${target}"
+    COMMAND "${CMAKE_COMMAND}" -E env "OO_PS4_TOOLCHAIN=${OO_PS4_TOOLCHAIN}"
+      "${OO_PS4_TOOLCHAIN}/bin/linux/create-fself"
+      "-in=$<TARGET_FILE:${target}>"
+      "-out=${CMAKE_CURRENT_BINARY_DIR}/${target}/${target}.oelf"
+      --eboot "${CMAKE_CURRENT_BINARY_DIR}/${target}/eboot.bin" --paid 0x3800000000000011
+    VERBATIM)
+endfunction()
+
+# Exercise Cordial's actual JNI dependency without GTK, D-Bus, or Rust std.
+# No generated missing-method wrappers or nonzero fallback objects in this probe.
+set(JNIVM_ENABLE_DEBUG OFF CACHE BOOL "JNI code generation" FORCE)
+set(JNIVM_ENABLE_RETURN_NON_ZERO OFF CACHE BOOL "JNI fallback objects" FORCE)
+add_subdirectory(../../third_party/libjnivm libjnivm EXCLUDE_FROM_ALL)
+# With JNI_DEBUG off, vm.h instantiates unordered_map<string,...> before
+# including string. GCC 16's library rejects the incomplete hash specialisation;
+# make the header available without modifying the pinned submodule.
+target_compile_options(jnivm PRIVATE -include string)
+add_executable(jni_probe jni_probe.cpp)
+target_link_libraries(jni_probe PRIVATE jnivm)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_orbis_vm PUBLIC CORDIAL_ORBIS=1)
+  orbis_executable(vm_probe)
+  target_link_libraries(jni_probe PRIVATE c++ c++abi m)
+  orbis_executable(jni_probe)
+else()
+  enable_testing()
+  add_test(NAME vm_roundtrip COMMAND vm_probe)
+  add_test(NAME jni_roundtrip COMMAND jni_probe)
+endif()
+
+if(CORDIAL_LINKER_AUDIT)
+  add_subdirectory(linker)
+endif()

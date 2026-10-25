@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Run the standalone bring-up probes in isolated shadPS4 profiles.
+
+Cordial's MCP requires a running Linux client. It cannot exercise these Orbis
+executables or their pre-client loader, so this runner reads guest-written logs.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--emulator", type=Path, required=True)
+    parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe"))
+    parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
+        "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
+    args = parser.parse_args()
+    build = args.build_dir.resolve()
+    emulator = args.emulator.resolve(strict=True)
+    modules = args.toolchain.resolve() / "samples/hello_world/sce_module"
+    runs = build / "emulator-runs"
+    runs.mkdir(exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix="run-", dir=runs))
+    results = []
+    cases = [
+        ("vm_probe", build / "vm_probe/eboot.bin", "cordial-vm-probe.log",
+         "PASS allocate/write/RX/execute/release and invalid ranges"),
+        ("jni_probe", build / "jni_probe/eboot.bin", "cordial-jni-probe.log",
+         "PASS libjnivm string/array/reference roundtrip"),
+        ("loader_probe", build / "linker/loader_probe/eboot.bin", "cordial-loader-probe.log",
+         "PASS Android ELF load/RELR/constructor/call/unload"),
+        ("tls_probe", build / "linker/tls_probe/eboot.bin", "cordial-tls-probe.log",
+         "PASS emulated TLS initial/zero/alignment/thread isolation"),
+    ]
+    for name, binary, log_name, marker in cases:
+        if args.probe and args.probe != name:
+            continue
+        stage = run / name
+        stage.mkdir()
+        shutil.copy2(binary, stage / "eboot.bin")
+        shutil.copytree(modules, stage / "sce_module")
+        if name == "loader_probe":
+            shutil.copy2(build / "linker/libcordial_guest.so", stage)
+        if name == "tls_probe":
+            for mode in ("emulated", "native"):
+                shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
+        profile = stage / "profile"
+        profile.mkdir()
+        # e3ce810 asks about migrating saves whenever it creates user 1000,
+        # even in an empty profile. Precreate only our empty test-user folders.
+        for user in range(1000, 1004):
+            for directory in ("savedata", "trophy", "inputs"):
+                (profile / "shadPS4/home" / str(user) / directory).mkdir(parents=True)
+        env = dict(os.environ, SDL_VIDEODRIVER="x11",
+                   XDG_DATA_HOME=str(profile), XDG_CONFIG_HOME=str(stage / "config"),
+                   XDG_CACHE_HOME=str(stage / "cache"))
+        command = ["xvfb-run", "-a", str(emulator), "--", str(stage / "eboot.bin")]
+        guest_log = profile / "shadPS4/data" / log_name
+        def observe():
+            guest = guest_log.read_text() if guest_log.exists() else ""
+            host = (stage / "emulator.log").read_text(errors="replace")
+            for path in (profile / "shadPS4/log").glob("*.txt"):
+                host += path.read_text(errors="replace")
+            complete = marker in guest and "Exiting with status code 0" in host
+            return complete and "FAIL" not in guest
+
+        observed = False
+        cleanup_requested = False
+        with (stage / "emulator.log").open("w") as output:
+            process = subprocess.Popen(command, env=env, stdout=output,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+            deadline = time.monotonic() + 30
+            try:
+                while time.monotonic() < deadline:
+                    observed = observe()
+                    if observed or process.poll() is not None:
+                        break
+                    if guest_log.exists() and "FAIL" in guest_log.read_text():
+                        break
+                    time.sleep(0.1)
+            finally:
+                # shadPS4 e3ce810 reports guest exit(0) through a fatal-error
+                # dialog, which can keep Xvfb alive. Stop only our process group
+                # after observing the result, or after the bounded deadline.
+                if process.poll() is None:
+                    cleanup_requested = True
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+        passed = observed or (not cleanup_requested and observe())
+        results.append(dict(probe=name, guest_pass=passed,
+                            emulator_exit=process.returncode,
+                            cleanup_requested=cleanup_requested,
+                            observed_before_cleanup=observed,
+                            eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
+                            guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                             for path in sorted(stage.glob("*.so"))},
+                            log=str(guest_log), command=command))
+        print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",
+              flush=True)
+    report = dict(emulator=str(emulator),
+                  emulator_sha256=hashlib.sha256(emulator.read_bytes()).hexdigest(),
+                  physical_ps4_tested=False, results=results)
+    (run / "results.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(run / "results.json")
+    return 0 if all(item["guest_pass"] for item in results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

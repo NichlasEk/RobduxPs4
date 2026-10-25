@@ -1,0 +1,50 @@
+--- a/include/private/ScopedPthreadMutexLocker.h
++++ b/include/private/ScopedPthreadMutexLocker.h
+@@ -17,17 +17,32 @@
+ #pragma once
+ 
+ #include <pthread.h>
++#if defined(CORDIAL_ORBIS)
++#include <stdlib.h>
++#endif
+ 
+ #include "platform/bionic/macros.h"
+ 
+ class ScopedPthreadMutexLocker {
+  public:
+   explicit ScopedPthreadMutexLocker(pthread_mutex_t* mu) : mu_(mu) {
++#if defined(CORDIAL_ORBIS)
++    // An error-checking non-recursive lock can reject reentry. Ignoring that
++    // failure lets its inner destructor unlock the outer critical section.
++    if (pthread_mutex_lock(mu_) != 0) abort();
++#else
+     pthread_mutex_lock(mu_);
++#endif
+   }
+ 
+   ~ScopedPthreadMutexLocker() {
++#if defined(CORDIAL_ORBIS)
++    // An error-checking non-recursive lock can reject reentry. Ignoring that
++    // failure lets its inner destructor unlock the outer critical section.
++    if (pthread_mutex_unlock(mu_) != 0) abort();
++#else
+     pthread_mutex_unlock(mu_);
++#endif
+   }
+ 
+  private:
+--- a/bionic/linker/dlfcn.cpp
++++ b/bionic/linker/dlfcn.cpp
+@@ -94,7 +94,12 @@
+ #endif
+ }
+ 
++#if defined(CORDIAL_ORBIS)
++extern pthread_mutex_t* cordial_orbis_loader_mutex();
++#define g_dl_mutex (*cordial_orbis_loader_mutex())
++#else
+ static pthread_mutex_t g_dl_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
++#endif
+ #define __BIONIC_DLERROR_BUFFER_SIZE 512
+ struct android_pthread_internal {
+   char * current_dlerror;

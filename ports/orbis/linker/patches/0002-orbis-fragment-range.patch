@@ -1,0 +1,16 @@
+--- a/bionic/linker/linker_mapped_file_fragment.cpp
++++ b/bionic/linker/linker_mapped_file_fragment.cpp
+@@ -78,7 +78,13 @@
+   off64_t end_offset;
+ 
+   CHECK(safe_add(&end_offset, offset, size));
++#if !defined(CORDIAL_ORBIS)
+   CHECK(safe_add(&end_offset, end_offset, page_offset(offset)));
++#endif
++  // On Orbis the private-map adapter copies exactly map_size bytes. offset is
++  // already absolute: adding its in-page offset again reads past the ELF EOF
++  // when mapping the final section-header table. end_offset - page_min includes
++  // the prefix once, which is the required span.
+ 
+   size_t map_size = static_cast<size_t>(end_offset - page_min);
+   CHECK(map_size >= size);

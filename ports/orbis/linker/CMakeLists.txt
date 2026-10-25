@@ -1,0 +1,114 @@
+get_filename_component(_root "../../.." ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+find_program(RUSTC rustc REQUIRED)
+find_package(ZLIB REQUIRED)
+# Reuse Cordial's patch overlay, including RELR support. No submodule mutations.
+execute_process(COMMAND "${RUSTC}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare.rs"
+  -o "${CMAKE_CURRENT_BINARY_DIR}/prepare-linker" COMMAND_ERROR_IS_FATAL ANY)
+set(_overlay "${CMAKE_CURRENT_BINARY_DIR}/mcpelauncher-linker")
+execute_process(COMMAND "${CMAKE_CURRENT_BINARY_DIR}/prepare-linker" "${_root}" "${_overlay}"
+  COMMAND_ERROR_IS_FATAL ANY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/prepare.rs" "${_root}/patches/apply.rs"
+  "${_root}/patches/0005-parse-relr-dynamic-tags.patch"
+  "${_root}/patches/0006-link-guest-arch-objects.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0001-orbis-host.patch"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0002-orbis-fragment-range.patch"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0003-orbis-loader-lock.patch"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0004-reject-native-tls.patch")
+add_subdirectory("${_overlay}" objects)
+# The loader's bare -lz cannot find a cross library outside the SDK. Keep an
+# explicit imported dependency so host headers/libraries cannot slip in.
+get_target_property(_libs linker LINK_LIBRARIES)
+list(REMOVE_ITEM _libs z)
+set_target_properties(linker PROPERTIES LINK_LIBRARIES "${_libs}"
+  INTERFACE_LINK_LIBRARIES "${_libs}")
+target_link_libraries(linker PUBLIC ZLIB::ZLIB)
+add_library(cordial_loader_io STATIC io.c)
+target_compile_options(cordial_loader_io PRIVATE -Wall -Wextra -Werror)
+get_target_property(_defs linker COMPILE_DEFINITIONS)
+list(REMOVE_ITEM _defs "PATH_MAX=256")
+list(APPEND _defs "PATH_MAX=4096")
+set_target_properties(linker PROPERTIES COMPILE_DEFINITIONS "${_defs}")
+# Comes after upstream's include/: its cdefs wrapper uses include_next.
+if(CORDIAL_ORBIS)
+  target_sources(linker PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lock.cpp")
+  target_compile_definitions(cordial_loader_io PRIVATE CORDIAL_ORBIS=1)
+  target_link_libraries(linker PUBLIC cordial_loader_io)
+  target_compile_definitions(linker PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(linker PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_compile_options(linker PRIVATE "SHELL:-include '${CMAKE_CURRENT_SOURCE_DIR}/orbis_compat.h'")
+endif()
+
+add_executable(loader_probe probe.cpp)
+find_program(CLANG clang REQUIRED)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_probe.so"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/link-stubs"
+  COMMAND "${CLANG}" --target=x86_64-linux-android23 -fuse-ld=lld -fPIC -shared -nostdlib
+    -Wl,-soname,libcordial_probe.so "${CMAKE_CURRENT_SOURCE_DIR}/imports.c"
+    -o "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_probe.so"
+  DEPENDS imports.c VERBATIM)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android23 -fuse-ld=lld -fPIC
+    -shared -nostdlib -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=relr
+    -Wl,-soname,libcordial_guest.so "${CMAKE_CURRENT_SOURCE_DIR}/guest.c"
+    "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_probe -Wl,--no-undefined
+    -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so"
+  DEPENDS guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_probe.so" VERBATIM)
+add_custom_target(cordial_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so")
+add_dependencies(loader_probe cordial_guest)
+target_link_libraries(loader_probe PRIVATE linker)
+target_compile_definitions(loader_probe PRIVATE _GNU_SOURCE)
+if(CORDIAL_ORBIS)
+  target_include_directories(loader_probe PRIVATE "${_overlay}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(loader_probe PRIVATE c++ c++abi m)
+  orbis_executable(loader_probe)
+else()
+  add_test(NAME loader_fixture COMMAND loader_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_guest.so")
+  set_tests_properties(loader_fixture PROPERTIES TIMEOUT 20)
+  add_executable(loader_io_test io_test.c)
+  target_link_libraries(loader_io_test PRIVATE cordial_loader_io)
+  add_test(NAME loader_file_mapping COMMAND loader_io_test)
+endif()
+
+# Standalone port capability gate; does not affect the desktop Cargo build.
+target_compile_definitions(linker PRIVATE CORDIAL_REJECT_NATIVE_TLS=1)
+add_library(cordial_emutls STATIC ../third_party/compiler-rt/emutls.c)
+target_compile_definitions(cordial_emutls PRIVATE __emutls_get_address=cordial_emutls_get_address)
+add_executable(tls_probe tls_probe.cpp)
+target_compile_definitions(tls_probe PRIVATE _GNU_SOURCE)
+target_link_libraries(tls_probe PRIVATE linker cordial_emutls)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_tls_runtime.so"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/link-stubs"
+  COMMAND "${CLANG}" --target=x86_64-linux-android23 -fuse-ld=lld -fPIC -shared -nostdlib
+    -Wl,-soname,libcordial_tls_runtime.so "${CMAKE_CURRENT_SOURCE_DIR}/tls_imports.c"
+    -o "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_tls_runtime.so"
+  DEPENDS tls_imports.c VERBATIM)
+foreach(mode emulated native)
+  if(mode STREQUAL "emulated")
+    set(tls_flag -femulated-tls "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_tls_runtime -Wl,--no-undefined)
+  else()
+    set(tls_flag -fno-emulated-tls)
+  endif()
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_${mode}.so"
+    COMMAND "${CLANG}" --target=x86_64-linux-android23 -fuse-ld=lld -fPIC
+      -shared -nostdlib ${tls_flag} -Wl,-z,max-page-size=16384,--hash-style=both
+      "${CMAKE_CURRENT_SOURCE_DIR}/tls_guest.c"
+      -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_${mode}.so"
+    DEPENDS tls_guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_tls_runtime.so" VERBATIM)
+  add_custom_target(tls_${mode} ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_${mode}.so")
+  add_dependencies(tls_probe tls_${mode})
+endforeach()
+if(CORDIAL_ORBIS)
+  target_include_directories(tls_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(tls_probe PRIVATE c++ c++abi m)
+  orbis_executable(tls_probe)
+else()
+  find_package(Threads REQUIRED)
+  target_link_libraries(tls_probe PRIVATE Threads::Threads)
+  add_test(NAME loader_tls COMMAND tls_probe
+    "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_emulated.so"
+    "${CMAKE_CURRENT_BINARY_DIR}/libcordial_tls_native.so")
+  set_tests_properties(loader_tls PROPERTIES TIMEOUT 20)
+endif()

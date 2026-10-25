@@ -1,0 +1,138 @@
+#include "io.h"
+#include <errno.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#include <unistd.h>
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+
+/* The installed SDK's mode_t is 32-bit, but Orbis stat uses a 16-bit mode.
+ * Passing its struct stat directly shifts st_size from byte 72 to byte 80.
+ * Layout cross-checked against shadPS4 e3ce810's kernel/file_system.h; the
+ * physical-console gate is still required. Keep the kernel ABI at this edge. */
+struct kernel_stat {
+    uint32_t device, inode;
+    uint16_t mode, links;
+    uint32_t uid, gid, rdevice;
+    struct timespec access, modification, change;
+    int64_t size, blocks;
+    uint32_t block_size, flags, generation;
+    int32_t spare;
+    struct timespec birth;
+};
+_Static_assert(sizeof(struct timespec) == 16, "Orbis timespec ABI");
+_Static_assert(offsetof(struct kernel_stat, size) == 72, "Orbis stat size offset");
+_Static_assert(sizeof(struct kernel_stat) == 120, "Orbis stat ABI");
+
+static int posix_result(int32_t result) {
+    if (result >= 0) return result;
+    /* Kernel errno results are 0x80020000 | BSD errno. Unknown result domains
+     * remain failures rather than being mistaken for a usable descriptor. */
+    errno = ((uint32_t)result & 0xffff0000u) == 0x80020000u
+        ? (int)((uint32_t)result & 0xffffu) : EIO;
+    return -1;
+}
+#endif
+
+int cordial_loader_fstat(int fd, struct stat *value) {
+#ifdef CORDIAL_ORBIS
+    if (!value) { errno = EFAULT; return -1; }
+    struct kernel_stat native = {0};
+    int result = posix_result(sceKernelFstat(fd, (OrbisKernelStat *)&native));
+    if (result) return result;
+    memset(value, 0, sizeof(*value));
+    value->st_dev = native.device;
+    value->st_ino = native.inode;
+    value->st_mode = native.mode;
+    value->st_nlink = native.links;
+    value->st_uid = native.uid;
+    value->st_gid = native.gid;
+    value->st_rdev = native.rdevice;
+    value->st_atim = native.access;
+    value->st_mtim = native.modification;
+    value->st_ctim = native.change;
+    value->st_size = native.size;
+    value->st_blocks = native.blocks;
+    value->st_blksize = native.block_size;
+    value->st_flags = native.flags;
+    value->st_gen = native.generation;
+    value->st_birthtim = native.birth;
+    return 0;
+#else
+    return fstat(fd, value);
+#endif
+}
+
+int cordial_loader_fcntl(int fd, int command, ...) {
+    int argument = 0;
+    switch (command) {
+    case F_GETFD:
+    case F_GETFL:
+        break;
+    case F_SETFD:
+    case F_SETFL: {
+        va_list args;
+        va_start(args, command);
+        argument = va_arg(args, int);
+        va_end(args);
+        break;
+    }
+    default:
+        errno = ENOTSUP;
+        return -1;
+    }
+#ifdef CORDIAL_ORBIS
+    return posix_result(sceKernelFcntl(fd, command, argument));
+#else
+    return fcntl(fd, command, argument);
+#endif
+}
+
+void *cordial_loader_mmap(void *address, size_t length, int protection,
+                         int flags, int fd, off_t offset) {
+    const size_t page = 16384;
+    if (!length || length > SIZE_MAX - (page - 1) || offset < 0 ||
+        ((uint64_t)offset & (page - 1)) ||
+        ((flags & MAP_FIXED) && ((uintptr_t)address & (page - 1))) ||
+        !(flags & MAP_PRIVATE) ||
+        (flags & ~(MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED)) ||
+        (protection & ~(PROT_READ | PROT_WRITE | PROT_EXEC))) {
+        errno = EINVAL;
+        return MAP_FAILED;
+    }
+    size_t rounded = (length + page - 1) & ~(page - 1);
+    if (flags & MAP_ANONYMOUS) {
+        return mmap(address, rounded, protection, flags, fd, offset);
+    }
+    /* Orbis needs complete host pages. Eager copying avoids a short file map
+     * whose zero-filled tail the ELF loader later writes beyond. This is only
+     * the private loader mapping contract, not a general mmap replacement. */
+    if (length > INT64_MAX || (uint64_t)offset > INT64_MAX - (uint64_t)length) {
+        errno = EOVERFLOW;
+        return MAP_FAILED;
+    }
+    void *mapped = mmap(address, rounded, PROT_READ | PROT_WRITE,
+                        flags | MAP_ANONYMOUS, -1, 0);
+    if (mapped == MAP_FAILED) return mapped;
+    size_t done = 0;
+    while (done < length) {
+        ssize_t count = pread(fd, (char *)mapped + done, length - done, offset + done);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            int saved = count < 0 ? errno : EIO;
+            munmap(mapped, rounded);
+            errno = saved;
+            return MAP_FAILED;
+        }
+        done += (size_t)count;
+    }
+    if (mprotect(mapped, rounded, protection)) {
+        int saved = errno;
+        munmap(mapped, rounded);
+        errno = saved;
+        return MAP_FAILED;
+    }
+    return mapped;
+}
