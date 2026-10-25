@@ -1,8 +1,11 @@
 #include "providers.h"
 #include "pthread_abi.h"
 #include "math_abi.h"
+#include "fortify.h"
 #include <math.h>
 #include <cfloat>
+#include <cstring>
+#include <cstdlib>
 extern "C" int* cordial_guest_errno();
 
 namespace cordial {
@@ -14,8 +17,16 @@ Symbols pthread_symbols() {
     };
 }
 Symbols libc_symbols() {
+    using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
+    using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
     symbols.emplace("__errno", reinterpret_cast<void*>(&cordial_guest_errno));
+#define LIBC_SYMBOL(name, type) symbols.emplace(#name, reinterpret_cast<void*>(static_cast<type>(&::name)));
+#include "memory_symbols.inc"
+#undef LIBC_SYMBOL
+#define FORTIFY_SYMBOL(name) symbols.emplace("__" #name, reinterpret_cast<void*>(&cordial_guest_##name));
+#include "fortify_symbols.inc"
+#undef FORTIFY_SYMBOL
     return symbols;
 }
 Symbols math_symbols() {

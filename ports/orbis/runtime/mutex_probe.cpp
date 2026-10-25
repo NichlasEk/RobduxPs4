@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <ctime>
 #include <cerrno>
+#include <cstdlib>
 #include <cstdint>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
@@ -123,15 +124,34 @@ int main(int argc, char** argv) {
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     linker::init();
-    auto thread_symbols = cordial::libc_symbols();
+    linker::load_library("libc.so", cordial::libc_symbols());
+    cordial::Symbols thread_symbols;
     thread_symbols.emplace("cordial_probe_clock", reinterpret_cast<void*>(&probe_clock));
     thread_symbols.emplace("cordial_probe_long_name", reinterpret_cast<void*>(&probe_long_name));
     thread_symbols.emplace("cordial_probe_native_errno", reinterpret_cast<void*>(&probe_native_errno));
     thread_symbols.emplace("cordial_probe_errno_sync", reinterpret_cast<void*>(&probe_errno_sync));
     linker::load_library("libcordial_mutex.so", thread_symbols);
     linker::load_library("libm.so", cordial::math_symbols());
-    void* guest = linker::dlopen(argc > 1 ? argv[1] : "/app0/libcordial_mutex_guest.so", 2);
+    const bool fault_mode = argc == 4 && std::strcmp(argv[1], "--fortify-fault") == 0;
+    const char* path = fault_mode ? argv[3] : argc > 1 ? argv[1] : "/app0/libcordial_mutex_guest.so";
+    void* guest = linker::dlopen(path, 2);
     if (!guest) { std::fprintf(out, "FAIL load: %s\n", linker::dlerror()); return 1; }
+    if (fault_mode) {
+        void* symbol = linker::dlsym(guest, "cordial_fortify_fault");
+        int (*fault)(int) = nullptr;
+        std::memcpy(&fault, &symbol, sizeof(fault));
+        int result = fault ? fault(std::atoi(argv[2])) : -1;
+        std::fprintf(out, "FAIL fortify fault returned %d\n", result);
+        return 1;
+    }
+    auto fortify = resolve(guest, "cordial_fortify_test");
+    int fortify_result = fortify ? fortify() : -1;
+    if (fortify_result) { std::fprintf(out, "FAIL fortify provider %d\n", fortify_result); return 1; }
+    std::fprintf(out, "PASS fortified libc valid bounds/zero lengths/source padding/canaries\n");
+    auto memory = resolve(guest, "cordial_memory_test");
+    int memory_result = memory ? memory() : -1;
+    if (memory_result) { std::fprintf(out, "FAIL memory provider %d\n", memory_result); return 1; }
+    std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks\n");
     if (!errno_test(guest, out)) return 1;
     std::fprintf(out, "PASS guest errno isolation/native preservation/log domain and pole errors\n");
     std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");

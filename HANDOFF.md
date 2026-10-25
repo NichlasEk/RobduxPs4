@@ -54,7 +54,35 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Remainder and quotient milestone (latest)
+## Real libc dependency and first client load diagnostic (latest)
+
+- Added 22 memory/string/sort/search exports. Own NDK tests cover overlap,
+  unsigned byte ordering, string truncation/padding, zero lengths, pointer
+  returns, callback sorting/search and canaries; native/guest errno retained.
+- Added nine fortify imports: checked memcpy/memmove/memset, strlen/strchr,
+  strcpy/strcat and strncpy/strncpy_chk2. Valid boundaries are tested in Orbis;
+  nine invalid host subprocess calls must SIGABRT. Removing bounds checking
+  fails that test; forcing memcmp equal fails the memory test (build/
+  fortify-no-bounds.log and memory-bad-compare.log).
+- The NDK guest now depends on real libc.so and libm.so virtual providers.
+  libcordial_mutex.so contains only four private probe callbacks, not libc
+  substitutes. NDK shared libraries are link-time references only, never staged.
+- Nine host CTests pass (build/libc-final-host-test.log). Updated coverage:
+  92 of 576 import names matched, 484 missing. No whole-client semantics claim.
+- Added optional client_probe and explicit runner --client-library input. The
+  official local libroblox.so was passed to the real Bionic loader on host and
+  Orbis. Both refuse missing libandroid.so BEFORE client constructors: host log
+  build/client-host-load.log, Orbis run-hzpa91w2. The probe's PASS means expected
+  refusal with a diagnostic, NOT successful client startup. No JNI_OnLoad ran.
+  The client input is staged only on explicit client_probe invocation and remains
+  ignored. Runner defaults never copy proprietary assets.
+- Ongoing next work: Android resource/configuration backend, then platform/JNI.
+  SDK Piglet sample exposes GLES2/EGL but uses precompiled WebKit shaders; its
+  presence does not establish runtime compilation of Roblox GLSL. Only the link
+  stub libScePigletv2VSH.so is present in the SDK; native module/rendering testing
+  still requires further work. Do not equate exported GL names with a renderer.
+
+## Remainder and quotient milestone
 
 - Added fmod/fmodf/remainderf/remquof with native errno preservation and Android
   domain errors for non-NaN infinite numerators or zero denominators. Quiet NaN

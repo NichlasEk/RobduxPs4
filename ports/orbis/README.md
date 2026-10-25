@@ -339,8 +339,7 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this now matches 61 of 576 unique imports (39 pthread,
-__errno and 21 math), with 515 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 92 of 576 unique imports, with 484 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
@@ -441,3 +440,31 @@ Evidence for unchanged binaries may be retained in verification.json under
 unchanged_probe_reports. Each entry selects only that probe from its earlier
 multi-probe report; its eboot and fixture hashes must still match. This avoids
 rerunning unrelated binaries when only a runtime provider probe changes.
+
+## libc memory and checked buffers
+
+The shared libc table now provides 22 memory/string/search/sort operations and
+nine checked-buffer entry points. The NDK fixture links against libc.so and
+libm.so and resolves both through the real reusable provider tables. Only four
+private test callbacks remain under libcordial_mutex.so. NDK link-time libraries
+are never staged into the runtime.
+
+Memory tests include overlapping moves, unsigned comparisons, padding/truncation,
+search misses and return pointers, callbacks through qsort/bsearch, and canaries.
+Checked operations enforce destination bounds and, for strncpy_chk2, source
+bounds. A bounded strchr match is allowed before the source terminator. Valid
+cases run on host and Orbis; nine invalid host subprocess cases must abort.
+A no-bounds control is rejected; a false-equal memcmp fails the semantic test.
+
+The optional real-client diagnostic can be run explicitly:
+
+```sh
+python3 ports/orbis/run-emulator.py --probe client_probe \
+  --client-library build/roblox-input/libroblox.so --emulator /path/to/shadps4
+```
+
+It currently expects missing libandroid.so. Its PASS reports correct refusal,
+not a loaded client. The loader has not run Roblox constructors or JNI_OnLoad.
+No client file is staged unless this explicit option is supplied. Host and
+Orbis currently agree on the missing platform dependency. The input's hash is
+recorded; its bytes remain local under ignored build directories.

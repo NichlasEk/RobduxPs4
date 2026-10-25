@@ -20,11 +20,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
+    parser.add_argument("--client-library", type=Path,
+                        help="local client ELF, only with explicit --probe client_probe")
     args = parser.parse_args()
+    if (args.probe == "client_probe") != bool(args.client_library):
+        parser.error("client_probe requires --client-library; client inputs are never staged by default")
     build = args.build_dir.resolve()
     emulator = args.emulator.resolve(strict=True)
     modules = args.toolchain.resolve() / "samples/hello_world/sce_module"
@@ -44,6 +48,9 @@ def main():
         ("mutex_probe", build / "linker/mutex_probe/eboot.bin", "cordial-mutex-probe.log",
          "PASS guest rwlock shared readers/exclusive writer/trylock/canaries"),
     ]
+    if args.probe == "client_probe":
+        cases = [("client_probe", build / "linker/client_probe/eboot.bin", "cordial-client-probe.log",
+                  "PASS client missing Android dependency reported; client NOT started")]
     for name, binary, log_name, marker in cases:
         if args.probe and args.probe != name:
             continue
@@ -54,6 +61,8 @@ def main():
         if name == "loader_probe":
             fixture = "libcordial_guest_android.so" if args.loader_fixture == "android" else "libcordial_guest.so"
             shutil.copy2(build / "linker" / fixture, stage / "libcordial_guest.so")
+        if name == "client_probe":
+            shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
         if name == "mutex_probe":
             shutil.copy2(build / "linker/libcordial_mutex_guest.so", stage)
         if name == "tls_probe":
@@ -110,6 +119,7 @@ def main():
                     process.wait()
         passed = observed or (not cleanup_requested and observe())
         results.append(dict(probe=name, guest_pass=passed,
+                            client_started=False if name == "client_probe" and passed else None,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,
                             observed_before_cleanup=observed,
