@@ -485,7 +485,7 @@ is process-owned; assets own their extracted buffers. Stored descriptors reopen
 the APK and verify their requested bytes before transferring descriptor ownership
 to the caller. Compressed assets refuse descriptor access. Reads are serialized
 at the archive boundary. Java object validation and client JNI startup remain
-unimplemented. These fixtures do not prove real Roblox asset integration.
+unimplemented. The synthetic fixtures are supplemented by the explicit real-APK readback audit below.
 
 Overlay patch 0006 maps readonly ZIP metadata as a private 16 KiB snapshot;
 shared writable mappings are still rejected. The emulator's `dup` is a stub;
@@ -526,3 +526,21 @@ Replacing the registered dlsym with a caller-less wrapper fails case 4. Thirteen
 host tests and the Orbis dl probe pass. Add `--provider
 build/orbis-loader-host/linker/dl_probe` to inventories. These six functions were
 already present in the loader; the count increase corrects an inventory omission.
+
+## Optional real APK asset audit
+
+```sh
+python3 ports/orbis/run-emulator.py --emulator /path/to/shadPS4 \
+  --probe asset_audit --client-apk build/roblox-input/candidate-0.apk
+```
+
+This stages only the explicitly supplied APK in the ignored build directory.
+Python independently reads its assets and creates a length/CRC manifest. An NDK
+ELF then opens every entry through the Android provider and computes a separate
+bitwise CRC over the guest-visible buffer. Staged APK/manifest hashes are recorded.
+All 596 real assets (87,090,374 uncompressed bytes) pass on host and Orbis; see
+verification.json for the exact input and report. No Roblox code is executed.
+
+The own-data CTest also checks binary/UTF-8/empty resources and requires failures
+for incorrect manifest CRC, length and missing resource names. Fourteen host
+tests pass. Actual files and names stay local; only aggregate evidence is committed.

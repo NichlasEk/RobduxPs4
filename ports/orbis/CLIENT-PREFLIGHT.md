@@ -74,3 +74,8 @@ The log provider adds four client imports (five exports total): latest inventory
 The existing Bionic libdl was missing from prior inventories. Its six client-used
 entries now pass an NDK guest on host and Orbis, giving 117 matches / 459 absent.
 This does not add a new library or advance the client's missing OpenMAXAL boundary.
+
+An explicit resource audit now verifies all 596 APK assets, 87,090,374 bytes, via
+an NDK guest and independent Python manifest on host and Orbis (run-ik4p0pqf).
+This exercises assets only, without loading the Roblox engine. Physical PS4,
+JNI lifecycle, rendering and gameplay remain unverified.

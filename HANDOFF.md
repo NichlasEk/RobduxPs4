@@ -54,7 +54,22 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Existing libdl verified through an Android guest (latest)
+## Actual APK resource readback (latest)
+
+All 596 assets in the locally downloaded Roblox APK pass independent readback
+on the host and Orbis (`run-ik4p0pqf`): 87,090,374 uncompressed bytes, 393 stored
+and 203 deflated entries; largest asset 18,893,799 bytes. Python zipfile generates
+the lengths/CRC manifest; an NDK guest obtains each asset through AAsset APIs and
+computes a separate bitwise CRC. Actual APK and manifest stay ignored/local.
+
+Fourteen host tests pass. The new own-data test covers binary, UTF-8 filenames,
+empty data and rejects deliberately wrong CRC, length and missing name. This is
+asset API readback, not execution of libroblox.so, JNI startup, renderer or game.
+Emulator runner requires explicit --probe asset_audit --client-apk; neither real
+APK nor real client ELF is staged in default runs. Current next major work is
+remaining media/libc APIs, guest memory mapping, JNI startup and graphics.
+
+## Existing libdl verified through an Android guest (previous milestone)
 
 The loader's init() already registers Bionic libdl. Do not register a second
 libdl: it shadows test intent while imports continue resolving the first one.

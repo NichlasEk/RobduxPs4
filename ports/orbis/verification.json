@@ -113,6 +113,14 @@
     "build/orbis-loader/linker/libcordial_dl_decoy.so": {
       "sha256": "9bfca64344269bbf529dae88ab2c3a99eb7e80a0101d8dbf4f7fc5b95fb9b78e",
       "bytes": 2240
+    },
+    "build/orbis-loader/linker/asset_audit/eboot.bin": {
+      "sha256": "1efb0713afcec3a4137c8000807803bc568dc53aa96ec8a9b25154f40bf3264a",
+      "bytes": 1907104
+    },
+    "build/orbis-loader/linker/libcordial_asset_audit.so": {
+      "sha256": "ca4124d304b20a332a79392c0a0141cbe02d2608db87ac6d5b218e76c88daff6",
+      "bytes": 3640
     }
   },
   "emulator_reports": [
@@ -125,7 +133,7 @@
     "imported_constructor_callback": true,
     "same_thread_dlsym_reentry": true,
     "lock_errors_checked": true,
-    "host_ctests_passed": 13,
+    "host_ctests_passed": 14,
     "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
     "concurrent_dlsym_tested": true,
     "per_thread_dlerror_tested": true,
@@ -406,7 +414,7 @@
     "reads_per_worker": 32,
     "negative_crc_control": "build/android-no-crc.log",
     "java_object_validation": false,
-    "real_client_assets_tested": false
+    "real_client_assets_tested": true
   },
   "log_checks": {
     "exports": 5,
@@ -437,5 +445,22 @@
     "error_consumption": true,
     "negative_caller_control": "build/dl-wrong-caller.log",
     "host_tests": "build/dl-registered-host-test.log"
+  },
+  "asset_audit": {
+    "report": "build/orbis-loader/emulator-runs/run-ik4p0pqf/results.json",
+    "apk_sha256": "86eb9e513c01b0d9f2b5658b390e53b9b9fb192aae307d91dd4792a57bc0e2f1",
+    "manifest_sha256": "817916bff156b087f11d3a8239525f9b2999654a7d53746f0c224524f43e2a02",
+    "count": 596,
+    "uncompressed_bytes": 87090374,
+    "stored_count": 393,
+    "deflated_count": 203,
+    "largest_asset_bytes": 18893799,
+    "guest_ndk_bitwise_crc": true,
+    "independent_python_manifest": true,
+    "host_run": "build/asset-audit-host-run.log",
+    "host_tests": "build/asset-audit-final-host-test.log",
+    "negative_crc_length_missing_asset_controls": true,
+    "client_started": false,
+    "physical_ps4_tested": false
   }
 }

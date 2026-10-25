@@ -320,3 +320,30 @@ else()
   set_tests_properties(android_dl PROPERTIES TIMEOUT 20)
 endif()
 
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_asset_audit.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -O2 -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/asset_audit_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libandroid.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_asset_audit.so"
+  DEPENDS ../runtime/asset_audit_guest.c VERBATIM)
+add_custom_target(asset_audit_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_asset_audit.so")
+add_executable(asset_audit ../runtime/asset_audit.cpp)
+add_dependencies(asset_audit asset_audit_guest)
+target_compile_definitions(asset_audit PRIVATE _GNU_SOURCE)
+target_link_libraries(asset_audit PRIVATE cordial_android linker)
+if(CORDIAL_ORBIS)
+  target_include_directories(asset_audit PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(asset_audit PRIVATE c++ c++abi m)
+  orbis_executable(asset_audit)
+else()
+  target_link_libraries(asset_audit PRIVATE Threads::Threads m)
+endif()
+
+if(NOT CORDIAL_ORBIS)
+  add_test(NAME android_asset_audit COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/asset-audit-test.py"
+    "$<TARGET_FILE:asset_audit>" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_asset_audit.so")
+  set_tests_properties(android_asset_audit PROPERTIES TIMEOUT 30)
+endif()
