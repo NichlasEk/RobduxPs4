@@ -23,6 +23,26 @@ static void read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, G
     }
     glReadPixels(x, y, w, h, format, type, out);
 }
+static void clear_depth_float(GLfloat depth) {
+    glClearDepth((double)depth);
+}
+static void get_float(GLenum pname, GLfloat* values) {
+    /* The inherited desktop subset omits the GLES depth-clear query. */
+    if (context && pname == 0x0B73 && values) *values = context->clear_depth;
+    else glGetFloatv(pname, values);
+}
+static void texture_parameter_float(GLenum target, GLenum pname, GLfloat value) {
+    /* GLES2 texture parameters are enums. Reject non-enums before a float-to-int
+       conversion: NaN and out-of-range guest values must not cause C UB. */
+    if (!(value >= 0 && value <= 65535) || value != (GLfloat)(GLint)value) {
+        if (context && !context->error) context->error = GL_INVALID_ENUM;
+        return;
+    }
+    glTexParameteri(target, pname, (GLint)value);
+}
+static void texture_parameter_vector(GLenum target, GLenum pname, const GLfloat* values) {
+    texture_parameter_float(target, pname, values[0]);
+}
 int cordial_gl_start(FILE* log) {
     vk_ps4_log_open("/data/cordial-vulkan.log");
     fprintf(log,"BEGIN native Vulkan display\n");
@@ -52,6 +72,10 @@ int cordial_gl_stop(void) {
     return 0;
 }
 void* cordial_gl_proc(const char* name) {
+    if (!strcmp(name,"glClearDepthf")) return (void*)&clear_depth_float;
+    if (!strcmp(name,"glGetFloatv")) return (void*)&get_float;
+    if (!strcmp(name,"glTexParameterf")) return (void*)&texture_parameter_float;
+    if (!strcmp(name,"glTexParameterfv")) return (void*)&texture_parameter_vector;
     if (!strcmp(name,"glReadPixels")) return (void*)&read_pixels;
     return (void*)ps4glGetProcAddress(name);
 }

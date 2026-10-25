@@ -55,6 +55,17 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
+## GLES float adapters (latest)
+
+Three missing direct client entry points now reuse PS4GL state: glClearDepthf,
+glTexParameterf and glTexParameterfv. The depth-clear float query is added at
+the bridge. Two NDK/emulator runs pass depth clamp/fraction, invalid float enum,
+native stored texture/depth state and the existing two-frame pixel checks.
+Two omitted-call controls fail (depth case 14 and native wrap state). See
+verification.json: gles_float_adapters. Imported sources remain unchanged.
+Ten of the original 13 missing GL functions and all EGL integration remain;
+no client startup or physical-console result is established.
+
 ## NDK GLES to native GPU integration (latest)
 
 The pinned MIT PS4GL core, Vulkan backend and frame/display owners are now copied

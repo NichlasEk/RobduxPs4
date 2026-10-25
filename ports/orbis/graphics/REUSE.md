@@ -120,3 +120,21 @@ Native dependencies additionally require the existing sibling archives
 verification.json. They have not been freshly rebuilt from source in Robdux.
 No source or archive in another checkout was modified. Missing APIs listed above,
 EGL integration and full client startup remain the next work.
+
+## GLES float entry points
+
+The local bridge now supplies glClearDepthf, glTexParameterf and
+glTexParameterfv, plus the depth-clear glGetFloatv query. These reuse native
+state; the pinned imported files remain unchanged. The GLES guest checks depth
+clamping and fractional depth, invalid enum values (negative, NaN and large
+float), then performs the existing two-frame draw/readback. The native probe
+independently checks the stored depth, min/mag filters and wrap state before
+teardown. Removing the wrap call fails the native state check while pixels still
+pass; removing the fractional depth call fails guest case 14. Both positive
+runs pass; exact reports are in verification.json under gles_float_adapters.
+
+This closes three of the 13 direct client GL names absent from the imported
+proc table. The original audit remains a record of upstream capabilities;
+ten of those names still need implementation. The bridge still inherits the
+backend's limited set of texture filter/wrap modes. EGL is not implemented and
+the real-client provider is still not registered.

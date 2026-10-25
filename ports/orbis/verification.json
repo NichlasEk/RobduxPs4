@@ -135,12 +135,12 @@
       "bytes": 3747680
     },
     "build/orbis-loader/graphics/gl_probe/eboot.bin": {
-      "sha256": "fc57498948e37f460d695aaa8b3194f8f4676ea797c3ec022d4e9118540880ab",
+      "sha256": "a04e580e663561c3fc3ac5a2f9b761befa15b759d354bc1f0423c5fa5b201e95",
       "bytes": 19745120
     },
     "build/orbis-loader/graphics/libcordial_gl_guest.so": {
-      "sha256": "fc9a875e939b150aa9816a61262a5484fdc5e8e56901dedd66b868d51e93c66e",
-      "bytes": 10112
+      "sha256": "2b82d2d8e4924beb4fd79236f11358c8ebe54415cc836dc15848efa323683637",
+      "bytes": 10784
     }
   },
   "emulator_reports": [
@@ -590,5 +590,32 @@
     "egl_adapter": false,
     "client_gl_provider_registered": false,
     "physical_ps4_tested": false
+  },
+  "gles_float_adapters": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-sjxfgbch/results.json",
+      "build/orbis-loader/emulator-runs/run-busm123r/results.json"
+    ],
+    "negative_missing_wrap": "build/orbis-loader/emulator-runs/run-6kb3mjm3/results.json",
+    "negative_missing_depth": "build/orbis-loader/emulator-runs/run-h1way4jh/results.json",
+    "new_entry_points": [
+      "glClearDepthf",
+      "glTexParameterf",
+      "glTexParameterfv"
+    ],
+    "extended_query": "glGetFloatv(GL_DEPTH_CLEAR_VALUE)",
+    "native_state_checks": [
+      "clear_depth=0.375",
+      "min_filter=NEAREST",
+      "mag_filter=NEAREST",
+      "wrap_s=CLAMP_TO_EDGE"
+    ],
+    "invalid_float_enum_checks": [
+      "negative",
+      "NaN",
+      "out of integer range"
+    ],
+    "physical_ps4_tested": false,
+    "client_started": false
   }
 }
