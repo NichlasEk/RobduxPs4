@@ -3,7 +3,7 @@
 ## Current state
 
 Native Orbis port started in `ports/orbis/`. This is **not yet a Roblox client or
-an installable game PKG**. The current milestone is nine standalone PS4 probes,
+an installable game PKG**. The port has multiple standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.
@@ -55,7 +55,54 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Global stack protector (latest)
+## Descriptor and path adapter — verified host / emulator
+
+Fourteen typed exports now provide open/access/close/read/write/lseek/pread/pwrite/
+ftruncate/fsync/unlink/rename/mkdir/rmdir. Android flags and errno are translated;
+64-bit offsets and native errno are preserved. Unknown open bits return ENOTSUP.
+The NDK fixture checks binary I/O, sparse offsets above 8GiB, append/truncate,
+positioned I/O, stdio descriptor ownership, access modes and exact path errors.
+Host: 25/25 pass (build/fd-host-tests.log). Removing O_APPEND translation fails
+case 44; restored implementation passes (build/fd-negative-append.log).
+
+Native core passes twice with identical test and emulator hashes:
+- build/orbis-loader/emulator-runs/run-gigys1_j/results.json
+- build/orbis-loader/emulator-runs/run-nvn92ar1/results.json
+Separate read-only write requires EBADF and passes:
+- build/orbis-loader/emulator-runs/run-_bds1mvw/results.json
+Guest PASS and explicit exit(0) were observed before supervised emulator cleanup;
+-15 is cleanup status, not a normal emulator exit. No physical-console claim.
+Nine affected existing probes also pass; current_probe_reports in verification.json
+records each exact execution and all changed artifact hashes were matched to it.
+Client report run-zb0gz31k now stops at **getcwd**, without executing constructors.
+
+The original emulator fails the same final artifacts: run-ueplrnv6 at access on
+a missing path (case 14), run-gbjvym8l at read-only write (-1, native errno=0;
+guest EIO instead of EBADF). Earlier reports run-mi22l2g1 and run-hvxrkesv
+showed recursive nonempty rmdir and successful nonexistent unlink respectively.
+No test expectation was relaxed and no production success stub was introduced.
+
+Separate verification emulator: build/emulator-fd-build/shadps4, built from
+build/emulator-fd-source at e3ce810f3a653f43ac64ebab63023de281a4103a.
+Patch/license/reproduction steps: ports/orbis/emulator/. The patch fixes Linux
+write errors, atomic rmdir/unlink, access registration/modes and ENOTEMPTY
+translation. First patched run-rw2ypx64 still failed case 54 because the existing
+host-to-Orbis errno conversion lacked ENOTEMPTY; adding that conversion made the
+same fixture pass. Emulator and patch hashes are recorded in verification.json.
+Existing sibling emulator repos and original AppImage were not modified.
+The full build completed; no build is pending. Configuration: Release/Ninja,
+ENABLE_DISCORD_RPC/UPDATER/TESTS=OFF. Local submodules match their pinned commits;
+optional Apple mesa-kosmickrisp is uninitialized. Recovered upstream blobs were
+checked against Git object SHA-1. Linux tests do not validate Windows behavior.
+
+Next: implement coherent working-directory/path behavior for getcwd. The SDK's
+own getcwd object (build/fd-getcwd-sdk.o) returns null and ENOSYS for ordinary
+calls; it cannot supply a working implementation through direct forwarding.
+Do not hardcode a successful directory string disconnected from relative file
+operations. Physical PS4, client constructors, JNI_OnLoad, login and gameplay
+remain unverified. Detailed limitations: runtime/DESCRIPTORS.md.
+
+## Global stack protector (previous committed milestone)
 
 The imported guard/failure symbols now have an adapter-owned, once-initialized
 64-bit global guard and native abort path. Orbis uses sceRandomGetRandomNumber;

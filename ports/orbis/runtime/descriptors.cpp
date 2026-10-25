@@ -1,0 +1,72 @@
+#include "providers.h"
+#include "error.h"
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <cstdarg>
+#include <cerrno>
+#include <cstdint>
+#include <climits>
+#include <cstdio>
+extern "C" int* cordial_guest_errno();
+namespace {
+static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8&&sizeof(size_t)==8,"Android descriptor scalar ABI");
+struct Error {
+    int saved=errno;
+    Error(){errno=0;}
+    ~Error(){errno=saved;}
+    template<class T>T finish(T r){if(r<0)*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);return r;}
+};
+int reject(int error){*cordial_guest_errno()=error;return -1;}
+int open_flags(int guest,int& native) {
+    // Android/Linux constants; never interpret them using Orbis O_* values.
+    constexpr int create=00000100,excl=00000200,noctty=00000400,trunc=00001000;
+    constexpr int append=00002000,nonblock=00004000,dsync=00010000;
+    constexpr int large=00100000,directory=00200000,nofollow=00400000,cloexec=02000000,sync=04000000;
+    constexpr int known=3|create|excl|noctty|trunc|append|nonblock|dsync|large|directory|nofollow|cloexec|sync;
+    if((guest&3)==3)return 22;
+    if(guest&~known)return 95;
+    static_assert(O_RDONLY==0&&O_WRONLY==1&&O_RDWR==2,"Android/native descriptor access modes");
+    native=guest&3;
+#define MAP(a,b) if(guest&a)native|=b;
+    MAP(create,O_CREAT) MAP(excl,O_EXCL) MAP(noctty,O_NOCTTY) MAP(trunc,O_TRUNC)
+    MAP(append,O_APPEND) MAP(nonblock,O_NONBLOCK) MAP(directory,O_DIRECTORY)
+    MAP(nofollow,O_NOFOLLOW) MAP(cloexec,O_CLOEXEC)
+    // A full sync is a stronger guarantee than data-only synchronization.
+    if(guest&(sync|dsync))native|=O_SYNC;
+#undef MAP
+    return 0;
+}
+int bridge_open(const char* path,int flags,...) {
+    int native=0;int invalid=open_flags(flags,native);if(invalid)return reject(invalid);
+    mode_t mode=0;
+    if(flags&00000100){va_list a;va_start(a,flags);mode=va_arg(a,unsigned int);va_end(a);}
+    Error e;return e.finish(::open(path,native,mode));
+}
+int bridge_access(const char* path,int mode){
+    static_assert(F_OK==0&&R_OK==4&&W_OK==2&&X_OK==1,"Android access modes");
+    if(mode&~7)return reject(22);
+    if(!path)return reject(14);
+    Error e;return e.finish(::access(path,mode));
+}
+int bridge_close(int fd){Error e;return e.finish(::close(fd));}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::read(fd,p,n));}
+ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::write(fd,p,n));}
+off_t bridge_lseek(int fd,off_t offset,int whence){if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
+ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);Error e;return e.finish(::pread(fd,p,n,at));}
+ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);Error e;return e.finish(::pwrite(fd,p,n,at));}
+int bridge_ftruncate(int fd,off_t length){if(length<0)return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
+int bridge_fsync(int fd){Error e;return e.finish(::fsync(fd));}
+int bridge_unlink(const char* path){Error e;return e.finish(::unlink(path));}
+int bridge_rename(const char* from,const char* to){Error e;return e.finish(::rename(from,to));}
+int bridge_mkdir(const char* path,mode_t mode){Error e;return e.finish(::mkdir(path,mode));}
+int bridge_rmdir(const char* path){Error e;return e.finish(::rmdir(path));}
+}
+namespace cordial {
+Symbols descriptor_symbols(){return {
+#define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
+    FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
+    FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
+#undef FD
+};}
+}

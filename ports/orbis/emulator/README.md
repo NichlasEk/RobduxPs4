@@ -1,0 +1,32 @@
+# File-descriptor verification emulator
+
+The original e3ce810 AppImage remains untouched. Its file backend was observed
+to lose read-only write errno, recursively remove nonempty directories via
+rmdir, and report successful unlink for missing files. These are not valid
+Android/Orbis POSIX results. The port tests retain EBADF, ENOTEMPTY and ENOENT;
+no compatibility success stubs are added to bypass them.
+
+fd-errors-e3ce810.patch is a separate GPL-2.0-or-later test-tool patch against
+shadPS4 e3ce810f3a653f43ac64ebab63023de281a4103a. It checks write access and
+propagates host write errors, uses atomic POSIX rmdir/unlink on POSIX hosts,
+maps host ENOTEMPTY to the Orbis error value,
+registers libkernel access and checks its requested mode using POSIX access,
+and removes recursive directory removal from the Windows branch. Linux is
+the validation target; Windows behavior is not verified. This patch does not
+fix unrelated emulator stubs or prove physical PS4 behavior.
+
+Apply it in a separate, complete checkout of that exact revision, initialize
+its submodules, and configure/build:
+
+    git apply /path/to/cordial/ports/orbis/emulator/fd-errors-e3ce810.patch
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DENABLE_DISCORD_RPC=OFF -DENABLE_UPDATER=OFF -DENABLE_TESTS=OFF
+    cmake --build build -j4
+
+The current local checkout is ignored build/emulator-fd-source; its build is
+build/emulator-fd-build. Sources/submodule commits were copied through separate
+Git clones from the existing local source, with missing upstream blobs recovered
+and checked against their exact Git SHA-1. Existing emulator repos are unchanged.
+Use the explicit --emulator path for every probe; never replace an accepted
+binary or relabel old reports as having used this test tool. Record binary and
+patch hashes together with test outcomes in verification.json once measured.
