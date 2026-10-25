@@ -67,19 +67,20 @@
       "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "2c439bfd5d8539783a645a37d443f503a57286ce723b0930ead6e0aa3684544d",
-      "bytes": 1926224
+      "sha256": "a40763dc326c2950334426391a50e314ec8b31123d15ee9e49d890132ce7ec04",
+      "bytes": 1942640
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
-      "sha256": "c5153be04b21442a40befef0ca2a77f9bacafec1bc174bb2241112ede56503cf",
-      "bytes": 23424
+      "sha256": "63b3cccba6a5c0740fd6d3f928374273b5573970dd2689bfc6ea8ae2b61183ce",
+      "bytes": 25168
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-2fx5c6u0/results.json",
     "build/orbis-loader/emulator-runs/run-0qgk9yj8/results.json",
-    "build/orbis-loader/emulator-runs/run-1gxvp3l6/results.json",
-    "build/orbis-loader/emulator-runs/run-v2hnyh5c/results.json"
+    "build/orbis-loader/emulator-runs/run-pdlmrkjw/results.json",
+    "build/orbis-loader/emulator-runs/run-e0zye5dd/results.json",
+    "build/orbis-loader/emulator-runs/run-zo3si2em/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -117,7 +118,11 @@
     "allocation_reclamation_measured": false,
     "concurrent_workers": 4,
     "update_rounds_per_worker": 1000,
-    "distinct_live_addresses": true
+    "distinct_live_addresses": true,
+    "stability_verified": false,
+    "intermittent_allocator_failure": "build/orbis-loader/emulator-runs/run-pdlmrkjw/results.json",
+    "unchanged_binary_retry_pass": "build/orbis-loader/emulator-runs/run-e0zye5dd/results.json",
+    "allocator_failure_resolved": false
   },
   "guest_mutex_checks": {
     "ndk_types": true,
@@ -225,10 +230,12 @@
       "frexpf",
       "modf",
       "modff",
-      "round"
+      "round",
+      "log",
+      "logf"
     ],
-    "client_import_name_matches": 46,
-    "client_missing_names": 530,
+    "client_import_name_matches": 49,
+    "client_missing_names": 527,
     "coverage_report": "build/roblox-input/provider-coverage.json",
     "name_coverage_is_runtime_compatibility": false,
     "ndk_libm_dependency_tested": true,
@@ -237,9 +244,21 @@
     "output_pointer_canaries": true,
     "unsupported_powl_unresolved": true,
     "long_double_abi_bridge": false,
-    "guest_errno_bridge": false,
+    "guest_errno_bridge": true,
     "floating_environment_verified": false,
     "negative_host_control": "build/providers-wrong-floor.log",
     "registered_for_roblox": false
+  },
+  "errno_checks": {
+    "initial_zero": true,
+    "stable_distinct_live_cells": 4,
+    "native_errno_preserved": true,
+    "log_logf_domain_errno": 33,
+    "log_logf_pole_errno": 34,
+    "success_nan_infinity_preserve_errno": true,
+    "allocation_reclamation_measured": false,
+    "negative_alias_control": "build/errno-native-alias.log",
+    "negative_log_control": "build/log-no-errno.log",
+    "general_libc_error_translation": false
   }
 }

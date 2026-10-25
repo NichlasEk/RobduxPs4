@@ -143,7 +143,7 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/errno.cpp ../runtime/math.cpp)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_guest_mutex PRIVATE CORDIAL_ORBIS=1)
 endif()

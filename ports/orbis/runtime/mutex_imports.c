@@ -46,3 +46,7 @@ int pthread_rwlockattr_destroy(void* a) { return 38; }
 int pthread_setname_np(unsigned long a, const char* b) { return 38; }
 int pthread_getname_np(unsigned long a, char* b, unsigned long c) { return 38; }
 int cordial_probe_long_name(unsigned long a) { return -1; }
+
+int* __errno(void) { return 0; }
+int cordial_probe_native_errno(int a) { return -1; }
+int cordial_probe_errno_sync(int a, void* b) { return -1; }

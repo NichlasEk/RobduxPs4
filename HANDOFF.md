@@ -54,7 +54,39 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Shared provider and first libm milestone (latest)
+## Guest errno and logarithm milestone (latest)
+
+- Added runtime/errno.cpp: __errno has a stable, initially zero cell per thread,
+  allocated via the existing once/key bridge and freed by its key destructor.
+  Access preserves native errno. Allocation/key setup failure aborts rather than
+  returning a shared cell or null pointer. Reclamation volume is not measured.
+- libc_symbols() combines pthread adapters with __errno. log/logf wrappers call
+  native math, preserve native errno, set Android EDOM=33 for negative input and
+  ERANGE=34 for either zero, and leave guest errno unchanged on valid/NaN input.
+  Floating exception flags/modes remain unverified; this is not a general errno
+  conversion layer for unimplemented libc calls.
+- Four concurrent NDK guest workers check distinct live cells, stable pointers,
+  initial zero, per-thread sentinels, native errno preservation, domain/pole
+  errors and successful/NaN/infinite input. Eight host tests pass in
+  build/errno-host-test.log. Native-errno alias and omitted-log-errno controls
+  fail with worker codes 10 and 13 (build/errno-native-alias.log,
+  build/log-no-errno.log).
+- Updated provider coverage: 49 matching client names, 527 missing of 576.
+  No Roblox code has run. The existing synthetic probe still owns private
+  callbacks; these are excluded from reusable provider tables.
+- IMPORTANT: the broad emulator run run-pdlmrkjw passed VM/JNI/loader/new errno
+  and pthread tests, but the unchanged TLS eboot crashed in allocator __bin_chunk.
+  Guest 0x50a6e4 minus module base 0x400000 resolves to 0x10a6e4, an allocator
+  integrity-check HLT; 0x50a82b is also __bin_chunk. The standalone retry
+  run-e0zye5dd passed. This is an unresolved intermittent failure, not a fix.
+  SDK __lock checks __libc+0xc (threads_minus_1), while probes create threads
+  directly via scePthreadCreate. INFERRED: native creation may bypass musl's
+  locking enablement; verify live state and controlled allocation contention
+  before changing private libc state. Sources inspected locally under build/
+  openorbis-libc.h and openorbis-pthread-create.c are upstream master snapshots,
+  not proof of the exact installed SDK revision. Do not claim stable TLS.
+
+## Shared provider and first libm milestone
 
 - Runtime/providers.cpp now supplies reusable pthread and math symbol tables;
   the existing guest probe uses these instead of a separate binding list.
@@ -72,7 +104,7 @@ output through those functions have **not** been validated.
   Subnormal/rounding-mode/exception-flag behaviour is not verified by this test.
 - provider-coverage.py queries the compiled host probe's --symbols output and
   compares it to preflight metadata without executing Roblox. Current report:
-  build/roblox-input/provider-coverage.json, 46 matching names and 530 missing
+  build/roblox-input/provider-coverage.json (at that milestone: 46 matching names and 530 missing)
   out of 576. This is name coverage, not complete semantics or startup readiness.
 - Eight host tests pass (build/providers-host-test.log). Wrong-floor negative
   control fails with FAIL math provider 1 (build/providers-wrong-floor.log).
@@ -279,7 +311,8 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
    now have NDK-guest tests. Detached state is deliberately refused; do not infer
    support from the presence of attr_setdetachstate in the synthetic provider.
 2. Extend the shared pthread/libm tables into full libc/libm/Android providers.
-   Next: guest errno and floating-environment semantics, then broader math/libc.
+   Next: resolve the allocator/TLS instability above, then broader errno and
+   floating-environment semantics before more math/libc.
    The inspected client needs
    576 symbols and ten libraries; none of the synthetic virtual libraries is a
    substitute for these. Preserve unresolved-symbol errors rather than success stubs.

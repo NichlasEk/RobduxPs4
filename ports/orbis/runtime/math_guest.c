@@ -34,3 +34,36 @@ int cordial_math_test(void) {
         !__builtin_isnan(modff(NAN, &f.integral)) || !__builtin_isnan(f.integral)) return 7;
     return 0;
 }
+
+// Native errno is deliberately disturbed through a test-only host callback.
+// The Android cell must remain independent, stable and private to each thread.
+#include <errno.h>
+extern int cordial_probe_native_errno(int);
+extern int cordial_probe_errno_sync(int, void*);
+int cordial_errno_worker(int id) {
+    int saved = cordial_probe_native_errno(1000 + id);
+    int* cell = __errno();
+    if (!cell || *cell != 0 || cordial_probe_native_errno(-1) != 1000 + id) return 10;
+    errno = 2000 + id;
+    if (cordial_probe_errno_sync(id, cell)) return 11;
+    // The barrier's sleep is a host operation; establish its errno baseline anew.
+    cordial_probe_native_errno(1000 + id);
+    if (__errno() != cell || errno != 2000 + id) return 12;
+    if (!__builtin_isnan(log(-1.0)) || errno != EDOM) return 13;
+    if (log(1.0) != 0 || errno != EDOM) return 14;
+    double pole = log(-0.0);
+    if (!__builtin_isinf(pole) || !__builtin_signbit(pole) || errno != ERANGE) return 15;
+    errno = 2000 + id;
+    if (!__builtin_isnan(log(NAN)) || errno != 2000 + id ||
+        !__builtin_isinf(log(INFINITY)) || errno != 2000 + id) return 16;
+    if (!__builtin_isnan(logf(-1.0f)) || errno != EDOM) return 17;
+    if (logf(1.0f) != 0 || errno != EDOM) return 18;
+    float fpole = logf(0.0f);
+    if (!__builtin_isinf(fpole) || !__builtin_signbit(fpole) || errno != ERANGE) return 19;
+    errno = 2000 + id;
+    if (!__builtin_isnan(logf(NAN)) || errno != 2000 + id ||
+        !__builtin_isinf(logf(INFINITY)) || errno != 2000 + id) return 20;
+    if (cordial_probe_native_errno(-1) != 1000 + id || __errno() != cell) return 21;
+    cordial_probe_native_errno(saved);
+    return 0;
+}

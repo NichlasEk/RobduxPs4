@@ -339,10 +339,35 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this matches 46 of 576 unique imports (39 pthread and
-seven math), with 530 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 49 of 576 unique imports (39 pthread,
+__errno and nine math), with 527 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
 No Roblox constructors or JNI_OnLoad have run. Metadata and local executable
 hashes identify the coverage inputs; the input ELF is not opened by this script.
+
+## Guest errno and log errors
+
+`runtime/errno.cpp` provides a stable zero-initialised cell for each thread using
+our existing once/key bridge, with a native thread-exit destructor. It preserves
+native errno on access, keeping guest writes separate from the SDK and loader.
+`libc_symbols()` combines this entry with the pthread table. Allocation/setup
+failure aborts because __errno cannot return a failure code or a shared cell.
+
+`log` and `logf` now wrap native math and explicitly report Android EDOM (33)
+for negative input and ERANGE (34) for zero, including negative zero. Native musl
+may report floating exceptions without setting errno, so passing through its
+errno alone would be insufficient. Valid inputs, NaN and positive infinity leave
+guest errno unchanged. The wrappers preserve native errno. Floating-environment
+flags/modes, subnormal behaviour and unrelated libc errno conversion remain work.
+
+The NDK fixture tests four concurrent first accesses with distinct live cells,
+stable pointers, separate sentinels, and log error/preservation behaviour. The
+native-cell alias control fails worker code 10; omitting log errno updates fails
+code 13. See build/errno-native-alias.log and build/log-no-errno.log.
+
+A wider emulator run also exposed an intermittent crash in the unchanged TLS
+probe (run-pdlmrkjw), resolving to an allocator integrity check in __bin_chunk.
+A retry passed (run-e0zye5dd); the fault remains unresolved. See HANDOFF.md for
+addresses and the hypothesis about native thread creation and musl locking.

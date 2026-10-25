@@ -5,6 +5,7 @@
 #include <atomic>
 #include <unistd.h>
 #include <ctime>
+#include <cerrno>
 #include <cstdint>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
@@ -44,6 +45,58 @@ static void pause_thread() {
     usleep(1000);
 #endif
 }
+static std::atomic<int> errno_ready{0};
+static void* errno_cells[4];
+static int (*errno_guest)(int);
+static int probe_native_errno(int value) {
+    int previous = errno;
+    if (value >= 0) errno = value;
+    return previous;
+}
+static int probe_errno_sync(int id, void* cell) {
+    errno_cells[id] = cell;
+    errno_ready.fetch_add(1);
+    for (int i = 0; i < 5000 && errno_ready.load() != 4; ++i) pause_thread();
+    if (errno_ready.load() != 4) return 1;
+    for (int i = 0; i < 4; ++i)
+        if (!errno_cells[i] || (i != id && errno_cells[i] == cell)) return 2;
+    return 0;
+}
+static void* errno_worker(void* id) {
+    int result = errno_guest(static_cast<int>(reinterpret_cast<uintptr_t>(id)));
+    return reinterpret_cast<void*>(static_cast<uintptr_t>(result));
+}
+static bool errno_test(void* guest, FILE* out) {
+    void* symbol = linker::dlsym(guest, "cordial_errno_worker");
+    std::memcpy(&errno_guest, &symbol, sizeof(errno_guest));
+    if (!errno_guest) return false;
+    pthread_t threads[4];
+    int count = 0;
+    for (; count < 4; ++count) {
+        void* id = reinterpret_cast<void*>(static_cast<uintptr_t>(count));
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadCreate(&threads[count], nullptr, errno_worker, id, "cordial-errno");
+#else
+        int error = pthread_create(&threads[count], nullptr, errno_worker, id);
+#endif
+        if (error) break;
+    }
+    bool passed = count == 4;
+    for (int i = 0; i < count; ++i) {
+        void* result = reinterpret_cast<void*>(1);
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadJoin(threads[i], &result);
+#else
+        int error = pthread_join(threads[i], &result);
+#endif
+        if (error || result) {
+            std::fprintf(out, "FAIL guest errno worker %d result=%lu join=%d\n", i,
+                         static_cast<unsigned long>(reinterpret_cast<uintptr_t>(result)), error);
+            passed = false;
+        }
+    }
+    return passed;
+}
 static void* worker(void*) {
     ready.fetch_add(1);
     while (!start.load()) pause_thread();
@@ -57,7 +110,7 @@ static int (*resolve(void* guest, const char* name))() {
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "--symbols") == 0) {
-        for (const auto& entry : cordial::pthread_symbols())
+        for (const auto& entry : cordial::libc_symbols())
             std::printf("libc.so\t%s\n", entry.first.c_str());
         for (const auto& entry : cordial::math_symbols())
             std::printf("libm.so\t%s\n", entry.first.c_str());
@@ -70,13 +123,17 @@ int main(int argc, char** argv) {
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     linker::init();
-    auto thread_symbols = cordial::pthread_symbols();
+    auto thread_symbols = cordial::libc_symbols();
     thread_symbols.emplace("cordial_probe_clock", reinterpret_cast<void*>(&probe_clock));
     thread_symbols.emplace("cordial_probe_long_name", reinterpret_cast<void*>(&probe_long_name));
+    thread_symbols.emplace("cordial_probe_native_errno", reinterpret_cast<void*>(&probe_native_errno));
+    thread_symbols.emplace("cordial_probe_errno_sync", reinterpret_cast<void*>(&probe_errno_sync));
     linker::load_library("libcordial_mutex.so", thread_symbols);
     linker::load_library("libm.so", cordial::math_symbols());
     void* guest = linker::dlopen(argc > 1 ? argv[1] : "/app0/libcordial_mutex_guest.so", 2);
     if (!guest) { std::fprintf(out, "FAIL load: %s\n", linker::dlerror()); return 1; }
+    if (!errno_test(guest, out)) return 1;
+    std::fprintf(out, "PASS guest errno isolation/native preservation/log domain and pole errors\n");
     auto math = resolve(guest, "cordial_math_test");
     int math_result = math ? math() : -1;
     if (math_result) { std::fprintf(out, "FAIL math provider %d\n", math_result); return 1; }
