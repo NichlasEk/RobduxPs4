@@ -181,6 +181,7 @@ static int scaling_tests(void) {
     return 0;
 }
 
+extern int cordial_trig_test(void);
 int cordial_errno_worker(int id) {
     int saved = cordial_probe_native_errno(1000 + id);
     int* cell = __errno();
@@ -209,6 +210,8 @@ int cordial_errno_worker(int id) {
     domain_result = domains_float();
     if (domain_result) return 100 + domain_result;
     domain_result = scaling_tests();
+    if (domain_result) return domain_result;
+    domain_result = cordial_trig_test();
     if (domain_result) return domain_result;
     domain_result = remainder_tests();
     if (domain_result) return domain_result;

@@ -640,5 +640,6 @@ Android guest-thread floating-point policy.
 The native [MediaCodec adapter](codec/README.md) supports H.264 byte buffers.
 The legacy stdio __sF adapter is now validated with API21/API26 guests; see
 [runtime/STDIO.md](runtime/STDIO.md). The [nonlocal-jump provider](runtime/JUMPS.md) now passes register/stack/mask
-tests, and the current client loader refuses atan. No client constructors or JNI_OnLoad ran, and there is no gameplay or
+tests. The [trigonometric adapters](runtime/TRIG.md) cover eighteen more imports;
+the current client loader refuses in6addr_any. No client constructors or JNI_OnLoad ran, and there is no gameplay or
 physical-PS4 result. Exact reports are in verification.json and HANDOFF.md.

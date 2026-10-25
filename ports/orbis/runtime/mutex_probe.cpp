@@ -95,6 +95,17 @@ static int scaling_control_test() {
     }
     _mm_setcsr(original);return failure;
 }
+static int trig_control_test() {
+    const unsigned original=_mm_getcsr();
+    const unsigned control=0x1f80u|0x8040u;
+    _mm_setcsr(control);
+    double invalid=cordial_guest_sin(__builtin_inf());
+    int result=0;
+    if(!__builtin_isnan(invalid)||!(_mm_getcsr()&1)||(_mm_getcsr()&~0x3fu)!=control)result=1;
+    float overflow=cordial_guest_coshf(1000);
+    if(!__builtin_isinf(overflow)||(_mm_getcsr()&0x29)!=0x29||(_mm_getcsr()&~0x3fu)!=control)result=2;
+    _mm_setcsr(original);return result;
+}
 static bool errno_test(void* guest, FILE* out) {
     void* symbol = linker::dlsym(guest, "cordial_errno_worker");
     std::memcpy(&errno_guest, &symbol, sizeof(errno_guest));
@@ -183,10 +194,13 @@ int main(int argc, char** argv) {
     int scaling_control=scaling_control_test();
     if(scaling_control){std::fprintf(out,"FAIL scaling MXCSR controls %d\n",scaling_control);return 1;}
     std::fprintf(out,"PASS scaling gradual underflow/four rounding modes/sticky flags/native controls\n");
+    int trig_control=trig_control_test();
+    if(trig_control){std::fprintf(out,"FAIL trig exception flags/native controls %d\n",trig_control);return 1;}
     if (!errno_test(guest, out)) return 1;
     std::fprintf(out, "PASS guest errno isolation/native preservation/log domain and pole errors\n");
     std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");
     std::fprintf(out, "PASS ldexp/ldexpf normals/subnormals/extreme exponents/signs/errno isolation\n");
+    std::fprintf(out,"PASS 18 trig/hyperbolic exports/reference values/quadrants/subnormal bits/paired canaries/errno\n");
     std::fprintf(out, "PASS fmod/remainder/remquo signs/ties/quotient bits/canaries/domain errors\n");
     auto math = resolve(guest, "cordial_math_test");
     int math_result = math ? math() : -1;

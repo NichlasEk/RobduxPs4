@@ -55,7 +55,27 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Android nonlocal jumps (latest)
+## Trigonometric and hyperbolic functions (latest)
+
+Eighteen imported functions now have real native implementations with Android
+ABI fixtures, independent high-precision reference values, quadrant/sign tests,
+subnormal bit checks and paired-output canaries. All new wrappers preserve errno
+and native FP controls while retaining exception flags. Four guest workers run
+the checks. See ports/orbis/runtime/TRIG.md for source revisions and limits.
+
+Client relocation now refuses **in6addr_any**, after passing the trig group.
+No constructors/JNI_OnLoad/gameplay ran. Native and host checks are recorded in
+verification.json; physical PS4 remains untested.
+
+Source review also exposes an older policy inconsistency: the log/inverse-domain/
+remainder wrappers inject EDOM/ERANGE, while the reviewed Android math sources do
+not and NDK r30 advertises MATH_ERREXCEPT. Prior tests prove the chosen wrapper
+behavior, not exact Android parity. Next: correct/audit that policy against
+pinned source, then implement the missing IPv6 address constant and continue
+the real-client dependency walk. General networking is not implied by an address
+constant, and general guest-thread floating-point policy remains outstanding.
+
+## Android nonlocal jumps (previous milestone)
 
 The shared jump provider implements setjmp/_setjmp/sigsetjmp and the three
 longjmp variants with an original x86-64 register boundary. Android's 88-byte

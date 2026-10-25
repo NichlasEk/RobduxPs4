@@ -85,3 +85,25 @@ extern "C" float cordial_guest_ldexpf(float value, int exponent) {
     const float result=::ldexpf(value,exponent);
     errno=saved;return result;
 }
+
+// Inspected Bionic implementations do not write errno, including infinity and
+// hyperbolic overflow cases. Keep native errno private and preserve FP flags.
+#define MATH_TRIG_UNARY(name,type) \
+extern "C" type cordial_guest_##name(type x) { \
+    const int saved=errno; GradualUnderflow gradual; \
+    const type value=::name(x); errno=saved; return value; \
+}
+#define MATH_TRIG_BINARY(name,type) \
+extern "C" type cordial_guest_##name(type y,type x) { \
+    const int saved=errno; GradualUnderflow gradual; \
+    const type value=::name(y,x); errno=saved; return value; \
+}
+#define MATH_TRIG_PAIR(name,type) \
+extern "C" void cordial_guest_##name(type x,type* sine,type* cosine) { \
+    const int saved=errno; GradualUnderflow gradual; \
+    ::name(x,sine,cosine); errno=saved; \
+}
+#include "math_trig.inc"
+#undef MATH_TRIG_UNARY
+#undef MATH_TRIG_BINARY
+#undef MATH_TRIG_PAIR
