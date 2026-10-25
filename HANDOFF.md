@@ -54,7 +54,28 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Guest once/key milestone (latest)
+## Guest thread creation milestone (latest)
+
+- runtime/thread.cpp adds joinable guest create/join/self/equal/exit and attribute
+  init/destroy/stack getters/setter/getattr_np. Host attribute objects stay outside
+  56-byte Bionic objects. error.h shares native-to-Android errno conversion.
+- The guest itself creates four custom-stack workers and one default-stack worker,
+  destroys creation attributes before release, reads back live stacks containing
+  local addresses, verifies identity/canaries, joins results and counts five key
+  destructors. One worker calls guest pthread_exit explicitly.
+- All eight host CTests pass in build/thread-final-host-test.log. The final eboot
+  passes twice: run-21ls42q1 and run-e7f3kz9l in build/orbis-loader/emulator-runs.
+- Earlier run-zfj2ry4c failed code 112 because the test required an exact stack
+  size. shadPS4 adds 128 KiB for HLE; later guest readback measures 131072 bytes
+  above the first request. The adapter always returns the real native allocation.
+- Negative host control build/thread-ignore-attributes.log deliberately creates
+  threads without their supplied attributes and fails code 11. No control code
+  is in the production adapter.
+- Detached attribute state returns ENOTSUP rather than claiming lifetime support.
+  The synthetic provider now registers 33 of the inspected client's 44 pthread
+  import names; this is not full semantic coverage or client integration.
+
+## Earlier guest once/key milestone
 
 - Added pthread_once and key create/delete/get/set to the synthetic provider.
   Once uses Bionic's four-byte control and acquire/release publication. Keys get
@@ -181,11 +202,10 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Implement guest thread creation/attributes/join/detach/self and unload
-   lifecycle. Mutex/condition/key/once bridges are tested with NDK guest code,
-   but all workers are still created by host-side test code. Keep this boundary
-   explicit; the bridges are only registered in their synthetic probe.
-   Do not forward the remaining interfaces based on matching size.
+1. Extend the remaining pthread surface: rwlocks, scheduling/name/signal APIs,
+   detach and unload lifecycle. Guest create/join/self/exit and stack attributes
+   now have NDK-guest tests. Detached state is deliberately refused; do not infer
+   support from the presence of attr_setdetachstate in the synthetic provider.
 2. Define explicit libc/libm/Android symbol providers. The inspected client needs
    576 symbols and ten libraries; none of the synthetic virtual libraries is a
    substitute for these. Preserve unresolved-symbol errors rather than success stubs.

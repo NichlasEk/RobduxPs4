@@ -54,7 +54,7 @@ patched overlays are created inside the build directory.
 | `jni_probe/eboot.bin` | Cordial's pinned libjnivm: strings, arrays, local references |
 | `linker/loader_probe/eboot.bin` | Bionic loader initialisation, symbols, missing-symbol errors, synthetic ELF |
 | `linker/libcordial_guest.so` | Own Android x86-64 ELF with RELR and an ELF constructor |
-| `linker/mutex_probe/eboot.bin` | Android NDK mutex types/errno/canaries and concurrent increments |
+| `linker/mutex_probe/eboot.bin` | Android NDK synchronisation, keys, guest-created threads and ABI checks |
 | `linker/tls_probe/eboot.bin` | Missing runtime/native TLS rejection, emulated TLS values/alignment, thread isolation and reload |
 | `linker/libcordial_tls_{emulated,native}.so` | Same C fixture compiled with explicit emulated/native TLS |
 
@@ -222,7 +222,40 @@ key value remains separate. Double deletion and use of a deleted key are refused
 The host negative control removes the destructor from native key creation and
 fails `FAIL key cleanup 1`; its files remain under build/keys-no-destructor*.
 
-These tests use host-created threads entering Android code. Guest pthread_create,
-thread attributes, join/detach/self and full guest thread lifecycle are the next
-boundary; no complete Android pthread implementation or Roblox integration is
-claimed. Every guest key is deleted and every worker joined before library unload.
+The earlier synchronisation/key phases use host-created workers. A later phase
+now creates workers entirely through guest pthread calls, as described below.
+Every guest key is deleted and every worker joined before library unload; no
+complete Android pthread implementation or Roblox integration is claimed.
+
+## Guest-created threads
+
+`runtime/thread.cpp` bridges joinable pthread_create/join/self/equal/exit and
+thread attribute init/destroy/setstacksize/getstacksize/getstack/setdetachstate,
+plus pthread_getattr_np. Native attribute objects live in a separate table;
+Bionic's 56-byte object is never passed to a host API. Opaque thread IDs retain
+their 64-bit native value so self/equal/join agree. Native error conversion is
+shared with synchronisation in `runtime/error.h`.
+
+The NDK guest creates four threads with increasing stack requests (512 KiB,
+768 KiB, 1 MiB, 1.25 MiB), and a fifth with default attributes. It destroys the
+creation attributes before releasing the workers, reads back each live stack,
+checks a local address lies inside it, verifies self/equal and attribute
+canaries, joins return values, and counts five key destructors. One worker uses
+pthread_exit rather than returning. Destroyed attributes and invalid stack sizes
+are refused. Detached state returns Android ENOTSUP; detached lifetime and DSO
+unload are not handled yet.
+
+Readback must expose the actual allocation, which can exceed the request. The
+pinned [shadPS4 thread implementation](https://github.com/shadps4-emu/shadPS4/blob/e3ce810f3a653f43ac64ebab63023de281a4103a/src/core/libraries/kernel/threads/pthread.cpp)
+adds 128 KiB for HLE; the guest measured 131,072 extra bytes. The original exact-
+size assertion failed with code 112; it was a test assumption, not a reason to
+alter returned sizes. The revised test requires sufficient stack space and
+increasing allocations. A host control ignoring creation attributes fails code
+11, showing that accepting extra space does not mask ignored attributes.
+
+Of the downloaded client's 44 pthread import names, 33 are now registered in
+this probe. Name coverage is not complete semantic support: detach state, for
+example, is explicitly refused. Still missing are attr_setschedparam, detach,
+getschedparam, setschedparam, setname_np, sigmask and the five rwlock entry points.
+All numbers refer to the inspected build and synthetic provider, not client
+execution on Orbis.

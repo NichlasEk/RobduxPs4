@@ -67,20 +67,20 @@
       "bytes": 3448
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "f84416a5997d1002079cf4c73714e1c6f6616707ec7d7e686478d5e71b084709",
-      "bytes": 1908512
+      "sha256": "df9a15b8b00ef5223bed2c8431bc73b62e8279d76cf90a3735784c88a0a66ab2",
+      "bytes": 1925600
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
-      "sha256": "feab2b2cd8badfa7857667113919c453517cab66a0fd70f27504cc0c85f309ff",
-      "bytes": 11368
+      "sha256": "5deb587401d6e10956378187e0d1f9041cf7b50969234415bc37e1510645c2a1",
+      "bytes": 15424
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-yy3l8ztt/results.json",
     "build/orbis-loader/emulator-runs/run-81lghp0x/results.json",
     "build/orbis-loader/emulator-runs/run-eg90mlbr/results.json",
-    "build/orbis-loader/emulator-runs/run-jo0mn269/results.json",
-    "build/orbis-loader/emulator-runs/run-oz7eesr3/results.json"
+    "build/orbis-loader/emulator-runs/run-21ls42q1/results.json",
+    "build/orbis-loader/emulator-runs/run-e7f3kz9l/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -156,8 +156,29 @@
     "key_delete_does_not_call_destructor": true,
     "stale_ids_rejected": true,
     "negative_host_destructor_control": "build/keys-no-destructor.log",
-    "guest_thread_creation": false,
+    "guest_thread_creation": true,
     "cancellation_supported": false,
+    "registered_for_roblox": false
+  },
+  "guest_thread_checks": {
+    "created_by_guest": 5,
+    "custom_stack_requests_bytes": [
+      524288,
+      786432,
+      1048576,
+      1310720
+    ],
+    "default_attribute_worker": true,
+    "attr_bytes": 56,
+    "attr_canaries": true,
+    "destroy_attributes_before_workers_run": true,
+    "stack_contains_local_address": true,
+    "self_equal_join": true,
+    "explicit_exit_worker": true,
+    "key_destructors": 5,
+    "detached_supported": false,
+    "emulator_first_stack_extra_bytes": 131072,
+    "negative_host_attribute_control": "build/thread-ignore-attributes.log",
     "registered_for_roblox": false
   }
 }

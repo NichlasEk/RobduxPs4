@@ -1,6 +1,8 @@
 // Bionic x86-64 guest objects are keys, never native pthread objects. Even
 // matching sizes hide different initialisers, mutex type numbers and errnos.
 #include <atomic>
+#include "error.h"
+using cordial::guest_error;
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
@@ -21,26 +23,7 @@ struct Guard {
     Guard() { while (registry.test_and_set(std::memory_order_acquire)) {} }
     ~Guard() { registry.clear(std::memory_order_release); }
 };
-int guest_error(int value, bool kernel = true) {
-    if (!value) return 0;
-#ifdef CORDIAL_ORBIS
-    if (kernel) {
-        const unsigned code = static_cast<unsigned>(value);
-        if ((code & 0xffff0000u) != 0x80020000u) return 5; // Unknown kernel error: EIO.
-        value = code & 0xffffu;
-    }
-#endif
-    switch (value) {
-        case EPERM: return 1;
-        case ENOMEM: return 12;
-        case EBUSY: return 16;
-        case EINVAL: return 22;
-        case EDEADLK: return 35;
-        case EAGAIN: return 11;
-        case ETIMEDOUT: return 110;
-        default: return 5;
-    }
-}
+
 int make(Entry* entry, int type) {
     const int native = type == 1 ? PTHREAD_MUTEX_RECURSIVE :
                        type == 2 ? PTHREAD_MUTEX_ERRORCHECK : PTHREAD_MUTEX_NORMAL;

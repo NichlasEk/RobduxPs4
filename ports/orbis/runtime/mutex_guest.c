@@ -151,3 +151,84 @@ int cordial_key_finish(void) {
         pthread_setspecific(key, (void*)(uintptr_t)1) != EINVAL || pthread_getspecific(key)) return 4;
     return 0;
 }
+
+_Static_assert(sizeof(pthread_attr_t) == 56, "Bionic thread attribute size");
+_Static_assert(sizeof(pthread_t) == 8, "Bionic thread ID size");
+static pthread_t parent_thread;
+static pthread_key_t creation_key;
+static int created_destructors, creation_go;
+struct Created { pthread_t thread; int index; size_t requested, observed; };
+static int stack_extra;
+static void created_destructor(void* value) {
+    if ((uintptr_t)value == 1) __atomic_add_fetch(&created_destructors, 1, __ATOMIC_RELAXED);
+}
+static void* created_worker(void* argument) {
+    struct Created* state = argument;
+    while (!__atomic_load_n(&creation_go, __ATOMIC_ACQUIRE)) {}
+    pthread_t self = pthread_self();
+    if (!pthread_equal(self, state->thread) || pthread_equal(self, parent_thread)) return (void*)(uintptr_t)1;
+    struct { uint64_t before; pthread_attr_t attr; uint64_t after; } observed;
+    observed.before = 0x11223344; observed.after = 0xaabbccdd;
+    if (pthread_getattr_np(self, &observed.attr)) return (void*)(uintptr_t)2;
+    void* base; size_t size;
+    volatile unsigned char local = 0;
+    if (pthread_attr_getstack(&observed.attr, &base, &size)) return (void*)(uintptr_t)11;
+    state->observed = size;
+    if (size < state->requested) return (void*)(uintptr_t)12;
+    if ((uintptr_t)&local < (uintptr_t)base) return (void*)(uintptr_t)13;
+    if ((uintptr_t)&local - (uintptr_t)base >= size) return (void*)(uintptr_t)14;
+    if (pthread_attr_destroy(&observed.attr) || observed.before != 0x11223344 || observed.after != 0xaabbccdd)
+        return (void*)(uintptr_t)4;
+    if (pthread_setspecific(creation_key, (void*)(uintptr_t)1)) return (void*)(uintptr_t)5;
+    void* result = (void*)(uintptr_t)(100 + state->index);
+    if (state->index == 3) pthread_exit(result);
+    return result;
+}
+int cordial_thread_creation(void) {
+    struct { uint64_t before; pthread_attr_t attr; uint64_t after; } configured;
+    configured.before = 0x24681357; configured.after = 0x13572468;
+    if (pthread_attr_init(&configured.attr)) return 1;
+    if (pthread_attr_setstacksize(&configured.attr, 1) != EINVAL ||
+        pthread_attr_setstacksize(&configured.attr, 524288)) return 2;
+    size_t size;
+    if (pthread_attr_getstacksize(&configured.attr, &size) || size != 524288) return 3;
+    if (pthread_attr_setdetachstate(&configured.attr, 2) != EINVAL ||
+        pthread_attr_setdetachstate(&configured.attr, PTHREAD_CREATE_DETACHED) != ENOTSUP ||
+        pthread_attr_setdetachstate(&configured.attr, PTHREAD_CREATE_JOINABLE)) return 4;
+    parent_thread = pthread_self();
+    if (pthread_key_create(&creation_key, created_destructor)) return 5;
+    struct Created workers[5];
+    for (int i = 0; i < 4; ++i) {
+        workers[i].index = i;
+        workers[i].requested = 524288 + (size_t)i * 262144;
+        workers[i].observed = 0;
+        if (pthread_attr_setstacksize(&configured.attr, workers[i].requested)) return 10;
+        if (pthread_create(&workers[i].thread, &configured.attr, created_worker, &workers[i])) return 6;
+    }
+    workers[4].index = 4;
+    workers[4].requested = 16384;
+    workers[4].observed = 0;
+    if (pthread_create(&workers[4].thread, 0, created_worker, &workers[4])) return 12;
+    // The attributes must have been copied before create returned.
+    if (pthread_attr_destroy(&configured.attr) || configured.before != 0x24681357 || configured.after != 0x13572468)
+        return 7;
+    if (pthread_attr_destroy(&configured.attr) != EINVAL ||
+        pthread_attr_setstacksize(&configured.attr, 524288) != EINVAL) return 13;
+    __atomic_store_n(&creation_go, 1, __ATOMIC_RELEASE);
+    int bad = 0;
+    for (int i = 0; i < 5; ++i) {
+        void* result = 0;
+        int error = pthread_join(workers[i].thread, &result);
+        if (error) bad = 1000 + error;
+        else if ((uintptr_t)result != (uintptr_t)(100 + i)) bad = 100 + (int)(uintptr_t)result;
+    }
+    stack_extra = (int)(workers[0].observed - workers[0].requested);
+    for (int i = 1; i < 4; ++i)
+        if (workers[i].observed <= workers[i-1].observed) bad = 11;
+    int cleanup = pthread_key_delete(creation_key);
+    if (bad) return bad;
+    if (created_destructors != 5 || cleanup) return 9;
+    return 0;
+}
+
+int cordial_thread_stack_extra(void) { return stack_extra; }

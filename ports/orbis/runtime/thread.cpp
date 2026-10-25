@@ -1,0 +1,174 @@
+// Guest pthread attributes are a different ABI even where sizeof is equal.
+// Keep native objects outside guest storage and translate only opaque thread IDs.
+#include "error.h"
+#include <atomic>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <pthread.h>
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#endif
+using cordial::guest_error;
+namespace {
+struct Attr { const void* guest; pthread_attr_t host; Attr* next; };
+Attr* attributes;
+std::atomic_flag registry = ATOMIC_FLAG_INIT;
+struct Guard {
+    Guard() { while (registry.test_and_set(std::memory_order_acquire)) {} }
+    ~Guard() { registry.clear(std::memory_order_release); }
+};
+Attr** find(const void* guest) {
+    Attr** link = &attributes;
+    while (*link && (*link)->guest != guest) link = &(*link)->next;
+    return link;
+}
+uint64_t guest_thread(pthread_t thread) {
+    static_assert(sizeof(thread) == sizeof(uint64_t), "x86-64 pthread ID");
+    uint64_t id;
+    std::memcpy(&id, &thread, sizeof(id));
+    return id;
+}
+pthread_t host_thread(uint64_t id) {
+    pthread_t thread;
+    std::memcpy(&thread, &id, sizeof(thread));
+    return thread;
+}
+int new_attr(void* guest, bool from_thread, uint64_t id = 0) {
+    if (!guest) return 22;
+    Guard guard;
+    if (*find(guest)) return 16;
+    auto* attr = static_cast<Attr*>(std::calloc(1, sizeof(Attr)));
+    if (!attr) return 12;
+// Orbis AttrGet fills an existing kernel handle; Linux getattr_np creates
+    // its output object. Initialisation must follow each host contract.
+#ifdef CORDIAL_ORBIS
+    int error = guest_error(scePthreadAttrInit(&attr->host));
+    if (!error && from_thread) {
+        error = guest_error(scePthreadAttrGet(host_thread(id), &attr->host));
+        if (error) scePthreadAttrDestroy(&attr->host);
+    }
+#else
+    int error = guest_error(from_thread ? pthread_getattr_np(host_thread(id), &attr->host)
+                                       : pthread_attr_init(&attr->host));
+#endif
+    if (error) { std::free(attr); return error; }
+    attr->guest = guest;
+    attr->next = attributes;
+    attributes = attr;
+    return 0;
+}
+}
+extern "C" {
+int cordial_guest_attr_init(void* guest) { return new_attr(guest, false); }
+int cordial_guest_getattr_np(uint64_t thread, void* guest) { return new_attr(guest, true, thread); }
+int cordial_guest_attr_destroy(void* guest) {
+    Guard guard;
+    Attr** link = find(guest);
+    if (!guest || !*link) return 22;
+    Attr* attr = *link;
+#ifdef CORDIAL_ORBIS
+    int error = guest_error(scePthreadAttrDestroy(&attr->host));
+#else
+    int error = guest_error(pthread_attr_destroy(&attr->host));
+#endif
+    if (error) return error;
+    *link = attr->next;
+    std::free(attr);
+    return 0;
+}
+int cordial_guest_attr_setstacksize(void* guest, size_t size) {
+    if (size < 16384) return 22;
+    Guard guard;
+    Attr* attr = *find(guest);
+    if (!guest || !attr) return 22;
+#ifdef CORDIAL_ORBIS
+    return guest_error(scePthreadAttrSetstacksize(&attr->host, size));
+#else
+    return guest_error(pthread_attr_setstacksize(&attr->host, size));
+#endif
+}
+int cordial_guest_attr_getstacksize(const void* guest, size_t* size) {
+    Guard guard;
+    Attr* attr = *find(guest);
+    if (!guest || !attr || !size) return 22;
+#ifdef CORDIAL_ORBIS
+    return guest_error(scePthreadAttrGetstacksize(&attr->host, size));
+#else
+    return guest_error(pthread_attr_getstacksize(&attr->host, size));
+#endif
+}
+int cordial_guest_attr_getstack(const void* guest, void** base, size_t* size) {
+    Guard guard;
+    Attr* attr = *find(guest);
+    if (!guest || !attr || !base || !size) return 22;
+#ifdef CORDIAL_ORBIS
+    return guest_error(scePthreadAttrGetstack(&attr->host, base, size));
+#else
+    return guest_error(pthread_attr_getstack(&attr->host, base, size));
+#endif
+}
+int cordial_guest_attr_setdetachstate(void* guest, int state) {
+    if (state != 0 && state != 1) return 22;
+    Guard guard;
+    Attr* attr = *find(guest);
+    if (!guest || !attr) return 22;
+    // Detached thread lifetime cannot yet be tied to a loaded guest DSO.
+    if (state == 1) return 95;
+#ifdef CORDIAL_ORBIS
+    return guest_error(scePthreadAttrSetdetachstate(&attr->host, PTHREAD_CREATE_JOINABLE));
+#else
+    return guest_error(pthread_attr_setdetachstate(&attr->host, PTHREAD_CREATE_JOINABLE));
+#endif
+}
+int cordial_guest_create(void* destination, const void* guest_attr, void* (*routine)(void*), void* argument) {
+    if (!destination || !routine) return 22;
+    pthread_t thread;
+    int error;
+    {
+        // Creation copies the attribute before the caller may destroy it.
+        Guard guard;
+        Attr* attr = guest_attr ? *find(guest_attr) : nullptr;
+        if (guest_attr && !attr) return 22;
+#ifdef CORDIAL_ORBIS
+        error = guest_error(scePthreadCreate(&thread, attr ? &attr->host : nullptr, routine, argument, "cordial-guest-thread"));
+#else
+        error = guest_error(pthread_create(&thread, attr ? &attr->host : nullptr, routine, argument));
+#endif
+    }
+    if (!error) {
+        const uint64_t id = guest_thread(thread);
+        std::memcpy(destination, &id, sizeof(id));
+    }
+    return error;
+}
+int cordial_guest_join(uint64_t id, void** result) {
+#ifdef CORDIAL_ORBIS
+    return guest_error(scePthreadJoin(host_thread(id), result));
+#else
+    return guest_error(pthread_join(host_thread(id), result));
+#endif
+}
+uint64_t cordial_guest_self() {
+#ifdef CORDIAL_ORBIS
+    return guest_thread(scePthreadSelf());
+#else
+    return guest_thread(pthread_self());
+#endif
+}
+int cordial_guest_equal(uint64_t left, uint64_t right) {
+#ifdef CORDIAL_ORBIS
+    return scePthreadEqual(host_thread(left), host_thread(right));
+#else
+    return pthread_equal(host_thread(left), host_thread(right));
+#endif
+}
+[[noreturn]] void cordial_guest_exit(void* result) {
+#ifdef CORDIAL_ORBIS
+    scePthreadExit(result);
+#else
+    pthread_exit(result);
+#endif
+    std::abort(); // A native pthread exit must not return into guest code.
+}
+}

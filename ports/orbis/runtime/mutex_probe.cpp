@@ -5,10 +5,23 @@
 #include <atomic>
 #include <unistd.h>
 #include <ctime>
+#include <cstdint>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
 extern "C" {
+int cordial_guest_attr_init(void*);
+int cordial_guest_attr_destroy(void*);
+int cordial_guest_attr_setstacksize(void*, size_t);
+int cordial_guest_attr_getstacksize(const void*, size_t*);
+int cordial_guest_attr_getstack(const void*, void**, size_t*);
+int cordial_guest_attr_setdetachstate(void*, int);
+int cordial_guest_getattr_np(uint64_t, void*);
+int cordial_guest_create(void*, const void*, void*(*)(void*), void*);
+int cordial_guest_join(uint64_t, void**);
+uint64_t cordial_guest_self();
+int cordial_guest_equal(uint64_t, uint64_t);
+void cordial_guest_exit(void*);
 int cordial_guest_key_create(void*, void(*)(void*));
 int cordial_guest_key_delete(int);
 int cordial_guest_setspecific(int, const void*);
@@ -80,6 +93,9 @@ int main(int argc, char** argv) {
         BIND(cond_init), BIND(cond_destroy), BIND(cond_wait), BIND(cond_signal), BIND(cond_broadcast),
         BIND(condattr_init), BIND(condattr_destroy), BIND(condattr_setclock), BIND(cond_timedwait),
         BIND(key_create), BIND(key_delete), BIND(setspecific), BIND(getspecific), BIND(once),
+        BIND(attr_init), BIND(attr_destroy), BIND(attr_setstacksize), BIND(attr_getstacksize),
+        BIND(attr_getstack), BIND(attr_setdetachstate), BIND(getattr_np), BIND(create), BIND(join),
+        BIND(self), BIND(equal), BIND(exit),
         {"cordial_probe_clock", reinterpret_cast<void*>(&probe_clock)}
 #undef BIND
     });
@@ -178,8 +194,16 @@ int main(int argc, char** argv) {
         if (error || value) { std::fprintf(out, "FAIL key worker %d\n", i); return 1; }
     }
     result = key_finish();
-    if (result || linker::dlclose(guest)) { std::fprintf(out, "FAIL key cleanup %d\n", result); return 1; }
+    if (result) { std::fprintf(out, "FAIL key cleanup %d\n", result); return 1; }
     std::fprintf(out, "PASS Bionic once/publication/key isolation/destructor rounds\n");
+    auto creation = resolve(guest, "cordial_thread_creation");
+    result = creation ? creation() : -1;
+    if (result) { std::fprintf(out, "FAIL guest thread creation %d\n", result); return 1; }
+    auto extra = resolve(guest, "cordial_thread_stack_extra");
+    if (!extra) return 1;
+    std::fprintf(out, "INFO first thread stack bytes above request: %d\n", extra());
+    if (linker::dlclose(guest)) return 1;
+    std::fprintf(out, "PASS guest thread create/attributes/stack/self/join/exit/destructors\n");
     if (out != stdout) std::fclose(out);
     return 0;
 }

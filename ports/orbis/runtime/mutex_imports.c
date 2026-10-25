@@ -22,3 +22,15 @@ int pthread_key_delete(int a) { return 38; }
 int pthread_setspecific(int a, const void* b) { return 38; }
 void* pthread_getspecific(int a) { return (void*)0; }
 int pthread_once(void* a, void(*b)(void)) { return 38; }
+int pthread_attr_init(void* a) { return 38; }
+int pthread_attr_destroy(void* a) { return 38; }
+int pthread_attr_setstacksize(void* a, unsigned long b) { return 38; }
+int pthread_attr_getstacksize(const void* a, void* b) { return 38; }
+int pthread_attr_getstack(const void* a, void* b, void* c) { return 38; }
+int pthread_attr_setdetachstate(void* a, int b) { return 38; }
+int pthread_getattr_np(unsigned long a, void* b) { return 38; }
+int pthread_create(void* a, const void* b, void*(*c)(void*), void* d) { return 38; }
+int pthread_join(unsigned long a, void** b) { return 38; }
+unsigned long pthread_self(void) { return 0; }
+int pthread_equal(unsigned long a, unsigned long b) { return 0; }
+void pthread_exit(void* a) { __builtin_trap(); }
