@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native lstat and SDK binding (latest increment)
+## Android C++ finalizers (latest increment)
+
+The libc provider now implements `__cxa_atexit` / `__cxa_finalize` with a separate
+DSO-aware callback registry. NDK CRT fixtures verify reverse-order destruction,
+reference-counted unload/reload, recursive and cross-thread callbacks, global
+finalization without duplicates, and native process exit with a guest library
+still loaded. The final marker is emitted by the exit checkpoint, after guest
+destructors run. See ports/orbis/runtime/FINALIZERS.md for boundaries and evidence.
+Verification: 26/26 host tests, 20 repeated host finalizer runs, 17 native emulator
+probes plus an identical-artifact finalizer repeat, Cargo release build and
+1885 passing Rust tests (38 ignored). All emulator groups were cleaned up.
+Exact reports and artifact hashes are in ports/orbis/verification.json `finalizers`.
+
+The real-client diagnostic now stops at `__register_atfork`, before constructors.
+Next investigate atfork registration, DSO cleanup and the native process model;
+do not add a no-op success provider. No Roblox login/gameplay or physical PS4
+verification exists.
+
+## Native lstat and SDK binding
 
 Android lstat now uses the guest-directory resolver and explicit stat conversion.
 Native calls reach libkernel's lstat through the 120-byte kernel layout. Compiled
@@ -31,7 +49,7 @@ which replaces lstat with stat fails. See ports/orbis/runtime/STAT.md and verifi
 `lstat` for details. Procfs metadata, general native readlink/symlink creation,
 non-host emulator backends and physical PS4 remain outside this verified scope.
 
-The real-client diagnostic now stops at `__cxa_finalize`, before constructors.
+At this earlier increment the real-client diagnostic stopped at `__cxa_finalize`, before constructors.
 Destructor registration/finalisation must respect library lifetime; do not insert
 a no-op finaliser to advance the guard. Roblox has not started or played.
 

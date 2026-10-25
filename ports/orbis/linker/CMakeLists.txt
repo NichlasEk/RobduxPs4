@@ -151,7 +151,7 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_loader_io)
 if(CORDIAL_ORBIS)
@@ -518,4 +518,40 @@ else()
   target_link_libraries(descriptors_probe PRIVATE Threads::Threads m)
   add_test(NAME android_descriptors COMMAND descriptors_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_descriptors_guest.so")
   add_test(NAME android_descriptors_readonly COMMAND descriptors_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_descriptors_guest.so" --readonly)
+endif()
+
+foreach(_variant IN ITEMS a b)
+  if(_variant STREQUAL "a")
+    set(_base 10)
+  else()
+    set(_base 20)
+  endif()
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_${_variant}.so"
+    COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+      -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -fno-exceptions -fno-rtti
+      -shared -nostdlib -DBASE=${_base}
+      -Wl,--gc-sections,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/crtbegin_so.o"
+      "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/finalizers_guest.cpp"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/crtend_so.o"
+      -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_${_variant}.so"
+    DEPENDS ../runtime/finalizers_guest.cpp VERBATIM)
+endforeach()
+add_custom_target(finalizers_guest ALL DEPENDS
+  "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_a.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_b.so")
+add_executable(finalizers_probe ../runtime/finalizers_probe.cpp)
+target_compile_definitions(finalizers_probe PRIVATE _GNU_SOURCE)
+add_dependencies(finalizers_probe finalizers_guest)
+target_link_libraries(finalizers_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(finalizers_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_compile_definitions(finalizers_probe PRIVATE CORDIAL_ORBIS=1)
+  target_link_libraries(finalizers_probe PRIVATE c++ c++abi m)
+  orbis_executable(finalizers_probe)
+else()
+  target_link_libraries(finalizers_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_cpp_finalizers COMMAND finalizers_probe
+    "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_a.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_b.so")
+  set_tests_properties(android_cpp_finalizers PROPERTIES TIMEOUT 20)
 endif()

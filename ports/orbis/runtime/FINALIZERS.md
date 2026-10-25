@@ -1,0 +1,72 @@
+# Android C++ finalizers
+
+The Orbis libc table exports `__cxa_atexit` and `__cxa_finalize` through
+`finalizers.cpp`. Guest callbacks live in a separate native-mutex-protected
+registry; they are not registered individually with the native C++ ABI.
+Finalization consumes the last matching entry before calling it outside the
+lock. A null DSO consumes all entries. Repeated calls do not repeat callbacks;
+callbacks may register new work, recursively finalize, or join another thread
+which finalizes. Concurrent finalizers consume each entry once, but callbacks
+may overlap; this is not a guarantee of serialized callback completion.
+
+Successful registration preserves guest errno. Allocation or native exit-hook
+registration failure reports Android ENOMEM; these failure paths have not been
+fault-injected. The wrappers preserve native errno, including around guest
+callbacks, without overwriting errno changes intentionally made by a callback.
+A null callback is accepted and skipped, as in Bionic.
+
+The first registration installs one native `atexit` hook. The registry is
+constructed before that hook is installed, so its own C++ destruction occurs
+after guest finalization. This covers the normal native process-exit path tested
+below; registrations from later native teardown after that hook has run are not
+a supported lifecycle. Guest thread-local destructors, atfork registration,
+concurrent unload while a callback is executing, quick exit and abnormal process
+termination are outside this verified scope. There is no new guest `exit`
+provider here. Bionic also flushes guest stdio during null-DSO finalization;
+this callback provider does not yet integrate that separate cleanup operation.
+
+## Evidence
+
+`finalizers_guest.cpp` is built twice with Android NDK r30 API 26's actual
+`crtbegin_so.o` / `crtend_so.o`. Compiler-generated static objects register their
+destructors and the CRT calls `__cxa_finalize(__dso_handle)` through DT_FINI_ARRAY
+on real loader `dlclose`. Unused CRT sections are garbage-collected; the fixture
+does not import `__register_atfork` or supply a fake implementation of it.
+
+The host CTest `android_cpp_finalizers` and Orbis `finalizers_probe` exercise:
+
+- Two libraries with distinct DSO handles, reverse registration order, repeated
+  finalization, reference-counted close, unload and reload.
+- Null-DSO global finalization followed by close without duplicate destructors.
+- Callback registration and recursive finalization, and a callback joining a
+  separate finalizing thread, detecting a lock held across the callback.
+- Two registering/finalizing threads with 64 independently counted callbacks.
+- Native/guest errno separation.
+- Returning from main with a guest library still loaded. The final PASS is
+  printed by an exit checkpoint only after the guest destructors actually run.
+  The emulator runner also requires explicit guest exit zero before cleanup.
+
+A host negative control deliberately removes the DSO filter and fails the manual
+fixture (`FAIL manual finalizers 38`). Restoring the implementation passes the
+full host suite. Current execution reports and exact hashes are recorded in
+`../verification.json`; emulator results are not physical-PS4 evidence.
+
+The official private client now stops at `__register_atfork` during relocation,
+before constructors. Do not turn that import into a success stub: its callback
+registration/unregistration and the port's process model need an explicit policy.
+The standalone fixtures are necessary because Cordial MCP cannot observe or
+exercise this pre-client Orbis loader/ABI stage.
+
+## Next import: atfork
+
+The vendored Bionic reference
+`third_party/mcpelauncher-linker/bionic/libc/bionic/pthread_atfork.cpp` stores
+prepare/parent/child pointers with a DSO handle. Registration returns an error
+number directly (ENOMEM), rather than -1 plus errno. Prepare handlers run in
+reverse order, parent and child handlers in registration order. Its
+`stdlib/atexit.c` removes matching registrations after non-null-DSO finalization.
+These are observable semantics to preserve when implementing the next import.
+The current Orbis provider has no guest fork/atfork provider. Before adding one,
+verify the native process model and build a separate fixture for registration,
+ordering, error returns, unload cleanup and the supported fork behavior. Do not
+mistake successfully storing callbacks for proof that PS4 can fork this process.

@@ -1,0 +1,71 @@
+#include <stdint.h>
+#include <errno.h>
+#include <pthread.h>
+extern "C" int __cxa_atexit(void (*)(void*),void*,void*);
+extern "C" void __cxa_finalize(void*);
+extern "C" void cordial_finalizer_event(int);
+#ifndef BASE
+#define BASE 10
+#endif
+struct Item {
+    int value;
+    explicit Item(int v):value(v){cordial_finalizer_event(100+v);}
+    ~Item(){cordial_finalizer_event(value);}
+};
+static Item first(BASE+1),second(BASE+2);
+static char one,two;
+static int calls[16],count,callback_error;
+static void track(void* arg){calls[count++]=static_cast<int>(reinterpret_cast<uintptr_t>(arg));}
+static void reenter(void*) {
+    track(reinterpret_cast<void*>(4));errno=91;
+    if(__cxa_atexit(track,reinterpret_cast<void*>(6),&one))callback_error=1;
+    __cxa_finalize(&one);
+    if(errno!=91)callback_error=2;
+}
+static void* finish_worker(void*){__cxa_finalize(&one);return nullptr;}
+static void cross_thread(void*) {
+    track(reinterpret_cast<void*>(9));pthread_t thread;
+    if(pthread_create(&thread,nullptr,finish_worker,nullptr)){callback_error=3;return;}
+    if(pthread_join(thread,nullptr))callback_error=4;
+}
+#define CHECK(x) do{if(!(x))return __LINE__;}while(0)
+extern "C" int cordial_finalizer_manual_test() {
+    count=0;callback_error=0;errno=77;
+    CHECK(__cxa_atexit(nullptr,nullptr,&one)==0&&errno==77);
+    CHECK(__cxa_atexit(track,reinterpret_cast<void*>(1),&one)==0&&errno==77);
+    CHECK(__cxa_atexit(track,reinterpret_cast<void*>(2),&two)==0);
+    CHECK(__cxa_atexit(track,reinterpret_cast<void*>(3),&one)==0);
+    __cxa_finalize(&one);CHECK(count==2&&calls[0]==3&&calls[1]==1&&errno==77);
+    __cxa_finalize(&one);CHECK(count==2);
+    __cxa_finalize(&two);CHECK(count==3&&calls[2]==2);
+    count=0;CHECK(__cxa_atexit(track,reinterpret_cast<void*>(5),&one)==0);
+    CHECK(__cxa_atexit(reenter,nullptr,&one)==0);
+    __cxa_finalize(&one);CHECK(count==3&&calls[0]==4&&calls[1]==6&&calls[2]==5&&!callback_error&&errno==91);
+    count=0;CHECK(__cxa_atexit(track,reinterpret_cast<void*>(7),&one)==0);
+    CHECK(__cxa_atexit(cross_thread,nullptr,&one)==0);
+    __cxa_finalize(&one);CHECK(count==2&&calls[0]==9&&calls[1]==7&&!callback_error);
+    return 0;
+}
+static unsigned hits[64],ready;
+static void hit(void* arg){__atomic_fetch_add(&hits[reinterpret_cast<uintptr_t>(arg)],1u,__ATOMIC_SEQ_CST);}
+static void* concurrent_worker(void* arg) {
+    uintptr_t base=reinterpret_cast<uintptr_t>(arg);errno=77;
+    for(uintptr_t i=0;i<32;i++)if(__cxa_atexit(hit,reinterpret_cast<void*>(base+i),&one))return reinterpret_cast<void*>(1);
+    __atomic_fetch_add(&ready,1u,__ATOMIC_RELEASE);
+    while(__atomic_load_n(&ready,__ATOMIC_ACQUIRE)!=2){}
+    __cxa_finalize(&one);
+    return errno==77?nullptr:reinterpret_cast<void*>(2);
+}
+extern "C" int cordial_finalizer_threads_test() {
+    ready=0;for(auto& n:hits)n=0;
+    pthread_t a,b;void *ra,*rb;
+    CHECK(pthread_create(&a,nullptr,concurrent_worker,nullptr)==0);
+    CHECK(pthread_create(&b,nullptr,concurrent_worker,reinterpret_cast<void*>(32))==0);
+    CHECK(pthread_join(a,&ra)==0&&pthread_join(b,&rb)==0&&!ra&&!rb);
+    __cxa_finalize(&one);
+    for(auto n:hits)CHECK(n==1);
+    return 0;
+}
+static void marker(void* arg){cordial_finalizer_event(static_cast<int>(reinterpret_cast<uintptr_t>(arg)));}
+extern "C" int cordial_finalizer_register_global(){return __cxa_atexit(marker,reinterpret_cast<void*>(90),nullptr);}
+extern "C" void cordial_finalizer_all(){__cxa_finalize(nullptr);}
