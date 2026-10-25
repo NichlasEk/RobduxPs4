@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android C++ finalizers (latest increment)
+## Atfork registration and fork failure (latest increment)
+
+Atfork callbacks now have real DSO-owned registration, ordered dispatch and
+selective cleanup after C++ finalization. The NDK fixtures exercise the CRT's
+hidden pthread_atfork wrapper and real fork import. Fork deliberately returns
+-1/Android ENOSYS with prepare/parent callbacks; no child process is created.
+Native process cloning remains unsupported. See ports/orbis/runtime/ATFORK.md.
+Host verification: 26/26 tests and 20 repeated finalizer/atfork runs; Cargo
+release build and 1885 passing Rust tests (38 ignored). Native reports and
+exact artifact hashes are tracked under `atfork` in ports/orbis/verification.json.
+All 17 affected native probes pass in shadPS4, including an identical-artifact
+finalizer/atfork repeat. Every emulator process group was cleaned up.
+
+The client diagnostic now stops at `ALooper_acquire`, before constructors.
+Next implement Android looper lifetime, wake/poll and descriptor readiness;
+no looper implementation exists yet in ports/orbis/runtime/android.cpp.
+Roblox has not started, logged in or played, and physical PS4 is unverified.
+
+## Android C++ finalizers
 
 The libc provider now implements `__cxa_atexit` / `__cxa_finalize` with a separate
 DSO-aware callback registry. NDK CRT fixtures verify reverse-order destruction,
@@ -26,9 +44,9 @@ probes plus an identical-artifact finalizer repeat, Cargo release build and
 1885 passing Rust tests (38 ignored). All emulator groups were cleaned up.
 Exact reports and artifact hashes are in ports/orbis/verification.json `finalizers`.
 
-The real-client diagnostic now stops at `__register_atfork`, before constructors.
-Next investigate atfork registration, DSO cleanup and the native process model;
-do not add a no-op success provider. No Roblox login/gameplay or physical PS4
+At that increment the real-client diagnostic stopped at `__register_atfork`.
+The subsequent atfork adapter above advances relocation but still refuses process
+cloning explicitly. No Roblox login/gameplay or physical PS4
 verification exists.
 
 ## Native lstat and SDK binding

@@ -6,6 +6,7 @@
 #include <mutex>
 #include <vector>
 #include <initializer_list>
+extern "C" int* cordial_guest_errno();
 static FILE* output;
 static std::mutex event_mutex;
 static std::vector<int> events;
@@ -24,6 +25,16 @@ static void exit_checkpoint(void*) {
     std::fprintf(output,"PASS Android C++ finalizers DSO/LIFO/reentry/threads/dlclose/reload/native exit\n");
     std::fflush(output);
 }
+static bool check_failed_fork(const cordial::Symbols& symbols,std::initializer_list<int> callbacks) {
+    auto before=events;
+    auto expected=before;expected.insert(expected.end(),callbacks.begin(),callbacks.end());
+    auto call=reinterpret_cast<int(*)()>(symbols.at("fork"));
+    *cordial_guest_errno()=77;errno=1234;
+    int result=call();
+    bool ok=result==-1&&*cordial_guest_errno()==38&&errno==1234&&events==expected;
+    if(ok)events=before;
+    return ok;
+}
 #define CHECK(x) do{if(!(x)){std::fprintf(output,"FAIL finalizers line %d\n",__LINE__);return 1;}}while(0)
 int main(int argc,char** argv) {
 #ifdef CORDIAL_ORBIS
@@ -40,6 +51,7 @@ int main(int argc,char** argv) {
     void* first=linker::dlopen(a,2);if(!first){std::fprintf(output,"FAIL C++ load %s\n",linker::dlerror());return 1;}
     void* retained=linker::dlopen(a,2);void* other=linker::dlopen(b,2);
     CHECK(retained&&other&&expect({111,112,121,122}));
+    CHECK(check_failed_fork(symbols,{320,310,410,420}));
     auto manual=reinterpret_cast<int(*)()>(linker::dlsym(first,"cordial_finalizer_manual_test"));
     auto threads=reinterpret_cast<int(*)()>(linker::dlsym(first,"cordial_finalizer_threads_test"));
     errno=1234;int result=manual?manual():-1;
@@ -48,9 +60,18 @@ int main(int argc,char** argv) {
     result=threads?threads():-1;
     if(result){std::fprintf(output,"FAIL concurrent finalizers %d\n",result);return 1;}
     CHECK(errno==1234&&expect({111,112,121,122}));
+    auto atfork_test=reinterpret_cast<int(*)()>(linker::dlsym(first,"cordial_atfork_test"));
+    errno=1234;result=atfork_test?atfork_test():-1;
+    if(result){std::fprintf(output,"FAIL atfork mutation test %d\n",result);return 1;}
+    CHECK(errno==1234&&expect({111,112,121,122,320,310,410,420,320,310,410,420,320,310,410,420}));
+    events.resize(4);
+
     CHECK(linker::dlclose(first)==0&&expect({111,112,121,122}));
+    CHECK(check_failed_fork(symbols,{320,310,410,420}));
     CHECK(linker::dlclose(retained)==0&&expect({111,112,121,122,12,11}));
+    CHECK(check_failed_fork(symbols,{320,420}));
     CHECK(linker::dlclose(other)==0&&expect({111,112,121,122,12,11,22,21}));
+    CHECK(check_failed_fork(symbols,{}));
     std::fprintf(output,"PASS NDK CRT constructors/DSO finalizers/refcounts and callback reentry\n");
     events.clear();first=linker::dlopen(a,2);other=linker::dlopen(b,2);
     CHECK(first&&other&&expect({111,112,121,122}));
@@ -59,8 +80,11 @@ int main(int argc,char** argv) {
     CHECK(global&&all&&global()==0);errno=1234;all();CHECK(errno==1234);
     CHECK(expect({111,112,121,122,90,22,21,12,11}));
     all();CHECK(expect({111,112,121,122,90,22,21,12,11}));
+    CHECK(check_failed_fork(symbols,{320,310,410,420}));
     CHECK(linker::dlclose(first)==0&&linker::dlclose(other)==0);
     CHECK(expect({111,112,121,122,90,22,21,12,11}));
+    CHECK(check_failed_fork(symbols,{}));
+    std::fprintf(output,"PASS atfork prepare/failed-fork/parent ordering, errno, DSO unload and reload; no child process\n");
     std::fprintf(output,"PASS null-DSO global finalization and no duplicate callbacks on dlclose\n");
     events.clear();
     auto add=reinterpret_cast<int(*)(void(*)(void*),void*,void*)>(symbols.at("__cxa_atexit"));

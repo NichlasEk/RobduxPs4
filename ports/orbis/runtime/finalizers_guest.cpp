@@ -1,6 +1,8 @@
 #include <stdint.h>
 #include <errno.h>
 #include <pthread.h>
+#include <unistd.h>
+extern "C" int __register_atfork(void (*)(),void (*)(),void (*)(),void*);
 extern "C" int __cxa_atexit(void (*)(void*),void*,void*);
 extern "C" void __cxa_finalize(void*);
 extern "C" void cordial_finalizer_event(int);
@@ -69,3 +71,44 @@ extern "C" int cordial_finalizer_threads_test() {
 static void marker(void* arg){cordial_finalizer_event(static_cast<int>(reinterpret_cast<uintptr_t>(arg)));}
 extern "C" int cordial_finalizer_register_global(){return __cxa_atexit(marker,reinterpret_cast<void*>(90),nullptr);}
 extern "C" void cordial_finalizer_all(){__cxa_finalize(nullptr);}
+
+// Use the NDK CRT's hidden pthread_atfork wrapper, which supplies this DSO's
+// actual __dso_handle to __register_atfork.
+static void prepare_fork(){cordial_finalizer_event(300+BASE);}
+static void parent_fork(){cordial_finalizer_event(errno==38?400+BASE:-2000);}
+static void child_fork(){cordial_finalizer_event(500+BASE);}
+struct ForkRegistration {
+    ForkRegistration(){
+        errno=77;
+        if(pthread_atfork(prepare_fork,parent_fork,child_fork)||errno!=77)
+            cordial_finalizer_event(-1000);
+    }
+};
+static ForkRegistration fork_registration;
+
+static bool added_late;
+static void late_prepare(){track(reinterpret_cast<void*>(1));}
+static void late_parent(){track(reinterpret_cast<void*>(2));}
+static void never_child(){track(reinterpret_cast<void*>(3));}
+static void mutating_prepare(){
+    track(reinterpret_cast<void*>(4));
+    if(!added_late){
+        added_late=true;
+        if(__register_atfork(late_prepare,late_parent,never_child,&one))callback_error=5;
+    }
+}
+static void mutating_parent(){
+    track(reinterpret_cast<void*>(5));if(errno!=38)callback_error=6;
+}
+extern "C" int cordial_atfork_test(){
+    count=0;callback_error=0;added_late=false;errno=77;
+    CHECK(__register_atfork(nullptr,nullptr,nullptr,&one)==0&&errno==77);
+    CHECK(__register_atfork(mutating_prepare,mutating_parent,never_child,&one)==0&&errno==77);
+    CHECK(fork()==-1&&errno==38&&!callback_error);
+    CHECK(count==2&&calls[0]==4&&calls[1]==5);
+    CHECK(fork()==-1&&errno==38&&!callback_error);
+    CHECK(count==6&&calls[2]==1&&calls[3]==4&&calls[4]==5&&calls[5]==2);
+    __cxa_finalize(&one);
+    CHECK(fork()==-1&&errno==38&&count==6);
+    return 0;
+}

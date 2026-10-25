@@ -19,7 +19,7 @@ The first registration installs one native `atexit` hook. The registry is
 constructed before that hook is installed, so its own C++ destruction occurs
 after guest finalization. This covers the normal native process-exit path tested
 below; registrations from later native teardown after that hook has run are not
-a supported lifecycle. Guest thread-local destructors, atfork registration,
+a supported lifecycle. Guest thread-local destructors,
 concurrent unload while a callback is executing, quick exit and abnormal process
 termination are outside this verified scope. There is no new guest `exit`
 provider here. Bionic also flushes guest stdio during null-DSO finalization;
@@ -51,13 +51,13 @@ fixture (`FAIL manual finalizers 38`). Restoring the implementation passes the
 full host suite. Current execution reports and exact hashes are recorded in
 `../verification.json`; emulator results are not physical-PS4 evidence.
 
-The official private client now stops at `__register_atfork` during relocation,
+At this increment the official private client stopped at `__register_atfork` during relocation,
 before constructors. Do not turn that import into a success stub: its callback
 registration/unregistration and the port's process model need an explicit policy.
 The standalone fixtures are necessary because Cordial MCP cannot observe or
 exercise this pre-client Orbis loader/ABI stage.
 
-## Next import: atfork
+## Atfork follow-up
 
 The vendored Bionic reference
 `third_party/mcpelauncher-linker/bionic/libc/bionic/pthread_atfork.cpp` stores
@@ -66,7 +66,8 @@ number directly (ENOMEM), rather than -1 plus errno. Prepare handlers run in
 reverse order, parent and child handlers in registration order. Its
 `stdlib/atexit.c` removes matching registrations after non-null-DSO finalization.
 These are observable semantics to preserve when implementing the next import.
-The current Orbis provider has no guest fork/atfork provider. Before adding one,
+The subsequent [atfork adapter](ATFORK.md) implements registration, DSO removal
+and a failed-fork path, but no successful process cloning. Before adding that,
 verify the native process model and build a separate fixture for registration,
 ordering, error returns, unload cleanup and the supported fork behavior. Do not
 mistake successfully storing callbacks for proof that PS4 can fork this process.
