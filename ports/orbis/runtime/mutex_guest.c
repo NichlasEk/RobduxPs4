@@ -113,3 +113,41 @@ int cordial_condition_timed(void) {
     }
     return 0;
 }
+
+_Static_assert(sizeof(pthread_once_t) == 4, "Bionic once size");
+_Static_assert(sizeof(pthread_key_t) == 4, "Bionic key size");
+static struct { uint32_t before; pthread_once_t value; uint32_t after; } once =
+    {0x13572468, PTHREAD_ONCE_INIT, 0x24681357};
+static pthread_key_t key;
+static int once_count, key_status, published;
+static int destructor_count, destructor_error;
+static void key_destructor(void* value) {
+    // Key values must already be cleared when the destructor starts. Re-arm
+    // once to exercise repeated destructor rounds and guest callback reentry.
+    if (pthread_getspecific(key)) __atomic_store_n(&destructor_error, 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&destructor_count, 1, __ATOMIC_RELAXED);
+    if ((uintptr_t)value == 1 && pthread_setspecific(key, (void*)(uintptr_t)2))
+        __atomic_store_n(&destructor_error, 1, __ATOMIC_RELAXED);
+}
+static void initialise_key(void) {
+    __atomic_add_fetch(&once_count, 1, __ATOMIC_RELAXED);
+    key_status = pthread_key_create(&key, key_destructor);
+    published = 0x1234;
+}
+int cordial_key_worker(void) {
+    for (int i = 0; i < 100; ++i) {
+        if (pthread_once(&once.value, initialise_key) || key_status || published != 0x1234) return 1;
+    }
+    if (pthread_getspecific(key)) return 2;
+    if (pthread_setspecific(key, (void*)(uintptr_t)1) || pthread_getspecific(key) != (void*)(uintptr_t)1) return 3;
+    return 0;
+}
+int cordial_key_finish(void) {
+    if (once_count != 1 || published != 0x1234 || destructor_count != 8 || destructor_error) return 1;
+    if (once.before != 0x13572468 || once.after != 0x24681357 || pthread_getspecific(key)) return 2;
+    if (pthread_setspecific(key, (void*)(uintptr_t)3) || pthread_key_delete(key)) return 3;
+    // Deleting a key does not call its destructor and stale IDs must be refused.
+    if (destructor_count != 8 || pthread_key_delete(key) != EINVAL ||
+        pthread_setspecific(key, (void*)(uintptr_t)1) != EINVAL || pthread_getspecific(key)) return 4;
+    return 0;
+}

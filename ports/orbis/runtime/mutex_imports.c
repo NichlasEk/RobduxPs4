@@ -17,3 +17,8 @@ int pthread_condattr_destroy(void* a) { return 38; }
 int pthread_condattr_setclock(void* a, int b) { return 38; }
 int pthread_cond_timedwait(void* a, void* b, const void* c) { return 38; }
 int cordial_probe_clock(int clock, void* result) { return 38; }
+int pthread_key_create(void* a, void(*b)(void*)) { return 38; }
+int pthread_key_delete(int a) { return 38; }
+int pthread_setspecific(int a, const void* b) { return 38; }
+void* pthread_getspecific(int a) { return (void*)0; }
+int pthread_once(void* a, void(*b)(void)) { return 38; }

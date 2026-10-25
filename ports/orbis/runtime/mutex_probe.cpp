@@ -9,6 +9,11 @@
 #include <orbis/libkernel.h>
 #endif
 extern "C" {
+int cordial_guest_key_create(void*, void(*)(void*));
+int cordial_guest_key_delete(int);
+int cordial_guest_setspecific(int, const void*);
+void* cordial_guest_getspecific(int);
+int cordial_guest_once(void*, void(*)());
 int cordial_guest_cond_timedwait(void*, void*, const void*);
 int cordial_guest_cond_init(void*, const void*);
 int cordial_guest_cond_destroy(void*);
@@ -74,6 +79,7 @@ int main(int argc, char** argv) {
         BIND(mutex_unlock), BIND(mutexattr_init), BIND(mutexattr_settype), BIND(mutexattr_destroy),
         BIND(cond_init), BIND(cond_destroy), BIND(cond_wait), BIND(cond_signal), BIND(cond_broadcast),
         BIND(condattr_init), BIND(condattr_destroy), BIND(condattr_setclock), BIND(cond_timedwait),
+        BIND(key_create), BIND(key_delete), BIND(setspecific), BIND(getspecific), BIND(once),
         {"cordial_probe_clock", reinterpret_cast<void*>(&probe_clock)}
 #undef BIND
     });
@@ -142,10 +148,38 @@ int main(int argc, char** argv) {
 #endif
         if (error || value) { std::fprintf(out, "FAIL condition worker\n"); return 1; }
     }
-    if (condition_finish() || linker::dlclose(guest)) {
+    if (condition_finish()) {
         std::fprintf(out, "FAIL condition cleanup\n"); return 1;
     }
     std::fprintf(out, "PASS Bionic condition wait/signal/broadcast/ownership/canaries\n");
+    increment = resolve(guest, "cordial_key_worker");
+    auto key_finish = resolve(guest, "cordial_key_finish");
+    if (!increment || !key_finish) { std::fprintf(out, "FAIL key symbols\n"); return 1; }
+    ready.store(0);
+    start.store(false);
+    for (int i = 0; i < 4; ++i) {
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadCreate(&threads[i], nullptr, worker, nullptr, "cordial-key");
+#else
+        int error = pthread_create(&threads[i], nullptr, worker, nullptr);
+#endif
+        if (error) { std::fprintf(out, "FAIL key thread creation\n"); return 1; }
+    }
+    for (int i = 0; i < 5000 && ready.load() != 4; ++i) pause_thread();
+    if (ready.load() != 4) { std::fprintf(out, "FAIL key worker readiness\n"); return 1; }
+    start.store(true);
+    for (int i = 0; i < 4; ++i) {
+        void* value = reinterpret_cast<void*>(1);
+#ifdef CORDIAL_ORBIS
+        int error = scePthreadJoin(threads[i], &value);
+#else
+        int error = pthread_join(threads[i], &value);
+#endif
+        if (error || value) { std::fprintf(out, "FAIL key worker %d\n", i); return 1; }
+    }
+    result = key_finish();
+    if (result || linker::dlclose(guest)) { std::fprintf(out, "FAIL key cleanup %d\n", result); return 1; }
+    std::fprintf(out, "PASS Bionic once/publication/key isolation/destructor rounds\n");
     if (out != stdout) std::fclose(out);
     return 0;
 }

@@ -54,7 +54,24 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Guest condition milestone (latest)
+## Guest once/key milestone (latest)
+
+- Added pthread_once and key create/delete/get/set to the synthetic provider.
+  Once uses Bionic's four-byte control and acquire/release publication. Keys get
+  separate guest IDs; native key handles never become guest key integers.
+- Four workers call once 100 times each, observe exactly one initialisation,
+  verify published data and thread-isolated values. Guest destructors check that
+  native exit clears the value, re-arm once and run eight times in total. Key
+  deletion does not invoke a destructor; stale IDs are refused.
+- Eight host CTests pass in build/keys-host-test.log. The final combined eboot
+  passes in run-jo0mn269 and run-oz7eesr3 under build/orbis-loader/emulator-runs.
+- A separate host build omitting the native destructor fails `FAIL key cleanup 1`
+  in build/keys-no-destructor.log. Production source was not changed for control.
+- Initialisers which throw/exit/cancel and unload of live guest keys are not
+  supported. Workers are still host-created; guest pthread_create and thread
+  attributes/lifecycle are the next required ABI boundary.
+
+## Earlier guest condition milestone
 
 - runtime/mutex.cpp now provides Bionic condition init/destroy/wait/timedwait,
   signal/broadcast and attribute init/destroy/setclock, sharing the actual host
@@ -164,9 +181,10 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Extend Bionic-to-Orbis pthread conversion beyond mutexes/conditions:
-   thread creation/attributes, keys/once, plus unload lifecycle. Guest mutex and
-   condition adapters are tested against NDK types but only registered in their probe.
+1. Implement guest thread creation/attributes/join/detach/self and unload
+   lifecycle. Mutex/condition/key/once bridges are tested with NDK guest code,
+   but all workers are still created by host-side test code. Keep this boundary
+   explicit; the bridges are only registered in their synthetic probe.
    Do not forward the remaining interfaces based on matching size.
 2. Define explicit libc/libm/Android symbol providers. The inspected client needs
    576 symbols and ten libraries; none of the synthetic virtual libraries is a

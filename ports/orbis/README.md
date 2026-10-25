@@ -169,7 +169,7 @@ python3 ports/orbis/run-emulator.py --probe loader_probe --loader-fixture androi
   --emulator /path/to/shadps4
 ```
 
-## Bionic mutex and condition adapter
+## Bionic pthread adapter
 
 `runtime/mutex.cpp` implements the private x86-64 Bionic mutex/attribute calls
 used by `mutex_probe`. Guest objects key a host-side table; no native pointer is
@@ -207,3 +207,22 @@ deadline. A host-only negative control deliberately used realtime for the
 monotonic condition and failed with `FAIL condition deadlines 6`; source and log
 are under ignored build/condition-wrong-clock*. No control code is shipped.
 Thread cancellation and arbitrary DSO-unload cleanup are not implemented.
+
+The probe also exports pthread_once and the four pthread key functions. Guest
+key IDs are separate from native key IDs, monotonically allocated and checked
+on use/deletion. Native thread exit invokes the guest destructor; deletion does
+not invoke it. The once bridge uses Bionic's four-byte 0/1/2 control with acquire/
+release publication and bounded sleeps while another caller initialises it.
+It does not support an initialiser that throws, exits or is cancelled.
+
+Four synchronised workers each call once 100 times, check published data, set
+independent key values, then exit. The guest destructor verifies its key was
+cleared, re-arms it once and runs again: eight destructor calls in total. Main's
+key value remains separate. Double deletion and use of a deleted key are refused.
+The host negative control removes the destructor from native key creation and
+fails `FAIL key cleanup 1`; its files remain under build/keys-no-destructor*.
+
+These tests use host-created threads entering Android code. Guest pthread_create,
+thread attributes, join/detach/self and full guest thread lifecycle are the next
+boundary; no complete Android pthread implementation or Roblox integration is
+claimed. Every guest key is deleted and every worker joined before library unload.

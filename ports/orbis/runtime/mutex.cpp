@@ -303,3 +303,96 @@ static int notify_condition(void* guest, bool all) {
 int cordial_guest_cond_signal(void* guest) { return notify_condition(guest, false); }
 int cordial_guest_cond_broadcast(void* guest) { return notify_condition(guest, true); }
 }
+
+namespace {
+struct Key { int32_t guest; pthread_key_t host; Key* next; };
+Key* keys;
+int64_t next_key = 1;
+Key** find_key(int32_t guest) {
+    Key** link = &keys;
+    while (*link && (*link)->guest != guest) link = &(*link)->next;
+    return link;
+}
+}
+extern "C" {
+int cordial_guest_key_create(void* destination, void (*destructor)(void*)) {
+    if (!destination) return 22;
+    Guard guard;
+    if (next_key > INT32_MAX) return 11;
+    auto* key = static_cast<Key*>(std::calloc(1, sizeof(Key)));
+    if (!key) return 12;
+#ifdef CORDIAL_ORBIS
+    int result = guest_error(scePthreadKeyCreate(&key->host, destructor));
+#else
+    int result = guest_error(pthread_key_create(&key->host, destructor));
+#endif
+    if (result) { std::free(key); return result; }
+    key->guest = static_cast<int32_t>(next_key++);
+    key->next = keys;
+    keys = key;
+    std::memcpy(destination, &key->guest, sizeof(key->guest));
+    return 0;
+}
+int cordial_guest_key_delete(int32_t guest) {
+    Guard guard;
+    Key** link = find_key(guest);
+    if (!*link) return 22;
+    Key* key = *link;
+#ifdef CORDIAL_ORBIS
+    int result = guest_error(scePthreadKeyDelete(key->host));
+#else
+    int result = guest_error(pthread_key_delete(key->host));
+#endif
+    if (result) return result;
+    *link = key->next;
+    std::free(key);
+    return 0;
+}
+int cordial_guest_setspecific(int32_t guest, const void* value) {
+    Guard guard;
+    Key* key = *find_key(guest);
+    if (!key) return 22;
+#ifdef CORDIAL_ORBIS
+    return guest_error(scePthreadSetspecific(key->host, value));
+#else
+    return guest_error(pthread_setspecific(key->host, value));
+#endif
+}
+void* cordial_guest_getspecific(int32_t guest) {
+    Guard guard;
+    Key* key = *find_key(guest);
+    if (!key) return nullptr;
+#ifdef CORDIAL_ORBIS
+    return scePthreadGetspecific(key->host);
+#else
+    return pthread_getspecific(key->host);
+#endif
+}
+int cordial_guest_once(void* control, void (*initialise)()) {
+    if (!control || !initialise || (reinterpret_cast<uintptr_t>(control) & 3)) return 22;
+    // The x86-64 Bionic control is a four-byte word (0=new, 1=busy, 2=done).
+    // Publish completion only after the guest callback's writes are visible.
+    auto* state = static_cast<int32_t*>(control);
+    for (;;) {
+        int32_t current = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+        if (current == 2) return 0;
+        if (current == 0) {
+            if (__atomic_compare_exchange_n(state, &current, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                initialise();
+                __atomic_store_n(state, 2, __ATOMIC_RELEASE);
+                return 0;
+            }
+        } else if (current != 1) {
+            return 22;
+        }
+        // There is no Linux futex on Orbis. Yield while another caller owns
+        // initialisation rather than making an unsupported syscall.
+#ifdef CORDIAL_ORBIS
+        sceKernelUsleep(50);
+#else
+        timespec pause{0, 50000};
+        nanosleep(&pause, nullptr);
+#endif
+    }
+}
+}

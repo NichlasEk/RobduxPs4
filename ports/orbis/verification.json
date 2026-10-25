@@ -67,20 +67,20 @@
       "bytes": 3448
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "f27836d93b6d171a865fc26bdd27f783b362b8854f59ea62df34d6d179da2bf7",
-      "bytes": 1908208
+      "sha256": "f84416a5997d1002079cf4c73714e1c6f6616707ec7d7e686478d5e71b084709",
+      "bytes": 1908512
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
-      "sha256": "785be4749239081084854271d765708031060b6295140fc9fce8388f550e1c50",
-      "bytes": 9320
+      "sha256": "feab2b2cd8badfa7857667113919c453517cab66a0fd70f27504cc0c85f309ff",
+      "bytes": 11368
     }
   },
   "emulator_reports": [
     "build/orbis-loader/emulator-runs/run-yy3l8ztt/results.json",
     "build/orbis-loader/emulator-runs/run-81lghp0x/results.json",
     "build/orbis-loader/emulator-runs/run-eg90mlbr/results.json",
-    "build/orbis-loader/emulator-runs/run-v64tdc7j/results.json",
-    "build/orbis-loader/emulator-runs/run-31rwnzrk/results.json"
+    "build/orbis-loader/emulator-runs/run-jo0mn269/results.json",
+    "build/orbis-loader/emulator-runs/run-oz7eesr3/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -140,6 +140,23 @@
     "guest_timeout_errno": 110,
     "native_monotonic_clock_id": 4,
     "negative_host_clock_control": "build/condition-wrong-clock.log",
+    "cancellation_supported": false,
+    "registered_for_roblox": false
+  },
+  "guest_key_once_checks": {
+    "workers": 4,
+    "once_calls_per_worker": 100,
+    "initialisations": 1,
+    "publication": true,
+    "once_canaries": true,
+    "key_isolation": true,
+    "guest_destructor_calls": 8,
+    "destructor_rearms_once": true,
+    "value_cleared_before_destructor": true,
+    "key_delete_does_not_call_destructor": true,
+    "stale_ids_rejected": true,
+    "negative_host_destructor_control": "build/keys-no-destructor.log",
+    "guest_thread_creation": false,
     "cancellation_supported": false,
     "registered_for_roblox": false
   }
