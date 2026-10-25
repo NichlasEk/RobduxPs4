@@ -42,7 +42,8 @@ if(CORDIAL_ORBIS)
   add_custom_target(cordial_native_libc DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libc-native-stat.a")
   target_sources(linker PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lock.cpp")
   target_compile_definitions(cordial_loader_io PRIVATE CORDIAL_ORBIS=1)
-  target_link_options(cordial_loader_io INTERFACE "LINKER:--wrap=lstat")
+  target_sources(cordial_loader_io PRIVATE stdio_write.c)
+  target_link_options(cordial_loader_io INTERFACE "LINKER:--wrap=lstat" "LINKER:--wrap=__stdio_write")
   target_link_libraries(linker PUBLIC cordial_loader_io)
   target_compile_definitions(linker PRIVATE CORDIAL_ORBIS=1)
   target_include_directories(linker PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -213,6 +214,12 @@ else()
 endif()
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_library(cordial_format STATIC ../runtime/format.cpp)
+target_compile_definitions(cordial_format PRIVATE _GNU_SOURCE)
+target_link_libraries(cordial_format PRIVATE cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_format PRIVATE CORDIAL_ORBIS=1)
+endif()
 add_library(cordial_android STATIC ../runtime/android.cpp ../runtime/looper.cpp ../runtime/surface.cpp)
 target_compile_definitions(cordial_android PRIVATE _GNU_SOURCE)
 target_include_directories(cordial_android PRIVATE "${_overlay}/core/libziparchive/include" "${_overlay}/core/base/include")
@@ -260,12 +267,14 @@ endif()
 target_link_libraries(client_probe PRIVATE cordial_android linker)
 
 add_library(cordial_log STATIC ../runtime/log.cpp)
+target_link_libraries(cordial_log PRIVATE cordial_format)
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so"
   COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
     -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
     -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/log_guest.c"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/liblog.so"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
     -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so"
   DEPENDS ../runtime/log_guest.c VERBATIM)
 add_custom_target(log_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_log_guest.so")
@@ -392,6 +401,7 @@ target_link_libraries(client_probe PRIVATE cordial_media)
 
 # Opaque stdio handles are tested separately before joining the client libc table.
 add_library(cordial_stdio STATIC ../runtime/stdio.cpp)
+target_link_libraries(cordial_stdio PRIVATE cordial_format)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_stdio PRIVATE CORDIAL_ORBIS=1)
 endif()
@@ -615,4 +625,35 @@ else()
   target_link_libraries(window_probe PRIVATE Threads::Threads m)
   add_test(NAME android_native_window COMMAND window_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_window_guest.so")
   set_tests_properties(android_native_window PROPERTIES TIMEOUT 20)
+endif()
+
+foreach(_format_api IN ITEMS 21 26)
+  if(_format_api EQUAL 21)
+    set(_format_name libcordial_format_legacy_guest.so)
+  else()
+    set(_format_name libcordial_format_guest.so)
+  endif()
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${_format_name}"
+    COMMAND "${CLANG}" --target=x86_64-linux-android${_format_api} "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+      -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+      -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+      "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/format_guest.c"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/${_format_api}/libc.so"
+      -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/${_format_name}"
+    DEPENDS ../runtime/format_guest.c VERBATIM)
+endforeach()
+add_custom_target(format_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_guest.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_legacy_guest.so")
+add_executable(format_probe ../runtime/format_probe.cpp)
+target_compile_definitions(format_probe PRIVATE _GNU_SOURCE)
+add_dependencies(format_probe format_guest)
+target_link_libraries(format_probe PRIVATE cordial_stdio linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(format_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(format_probe PRIVATE c++ c++abi m)
+  orbis_executable(format_probe)
+else()
+  target_link_libraries(format_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_formatted_output COMMAND format_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_guest.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_legacy_guest.so")
+  add_test(NAME android_format_fatal COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/format-test.py" "$<TARGET_FILE:format_probe>" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_guest.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_legacy_guest.so")
+  set_tests_properties(android_formatted_output android_format_fatal PROPERTIES TIMEOUT 20)
 endif()

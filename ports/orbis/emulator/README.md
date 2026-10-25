@@ -79,3 +79,12 @@ read/write filters or prove socket polling, concurrent descriptor close/reuse,
 guest SIGPIPE behavior, or physical PS4 behavior. See
 [LOOPER.md](../runtime/LOOPER.md) for the native and Android fixtures, independent
 controls and the prepatch executable retained locally for comparison.
+
+## SDK formatted-output import
+
+The cumulative patch registers POSIX writev's Z2aKdxzS4KE NID for libkernel and
+libScePosix, routing it to the existing vector-write implementation. The native
+SDK correction and its independent error checks are described in
+[FORMATTED.md](../runtime/FORMATTED.md). The pre-alias executable remains locally
+at build/emulator-fd-build/shadps4-before-writev-alias for a same-artifact control.
+This registration does not assert complete writev semantics for every device.

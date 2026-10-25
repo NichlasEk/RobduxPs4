@@ -69,6 +69,6 @@ int main(int argc,char** argv) {
     std::fprintf(out,"PASS host shared stdout binary readback\n");
 #endif
     std::fprintf(out,"PASS API21 __sF stride/API26 pointer identity/standard stream calls\n");
-    std::fprintf(out,"PASS Android stdio streams/data/seek/EOF/errors/descriptor ownership; formatted IO unavailable\n");
+    std::fprintf(out,"PASS Android stdio streams/data/seek/EOF/errors/descriptor ownership; formatted output tested separately\n");
     if(out!=stderr)std::fclose(out);return 0;
 }

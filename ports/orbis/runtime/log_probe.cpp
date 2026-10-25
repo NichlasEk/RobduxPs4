@@ -1,4 +1,5 @@
 #include "log.h"
+#include "providers.h"
 #include <mcpelauncher/linker.h>
 #include <atomic>
 #include <cstdio>
@@ -37,6 +38,7 @@ int main(int argc, char** argv) {
     if (fd < 0) return 1;
     cordial::android_log_descriptor(fd);
     linker::init();
+    linker::load_library("libc.so", cordial::libc_symbols());
     linker::load_library("liblog.so", cordial::log_symbols());
     void* guest = linker::dlopen(argc > 1 ? argv[1] : "/app0/libcordial_log_guest.so", 2);
     if (!guest) { std::fprintf(out, "FAIL log guest load: %s\n", linker::dlerror()); return 1; }

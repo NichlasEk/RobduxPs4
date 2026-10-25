@@ -1,6 +1,10 @@
 #include "providers.h"
 #include "error.h"
 #include "paths.h"
+#include "format.h"
+#include <cstdarg>
+#include <cstdlib>
+#include <climits>
 #include <cstdio>
 #include <sys/types.h>
 #include <cerrno>
@@ -12,6 +16,9 @@ namespace {
 // their storage is never interpreted as a native SDK FILE.
 struct alignas(8) LegacyFile { unsigned char opaque[152]; };
 static LegacyFile standard_streams[3]{};
+static FILE* guest_input=reinterpret_cast<FILE*>(&standard_streams[0]);
+static FILE* guest_output=reinterpret_cast<FILE*>(&standard_streams[1]);
+static FILE* guest_errors=reinterpret_cast<FILE*>(&standard_streams[2]);
 static_assert(sizeof(LegacyFile)==152 && alignof(LegacyFile)==8,"Bionic legacy stream identity ABI");
 FILE* native_stream(FILE* file) {
     if(file==reinterpret_cast<FILE*>(&standard_streams[0]))return stdin;
@@ -42,15 +49,7 @@ size_t bridge_fwrite(const void* p,size_t s,size_t n,FILE* f) {
     ErrnoScope error;
     f=native_stream(f);
     size_t result=::fwrite(p,s,n,f);
-#ifdef CORDIAL_ORBIS
-    // Audited SDK __towrite sets F_ERR but omits errno for F_NOWR. This private
-    // flag read is bound to the libc.a hash gate in orbis_executable; no guest
-    // FILE layout is accessed. Preserve native error reports when present.
-    if(s && result<n && !errno && ::ferror(f)) {
-        unsigned flags;std::memcpy(&flags,f,sizeof(flags));
-        errno=(flags&8) ? EBADF : EIO;
-    }
-#endif
+    cordial::complete_stream_error(f,s && result<n);
     return result;
 }
 STDIO(char*, fgets, (char* p,int n,FILE* f), (p,n,native_stream(f)))
@@ -59,7 +58,11 @@ STDIO(int, getc, (FILE* f), (native_stream(f)))
 STDIO(int, ungetc, (int c,FILE* f), (c,native_stream(f)))
 STDIO(int, fputc, (int c,FILE* f), (c,native_stream(f)))
 STDIO(int, fputs, (const char* s,FILE* f), (s,native_stream(f)))
-STDIO(int, puts, (const char* s), (s))
+int bridge_puts(const char* s){
+    ErrnoScope error;FILE* stream=native_stream(guest_output);
+    int result=::fputs(s,stream)<0?-1: ::fputc('\n',stream);
+    cordial::complete_stream_error(stream,result<0);return result;
+}
 STDIO(int, feof, (FILE* f), (native_stream(f)))
 STDIO(int, ferror, (FILE* f), (native_stream(f)))
 STDIO(int, fileno, (FILE* f), (native_stream(f)))
@@ -70,15 +73,38 @@ STDIO(off_t, ftello, (FILE* f), (native_stream(f)))
 STDIO(int, setvbuf, (FILE* f,char* buffer,int mode,size_t n), (native_stream(f),buffer,mode,n))
 #undef STDIO
 void bridge_clearerr(FILE* f) { ErrnoScope error; ::clearerr(native_stream(f)); }
+int bridge_vfprintf(FILE* f,const char* format,va_list a){return cordial::format_vfprintf(native_stream(f),format,a);}
+int bridge_vprintf(const char* format,va_list a){return cordial::format_vfprintf(native_stream(guest_output),format,a);}
+int bridge_vsnprintf(char* output,size_t size,const char* format,va_list a){return cordial::format_vsnprintf(output,size,format,a);}
+int bridge_vsprintf(char* output,const char* format,va_list a){return cordial::format_vsprintf(output,format,a);}
+int bridge_vasprintf(char** output,const char* format,va_list a){return cordial::format_vasprintf(output,format,a);}
+#define VARIADIC(name,signature,last,call) int bridge_##name signature {va_list a;va_start(a,last);int result=call;va_end(a);return result;}
+VARIADIC(fprintf,(FILE* f,const char* format,...),format,bridge_vfprintf(f,format,a))
+VARIADIC(printf,(const char* format,...),format,bridge_vprintf(format,a))
+VARIADIC(snprintf,(char* output,size_t size,const char* format,...),format,bridge_vsnprintf(output,size,format,a))
+VARIADIC(sprintf,(char* output,const char* format,...),format,bridge_vsprintf(output,format,a))
+VARIADIC(asprintf,(char** output,const char* format,...),format,bridge_vasprintf(output,format,a))
+int bridge___vsnprintf_chk(char* output,size_t size,int,size_t available,const char* format,va_list a){
+    if(size>available)std::abort();return bridge_vsnprintf(output,size,format,a);
+}
+int bridge___vsprintf_chk(char* output,int,size_t available,const char* format,va_list a){
+    // The native libc rejects huge snprintf sizes; unknown compiler capacity
+    // retains the ordinary sprintf contract. Known bounds always use snprintf.
+    if(available==static_cast<size_t>(-1))return bridge_vsprintf(output,format,a);
+    int result=bridge_vsnprintf(output,available,format,a);
+    if(result>=0&&static_cast<size_t>(result)>=available)std::abort();
+    return result;
+}
+VARIADIC(__snprintf_chk,(char* output,size_t size,int flags,size_t available,const char* format,...),format,bridge___vsnprintf_chk(output,size,flags,available,format,a))
+VARIADIC(__sprintf_chk,(char* output,int flags,size_t available,const char* format,...),format,bridge___vsprintf_chk(output,flags,available,format,a))
+#undef VARIADIC
+
 }
 namespace cordial {
 Symbols stdio_symbols() {
     // Export the address of each pointer slot, not the FILE object address.
-    static FILE* input=reinterpret_cast<FILE*>(&standard_streams[0]);
-    static FILE* output=reinterpret_cast<FILE*>(&standard_streams[1]);
-    static FILE* errors=reinterpret_cast<FILE*>(&standard_streams[2]);
     return {
-        {"stdin",&input},{"stdout",&output},{"stderr",&errors},
+        {"stdin",&guest_input},{"stdout",&guest_output},{"stderr",&guest_errors},
         {"__sF",standard_streams},
 #define STDIO_SYMBOL(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
 #include "stdio_symbols.inc"

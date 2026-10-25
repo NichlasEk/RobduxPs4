@@ -1,4 +1,5 @@
 #include "log.h"
+#include "format.h"
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -15,7 +16,7 @@ struct Guard {
 };
 int emit(int buffer, int priority, const char* tag, const char* message) {
     // One local stream preserves the Android buffer id and priority. Bound
-    // records to avoid allocation in diagnostics, including fatal paths.
+    // emitted records; format validation may allocate before reaching this sink.
     char record[4608];
     int n = std::snprintf(record, sizeof(record), "[%d:%d] %.128s: %.4095s\n",
                           buffer, priority, tag ? tag : "(no tag)", message ? message : "(null)");
@@ -38,7 +39,7 @@ int log_buf_write(int buffer, int priority, const char* tag, const char* message
 }
 int log_vprint(int priority, const char* tag, const char* format, va_list args) {
     char message[4096];
-    if (!format || std::vsnprintf(message, sizeof(message), format, args) < 0) return -1;
+    if (!format || cordial::format_vsnprintf(message, sizeof(message), format, args) < 0) return -1;
     return log_write(priority, tag, message);
 }
 int log_print(int priority, const char* tag, const char* format, ...) {
@@ -53,7 +54,7 @@ int log_print(int priority, const char* tag, const char* format, ...) {
     if (format) {
         va_list args;
         va_start(args, format);
-        int result = std::vsnprintf(message, sizeof(message), format, args);
+        int result = cordial::format_vsnprintf(message, sizeof(message), format, args);
         va_end(args);
         if (result < 0) std::snprintf(message, sizeof(message), "assertion message formatting failed");
     } else {

@@ -13,7 +13,35 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android native window, JNI Surface and EGL (latest increment)
+## Android formatted output (latest increment)
+
+The stdio provider now exports 14 printf-family/fortified functions through the
+existing opaque stream translation. A shared validator also protects Android
+logging from binary128/extended80 varargs mismatch. Unsupported long-double,
+wide and %m formats fail explicitly; scanning is still unavailable. See
+ports/orbis/runtime/FORMATTED.md for supported formats and exact limits.
+
+A hash-pinned local SDK __stdio_write wrapper fixes empty-vector stdout flushes
+and preserves real write errors. The independent emulator patch registers the
+missing POSIX writev NID with its existing implementation. Neither the installed
+SDK nor the sibling emulator was modified. Pre-callback and pre-alias controls
+fail; the latter uses the final native artifact. Native tests include independent
+empty-flush/closed-descriptor checks and two threaded writers with exact readback.
+
+Verification: 31 host tests, ten format repeats, six host fatal-format cases,
+21 native emulator probes plus an identical-artifact format repeat; Cargo release
+build and 1885 passing Rust tests (38 ignored). Exact reports and hashes are in
+verification.json `formatted_output`. Physical PS4 remains untested.
+
+The client diagnostic now refuses `remove` before constructors. Next implement
+file/directory removal using the existing guest path/errno policy, with actual
+file, directory, missing/non-empty path and symlink tests. Do not simply forward
+an unverified SDK stub. The installed SDK remove object only retries rmdir
+when unlink sets EISDIR (21); the current Orbis emulator returns BSD EPERM for
+directories. Resolve that distinction without following/removing symlink targets
+or hiding file permission errors. JNI_OnLoad, login/gameplay have not run.
+
+## Android native window, JNI Surface and EGL
 
 The Android provider now implements native-window ownership and geometry through
 an actual libjnivm android/view/Surface peer. fromSurface acquires a native
@@ -27,10 +55,8 @@ JNI-returned window. See ports/orbis/runtime/WINDOW.md and verification.json
 window/GPU repeat, Cargo release build and 1885 passing Rust tests (38 ignored).
 All emulator groups were cleaned up.
 
-The client diagnostic now stops at `fprintf`, before constructors. Next extend
-the existing guest stdio provider with verified formatted output through its
-opaque FILE ownership and Android/native varargs ABI. Client activity/Surface
-bootstrap, JNI_OnLoad, login/gameplay and physical PS4 remain unverified.
+At the window increment the client stopped at `fprintf`; formatted output above
+now resolves that import. Client activity/Surface bootstrap remains unverified.
 
 ## Android looper and native readiness
 

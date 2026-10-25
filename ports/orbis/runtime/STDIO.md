@@ -1,10 +1,10 @@
 # Bionic stdio boundary
 
-The new provider exports 22 non-formatting stdio functions and the three
-pointer-valued stdin/stdout/stderr data symbols, plus the legacy __sF array. It is merged into libc only by
-the real-client and stdio diagnostics; the existing base-provider inventory is
-unchanged. The compiled `stdio_probe --symbols` inventory has 26 exports, 25 of
-which match this client's imports. Names do not establish full compatibility.
+The provider exports 22 non-formatting and 14 formatted-output functions, three
+pointer-valued stdin/stdout/stderr symbols and the legacy __sF array. Real-client,
+stdio, descriptor and format diagnostics merge it into libc; the base-provider
+inventory is unchanged. The compiled `stdio_probe --symbols` inventory has 40
+exports. Names do not establish full compatibility.
 
 The current NDK keeps FILE opaque, including a 152-byte, 8-byte-aligned object
 for old x86-64 APIs. API21 headers calculate stdin/stdout/stderr as &__sF[0..2];
@@ -18,8 +18,9 @@ This supports public stream operations, not direct accesses to historical privat
 FILE fields or old inlined buffer manipulation. No synthetic buffer counters,
 lock layout or private flags are claimed. Seek offsets, long and size_t are
 asserted 64-bit. fdopen transfers descriptor ownership to the resulting stream.
-Formatted printing/scanning, wide stdio and fpos_t are not exported. In particular,
-Android binary128 long double must not be forwarded to Orbis extended80 varargs.
+Formatted output now validates formats before passing ordinary SysV arguments
+to native libc; see [FORMATTED.md](FORMATTED.md). Scanning, wide stdio and fpos_t
+remain unavailable. Android binary128 long double is explicitly rejected.
 
 Each wrapper preserves native errno and translates reported errors to the guest
 thread's Bionic errno cell. The pinned SDK's __towrite sets the stream error flag
@@ -28,7 +29,8 @@ measured as count 0, error flag 1, errno 0. The adapter supplies EBADF from the
 SDK's audited F_NOWR flag, or EIO for an otherwise unexplained write failure. This
 private native flag read is restricted to the existing audited libc.a hash gate;
 it is not an Android FILE-layout dependency. General stdio conformance, all error
-conditions and simultaneous operations on shared streams remain unverified.
+conditions remain unverified. The formatted-output fixture now tests two threads
+sharing a stream with independent exact record readback.
 
 ## Initialised data correction
 
