@@ -1,5 +1,6 @@
 #include <math.h>
 #include <cerrno>
+#include <xmmintrin.h>
 #include "math_abi.h"
 extern "C" int* cordial_guest_errno();
 
@@ -58,3 +59,29 @@ extern "C" type cordial_guest_##name(type numerator, type denominator, int* quot
 #include "math_remainders.inc"
 #undef MATH_BINARY
 #undef MATH_QUOTIENT
+
+namespace {
+// PS4 worker threads inherit DAZ/FTZ. Android's default arithmetic requires
+// gradual underflow for these operations. Preserve rounding and exception masks,
+// and merge the operation's sticky status flags when restoring native controls.
+struct GradualUnderflow {
+    unsigned saved;
+    GradualUnderflow():saved(_mm_getcsr()) { _mm_setcsr(saved & ~0x8040u); }
+    ~GradualUnderflow() { _mm_setcsr(saved | (_mm_getcsr() & 0x3fu)); }
+};
+}
+// Bionic builds ldexp in libc and aliases ldexpf to scalbnf in libm.
+// Neither changes Android errno. Host glibc can set native errno on range
+// errors, so keep the native value private as well. No long-double forwarding.
+extern "C" double cordial_guest_ldexp(double value, int exponent) {
+    const int saved=errno;
+    GradualUnderflow gradual;
+    const double result=::ldexp(value,exponent);
+    errno=saved;return result;
+}
+extern "C" float cordial_guest_ldexpf(float value, int exponent) {
+    const int saved=errno;
+    GradualUnderflow gradual;
+    const float result=::ldexpf(value,exponent);
+    errno=saved;return result;
+}

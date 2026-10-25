@@ -12,6 +12,8 @@
 #include <orbis/libkernel.h>
 #endif
 #include "providers.h"
+#include "math_abi.h"
+#include <xmmintrin.h>
 
 #ifdef CORDIAL_ORBIS
 extern "C" int native_probe_clock(int, timespec*) __asm__("sceKernelClockGettime");
@@ -66,6 +68,32 @@ static int probe_errno_sync(int id, void* cell) {
 static void* errno_worker(void* id) {
     int result = errno_guest(static_cast<int>(reinterpret_cast<uintptr_t>(id)));
     return reinterpret_cast<void*>(static_cast<uintptr_t>(result));
+}
+static int scaling_control_test() {
+    const unsigned original=_mm_getcsr();
+    int failure=0;
+    for(unsigned rounding:{0u,0x2000u,0x4000u,0x6000u}) {
+        const unsigned control=0x1f80u|0x8040u|rounding|1u;
+        _mm_setcsr(control);
+        double d=cordial_guest_ldexp(1.0,-1074);
+        float f=cordial_guest_ldexpf(1.0f,-149);
+        uint64_t db;uint32_t fb;
+        std::memcpy(&db,&d,8);std::memcpy(&fb,&f,4);
+        if(db!=1||fb!=1||(_mm_getcsr()&~0x3fu)!=(control&~0x3fu)||!(_mm_getcsr()&1))failure=1;
+        d=cordial_guest_ldexp(1.0,2048);
+        f=cordial_guest_ldexpf(1.0f,512);
+        std::memcpy(&db,&d,8);std::memcpy(&fb,&f,4);
+        const bool infinity=rounding==0||rounding==0x4000;
+        if(db!=(infinity?0x7ff0000000000000ULL:0x7fefffffffffffffULL)||
+           fb!=(infinity?0x7f800000u:0x7f7fffffu)||(_mm_getcsr()&0x29)!=0x29)failure=2;
+        d=cordial_guest_ldexp(-0x1p-1074,-1);
+        f=cordial_guest_ldexpf(-0x1p-149f,-1);
+        std::memcpy(&db,&d,8);std::memcpy(&fb,&f,4);
+        if(db!=(0x8000000000000000ULL+(rounding==0x2000))||
+           fb!=(0x80000000u+(rounding==0x2000))||(_mm_getcsr()&0x31)!=0x31||
+           (_mm_getcsr()&~0x3fu)!=(control&~0x3fu))failure=3;
+    }
+    _mm_setcsr(original);return failure;
 }
 static bool errno_test(void* guest, FILE* out) {
     void* symbol = linker::dlsym(guest, "cordial_errno_worker");
@@ -152,9 +180,13 @@ int main(int argc, char** argv) {
     int memory_result = memory ? memory() : -1;
     if (memory_result) { std::fprintf(out, "FAIL memory provider %d\n", memory_result); return 1; }
     std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks\n");
+    int scaling_control=scaling_control_test();
+    if(scaling_control){std::fprintf(out,"FAIL scaling MXCSR controls %d\n",scaling_control);return 1;}
+    std::fprintf(out,"PASS scaling gradual underflow/four rounding modes/sticky flags/native controls\n");
     if (!errno_test(guest, out)) return 1;
     std::fprintf(out, "PASS guest errno isolation/native preservation/log domain and pole errors\n");
     std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");
+    std::fprintf(out, "PASS ldexp/ldexpf normals/subnormals/extreme exponents/signs/errno isolation\n");
     std::fprintf(out, "PASS fmod/remainder/remquo signs/ties/quotient bits/canaries/domain errors\n");
     auto math = resolve(guest, "cordial_math_test");
     int math_result = math ? math() : -1;

@@ -55,7 +55,23 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Native H.264 MediaCodec (latest)
+## Android binary scaling (latest)
+
+ldexp (libc) and ldexpf (libm) now preserve Android/native errno and support
+normal/subnormal scaling, extreme exponents and signed special values. Native
+threads were observed with DAZ/FTZ enabled, which made minimum-subnormal inputs
+behave as zero. The two wrappers now temporarily request gradual underflow,
+retain rounding direction and restore controls with merged sticky flags. Native
+control tests cover four rounding modes. See runtime/SCALING.md under ports/orbis.
+General guest-thread floating-point entry policy is still outstanding.
+
+The client relocation now reaches **__sF**, Android's legacy standard-stream
+array, before any constructors. Current stdio accepts opaque native FILE pointers
+and API23+ stream pointer slots; it does not yet translate legacy FILE objects.
+Next: implement a validated legacy stream boundary using NDK bits/struct_file.h,
+not a pointer array pretending to be __sF. Physical PS4 and gameplay remain untested.
+
+## Native H.264 MediaCodec (previous milestone)
 
 The NDK byte-buffer MediaCodec adapter now passes host and native emulator tests:
 exact YUV/PTS for two original frames, EOS, format metadata, flush, stop/configure/

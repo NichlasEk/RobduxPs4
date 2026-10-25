@@ -1,5 +1,7 @@
 #pragma once
 extern "C" {
+double cordial_guest_ldexp(double, int);
+float cordial_guest_ldexpf(float, int);
 #define MATH_WRAPPER(name, type, domain) type cordial_guest_##name(type);
 #include "math_wrappers.inc"
 #undef MATH_WRAPPER

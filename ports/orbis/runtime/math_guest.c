@@ -160,6 +160,27 @@ static int remainder_tests(void) {
     return 0;
 }
 
+static uint64_t double_bits(double d) { union { double d; uint64_t u; } v={d};return v.u; }
+static uint32_t float_bits(float f) { union { float f; uint32_t u; } v={f};return v.u; }
+static int scaling_tests(void) {
+    errno=77;
+    if(ldexp(.75,4)!=12 || ldexpf(-.5f,-2)!=-.125f) return 240;
+    if(double_bits(ldexp(1.0,-1074))!=1 || float_bits(ldexpf(1.0f,-149))!=1) return 241;
+    if(ldexp(0x1p-1074,1074)!=1) return 242;
+    if(ldexpf(0x1p-149f,149)!=1) return 250;
+    if(ldexp(0x1.fffffffffffffp1023,0)!=0x1.fffffffffffffp1023 ||
+       ldexpf(0x1.fffffep127f,0)!=0x1.fffffep127f) return 243;
+    double d=ldexp(-1.0,2147483647);float f=ldexpf(-1.0f,2147483647);
+    if(!__builtin_isinf(d)||!__builtin_signbit(d)||!__builtin_isinf(f)||!__builtin_signbit(f))return 244;
+    d=ldexp(-1.0,(-2147483647-1));f=ldexpf(-1.0f,(-2147483647-1));
+    if(double_bits(d)!=0x8000000000000000ULL || float_bits(f)!=0x80000000u)return 245;
+    if(!__builtin_signbit(ldexp(-0.0,2147483647))||!__builtin_signbit(ldexpf(-0.0f,2147483647)))return 246;
+    if(!__builtin_isinf(ldexp(INFINITY,-2147483647))||!__builtin_isinf(ldexpf(INFINITY,-2147483647)))return 247;
+    if(!__builtin_isnan(ldexp(NAN,42))||!__builtin_isnan(ldexpf(NAN,42)))return 248;
+    if(errno!=77)return 249;
+    return 0;
+}
+
 int cordial_errno_worker(int id) {
     int saved = cordial_probe_native_errno(1000 + id);
     int* cell = __errno();
@@ -187,6 +208,8 @@ int cordial_errno_worker(int id) {
     if (domain_result) return domain_result;
     domain_result = domains_float();
     if (domain_result) return 100 + domain_result;
+    domain_result = scaling_tests();
+    if (domain_result) return domain_result;
     domain_result = remainder_tests();
     if (domain_result) return domain_result;
     if (cordial_probe_native_errno(-1) != 1000 + id || __errno() != cell) return 21;

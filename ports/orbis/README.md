@@ -627,3 +627,17 @@ The MediaFormat provider now also exports the ten key data symbols imported by
 this APK. NDK tests check their exact Android strings and metadata roundtrips;
 a wrong-key control fails. See [runtime/MEDIA-KEYS.md](runtime/MEDIA-KEYS.md).
 Codec functions remain absent; the current client refusal is AMediaCodec_delete.
+
+
+## Binary scaling and current relocation stop
+
+The providers now export Android's libc ldexp and libm ldexpf separately. Native
+scaling checks cover gradual underflow, four rounding modes, sticky flags and
+restored controls; NDK worker tests cover values and errno isolation. See
+[runtime/SCALING.md](runtime/SCALING.md). This does not establish a general
+Android guest-thread floating-point policy.
+
+The native [MediaCodec adapter](codec/README.md) supports H.264 byte buffers.
+The current client loader reaches the legacy stdio data symbol __sF and refuses
+it. No client constructors or JNI_OnLoad ran, and there is no gameplay or
+physical-PS4 result. Exact reports are in verification.json and HANDOFF.md.

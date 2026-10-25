@@ -20,6 +20,7 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+    symbols.emplace("ldexp", reinterpret_cast<void*>(&cordial_guest_ldexp));
     symbols.emplace("__errno", reinterpret_cast<void*>(&cordial_guest_errno));
 #define LIBC_SYMBOL(name, type) symbols.emplace(#name, reinterpret_cast<void*>(static_cast<type>(&::name)));
 #include "memory_symbols.inc"
@@ -36,6 +37,7 @@ Symbols math_symbols() {
     // Other functions need individual errno/fenv handling; Android x86-64 long
     // double is binary128 and must never be forwarded to Orbis extended80.
     return {
+        {"ldexpf", reinterpret_cast<void*>(&cordial_guest_ldexpf)},
 #define MATH_WRAPPER(name, type, domain) {#name, reinterpret_cast<void*>(&cordial_guest_##name)},
 #include "math_wrappers.inc"
 #undef MATH_WRAPPER
