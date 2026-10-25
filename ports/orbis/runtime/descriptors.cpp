@@ -143,6 +143,25 @@ ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)retu
 ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);Error e;return e.finish(::pwrite(fd,p,n,at));}
 int bridge_ftruncate(int fd,off_t length){if(length<0)return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
 int bridge_fsync(int fd){Error e;return e.finish(::fsync(fd));}
+ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
+    if(!size||size>SSIZE_MAX)return reject(22);
+    if(!buffer)return reject(14);
+    Error error;std::string absolute;
+    if(!cordial::guest_path(path,absolute))return error.finish(-1);
+#ifdef CORDIAL_ORBIS
+    if(absolute=="/proc/self/exe") {
+        // The application contract matches the Bionic loader's executable path.
+        // This is an explicit virtual proc entry, not native symlink support.
+        constexpr char executable[]="/app0/eboot.bin";
+        struct stat info{};
+        if(cordial_loader_stat(executable,&info)<0)return error.finish(-1);
+        if(!S_ISREG(info.st_mode))return reject(5);
+        size_t count=size<sizeof(executable)-1?size:sizeof(executable)-1;
+        std::memcpy(buffer,executable,count);return static_cast<ssize_t>(count);
+    }
+#endif
+    return error.finish(::readlink(absolute.c_str(),buffer,size));
+}
 int bridge_unlink(const char* path){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::unlink(p.c_str()));}
 int bridge_rename(const char* from,const char* to){Error e;std::string a,b;if(!cordial::guest_path(from,a)||!cordial::guest_path(to,b))return e.finish(-1);return e.finish(::rename(a.c_str(),b.c_str()));}
 int bridge_mkdir(const char* path,mode_t mode){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::mkdir(p.c_str(),mode));}
@@ -152,7 +171,7 @@ namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
     FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
-    FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
+    FD(readlink) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}
 }

@@ -307,3 +307,34 @@ int cordial_protect_failure_test(void) {
     p[0]=42;CHECK(p[0]==42); // Failed native mprotect may already have changed this page.
     CHECK(munmap(p,page)==0&&munmap(p+2*page,page)==0);return 0;
 }
+
+int cordial_readlink_test(const char* executable,const char* alias,int native_unavailable) {
+    size_t length=strlen(executable);
+    struct {unsigned char before;char text[4096];unsigned char after;} buffer;
+    memset(&buffer,0x5a,sizeof(buffer));
+    CHECK(length>0&&length<sizeof(buffer.text));
+    errno=77;CHECK(readlink("/proc/self/exe",buffer.text,sizeof(buffer.text))==(ssize_t)length&&errno==77);
+    CHECK(!memcmp(buffer.text,executable,length));
+    for(size_t i=length;i<sizeof(buffer.text);i++)CHECK(buffer.text[i]==0x5a);
+    CHECK(buffer.before==0x5a&&buffer.after==0x5a);
+    struct stat file;CHECK(stat(executable,&file)==0&&S_ISREG(file.st_mode)&&file.st_size>0);
+    memset(buffer.text,0x5a,sizeof(buffer.text));
+    CHECK(readlink("/proc/self/exe",buffer.text,1)==1&&buffer.text[0]==executable[0]&&buffer.text[1]==0x5a&&errno==77);
+    CHECK(readlink("/proc/self/exe",buffer.text,length)==(ssize_t)length&&buffer.text[length]==0x5a);
+    memset(buffer.text,0x5a,sizeof(buffer.text));
+    errno=0;CHECK(readlink("/proc/self/exe",buffer.text,0)==-1&&errno==EINVAL);
+    errno=0;CHECK(readlink("/proc/self/exe",buffer.text,SIZE_MAX)==-1&&errno==EINVAL);
+    errno=0;CHECK(readlink("/proc/self/exe",0,16)==-1&&errno==EFAULT);
+    errno=0;CHECK(readlink(0,buffer.text,16)==-1&&errno==EFAULT);
+    errno=0;CHECK(readlink("absent-readlink",buffer.text,sizeof(buffer.text))==-1&&errno==(native_unavailable?ENOSYS:ENOENT));
+    errno=0;CHECK(readlink(executable,buffer.text,sizeof(buffer.text))==-1&&errno==(native_unavailable?ENOSYS:EINVAL));
+    for(size_t i=0;i<sizeof(buffer.text);i++)CHECK(buffer.text[i]==0x5a);
+    if(!native_unavailable){
+        const char* target="missing/../target with space";size_t n=strlen(target);
+        errno=77;CHECK(readlink("readlink-alias",buffer.text,sizeof(buffer.text))==(ssize_t)n&&errno==77);
+        CHECK(!memcmp(buffer.text,target,n)&&buffer.text[n]==0x5a);
+        memset(buffer.text,0x5a,sizeof(buffer.text));
+        CHECK(readlink(alias,buffer.text,3)==3&&!memcmp(buffer.text,target,3)&&buffer.text[3]==0x5a&&errno==77);
+    }
+    CHECK(buffer.before==0x5a&&buffer.after==0x5a);return 0;
+}

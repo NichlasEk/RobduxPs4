@@ -126,6 +126,26 @@ int main(int argc,char** argv) {
         if(!result)std::fprintf(out,"PASS host failed partial mprotect restores tracked permissions\n");
     }
 #endif
+    if(!result){
+        auto links=reinterpret_cast<int(*)(const char*,const char*,int)>(linker::dlsym(guest,"cordial_readlink_test"));
+        const auto alias=root+"/readlink-alias";
+#ifdef CORDIAL_ORBIS
+        const std::string executable="/app0/eboot.bin";
+        constexpr int unavailable=1;
+#else
+        char executable_buffer[4096];ssize_t count=::readlink("/proc/self/exe",executable_buffer,sizeof(executable_buffer));
+        if(count<=0||count>=static_cast<ssize_t>(sizeof(executable_buffer)))return 1;
+        const std::string executable(executable_buffer,count);
+        constexpr int unavailable=0;
+        if(::symlink("missing/../target with space",alias.c_str()))return 1;
+#endif
+        errno=1234;result=links?links(executable.c_str(),alias.c_str(),unavailable):-13;
+        if(errno!=1234)result=-2;
+#ifndef CORDIAL_ORBIS
+        ::unlink(alias.c_str());
+#endif
+        if(!result)std::fprintf(out,unavailable?"PASS Android virtual proc/self/exe readlink/truncation/no-terminator/errors; native symlinks ENOSYS\n":"PASS Android host readlink real process/symlink/relative/truncation/no-terminator/errors\n");
+    }
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());

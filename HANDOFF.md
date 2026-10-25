@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android mremap and mapping ownership (latest increment)
+## readlink application compatibility (latest increment)
+
+The libc provider now exports readlink with guest-directory resolution,
+byte-count/truncation/no-terminator semantics and errno isolation. Host calls use
+real Linux symlinks. Orbis supplies the exact virtual `/proc/self/exe` entry as
+`/app0/eboot.bin`, matching the loader's application executable contract, after
+checking that file through the corrected kernel stat bridge. This is not an
+arbitrary native executable-path lookup, a complete proc filesystem or PRX
+support. Ordinary Orbis symlinks still return Android ENOSYS because the installed
+SDK readlink is a failure stub. Do not claim general native symlink support.
+See ports/orbis/runtime/PATHS.md and verification.json `readlink` for scope/tests.
+The actual client diagnostic now stops at `lstat`, before constructors. There is
+still no working Roblox client or physical PS4 verification.
+The installed libkernel exports `lstat`, but libc.a's `lstat.lo` delegates to
+`fstatat.lo`, which returns ENOSYS. Next work must avoid that libc stub and verify
+the native stat-buffer ABI. No native lstat call has been proven; the current
+emulator source also has no lstat handler. SDK object hashes are recorded in the
+readlink verification section. No SDK or sibling-repository files were changed.
+
+## Android mremap and mapping ownership
 
 The provider tracks its anonymous mappings under a native mutex. Protection
 changes, partial unmaps and fixed replacements split/update those intervals.
@@ -40,7 +59,7 @@ before the correction and passes afterwards. Native fault enforcement and native
 failed-partial-protect behaviour are not established by these host tests. The
 emulator source currently skips free VMAs during mprotect, a remaining difference
 from Android; do not infer hole/error compatibility from emulator success.
-The real-client diagnostic now stops at `readlink`, before constructors. See
+At that increment the diagnostic stopped at `readlink`, before constructors. See
 verification.json `anonymous_remap` for exact reports. No physical PS4 test.
 
 The emulator runner now waits for the entire isolated process group, not just

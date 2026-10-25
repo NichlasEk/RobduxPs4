@@ -23,7 +23,7 @@ traversal. The runtime does not change the host/native process directory.
 
 The inspected client imports getcwd but neither chdir nor fchdir. Those calls
 remain unavailable. Dynamic-loader search paths, Android asset-manager paths,
-realpath/readlink and future path APIs still need individual integration;
+realpath and future path APIs still need individual integration;
 stat now uses the shared directory (see STAT.md).
 This milestone does not claim a complete POSIX filesystem. Directory rename or
 removal after bootstrap, filesystem namespace races, allocation failure injection
@@ -38,3 +38,29 @@ hashes are recorded under working_directory in verification.json.
 
 Cordial MCP cannot exercise the pre-client Orbis ABI; these are standalone NDK
 and PS4 probes. Successful loader diagnostics do not mean client startup.
+
+## readlink and the application executable
+
+readlink resolves relative input paths through the guest working directory.
+On the Linux host it forwards to the actual filesystem, preserving a symlink's
+literal target even when dangling. Truncation returns the bytes copied, without
+a NUL terminator. Zero sizes or sizes above SSIZE_MAX fail EINVAL; null path
+or buffer pointers fail EFAULT; native errno is isolated from Android errno.
+
+The installed OpenOrbis libc readlink object returns ENOSYS (78 native,
+38 Android), and ordinary native symlinks remain unavailable through this port.
+The exact `/proc/self/exe` path is a virtual entry for the Orbis application:
+it returns `/app0/eboot.bin`, matching the Bionic loader's existing executable
+path contract. Before returning it, the adapter verifies that the application
+file exists and is regular using the corrected kernel-stat bridge. This is not
+a native proc filesystem or a kernel query for arbitrary process executables;
+PID aliases, `/proc/self/fd`, alternative spellings and PRX hosting are not
+implemented. The host harness uses its real `/proc/self/exe` instead.
+
+The NDK fixture compares the host path with an independent native readlink,
+checks the target as a real regular file, tests one-byte/exact/full buffers,
+canaries and untouched failure buffers, and verifies a relative dangling symlink.
+Orbis tests cover the virtual entry and honest ENOSYS for other paths. Adding a
+NUL terminator deliberately makes the host fixture fail. Emulator results do not
+establish physical-console behaviour. Evidence is under `readlink` in
+verification.json.
