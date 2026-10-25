@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -66,6 +66,9 @@ def main():
     if args.probe == "asset_audit":
         cases = [("asset_audit", build / "linker/asset_audit/eboot.bin", "cordial-asset-audit.log",
                   "PASS APK asset guest readback:")]
+    if args.probe == "shader_probe":
+        cases = [("shader_probe", build / "graphics/shader_probe/eboot.bin", "cordial-shader-probe.log",
+                  "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested")]
     for name, binary, log_name, marker in cases:
         if args.probe and args.probe != name:
             continue

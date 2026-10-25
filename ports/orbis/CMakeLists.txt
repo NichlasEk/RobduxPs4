@@ -62,3 +62,5 @@ endif()
 if(CORDIAL_LINKER_AUDIT)
   add_subdirectory(linker)
 endif()
+
+add_subdirectory(graphics)

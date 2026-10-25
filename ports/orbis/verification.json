@@ -129,6 +129,10 @@
     "build/orbis-loader/linker/libcordial_media_guest.so": {
       "sha256": "d575d8d391e39adb0d6b3760e001941747825770359a0836185d97e62bd7cfc6",
       "bytes": 5744
+    },
+    "build/orbis-loader/graphics/shader_probe/eboot.bin": {
+      "sha256": "ec1a7ca0cf12c1a634be1c993140391a3394e76304f218c5fc0b7c973596e113",
+      "bytes": 3747680
     }
   },
   "emulator_reports": [
@@ -142,7 +146,7 @@
     "imported_constructor_callback": true,
     "same_thread_dlsym_reentry": true,
     "lock_errors_checked": true,
-    "host_ctests_passed": 15,
+    "host_ctests_passed": 16,
     "negative_mutex_control": "build/orbis-loader/emulator-runs/run-fdksu1_t/results.json",
     "concurrent_dlsym_tested": true,
     "per_thread_dlerror_tested": true,
@@ -496,5 +500,27 @@
     "exports": 0,
     "xaCreateEngine_lookup_fails": true,
     "runtime_media_functionality": false
+  },
+  "graphics_reuse": {
+    "audit": "ports/orbis/graphics/reuse-audit.json",
+    "origin": "ports/orbis/graphics/ps4gl/ORIGIN.json",
+    "report": "build/orbis-loader/emulator-runs/run-olwrxzpf/results.json",
+    "host_tests": "build/graphics-reuse-final-host-tests.log",
+    "negative_bindings_control": "build/shader-ignore-bindings.log",
+    "gles100_shader_pair": true,
+    "attribute_locations": [
+      3,
+      7
+    ],
+    "shader_and_link_errors": true,
+    "reinitialize_rounds": 2,
+    "spirv_val_vulkan10_host_outputs": true,
+    "compiler_archive": "/run/media/nichlas/Kingston1TB/ScummVM-PS4/build/glslang-orbis/libglslang-ps4.a",
+    "compiler_archive_sha256": "193dc3ecdf5f93359959e91f68fd70ddbaaaebc33e58ef17384762d24f8a6f64",
+    "external_existing_compiler_build": true,
+    "compiler_single_owner": true,
+    "gpu_draw_tested": false,
+    "physical_ps4_tested": false,
+    "registered_client_gl_provider": false
   }
 }

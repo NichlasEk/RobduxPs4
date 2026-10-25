@@ -54,7 +54,32 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Media format metadata and OpenMAXAL dependency (latest)
+## Reuse existing PS4 graphics repositories (latest)
+
+User explicitly directed an audit of all their GitHub repositories. All 97 were
+inventoried: 95 complete nonempty trees, two empty, zero truncated. Detailed
+candidate matrix and limitations: `ports/orbis/graphics/REUSE.md`; pinned GitHub
+and local revisions: `graphics/reuse-audit.json`. Raw trees stay ignored.
+
+The primary graphics candidate is the existing ScummVM PS4GL -> custom native
+Vulkan -> OpenGNM/PSBC stack, with driver features/probes from UT99, Doom3, Halo
+and Sonic. AvP and Descent already reuse that family. Do not continue assuming
+there is no reusable native Vulkan stack or that software Mesa is the default.
+ScummVM has 61/74 direct GL procedure-name matches; 13 missing GL functions and
+17 EGL functions remain, plus full semantics/shader/depth/presentation work.
+
+The MIT compiler wrapper/legacy translator is imported from exact Git revision
+e588202f229e2ba91a6d7c050cfcbdb5b6782e9d. Selected files match both local bytes
+and the GitHub revision; unrelated dirty sibling files were preserved. Optional
+`CORDIAL_SCUMMVM_ROOT` links the existing pinned glslang compiler artifacts.
+Source-to-SPIR-V compilation of our GLES100 pair passes host and Orbis
+(`run-olwrxzpf`), including explicit attribute bindings, syntax/link rejection
+and two initialize/finalize rounds. Host SPIR-V validates; ignoring bindings
+fails the negative control. Sixteen host tests pass. Compiler is single-owner.
+No PSBC/GPU draw/EGL/client or physical-console result exists from this probe.
+Next: integrate PS4GL/native Vulkan and verify an NDK GLES draw by pixel readback.
+
+## Media format metadata and OpenMAXAL dependency (previous milestone)
 
 Nine AMediaFormat exports now store typed int32/float/string/buffer metadata,
 copy caller inputs, replace types and preserve output buffers when a getter

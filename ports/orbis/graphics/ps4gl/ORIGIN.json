@@ -1,0 +1,43 @@
+{
+  "repository": "https://github.com/NichlasEk/ScummVM-PS4",
+  "commit": "e588202f229e2ba91a6d7c050cfcbdb5b6782e9d",
+  "files": [
+    {
+      "path": "ps4gl-glsl.c",
+      "source_path": "compat/ps4gl/ps4gl-glsl.c",
+      "sha256": "0d7969f6c03faf673b7713b2a01b0c7c77a9de1dedf046cf315e396e9ec9fea5"
+    },
+    {
+      "path": "ps4gl-glsl.h",
+      "source_path": "compat/ps4gl/ps4gl-glsl.h",
+      "sha256": "8153fb0d240e567060abbfc4a60e3f165d0b4da092ab65b51d017b561f75c743"
+    },
+    {
+      "path": "ps4gl-bindings.h",
+      "source_path": "compat/ps4gl/ps4gl-bindings.h",
+      "sha256": "1444da81492eedef7d483751a7116ed2e8a1a965cc5f3d1d7298ebae9267961e"
+    },
+    {
+      "path": "ps4gl-stage-interface.h",
+      "source_path": "compat/ps4gl/ps4gl-stage-interface.h",
+      "sha256": "26f86e56d3a51a993511ed9f9b2727bacf361e5e9995fd408c515664851e288e"
+    },
+    {
+      "path": "ps4gl-legacy.inc",
+      "source_path": "compat/ps4gl/ps4gl-legacy.inc",
+      "sha256": "172d9a95b792d2e67e0a699a0cba8d3313ebb68cca9fd4c1c07d9708941f3529"
+    },
+    {
+      "path": "LICENSE.MIT",
+      "source_path": "compat/ps4gl/LICENSE.MIT",
+      "sha256": "bf055fc07970b7ca5772cb07a4acb345cdf8b485829033204261ed6a682a3053"
+    },
+    {
+      "path": "LICENSING.md",
+      "source_path": "compat/ps4gl/LICENSING.md",
+      "sha256": "550a8d226ef0c94f510ca97cb2ef7f2631f6dc40bc1ca58af39cb9c97c71ba3a"
+    }
+  ],
+  "glslang_revision": "fa9c3deb49e035a8abcabe366f26aac010f6cbfb",
+  "scope": "MIT compiler wrapper/legacy translator only; no ScummVM engine or assets"
+}

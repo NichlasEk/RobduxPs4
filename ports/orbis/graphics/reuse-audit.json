@@ -1,0 +1,182 @@
+{
+  "date": "2026-10-25",
+  "github_repositories": 97,
+  "readable_complete_trees": 95,
+  "empty_repositories": 2,
+  "truncated_trees": 0,
+  "scope": "Repository metadata and all tracked tree paths; selected graphics source/build/handoff review. Does not recursively inspect external submodule content.",
+  "selected": [
+    {
+      "repo": "ScummVM-PS4",
+      "github_commit": "e588202f229e2ba91a6d7c050cfcbdb5b6782e9d",
+      "local_head": "e588202f229e2ba91a6d7c050cfcbdb5b6782e9d",
+      "local_matches_github": true
+    },
+    {
+      "repo": "ut99-orbis",
+      "github_commit": "5307b37b9a0ce715da8cbf80175cd36079b9ef08",
+      "local_head": "5307b37b9a0ce715da8cbf80175cd36079b9ef08",
+      "local_matches_github": true
+    },
+    {
+      "repo": "Doom3-Ps4",
+      "github_commit": "446a443f2073b93f972f628cfb1a6aff620951a5",
+      "local_head": "446a443f2073b93f972f628cfb1a6aff620951a5",
+      "local_matches_github": true
+    },
+    {
+      "repo": "Halo_PS4",
+      "github_commit": "d32efa739c3462414d0c778e896420e427796bad",
+      "local_head": "d32efa739c3462414d0c778e896420e427796bad",
+      "local_matches_github": true
+    },
+    {
+      "repo": "SonicUnleashedPS4",
+      "github_commit": "415548336d5bb8c4cee6166aa26a1849573524bd",
+      "local_head": "415548336d5bb8c4cee6166aa26a1849573524bd",
+      "local_matches_github": true
+    },
+    {
+      "repo": "AVP-PS4",
+      "github_commit": "01b72f9a900557bb145b39f2ef5c86d8f160b3a7",
+      "local_head": "01b72f9a900557bb145b39f2ef5c86d8f160b3a7",
+      "local_matches_github": true
+    },
+    {
+      "repo": "Descent-PS4",
+      "github_commit": "57ed23273c7da4a54807fd829a0286e37fa7e75c",
+      "local_head": "57ed23273c7da4a54807fd829a0286e37fa7e75c",
+      "local_matches_github": true
+    },
+    {
+      "repo": "SeriousSamPS4",
+      "github_commit": "cdbb534521590f0c6f4a3d38f96e33a2916e8332",
+      "local_head": "cdbb534521590f0c6f4a3d38f96e33a2916e8332",
+      "local_matches_github": true
+    },
+    {
+      "repo": "MickeyAndDonaldCollection-PS4",
+      "github_commit": "a585e90ac0f3ee55d5d90c3d21c2f8a4e0db320b",
+      "local_head": "ee19b91f84f5465bd7114737d0efc58219c73cd2",
+      "local_matches_github": false
+    },
+    {
+      "repo": "EutherDrive_PS4",
+      "github_commit": "9190d31ab73914ca03ad54ceb0127b19f0f3726a",
+      "local_head": "9190d31ab73914ca03ad54ceb0127b19f0f3726a",
+      "local_matches_github": true
+    },
+    {
+      "repo": "QuackShotPS4",
+      "github_commit": "2f7b4d6a1cf1ea8590dbf774d236ccf66ff16ba3",
+      "local_head": "2f7b4d6a1cf1ea8590dbf774d236ccf66ff16ba3",
+      "local_matches_github": true
+    },
+    {
+      "repo": "mech3ax_PS4",
+      "github_commit": "b29ee5e0e575c26476eeb15c8b898ea7126855fa",
+      "local_head": "b29ee5e0e575c26476eeb15c8b898ea7126855fa",
+      "local_matches_github": true
+    }
+  ],
+  "client_gl_imports": 74,
+  "client_egl_imports": 17,
+  "ps4gl_proc_name_matches": [
+    "glActiveTexture",
+    "glAttachShader",
+    "glBindAttribLocation",
+    "glBindBuffer",
+    "glBindFramebuffer",
+    "glBindTexture",
+    "glBlendFunc",
+    "glBlendFuncSeparate",
+    "glBufferData",
+    "glBufferSubData",
+    "glCheckFramebufferStatus",
+    "glClear",
+    "glClearColor",
+    "glClearStencil",
+    "glColorMask",
+    "glCompileShader",
+    "glCompressedTexImage2D",
+    "glCopyTexSubImage2D",
+    "glCreateProgram",
+    "glCreateShader",
+    "glCullFace",
+    "glDeleteBuffers",
+    "glDeleteFramebuffers",
+    "glDeleteProgram",
+    "glDeleteShader",
+    "glDeleteTextures",
+    "glDepthFunc",
+    "glDepthMask",
+    "glDisable",
+    "glDisableVertexAttribArray",
+    "glDrawArrays",
+    "glDrawElements",
+    "glEnable",
+    "glEnableVertexAttribArray",
+    "glFramebufferTexture2D",
+    "glGenBuffers",
+    "glGenFramebuffers",
+    "glGenTextures",
+    "glGetError",
+    "glGetIntegerv",
+    "glGetProgramInfoLog",
+    "glGetProgramiv",
+    "glGetShaderInfoLog",
+    "glGetShaderiv",
+    "glGetString",
+    "glGetUniformLocation",
+    "glLinkProgram",
+    "glPixelStorei",
+    "glReadPixels",
+    "glScissor",
+    "glShaderSource",
+    "glStencilFunc",
+    "glStencilMask",
+    "glStencilOp",
+    "glTexImage2D",
+    "glTexParameteri",
+    "glTexSubImage2D",
+    "glUniform1i",
+    "glUseProgram",
+    "glVertexAttribPointer",
+    "glViewport"
+  ],
+  "ps4gl_proc_missing": [
+    "glBindRenderbuffer",
+    "glClearDepthf",
+    "glCompressedTexSubImage2D",
+    "glDeleteRenderbuffers",
+    "glFramebufferRenderbuffer",
+    "glGenRenderbuffers",
+    "glGenerateMipmap",
+    "glGetActiveUniform",
+    "glPolygonOffset",
+    "glReleaseShaderCompiler",
+    "glRenderbufferStorage",
+    "glTexParameterf",
+    "glTexParameterfv"
+  ],
+  "egl_adapter_missing": [
+    "eglChooseConfig",
+    "eglCreateContext",
+    "eglCreatePbufferSurface",
+    "eglCreateWindowSurface",
+    "eglDestroyContext",
+    "eglDestroySurface",
+    "eglGetConfigAttrib",
+    "eglGetCurrentContext",
+    "eglGetDisplay",
+    "eglGetError",
+    "eglGetProcAddress",
+    "eglInitialize",
+    "eglMakeCurrent",
+    "eglQuerySurface",
+    "eglSwapBuffers",
+    "eglSwapInterval",
+    "eglTerminate"
+  ],
+  "name_matches_prove_compatibility": false
+}

@@ -559,3 +559,16 @@ The client diagnostic follows upstream's EMPTY_LIBRARIES policy for OpenMAXAL:
 an empty dependency with failed xaCreateEngine lookup. It does not simulate a
 working media engine. The next observed missing dependency is libGLESv2.so.
 Fifteen host CTests pass; no client startup or physical-console result exists.
+
+## Existing PS4 graphics reuse
+
+The user's 97 GitHub repositories were inventoried. The primary graphics
+candidate is their existing PS4GL/custom Vulkan/OpenGNM/PSBC stack, not a new
+software renderer. See [graphics/REUSE.md](graphics/REUSE.md) for candidate repos,
+exact source provenance, the 13 GL/17 EGL interface gaps and validation scope.
+
+The first optional integration reuses ScummVM's MIT shader wrapper and pinned
+native glslang build. Our GLES100 pair compiles/links on host and Orbis, preserves
+attribute bindings, rejects invalid inputs and survives compiler reinitialization.
+Sixteen host tests pass with this option enabled. No GPU draw or client GL provider
+is registered yet; libGLESv2.so remains the actual client's missing dependency.
