@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <sys/stat.h>
+#include <sys/mman.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 _Static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8,"NDK 64-bit file ABI");
 _Static_assert(sizeof(struct stat)==144&&_Alignof(struct stat)==8,"NDK stat ABI");
@@ -183,4 +184,44 @@ int cordial_page_size_test(void) {
     errno=0;CHECK(sysconf(_SC_NPROCESSORS_ONLN)==-1 && errno==EINVAL);
     errno=77;CHECK(getpagesize()==sysconf(_SC_PAGESIZE) && errno==77);
     return 0;
+}
+
+int cordial_mapping_test(void) {
+    const size_t page=16384;
+    errno=0;CHECK(mmap(0,0,PROT_READ,MAP_PRIVATE|MAP_ANONYMOUS,-1,0)==MAP_FAILED&&errno==EINVAL);
+    errno=0;CHECK(mmap(0,SIZE_MAX,PROT_READ,MAP_PRIVATE|MAP_ANONYMOUS,-1,0)==MAP_FAILED&&errno==EINVAL);
+    errno=0;CHECK(mmap(0,page,PROT_READ,MAP_PRIVATE|MAP_ANONYMOUS,-1,4096)==MAP_FAILED&&errno==EINVAL);
+    errno=0;CHECK(mmap(0,page,PROT_READ,MAP_PRIVATE,-1,0)==MAP_FAILED&&errno==ENOTSUP);
+    errno=0;CHECK(mmap(0,page,PROT_READ,MAP_SHARED|MAP_ANONYMOUS,-1,0)==MAP_FAILED&&errno==ENOTSUP);
+    errno=0;CHECK(mmap(0,page,PROT_READ,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0)==MAP_FAILED&&errno==ENOTSUP);
+    errno=77;
+    unsigned char* p=mmap(0,3*page-7,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    CHECK(p!=MAP_FAILED&&((uintptr_t)p%page)==0&&errno==77);
+    for(size_t i=0;i<3*page;i++)CHECK(p[i]==0);
+    memset(p,0x5a,3*page);
+    CHECK(mprotect(p+page,page,PROT_NONE)==0&&errno==77);
+    CHECK(mprotect(p+page,page,PROT_READ|PROT_WRITE)==0&&errno==77);
+    CHECK(p[page]==0x5a&&p[2*page-1]==0x5a);
+    CHECK(mmap(p+page,page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0)==p+page);
+    for(size_t i=0;i<page;i++)CHECK(p[i]==0x5a&&p[page+i]==0&&p[2*page+i]==0x5a);
+    CHECK(mprotect(p,0,PROT_NONE)==0&&errno==77);
+    errno=0;CHECK(mprotect(p+4096,page,PROT_READ)==-1&&errno==EINVAL);
+    errno=0;CHECK(munmap(p+4096,page)==-1&&errno==EINVAL);
+    errno=0;CHECK(munmap(p,0)==-1&&errno==EINVAL);
+    errno=0;CHECK(mprotect(p,page,8)==-1&&errno==EINVAL);
+    errno=77;CHECK(munmap(p,3*page-7)==0&&errno==77);
+    p=mmap(0,page,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE,-1,0);
+    CHECK(p!=MAP_FAILED&&((uintptr_t)p%page)==0);
+    CHECK(mprotect(p,page,PROT_READ|PROT_WRITE)==0);p[page-1]=123;CHECK(p[page-1]==123);
+    CHECK(munmap(p,page)==0&&errno==77);
+    return 0;
+}
+
+int cordial_mapping_fault_test(void) {
+    volatile unsigned char* p=mmap(0,16384,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if((void*)p==MAP_FAILED)return 1;
+    *p=23;
+    if(mprotect((void*)p,16384,PROT_READ))return 2;
+    *p=42; // The parent must observe SIGSEGV, not this return.
+    return 3;
 }

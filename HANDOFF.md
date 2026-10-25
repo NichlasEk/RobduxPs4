@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android page-size boundary (latest increment)
+## Anonymous Android memory mappings (latest increment)
+
+The libc provider now implements `mmap`, `mprotect` and `munmap` for private
+anonymous memory with 16 KiB alignment/rounding, zero fill, fixed replacement,
+protection bits and Android errno isolation. Linux host placement reserves an
+aligned interval before replacing only its own pages. MAP_NORESERVE is treated
+as an allocation hint; native allocation must still succeed. File mappings,
+shared mappings and unsupported flags (including MAP_FIXED_NOREPLACE) return
+Android ENOTSUP. This remains a partial mmap implementation, not general VM
+compatibility. In particular it is not enough to run the client.
+
+NDK probes check all bytes across three pages, zero-filled fixed replacement
+without changing adjacent pages, protection transitions, release and invalid
+requests. A host-only child writes to a read-only guest mapping and must die
+with SIGSEGV. A no-op mprotect control fails that check. The emulator verifies
+successful protection calls and restored bytes, not fault enforcement or real
+PS4 behaviour. Current evidence is in verification.json `anonymous_mapping`.
+The actual client diagnostic now stops at `mremap`, before constructors.
+
+## Android page-size boundary
 
 The shared libc provider now exports `getpagesize()` and the two distinct
 Bionic `sysconf` page-size selectors (`_SC_PAGESIZE=0x27`, `_SC_PAGE_SIZE=0x28`).
@@ -25,7 +44,7 @@ must never be forwarded using Android's numeric enumeration.
 The NDK descriptor fixture checks both aliases, unsupported names, and guest
 and native errno preservation. Removing the second alias is the negative control.
 See `verification.json` section `page_size` for current execution evidence.
-This does not implement general Android mmap; the real-client guard remains mmap.
+This page-size increment preceded the partial anonymous mmap implementation above.
 
 Next mmap work has two emulator obstacles identified by **source inspection**
 (not yet experimentally corrected): in the pinned separate shadPS4 checkout,

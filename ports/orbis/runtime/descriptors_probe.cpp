@@ -8,6 +8,11 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <cerrno>
+#ifndef CORDIAL_ORBIS
+#include <sys/wait.h>
+#include <sys/resource.h>
+#include <signal.h>
+#endif
 int main(int argc,char** argv) {
     FILE* out=stdout;
     std::string root;
@@ -75,6 +80,22 @@ int main(int argc,char** argv) {
         if(errno!=1234)result=-2;
         if(!result)std::fprintf(out,"PASS Android getpagesize/sysconf aliases report 16384; unsupported selectors EINVAL\n");
     }
+    if(!result){
+        auto mapping=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_mapping_test"));
+        errno=1234;result=mapping?mapping():-7;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS Android anonymous mmap alignment/zero-fill/fixed replacement/protection/munmap/errors\n");
+    }
+#ifndef CORDIAL_ORBIS
+    if(!result){
+        auto fault=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_mapping_fault_test"));
+        pid_t child=fork();
+        if(child==0){struct rlimit limit{0,0};setrlimit(RLIMIT_CORE,&limit);_exit(fault?fault():4);}
+        int status=0;
+        if(child<0||waitpid(child,&status,0)!=child||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGSEGV)result=-8;
+        else std::fprintf(out,"PASS host protected guest write raises SIGSEGV\n");
+    }
+#endif
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());
