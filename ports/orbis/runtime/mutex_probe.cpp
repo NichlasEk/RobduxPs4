@@ -134,6 +134,7 @@ int main(int argc, char** argv) {
     if (!guest) { std::fprintf(out, "FAIL load: %s\n", linker::dlerror()); return 1; }
     if (!errno_test(guest, out)) return 1;
     std::fprintf(out, "PASS guest errno isolation/native preservation/log domain and pole errors\n");
+    std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");
     auto math = resolve(guest, "cordial_math_test");
     int math_result = math ? math() : -1;
     if (math_result) { std::fprintf(out, "FAIL math provider %d\n", math_result); return 1; }

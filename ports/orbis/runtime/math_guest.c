@@ -40,6 +40,83 @@ int cordial_math_test(void) {
 #include <errno.h>
 extern int cordial_probe_native_errno(int);
 extern int cordial_probe_errno_sync(int, void*);
+static int domains_double(void) {
+    double (*logs[3])(double) = {log, log2, log10};
+    double (*inverse[2])(double) = {asin, acos};
+    for (int i = 0; i < 3; ++i) {
+        errno = 77;
+        if (logs[i](1) != 0 || errno != 77) return 30 + i;
+        if (!__builtin_isnan(logs[i](-1)) || errno != EDOM) return 33 + i;
+        errno = 77;
+        double zero = logs[i](-0.0);
+        if (!__builtin_isinf(zero) || !__builtin_signbit(zero) || errno != ERANGE) return 36 + i;
+        errno = 77;
+        if (!__builtin_isnan(logs[i](NAN)) || errno != 77 ||
+            !__builtin_isinf(logs[i](INFINITY)) || errno != 77) return 39 + i;
+        if (!__builtin_isnan(logs[i](-INFINITY)) || errno != EDOM) return 42 + i;
+    }
+    errno = 77;
+    if (log2(8) != 3 || log10(100) != 2 || errno != 77) return 45;
+    for (int i = 0; i < 2; ++i) {
+        errno = 77;
+        const double reference = i == 0 ? 0.523598775598298873 : 1.047197551196597746;
+        if (__builtin_fabs(inverse[i](0.5) - reference) > 1e-12 || errno != 77) return 46 + i;
+        const double positive_end = i == 0 ? 1.570796326794896619 : 0;
+        const double negative_end = i == 0 ? -1.570796326794896619 : 3.141592653589793238;
+        if (__builtin_fabs(inverse[i](1) - positive_end) > 1e-12 || errno != 77 ||
+            __builtin_fabs(inverse[i](-1) - negative_end) > 1e-12 || errno != 77) return 48 + i;
+        if (__builtin_isnan(inverse[i](0x1.fffffffffffffp-1)) || errno != 77) return 50 + i;
+        if (!__builtin_isnan(inverse[i](0x1.0000000000001p0)) || errno != EDOM) return 52 + i;
+        errno = 77;
+        if (!__builtin_isnan(inverse[i](-0x1.0000000000001p0)) || errno != EDOM) return 54 + i;
+        errno = 77;
+        if (!__builtin_isnan(inverse[i](INFINITY)) || errno != EDOM) return 56 + i;
+        errno = 77;
+        if (!__builtin_isnan(inverse[i](NAN)) || errno != 77) return 58 + i;
+    }
+    errno = 77;
+    if (!__builtin_signbit(asin(-0.0)) || errno != 77) return 60;
+    return 0;
+}
+static int domains_float(void) {
+    float (*logs[3])(float) = {logf, log2f, log10f};
+    float (*inverse[2])(float) = {asinf, acosf};
+    for (int i = 0; i < 3; ++i) {
+        errno = 77;
+        if (logs[i](1) != 0 || errno != 77) return 30 + i;
+        if (!__builtin_isnan(logs[i](-1)) || errno != EDOM) return 33 + i;
+        errno = 77;
+        float zero = logs[i](-0.0);
+        if (!__builtin_isinf(zero) || !__builtin_signbit(zero) || errno != ERANGE) return 36 + i;
+        errno = 77;
+        if (!__builtin_isnan(logs[i](NAN)) || errno != 77 ||
+            !__builtin_isinf(logs[i](INFINITY)) || errno != 77) return 39 + i;
+        if (!__builtin_isnan(logs[i](-INFINITY)) || errno != EDOM) return 42 + i;
+    }
+    errno = 77;
+    if (log2f(8) != 3 || log10f(100) != 2 || errno != 77) return 45;
+    for (int i = 0; i < 2; ++i) {
+        errno = 77;
+        const float reference = i == 0 ? 0.523598775598298873 : 1.047197551196597746;
+        if (__builtin_fabs(inverse[i](0.5) - reference) > 2e-6f || errno != 77) return 46 + i;
+        const float positive_end = i == 0 ? 1.570796326794896619 : 0;
+        const float negative_end = i == 0 ? -1.570796326794896619 : 3.141592653589793238;
+        if (__builtin_fabs(inverse[i](1) - positive_end) > 2e-6f || errno != 77 ||
+            __builtin_fabs(inverse[i](-1) - negative_end) > 2e-6f || errno != 77) return 48 + i;
+        if (__builtin_isnan(inverse[i](0x1.fffffep-1f)) || errno != 77) return 50 + i;
+        if (!__builtin_isnan(inverse[i](0x1.000002p0f)) || errno != EDOM) return 52 + i;
+        errno = 77;
+        if (!__builtin_isnan(inverse[i](-0x1.000002p0f)) || errno != EDOM) return 54 + i;
+        errno = 77;
+        if (!__builtin_isnan(inverse[i](INFINITY)) || errno != EDOM) return 56 + i;
+        errno = 77;
+        if (!__builtin_isnan(inverse[i](NAN)) || errno != 77) return 58 + i;
+    }
+    errno = 77;
+    if (!__builtin_signbit(asinf(-0.0)) || errno != 77) return 60;
+    return 0;
+}
+
 int cordial_errno_worker(int id) {
     int saved = cordial_probe_native_errno(1000 + id);
     int* cell = __errno();
@@ -63,6 +140,10 @@ int cordial_errno_worker(int id) {
     errno = 2000 + id;
     if (!__builtin_isnan(logf(NAN)) || errno != 2000 + id ||
         !__builtin_isinf(logf(INFINITY)) || errno != 2000 + id) return 20;
+    int domain_result = domains_double();
+    if (domain_result) return domain_result;
+    domain_result = domains_float();
+    if (domain_result) return 100 + domain_result;
     if (cordial_probe_native_errno(-1) != 1000 + id || __errno() != cell) return 21;
     cordial_probe_native_errno(saved);
     return 0;

@@ -67,19 +67,20 @@
       "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "404bd4453d927e0c065389bbd905a7b72a0b3b4ab4c063b335c0a26a79c27d0a",
-      "bytes": 1942656
+      "sha256": "74e301332941a83a5e9174d4431c25d9e79734031b2af1417df0c758da525311",
+      "bytes": 1959072
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
-      "sha256": "63b3cccba6a5c0740fd6d3f928374273b5573970dd2689bfc6ea8ae2b61183ce",
-      "bytes": 25168
+      "sha256": "15a7e816607e25eb0bb1806954cf9e49f76dd215d8d860d85612dc04ab8c0a7b",
+      "bytes": 29512
     }
   },
   "emulator_reports": [
-    "build/orbis-loader/emulator-runs/run-m27toi84/results.json",
     "build/orbis-loader/emulator-runs/run-wfzhym9e/results.json",
     "build/orbis-loader/emulator-runs/run-i5sui_wl/results.json",
-    "build/orbis-loader/emulator-runs/run-tdtg7qq4/results.json"
+    "build/orbis-loader/emulator-runs/run-tdtg7qq4/results.json",
+    "build/orbis-loader/emulator-runs/run-n3da7ok_/results.json",
+    "build/orbis-loader/emulator-runs/run-vgdgt8ty/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -233,10 +234,18 @@
       "modff",
       "round",
       "log",
-      "logf"
+      "logf",
+      "log2",
+      "log2f",
+      "log10",
+      "log10f",
+      "asin",
+      "asinf",
+      "acos",
+      "acosf"
     ],
-    "client_import_name_matches": 49,
-    "client_missing_names": 527,
+    "client_import_name_matches": 57,
+    "client_missing_names": 519,
     "coverage_report": "build/roblox-input/provider-coverage.json",
     "name_coverage_is_runtime_compatibility": false,
     "ndk_libm_dependency_tested": true,
@@ -278,5 +287,22 @@
     "sdk_mismatch_control": "build/allocator-sdk-control.log",
     "complete_stdio_threading_verified": false,
     "physical_ps4_tested": false
+  },
+  "math_domain_checks": {
+    "concurrent_workers": 4,
+    "float_and_double": true,
+    "log_base_distinguished": true,
+    "inverse_interval_endpoints": true,
+    "adjacent_representable_boundary_values": true,
+    "quiet_nan_infinity_negative_zero": true,
+    "native_errno_preserved": true,
+    "double_tolerance": 1e-12,
+    "float_tolerance": 2e-06,
+    "bit_identical_android_results_claimed": false,
+    "floating_environment_verified": false,
+    "signalling_nan_verified": false,
+    "subnormal_accuracy_verified": false,
+    "negative_endpoint_control": "build/math-reject-endpoints.log",
+    "negative_base_control": "build/math-wrong-log-base.log"
   }
 }

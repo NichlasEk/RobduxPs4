@@ -54,7 +54,27 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Native-thread allocator locking milestone (latest)
+## Additional math domains milestone (latest)
+
+- Added log2/log2f/log10/log10f and asin/asinf/acos/acosf. math_wrappers.inc is
+  shared by declarations, implementations and exported bindings. All wrappers
+  retain native errno and translate domain/pole errors into the guest cell.
+  Inverse trig accepts both endpoints of [-1,1]; NaN leaves guest errno intact.
+- The NDK fixture exercises float/double values, log bases, exact endpoints,
+  immediately adjacent representable inside/outside values, infinities, NaN and
+  asin negative zero. It runs in each of four independent errno worker threads.
+  Constants are checked to 1e-12 (double) / 2e-6 (float), not bit-identical to
+  Android libm. All eight new names were verified as real ELF imports.
+- Eight host tests pass (build/math-domains-host-test.log). Deliberately rejecting
+  interval endpoints fails worker code 48 (build/math-reject-endpoints.log).
+  Forwarding log2 to natural log fails code 45 (build/math-wrong-log-base.log).
+  Final emulator results/hashes are in ports/orbis/verification.json.
+- Compiled-table coverage now matches 57 client import names, with 519 missing
+  of 576. There are 17 math exports. This measures names, not complete semantics
+  or startup readiness. Floating flags/modes, signalling NaNs and subnormal
+  accuracy remain unverified; long double is still unsupported.
+
+## Native-thread allocator locking milestone
 
 - Runtime measurement confirmed the suspected mismatch: run-jf4v0xrx reported
   four live scePthreadCreate workers with __libc state can_thread=0, threaded=0,

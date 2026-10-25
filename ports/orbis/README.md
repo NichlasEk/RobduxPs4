@@ -339,8 +339,8 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this now matches 49 of 576 unique imports (39 pthread,
-__errno and nine math), with 527 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 57 of 576 unique imports (39 pthread,
+__errno and 17 math), with 519 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
@@ -400,3 +400,24 @@ unfixed control crashed in run-1k3f4krj; the corrected run-mzmqig5m passed. Fina
 reports record repeated tests of the exact final binary. A separate changed-SDK
 control fails configuration before applying the bootstrap. These are emulator
 and host results, not physical-console or Roblox gameplay evidence.
+
+## Logarithm bases and inverse trigonometry
+
+The shared math provider now also exports log2/log2f/log10/log10f and
+asin/asinf/acos/acosf. `math_wrappers.inc` drives declarations, definitions and
+bindings, preventing separate symbol lists from drifting. The domain helper
+preserves native errno, sets Android EDOM for negative logarithm arguments or
+inverse-trig arguments outside [-1,1], and ERANGE for logarithm zeros. Valid
+arguments and quiet NaN retain the previous guest errno.
+
+The NDK guest checks distinct log bases, normal inverse-trig values, exact
+endpoints and immediately adjacent representable values, infinities, NaN and
+negative zero through actual ELF imports. Each of four errno workers runs both
+float and double checks. Numeric tolerances are 2e-6 and 1e-12 respectively;
+this does not claim bit-identical Android libm results. Floating exception flags,
+rounding modes, signalling NaNs and subnormal accuracy remain unverified.
+
+The endpoint-rejection control fails worker code 48; substituting natural log
+for log2 fails code 45 (build/math-reject-endpoints.log and
+build/math-wrong-log-base.log). The pre-client Orbis probe is necessary because
+Cordial's desktop MCP cannot exercise this platform boundary.
