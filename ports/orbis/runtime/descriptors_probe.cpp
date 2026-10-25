@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "paths.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,7 @@ int main(int argc,char** argv) {
     char temp[]="/tmp/cordial-fd-XXXXXX";char* base=mkdtemp(temp);if(!base)return 1;root=base;
 #endif
     std::setvbuf(out,nullptr,_IONBF,0);
+    if(!cordial::set_initial_guest_directory(root.c_str())){std::fprintf(out,"FAIL initialise guest directory errno=%d\n",errno);return 1;}
     const auto dir=root+"/work",path=dir+"/payload",moved=dir+"/renamed";
     linker::init();auto symbols=cordial::libc_symbols();auto stdio=cordial::stdio_symbols();symbols.insert(stdio.begin(),stdio.end());
     linker::load_library("libc.so",symbols);
@@ -39,11 +41,12 @@ int main(int argc,char** argv) {
     }
     errno=1234;int result=readonly?(ro?ro((root+"/readonly").c_str()):-1):(run?run(dir.c_str(),path.c_str(),moved.c_str()):-1);
     if(errno!=1234)result=-2;
+    errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());
 #endif
     if(result){std::fprintf(out,"FAIL Android descriptors %d\n",result);return 1;}
     if(linker::dlclose(guest))return 1;
-    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations\n");
+    std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd\n");
     if(out!=stdout)std::fclose(out);return 0;
 }

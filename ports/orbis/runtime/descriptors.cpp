@@ -1,5 +1,8 @@
 #include "providers.h"
 #include "error.h"
+#include "paths.h"
+#include <cstdlib>
+#include <cstring>
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -41,13 +44,23 @@ int bridge_open(const char* path,int flags,...) {
     int native=0;int invalid=open_flags(flags,native);if(invalid)return reject(invalid);
     mode_t mode=0;
     if(flags&00000100){va_list a;va_start(a,flags);mode=va_arg(a,unsigned int);va_end(a);}
-    Error e;return e.finish(::open(path,native,mode));
+    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::open(p.c_str(),native,mode));
 }
 int bridge_access(const char* path,int mode){
     static_assert(F_OK==0&&R_OK==4&&W_OK==2&&X_OK==1,"Android access modes");
     if(mode&~7)return reject(22);
     if(!path)return reject(14);
-    Error e;return e.finish(::access(path,mode));
+    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::access(p.c_str(),mode));
+}
+char* bridge_getcwd(char* buffer,size_t size) {
+    Error e;
+    if(buffer&&!size){reject(22);return nullptr;}
+    std::string directory;
+    if(!cordial::guest_directory(directory)){e.finish(-1);return nullptr;}
+    const size_t needed=directory.size()+1;
+    if(size&&size<needed){reject(34);return nullptr;}
+    if(!buffer){buffer=static_cast<char*>(std::malloc(size?size:needed));if(!buffer){reject(12);return nullptr;}}
+    std::memcpy(buffer,directory.c_str(),needed);return buffer;
 }
 int bridge_close(int fd){Error e;return e.finish(::close(fd));}
 ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::read(fd,p,n));}
@@ -57,15 +70,15 @@ ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)retu
 ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);Error e;return e.finish(::pwrite(fd,p,n,at));}
 int bridge_ftruncate(int fd,off_t length){if(length<0)return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
 int bridge_fsync(int fd){Error e;return e.finish(::fsync(fd));}
-int bridge_unlink(const char* path){Error e;return e.finish(::unlink(path));}
-int bridge_rename(const char* from,const char* to){Error e;return e.finish(::rename(from,to));}
-int bridge_mkdir(const char* path,mode_t mode){Error e;return e.finish(::mkdir(path,mode));}
-int bridge_rmdir(const char* path){Error e;return e.finish(::rmdir(path));}
+int bridge_unlink(const char* path){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::unlink(p.c_str()));}
+int bridge_rename(const char* from,const char* to){Error e;std::string a,b;if(!cordial::guest_path(from,a)||!cordial::guest_path(to,b))return e.finish(-1);return e.finish(::rename(a.c_str(),b.c_str()));}
+int bridge_mkdir(const char* path,mode_t mode){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::mkdir(p.c_str(),mode));}
+int bridge_rmdir(const char* path){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::rmdir(p.c_str()));}
 }
 namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
-    FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
+    FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
     FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}

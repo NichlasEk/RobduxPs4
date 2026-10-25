@@ -1,6 +1,6 @@
 # Descriptor adapter
 
-Fourteen typed exports translate Android open flags to native constants, preserve
+Fifteen typed exports translate Android open flags to native constants, preserve
 native errno, map reported native errors to Android errno, and keep 64-bit
 sizes/offsets. Positive results preserve guest errno. Unknown open bits return
 ENOTSUP; invalid access modes/negative positioned offsets/truncate lengths and
@@ -22,6 +22,7 @@ directories via rmdir, returns successful unlink on nonexistent paths, and lacks
 registration while its existing access implementation ignores permission mode.
 The first corrected build also exposed missing ENOTEMPTY conversion in the
 emulator; that conversion is included in the final patch. These failures are retained; the tests do not accept them as correct behavior.
+getcwd and shared relative-path handling are described in PATHS.md.
 See ../emulator/README.md and HANDOFF.md for exact build/report state.
 
 Not yet established: physical-console semantics, concurrent descriptor lifecycle,

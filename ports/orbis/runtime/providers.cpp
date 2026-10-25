@@ -14,6 +14,9 @@ extern "C" int* cordial_guest_errno();
 namespace {
 alignas(4) const unsigned char ipv6_any[16]={0};
 alignas(4) const unsigned char ipv6_loopback[16]={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+void guest_free(void* memory) {
+    const int saved=errno;std::free(memory);errno=saved;
+}
 char* guest_getenv(const char* name) {
     const int saved=errno;
     char* value=::getenv(name);
@@ -37,6 +40,7 @@ Symbols libc_symbols() {
     // Export the pointer slot itself: guest replacement must affect getenv,
     // tzset and the option parser's POSIXLY_CORRECT lookup coherently.
     symbols.emplace("environ",static_cast<void*>(&::environ));
+    symbols.emplace("free",reinterpret_cast<void*>(&guest_free));
     symbols.emplace("getenv",reinterpret_cast<void*>(&guest_getenv));
     const auto calendar=calendar_symbols();
     symbols.insert(calendar.begin(),calendar.end());

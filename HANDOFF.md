@@ -55,7 +55,40 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Descriptor and path adapter — verified host / emulator
+## Working directory — current verified milestone
+
+getcwd now reports the same runtime-owned initial directory used by open/access/
+mkdir/rmdir/unlink/rename/fopen. The native default is /app0; the NDK test selects
+/data, and the host test selects its own temporary directory. Bootstrap can set
+a canonical absolute existing directory once, before guest path operations.
+Later reconfiguration fails with EBUSY. No guest chdir/fchdir export is added.
+Native SDK getcwd was verified to return ENOSYS; it is not used for Orbis.
+
+Buffer tests cover EINVAL, ERANGE without writes, exact allocation size,
+getcwd(NULL,0), getcwd(NULL,size), and release through the errno-preserving free
+export. Relative descriptor operations and fopen read the same files as absolute
+paths. Empty-path ENOENT is retained; symlink/dot components are left to the
+native filesystem. Host 25/25 pass (build/cwd-host-tests.log). A negative control
+bypassing relative fopen resolution fails case 64; restored code passes.
+
+Final native descriptor core passes twice, plus the separate EBADF test:
+- build/orbis-loader/emulator-runs/run-g58g0bvz/results.json
+- build/orbis-loader/emulator-runs/run-smfg7hu6/results.json
+- build/orbis-loader/emulator-runs/run-mx7drijs/results.json
+Nine affected existing PS4 probes also pass in the patched emulator. Exact hashes
+match execution reports in verification.json. Guest PASS plus exit(0) precedes
+supervised -15 cleanup; physical PS4 is still untested. The /app0 default itself
+is not independently exercised by the configured-directory fixture.
+
+The current client diagnostic stops at **stat** (report:
+build/orbis-loader/emulator-runs/run-utl35kvj/results.json).
+The earlier discovery run-pz0b64o3 observed the same missing symbol before the
+guard was updated. Constructors/JNI_OnLoad/login/gameplay have not run.
+Next: map native stat/fstat/lstat structures into the Android x86-64 ABI and
+route their pathname variants through the shared working-directory resolver.
+Remaining ownership and namespace limits are explicit in runtime/PATHS.md.
+
+## Descriptor and path adapter — preceding milestone
 
 Fourteen typed exports now provide open/access/close/read/write/lseek/pread/pwrite/
 ftruncate/fsync/unlink/rename/mkdir/rmdir. Android flags and errno are translated;

@@ -4,17 +4,29 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 _Static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8,"NDK 64-bit file ABI");
 int cordial_descriptors_test(const char* dir,const char* path,const char* moved) {
-    errno=77;CHECK(mkdir(dir,0700)==0&&errno==77);
+    char cwd[4096],expected[4096];
+    size_t rootlen=strlen(dir)-strlen("/work");memcpy(expected,dir,rootlen);expected[rootlen]=0;
+    errno=77;CHECK(getcwd(cwd,sizeof(cwd))==cwd&&!strcmp(cwd,expected)&&errno==77);
+    struct {char before;char bytes[2];char after;} small={'a',{'x','y'},'z'};
+    errno=0;CHECK(!getcwd(small.bytes,2)&&errno==ERANGE);
+    CHECK(small.before=='a'&&small.bytes[0]=='x'&&small.bytes[1]=='y'&&small.after=='z');
+    errno=0;CHECK(!getcwd(cwd,0)&&errno==EINVAL);
+    errno=77;char* allocated=getcwd(NULL,0);CHECK(allocated&&!strcmp(allocated,expected)&&errno==77);free(allocated);CHECK(errno==77);free(NULL);CHECK(errno==77);
+    allocated=getcwd(NULL,rootlen+1);CHECK(allocated&&!strcmp(allocated,expected));free(allocated);
+    errno=0;CHECK(!getcwd(NULL,1)&&errno==ERANGE);
+    errno=0;CHECK(access("",F_OK)==-1&&errno==ENOENT);
+    errno=77;CHECK(mkdir("work",0700)==0&&errno==77);
     errno=0;CHECK(mkdir(dir,0700)==-1&&errno==EEXIST);
     errno=0;CHECK(open(path,O_RDONLY)==-1&&errno==ENOENT);
     errno=0;CHECK(access(path,F_OK)==-1&&errno==ENOENT);
-    errno=77;int fd=open(path,O_CREAT|O_EXCL|O_RDWR,0600);CHECK(fd>=0&&errno==77);
+    errno=77;int fd=open("work/payload",O_CREAT|O_EXCL|O_RDWR,0600);CHECK(fd>=0&&errno==77);
     errno=0;CHECK(open(path,O_CREAT|O_EXCL|O_RDWR,0600)==-1&&errno==EEXIST);
-    errno=77;CHECK(access(path,F_OK)==0&&access(path,R_OK|W_OK)==0&&errno==77);
+    errno=77;CHECK(access(path,F_OK)==0&&access("work/payload",R_OK|W_OK)==0&&errno==77);
     errno=0;CHECK(access(path,X_OK)==-1&&errno==EACCES);
     errno=0;CHECK(access(path,8)==-1&&errno==EINVAL);
     struct {unsigned char a;char data[16];unsigned char b;} buf={0x5a,{0},0xa5};
@@ -49,10 +61,11 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     CHECK(pread(fd,buf.data,6,0)==6&&!memcmp(buf.data,"stream",6));
     CHECK(fclose(stream)==0);errno=0;CHECK(close(fd)==-1&&errno==EBADF);
     errno=0;CHECK(open(path,O_RDONLY|0x80000000u)==-1&&errno==ENOTSUP);
-    CHECK(rename(path,moved)==0);
+    FILE* relative=fopen("work/payload","rb");CHECK(relative&&fread(buf.data,1,6,relative)==6&&!memcmp(buf.data,"stream",6)&&fclose(relative)==0);
+    CHECK(rename("work/payload","work/renamed")==0);
     errno=0;CHECK(open(path,O_RDONLY)==-1&&errno==ENOENT);
     errno=0;CHECK(rmdir(dir)==-1&&errno==ENOTEMPTY);
-    CHECK(unlink(moved)==0&&rmdir(dir)==0);
+    CHECK(unlink("work/renamed")==0&&rmdir("work")==0);
     errno=0;CHECK(unlink(moved)==-1&&errno==ENOENT);
     return 0;
 }

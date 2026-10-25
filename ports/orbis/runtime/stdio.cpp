@@ -1,5 +1,6 @@
 #include "providers.h"
 #include "error.h"
+#include "paths.h"
 #include <cstdio>
 #include <sys/types.h>
 #include <cerrno>
@@ -28,7 +29,11 @@ struct ErrnoScope {
     }
 };
 #define STDIO(ret, name, args, call) ret bridge_##name args { ErrnoScope error; return ::name call; }
-STDIO(FILE*, fopen, (const char* path,const char* mode), (path,mode))
+FILE* bridge_fopen(const char* path,const char* mode) {
+    ErrnoScope error;std::string absolute;
+    if(!cordial::guest_path(path,absolute))return nullptr;
+    return ::fopen(absolute.c_str(),mode);
+}
 STDIO(FILE*, fdopen, (int fd,const char* mode), (fd,mode))
 STDIO(int, fclose, (FILE* f), (native_stream(f)))
 STDIO(int, fflush, (FILE* f), (native_stream(f)))
