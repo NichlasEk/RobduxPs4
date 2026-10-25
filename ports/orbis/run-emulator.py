@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -72,12 +72,28 @@ def main():
     if args.probe == "shader_probe":
         cases = [("shader_probe", build / "graphics/shader_probe/eboot.bin", "cordial-shader-probe.log",
                   "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested")]
+    if args.probe == "stdio_probe":
+        cases = [("stdio_probe", build / "linker/stdio_probe/eboot.bin", "cordial-stdio-probe.log",
+                  "PASS Android stdio streams/data/seek/EOF/errors/descriptor ownership; formatted IO unavailable")]
     if args.probe == "egl_probe":
         cases = [("egl_probe", build / "graphics/egl_probe/eboot.bin", "cordial-egl-probe.log",
                   "PASS Android EGL window/context/deferred deletion/GPU; client NOT started")]
     if args.probe == "gl_probe":
         cases = [("gl_probe", build / "graphics/gl_probe/eboot.bin", "cordial-gl-probe.log",
                   "PASS Android GLES shader/triangle/two-frame GPU pixels/canaries; client NOT started")]
+    requested = [case[0] for case in cases if not args.probe or case[0] == args.probe]
+    emulator_hash = hashlib.sha256(emulator.read_bytes()).hexdigest()
+    def checkpoint():
+        report = dict(loader_fixture=args.loader_fixture, emulator=str(emulator),
+                      emulator_sha256=emulator_hash, physical_ps4_tested=False,
+                      requested_probes=requested, completed=len(results) == len(requested),
+                      results=results)
+        temporary = run / "results.json.tmp"
+        temporary.write_text(json.dumps(report, indent=2) + "\n")
+        temporary.replace(run / "results.json")
+    # Keep measured probes even if a later emulator launch or the parent stops.
+    checkpoint()
+    print(run / "results.json", flush=True)
     for name, binary, log_name, marker in cases:
         if args.probe and args.probe != name:
             continue
@@ -93,6 +109,8 @@ def main():
             shutil.copy2(args.client_apk.resolve(strict=True), stage / "assets.apk")
             subprocess.run([sys.executable, str(Path(__file__).parent / "runtime/asset-manifest.py"),
                             str(stage / "assets.apk"), str(stage / "assets.manifest")], check=True)
+        if name == "stdio_probe":
+            shutil.copy2(build / "linker/libcordial_stdio_guest.so", stage)
         if name == "egl_probe":
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "gl_probe":
@@ -182,12 +200,9 @@ def main():
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                          for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest")])},
                             log=str(guest_log), command=command))
+        checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",
               flush=True)
-    report = dict(loader_fixture=args.loader_fixture, emulator=str(emulator),
-                  emulator_sha256=hashlib.sha256(emulator.read_bytes()).hexdigest(),
-                  physical_ps4_tested=False, results=results)
-    (run / "results.json").write_text(json.dumps(report, indent=2) + "\n")
     print(run / "results.json")
     return 0 if all(item["guest_pass"] for item in results) else 1
 

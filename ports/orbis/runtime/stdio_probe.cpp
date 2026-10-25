@@ -1,0 +1,45 @@
+#include "providers.h"
+#include <mcpelauncher/linker.h>
+#include <cstdio>
+#include <cstring>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+int main(int argc,char** argv) {
+    if(argc==2 && !std::strcmp(argv[1],"--symbols")) {
+        for(const auto& entry:cordial::stdio_symbols()) std::printf("libc.so\t%s\n",entry.first.c_str());
+        return 0;
+    }
+    FILE* out=stdout;
+    const char* path="stdio-probe-data.bin";
+    const char* descriptor_path="stdio-probe-descriptor.bin";
+    const char* absent="stdio-probe-absent/file";
+#ifdef CORDIAL_ORBIS
+    out=std::fopen("/data/cordial-stdio-probe.log","w");if(!out)return 1;
+    path="/data/stdio-probe-data.bin";descriptor_path="/data/stdio-probe-descriptor.bin";
+    absent="/data/stdio-probe-absent/file";
+#endif
+    std::setvbuf(out,nullptr,_IONBF,0);
+    linker::init();auto symbols=cordial::libc_symbols();
+    auto streams=cordial::stdio_symbols();symbols.insert(streams.begin(),streams.end());
+    linker::load_library("libc.so",symbols);
+    void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_stdio_guest.so",2);
+    if(!guest){std::fprintf(out,"FAIL stdio load %s\n",linker::dlerror());return 1;}
+    auto run=reinterpret_cast<int(*)(const char*,int,const char*)>(linker::dlsym(guest,"cordial_stdio_test"));
+    int fd=::open(descriptor_path,O_WRONLY|O_CREAT|O_TRUNC,0600);if(fd<0)return 1;
+    errno=ERANGE;
+    int result=run?run(path,fd,absent):-1;
+    bool native_errno=errno==ERANGE;
+    std::fprintf(out,"%s NDK stdio result=%d native_errno_preserved=%d\n",result||!native_errno?"FAIL":"PASS",result,native_errno);
+    auto descriptors=static_cast<int*>(linker::dlsym(guest,"cordial_stdio_descriptors"));
+    if(descriptors)std::fprintf(out,"DESCRIPTORS guest=%d,%d,%d native=%d,%d,%d\n",descriptors[0],descriptors[1],descriptors[2],fileno(stdin),fileno(stdout),fileno(stderr));
+    auto error_result=static_cast<int*>(linker::dlsym(guest,"cordial_stdio_error_result"));
+    if(error_result)std::fprintf(out,"WRITE_ERROR count=%d flag=%d errno=%d\n",error_result[0],error_result[1],error_result[2]);
+    if(result||!native_errno)return 1;
+    FILE* check=std::fopen(descriptor_path,"r");char data[16]={};
+    if(!check||std::fread(data,1,16,check)!=10||std::memcmp(data,"descriptor",10))return 1;
+    std::fclose(check);
+    if(linker::dlclose(guest))return 1;
+    std::fprintf(out,"PASS Android stdio streams/data/seek/EOF/errors/descriptor ownership; formatted IO unavailable\n");
+    if(out!=stdout)std::fclose(out);return 0;
+}

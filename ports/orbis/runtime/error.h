@@ -11,6 +11,21 @@ inline int guest_error(int value, bool kernel = true) {
     }
 #endif
     switch (value) {
+        case ENOENT: return 2;
+        case EIO: return 5;
+        case EBADF: return 9;
+        case EACCES: return 13;
+        case EEXIST: return 17;
+        case ENOTDIR: return 20;
+        case EISDIR: return 21;
+        case EMFILE: return 24;
+        case ENFILE: return 23;
+        case EFBIG: return 27;
+        case ENOSPC: return 28;
+        case ESPIPE: return 29;
+        case EROFS: return 30;
+        case EINTR: return 4;
+        case EOVERFLOW: return 75;
         case EPERM: return 1;
         case ESRCH: return 3;
         case ENOMEM: return 12;

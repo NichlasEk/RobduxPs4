@@ -19,7 +19,9 @@ int main(int argc, char** argv) {
     std::setvbuf(out, nullptr, _IONBF, 0);
     const char* path = argc > 1 ? argv[1] : "/app0/libroblox.so";
     linker::init();
-    linker::load_library("libc.so", cordial::libc_symbols());
+    auto libc=cordial::libc_symbols();
+    auto stdio=cordial::stdio_symbols();libc.insert(stdio.begin(),stdio.end());
+    linker::load_library("libc.so",libc);
     linker::load_library("libm.so", cordial::math_symbols());
     linker::load_library("libandroid.so", cordial::android_symbols());
     linker::load_library("liblog.so", cordial::log_symbols());
@@ -64,7 +66,7 @@ int main(int argc, char** argv) {
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"cannot locate symbol \"stderr\"")) return 1;
+    if (!std::strstr(error,"cannot locate symbol \"AMEDIAFORMAT_KEY_I_FRAME_INTERVAL\"")) return 1;
     if (cordial_egl_detach()) return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;

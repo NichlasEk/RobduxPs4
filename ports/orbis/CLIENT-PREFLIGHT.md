@@ -47,7 +47,7 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-The native-graphics Orbis diagnostic now refuses the unresolved stderr data symbol after
+The native-graphics Orbis diagnostic now refuses the unresolved AMEDIAFORMAT_KEY_I_FRAME_INTERVAL data symbol after
 registering GLES, bounded EGL and the dependency-only OpenSLES library. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
@@ -104,3 +104,9 @@ OpenSLES dependency with explicitly unavailable slCreateEngine allows the native
 diagnostic to complete the library walk and refuse the data symbol stderr during
 relocation. The older upstream OpenSL comments describe another client build;
 they do not establish this APK's import requirements. Audio remains unimplemented.
+
+Latest: the client diagnostic additionally merges the 25-entry native stdio table
+(24 names imported by this APK). After correcting standard-stream initialised data
+and testing the opaque FILE boundary, relocation now stops at
+AMEDIAFORMAT_KEY_I_FRAME_INTERVAL. Formatted/wide stdio and many other APIs remain
+absent. See runtime/STDIO.md; this does not establish client startup.

@@ -55,7 +55,27 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Client dependency walk completed; first missing symbol (latest)
+## Stdio and native initialised data (latest)
+
+The client now registers 25 stdio exports (22 functions plus three data pointer
+slots). Host/NDK and Orbis validate streams, binary files, 64-bit seeks, EOF/error
+state, fdopen ownership and errno isolation. Formatted/wide stdio remains absent.
+The new exact refusal is AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, before constructors.
+
+The SDK link script left .data.* as orphan sections: the packaged stdio probe
+observed native stdin/stdout/stderr descriptors 0/0/0 despite correct ELF values.
+A generated local link script folds those sections into .data; descriptors become
+0/1/2. SDK files are untouched; all native eboots changed and have regression
+reports. SDK fwrite also omitted errno for read-only streams; a hash-gated native
+flag check restores EBADF. Pre-fix controls fail cases 2 and 19 respectively.
+See runtime/STDIO.md and verification.json for exact evidence and scope.
+
+An interrupted batch initially lost its final JSON and an asset attempt did not
+reach its guest log. No process remained live; separate verification continued.
+The runner now atomically checkpoints each completed probe. Asset retry passes
+all 596 files. No physical PS4, actual client startup or gameplay result exists.
+
+## Client dependency walk completed; first missing symbol (previous milestone)
 
 The inspected APK has zero static OpenSLES imports, confirmed from its actual
 ELF dynamic symbols and preflight inventory. Its dependency is now registered

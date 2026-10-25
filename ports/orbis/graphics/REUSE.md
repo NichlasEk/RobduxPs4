@@ -173,5 +173,5 @@ Reports and exact artifacts: verification.json native_gles_client_provider.
 See [EGL.md](EGL.md) for the bounded native display/context/window lifecycle,
 NDK GPU tests, negative controls and unsupported features. The current client
 diagnostic registers EGL/GLES and a dependency-only OpenSLES library, then
-refuses stderr during relocation, before constructors.
+refuses AMEDIAFORMAT_KEY_I_FRAME_INTERVAL during relocation, before constructors.
 The EGL native-window token has not yet been connected to Android/JNI surfaces.

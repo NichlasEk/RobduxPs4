@@ -19,11 +19,21 @@ function(orbis_executable target)
   if(NOT _libc_sha256 STREQUAL "dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7")
     message(FATAL_ERROR "Unaudited Orbis libc.a: native-thread locking bootstrap requires a layout audit")
   endif()
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OO_PS4_TOOLCHAIN}/lib/libc.a")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OO_PS4_TOOLCHAIN}/lib/libc.a" "${OO_PS4_TOOLCHAIN}/link.x")
   target_sources(${target} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/runtime/libc_threads.c")
   target_compile_definitions(${target} PRIVATE CORDIAL_ORBIS=1)
+  # Orphan .data.* initialisers were zero at runtime in packaged probes. Fold
+  # them into .data to preserve SDK standard streams (otherwise all fd fields are 0).
+  file(READ "${OO_PS4_TOOLCHAIN}/link.x" _link_script)
+  string(FIND "${_link_script}" "*(.data)" _data_match)
+  if(_data_match EQUAL -1)
+    message(FATAL_ERROR "Unaudited SDK link.x: expected standalone .data input rule")
+  endif()
+  string(REPLACE "*(.data)" "*(.data .data.*)" _link_script "${_link_script}")
+  file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/orbis-data-link.x" CONTENT "${_link_script}" @ONLY)
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_BINARY_DIR}/orbis-data-link.x")
   target_link_options(${target} PRIVATE -nostdlib -fuse-ld=lld
-    "-Wl,-pie,--no-dynamic-linker,--script=${OO_PS4_TOOLCHAIN}/link.x,--eh-frame-hdr"
+    "-Wl,-pie,--no-dynamic-linker,--script=${CMAKE_BINARY_DIR}/orbis-data-link.x,--eh-frame-hdr"
     "-L${OO_PS4_TOOLCHAIN}/lib")
   target_link_libraries(${target} PRIVATE "${OO_PS4_TOOLCHAIN}/lib/crt1.o" c kernel)
   set_target_properties(${target} PROPERTIES SUFFIX .elf)
