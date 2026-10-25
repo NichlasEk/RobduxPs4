@@ -47,8 +47,8 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-A real loader attempt now refuses missing libGLESv2.so on host and Orbis
-(run-gb3amld5); no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
+The native-graphics Orbis diagnostic now refuses libEGL.so after registering
+its shared GLES provider. Host still refuses libGLESv2.so; no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
 The compiled-provider comparison now matches 61 import names: 39 pthread, __errno and
@@ -85,3 +85,10 @@ remain unresolved. OpenMAXAL matches upstream's empty dependency policy with
 xaCreateEngine explicitly unavailable. The client now stops at libGLESv2.so
 (run-gb3amld5). Latest name inventory: 126 matched / 450 missing. No client
 constructors have run; this does not prove graphics, codecs or gameplay.
+
+With optional native graphics enabled, the current Orbis diagnostic initialises
+PS4GL and registers the same 135-entry GLES table used by the NDK GPU fixture.
+Two runs stop at libEGL.so, before client constructors. A registration-disabled
+control again stops at libGLESv2.so. Host remains at libGLESv2.so. These are
+library dependency results, not proof of resolving all client imports or of
+running the engine. See native_gles_client_provider in verification.json.

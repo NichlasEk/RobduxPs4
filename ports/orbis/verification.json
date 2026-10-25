@@ -75,8 +75,8 @@
       "bytes": 39896
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "e958c4417bc13e8242117f196f8c9dbca71aa84c26cdf026d9db2ee1570d1797",
-      "bytes": 1991840
+      "sha256": "948e3aa4620b1c24d574f9cb1d52f93e9ddbb1d9a3071aeb714bb48e876bea14",
+      "bytes": 19846688
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
       "sha256": "ae319597ce92f736109a9c47bbdd75fb62d030f2b1d32b17188c8196ba36b36c",
@@ -135,8 +135,8 @@
       "bytes": 3747680
     },
     "build/orbis-loader/graphics/gl_probe/eboot.bin": {
-      "sha256": "2d77fd84e5b869ed9b45c2be264d71454cb374732c9853bb98c1a5f6ee221923",
-      "bytes": 19745120
+      "sha256": "75a464a8c2012d837616607c40c5ec94ac8f8aa76e5e70ada695c2c17ba3edd3",
+      "bytes": 19778224
     },
     "build/orbis-loader/graphics/libcordial_gl_guest.so": {
       "sha256": "e53f3164d2a58f9aeb9e8ff8ec8bcd60b130040141551252ea86d123623ab539",
@@ -329,7 +329,8 @@
     "floating_environment_verified": false,
     "negative_host_control": "build/providers-wrong-floor.log",
     "registered_for_roblox": false,
-    "ndk_libc_dependency_tested": true
+    "ndk_libc_dependency_tested": true,
+    "coverage_scope": "Host providers only; optional native GLES table is not included in this historical inventory."
   },
   "errno_checks": {
     "initial_zero": true,
@@ -646,5 +647,22 @@
     ],
     "physical_ps4_tested": false,
     "client_started": false
+  },
+  "native_gles_client_provider": {
+    "client_reports": [
+      "build/orbis-loader/emulator-runs/run-av3iem5w/results.json",
+      "build/orbis-loader/emulator-runs/run-cvlhg145/results.json"
+    ],
+    "shared_table_gpu_report": "build/orbis-loader/emulator-runs/run-6oqrz3nb/results.json",
+    "disabled_provider_control": "build/orbis-loader/emulator-runs/run-1lw6qzbd/results.json",
+    "exports": 135,
+    "missing_dependency": "libEGL.so",
+    "unsupported_renderbuffer_lookup_fails": true,
+    "graphics_initialized_before_load": true,
+    "host_missing_dependency": "libGLESv2.so",
+    "host_client_log": "build/gl-provider-host-client.log",
+    "host_tests": "build/gl-provider-host-tests.log",
+    "client_started": false,
+    "physical_ps4_tested": false
   }
 }

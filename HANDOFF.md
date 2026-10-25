@@ -55,6 +55,18 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
+## Native GLES registered for the client (latest)
+
+The optional Orbis graphics build now shares one real 135-entry GL export table
+between gl_probe and client_probe. The latter initialises native graphics,
+registers libGLESv2.so, checks that glGenRenderbuffers still fails lookup, and
+attempts the local official client. Two emulator runs now refuse libEGL.so
+before constructors. Disabling registration restores the libGLESv2.so refusal.
+The GPU fixture passes using the same shared table. Host remains without native
+GLES and still refuses libGLESv2.so; all 16 host CTests pass. Exact artifact/report
+bindings: verification.json native_gles_client_provider. No client start or
+physical test. Next: EGL lifecycle/surfaces and remaining GLES semantics.
+
 ## GLES linked-uniform reflection (latest)
 
 The bridge now implements glGetActiveUniform plus active-uniform count and
@@ -106,9 +118,8 @@ Build is still optional via CORDIAL_SCUMMVM_ROOT and reuses existing native
 Vulkan/OpenGNM/privately-renamed PSBC archives, with hashes in verification.json.
 No sibling checkout/build was changed. EGL/context lifecycle, multiple guest
 threads, remaining GLES interfaces and actual Roblox startup remain incomplete;
-client_probe still lacks libGLESv2.so because this provider is currently installed
-only in the controlled GL fixture. Next: EGL/context adapter and guarded client
-registration, extending GPU tests to required depth/texture/uniform behavior.
+the native provider is now shared with client_probe (latest milestone above).
+Next: EGL/context adapter and required depth/texture/uniform behavior.
 
 ## Reuse existing PS4 graphics repositories (previous milestone)
 
@@ -150,7 +161,7 @@ copying fails case 6. Concurrent mutation of one format is not tested.
 OpenMAXAL follows upstream's explicit EMPTY_LIBRARIES policy. It contributes no
 static imports in this inspected client; runtime xaCreateEngine lookup is tested
 and remains unavailable. This satisfies dependency discovery without providing
-media functions. The actual client now refuses **libGLESv2.so** on host and Orbis
+media functions. At that milestone the client refused **libGLESv2.so** on host and Orbis
 (`run-gb3amld5`), still before client constructors/JNI_OnLoad. Name inventory is
 126 matched / 450 absent. Graphics/EGL, codecs, audio, remaining libc and JNI
 lifecycle are still required. Next priority: the real GLES implementation and

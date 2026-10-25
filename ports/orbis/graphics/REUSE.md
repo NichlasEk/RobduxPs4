@@ -80,9 +80,9 @@ control. Sixteen host tests pass with the optional integration enabled.
 
 The shader-only probe proves runtime source-to-SPIR-V compilation. The newer
 GPU fixture below additionally exercises PSBC compilation, drawing and readback.
-Neither establishes EGL, physical PS4 behavior or Roblox startup. The real-client
-diagnostic still lacks libGLESv2.so; provider integration and missing interfaces
-remain work against measured behavior.
+Neither establishes EGL, physical PS4 behavior or Roblox startup. The shader-only milestone did not register GLES for the client; the current
+provider integration is documented below. Missing interfaces remain work
+against measured behavior.
 
 ## NDK GLES/GPU integration milestone
 
@@ -102,7 +102,7 @@ The inherited readback routine requires completed recording. Our boundary submit
 and waits for pending drawing before calling it; the next draw presents/releases
 the completed owner and starts another frame. Context, compiler and queue are
 currently owned by one main thread. There is no EGL adapter or multi-thread
-context lifecycle yet. The real-client probe does not register this GL table yet.
+context lifecycle yet. The shared provider integration below now registers this table for the client.
 
 ```sh
 python3 ports/orbis/run-emulator.py --emulator /path/to/shadPS4 --probe gl_probe
@@ -137,7 +137,7 @@ This closes three of the 13 direct client GL names absent from the imported
 proc table. The original audit remains a record of upstream capabilities;
 ten of those names still need implementation. The bridge still inherits the
 backend's limited set of texture filter/wrap modes. EGL is not implemented and
-the real-client provider is still not registered.
+the optional real-client provider is now registered as described below.
 
 ## Linked-uniform queries
 
@@ -155,3 +155,15 @@ This adds a fourth of the original 13 absent direct GL names; nine remain.
 General shader conformance, inactive-uniform elimination and other reflected
 types are not established by this fixture. Polygon offset requires pipeline
 changes beyond storing GL state and remains unimplemented.
+
+## Shared native provider and real-client dependency walk
+
+The optional native build now exports the actual PS4GL proc entries and local
+adapters through cordial::gl_symbols(), shared by gl_probe and client_probe.
+There are 135 non-null entry points; this count is not a conformance score.
+The client probe initialises graphics, registers libGLESv2.so and checks that
+unimplemented glGenRenderbuffers still fails lookup. Two emulator attempts then
+refuse the official local client at libEGL.so. A build with registration disabled
+again refuses libGLESv2.so. The GPU fixture also passes with this shared table.
+No client constructors or JNI_OnLoad ran; host remains without native graphics.
+Reports and exact artifacts: verification.json native_gles_client_provider.

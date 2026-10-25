@@ -463,10 +463,11 @@ python3 ports/orbis/run-emulator.py --probe client_probe \
   --client-library build/roblox-input/libroblox.so --emulator /path/to/shadps4
 ```
 
-It currently observes missing libGLESv2.so after registering Android, log and media-format providers plus the upstream-compatible empty OpenMAXAL dependency. Its PASS reports correct refusal,
+With optional native graphics configured, it now observes missing libEGL.so
+after registering the native GLES table alongside the other providers. Without
+that option, and on host, it still refuses libGLESv2.so. Its PASS reports correct refusal,
 not a loaded client. The loader has not run Roblox constructors or JNI_OnLoad.
-No client file is staged unless this explicit option is supplied. Host and
-Orbis currently agree on the missing platform dependency. The input's hash is
+No client file is staged unless this explicit option is supplied. The input's hash is
 recorded; its bytes remain local under ignored build directories.
 
 ## Android assets and configuration
@@ -557,7 +558,8 @@ Add `--provider build/orbis-loader-host/linker/media_probe` to the inventory com
 
 The client diagnostic follows upstream's EMPTY_LIBRARIES policy for OpenMAXAL:
 an empty dependency with failed xaCreateEngine lookup. It does not simulate a
-working media engine. The next observed missing dependency is libGLESv2.so.
+working media engine. That milestone stopped at libGLESv2.so; the optional
+native graphics integration below advances the Orbis refusal to libEGL.so.
 Fifteen host CTests pass; no client startup or physical-console result exists.
 
 ## Existing PS4 graphics reuse
@@ -570,8 +572,8 @@ exact source provenance, the 13 GL/17 EGL interface gaps and validation scope.
 The first optional integration reuses ScummVM's MIT shader wrapper and pinned
 native glslang build. Our GLES100 pair compiles/links on host and Orbis, preserves
 attribute bindings, rejects invalid inputs and survives compiler reinitialization.
-Sixteen host tests pass with this option enabled. No GPU draw or client GL provider
-is registered yet; libGLESv2.so remains the actual client's missing dependency.
+Sixteen host tests pass with this option enabled. The subsequent GPU fixture and
+shared native client provider are described below. EGL remains unimplemented.
 
 ## Android GLES GPU fixture
 
@@ -584,3 +586,11 @@ The runner explicitly enables precise GPU readback in the pinned emulator.
 See [graphics/REUSE.md](graphics/REUSE.md) and verification.json for exact scope
 and dependency hashes. This is emulator GPU evidence, not a physical-console,
 EGL or Roblox rendering result. Sixteen host tests remain passing.
+
+The optional Orbis build shares the 135-entry native GL table between the GPU
+fixture and the real-client diagnostic. Both initialise the same graphics owner.
+The client diagnostic now refuses libEGL.so; explicitly missing renderbuffer
+entry points remain unresolved. Disabling native GLES registration restores the
+libGLESv2.so refusal. Export names do not imply complete GLES semantics, and this
+dependency progress is not client startup. Host diagnostics have no native GPU
+provider and continue to stop at libGLESv2.so.

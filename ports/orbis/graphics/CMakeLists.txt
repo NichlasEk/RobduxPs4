@@ -31,12 +31,15 @@ endif()
 
 if(CORDIAL_ORBIS)
   set(_native "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
-  add_library(cordial_gl STATIC gl_bridge.c ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
+  add_library(cordial_gl STATIC gl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
     ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c)
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
   target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include"
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ps4gl" "${_native}/Vulkan-Headers/include")
   target_link_libraries(cordial_gl PRIVATE cordial_shader)
+  target_compile_definitions(client_probe PRIVATE CORDIAL_NATIVE_GL)
+  target_include_directories(client_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(client_probe PRIVATE cordial_gl)
   add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_gl_guest.so"
     COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
       -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
@@ -51,7 +54,8 @@ if(CORDIAL_ORBIS)
   target_compile_definitions(gl_probe PRIVATE _GNU_SOURCE)
   target_include_directories(gl_probe PRIVATE "${CMAKE_BINARY_DIR}/linker/mcpelauncher-linker/include"
     "${CMAKE_SOURCE_DIR}/linker/include")
-  target_link_libraries(gl_probe PRIVATE cordial_gl linker cordial_shader
+  target_link_libraries(gl_probe PRIVATE cordial_gl linker)
+  target_link_libraries(cordial_gl PUBLIC cordial_shader
     -Wl,--whole-archive "${_native}/vulkan-ps4/libvulkan_ps4.a" "${_native}/opengnm/libopengnm.a"
     -Wl,--no-whole-archive
     "${CORDIAL_SCUMMVM_ROOT}/build/scummvm-2026.4.0-vulkan/bridge/libpsbc-scummvm.a"
