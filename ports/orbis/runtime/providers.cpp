@@ -2,6 +2,7 @@
 #include "pthread_abi.h"
 #include "math_abi.h"
 #include "fortify.h"
+#include "getopt_abi.h"
 #include <math.h>
 #include <cfloat>
 #include <cstring>
@@ -21,6 +22,11 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+#define GETOPT_DATA(name) symbols.emplace(#name,static_cast<void*>(&cordial_guest_##name));
+    GETOPT_DATA(optarg) GETOPT_DATA(optind) GETOPT_DATA(opterr) GETOPT_DATA(optopt) GETOPT_DATA(optreset)
+#undef GETOPT_DATA
+    symbols.emplace("getopt_long",reinterpret_cast<void*>(&cordial_guest_getopt_long));
+    symbols.emplace("getopt_long_only",reinterpret_cast<void*>(&cordial_guest_getopt_long_only));
     symbols.emplace("in6addr_any",const_cast<unsigned char*>(ipv6_any));
     symbols.emplace("ldexp", reinterpret_cast<void*>(&cordial_guest_ldexp));
     symbols.emplace("__errno", reinterpret_cast<void*>(&cordial_guest_errno));

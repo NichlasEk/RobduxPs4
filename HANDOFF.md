@@ -55,7 +55,20 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Powers, roots and nextafter (latest)
+## Android getopt state and parser (latest)
+
+The imported getopt_long/optarg/optind now use Bionic's BSD/ISC implementation,
+with isolated writable Android globals and scanning state. All parser state
+exports plus getopt_long_only are available. NDK tests check parser behavior,
+argument permutation, resets, data bindings and pointer-output canaries;
+a deliberate native optind binding fails the isolation control. See
+ports/orbis/runtime/GETOPT.md and verification.json for evidence and limits.
+Client relocation advances to **tzname**, before constructors/JNI_OnLoad.
+Next: audit Android time-zone globals and time APIs together. Do not substitute
+an arbitrary timezone pointer merely to satisfy relocation. No physical PS4,
+login or gameplay result exists.
+
+## Powers, roots and nextafter (historical)
 
 Twelve float/double imports now have errno-preserving adapters with scoped
 gradual underflow. NDK tests cover values, special cases and exact nextafter/

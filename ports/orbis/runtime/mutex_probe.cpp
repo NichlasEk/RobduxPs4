@@ -13,6 +13,7 @@
 #endif
 #include "providers.h"
 #include "math_abi.h"
+#include <getopt.h>
 #include <xmmintrin.h>
 
 #ifdef CORDIAL_ORBIS
@@ -235,6 +236,15 @@ int main(int argc, char** argv) {
     int memory_result = memory ? memory() : -1;
     if (memory_result) { std::fprintf(out, "FAIL memory provider %d\n", memory_result); return 1; }
     std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks/IPv6 unspecified data\n");
+    auto parse_options=resolve(guest,"cordial_getopt_test");
+    const int native_optind=optind,native_opterr=opterr,native_optopt=optopt;
+    char* native_optarg=optarg;
+    int getopt_result=parse_options?parse_options():-1;
+    if(optind!=native_optind||opterr!=native_opterr||optopt!=native_optopt||optarg!=native_optarg) {
+        std::fprintf(out,"FAIL Android getopt changed native globals\n");return 1;
+    }
+    if(getopt_result){std::fprintf(out,"FAIL Android getopt %d\n",getopt_result);return 1;}
+    std::fprintf(out,"PASS Android getopt globals/long/short/permutation/reset/error cases\n");
     int scaling_control=scaling_control_test();
     if(scaling_control){std::fprintf(out,"FAIL scaling MXCSR controls %d\n",scaling_control);return 1;}
     std::fprintf(out,"PASS scaling gradual underflow/four rounding modes/sticky flags/native controls\n");
