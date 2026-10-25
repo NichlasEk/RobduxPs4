@@ -13,6 +13,14 @@ add_executable(vm_probe vm_probe.c)
 target_compile_options(vm_probe PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(vm_probe PRIVATE cordial_orbis_vm)
 function(orbis_executable target)
+  # Private musl state is used to retain allocator locking for native threads.
+  # A different SDK must be audited before its layout can be touched.
+  file(SHA256 "${OO_PS4_TOOLCHAIN}/lib/libc.a" _libc_sha256)
+  if(NOT _libc_sha256 STREQUAL "dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7")
+    message(FATAL_ERROR "Unaudited Orbis libc.a: native-thread locking bootstrap requires a layout audit")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OO_PS4_TOOLCHAIN}/lib/libc.a")
+  target_sources(${target} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/runtime/libc_threads.c")
   target_compile_definitions(${target} PRIVATE CORDIAL_ORBIS=1)
   target_link_options(${target} PRIVATE -nostdlib -fuse-ld=lld
     "-Wl,-pie,--no-dynamic-linker,--script=${OO_PS4_TOOLCHAIN}/link.x,--eh-frame-hdr"

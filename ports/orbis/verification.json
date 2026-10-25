@@ -11,16 +11,16 @@
   },
   "artifacts": {
     "build/orbis-loader/vm_probe/eboot.bin": {
-      "sha256": "f6bbb6b05bc6ea6f3345f1182fd49adea51563709a0c969093961bb9daf26459",
-      "bytes": 86512
+      "sha256": "06f5d12500eee59ebba64914704b0fd3962f2d70015c63a24e229475b85b17fe",
+      "bytes": 86560
     },
     "build/orbis-loader/jni_probe/eboot.bin": {
-      "sha256": "a00f55d8fe7363a5d9e009b51c3447f3fcf61e5ada5f4f6c41f58f4fbc61c8ea",
-      "bytes": 1800464
+      "sha256": "1930ea0616d8552e22c207c9ff1e564e6832373940358ff7838d70fbca01c4ea",
+      "bytes": 1800512
     },
     "build/orbis-loader/linker/loader_probe/eboot.bin": {
-      "sha256": "ffeab9459fc8677087e90eefe2ce73a27e0635bd8a0e7d14de1be7e5328aff8f",
-      "bytes": 1907296
+      "sha256": "6e5ebcb713f3d0551d4c4b4b9cf6471ad9545a4903d5a26198b35ee4fcde780d",
+      "bytes": 1907328
     },
     "build/orbis-loader/linker/libcordial_guest.so": {
       "sha256": "ea0d6cdb40c499b64f184ccb7918886ba65dd21a8ede3a3ff571b15e5dd26b40",
@@ -43,8 +43,8 @@
       "bytes": 137468
     },
     "build/orbis-loader/linker/tls_probe/eboot.bin": {
-      "sha256": "1d1ad419143d92fec4667a831fb2304ab6fdfa0d31a522d53524cb811525fa5f",
-      "bytes": 1907296
+      "sha256": "9d9b013e780035ae871310d842ce14dcc0baf8f441469ba5abd8d6256690eaf4",
+      "bytes": 1907312
     },
     "build/orbis-loader/linker/libcordial_tls_emulated.so": {
       "sha256": "b54849f7a1bf4405934e6baee87ceb2867aa2bd9cb8a0209363d50df51a351c1",
@@ -67,8 +67,8 @@
       "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "a40763dc326c2950334426391a50e314ec8b31123d15ee9e49d890132ce7ec04",
-      "bytes": 1942640
+      "sha256": "404bd4453d927e0c065389bbd905a7b72a0b3b4ab4c063b335c0a26a79c27d0a",
+      "bytes": 1942656
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
       "sha256": "63b3cccba6a5c0740fd6d3f928374273b5573970dd2689bfc6ea8ae2b61183ce",
@@ -76,11 +76,10 @@
     }
   },
   "emulator_reports": [
-    "build/orbis-loader/emulator-runs/run-2fx5c6u0/results.json",
-    "build/orbis-loader/emulator-runs/run-0qgk9yj8/results.json",
-    "build/orbis-loader/emulator-runs/run-pdlmrkjw/results.json",
-    "build/orbis-loader/emulator-runs/run-e0zye5dd/results.json",
-    "build/orbis-loader/emulator-runs/run-zo3si2em/results.json"
+    "build/orbis-loader/emulator-runs/run-m27toi84/results.json",
+    "build/orbis-loader/emulator-runs/run-wfzhym9e/results.json",
+    "build/orbis-loader/emulator-runs/run-i5sui_wl/results.json",
+    "build/orbis-loader/emulator-runs/run-tdtg7qq4/results.json"
   ],
   "loader_checks": {
     "missing_dependency_rejected": true,
@@ -122,7 +121,9 @@
     "stability_verified": false,
     "intermittent_allocator_failure": "build/orbis-loader/emulator-runs/run-pdlmrkjw/results.json",
     "unchanged_binary_retry_pass": "build/orbis-loader/emulator-runs/run-e0zye5dd/results.json",
-    "allocator_failure_resolved": false
+    "allocator_failure_resolved": true,
+    "allocator_stress_final_binary_passes": 4,
+    "stability_scope": "Four bounded emulator runs; not a general TLS or physical-console stability claim."
   },
   "guest_mutex_checks": {
     "ndk_types": true,
@@ -260,5 +261,22 @@
     "negative_alias_control": "build/errno-native-alias.log",
     "negative_log_control": "build/log-no-errno.log",
     "general_libc_error_translation": false
+  },
+  "allocator_checks": {
+    "native_thread_live_workers": 4,
+    "baseline_threads_minus_1": 0,
+    "fixed_threads_minus_1": 1,
+    "rounds_per_worker": 64,
+    "live_blocks_per_worker": 8,
+    "allocation_reallocation_free_cycles_per_run": 2048,
+    "calloc_zero_and_realloc_contents_checked": true,
+    "all_orbis_executables_bootstrapped": true,
+    "libc_archive_hash_gate": true,
+    "baseline_report": "build/orbis-loader/emulator-runs/run-jf4v0xrx/results.json",
+    "unfixed_stress_control": "build/orbis-loader/emulator-runs/run-1k3f4krj/results.json",
+    "constructor_priority_failure": "build/orbis-loader/emulator-runs/run-agedvko9/results.json",
+    "sdk_mismatch_control": "build/allocator-sdk-control.log",
+    "complete_stdio_threading_verified": false,
+    "physical_ps4_tested": false
   }
 }

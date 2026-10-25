@@ -3,9 +3,12 @@
 #include <cstring>
 #include <pthread.h>
 #include <atomic>
+#include <cstdlib>
 #include <unistd.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
+extern "C" unsigned char cordial_libc_state[] __asm__("__libc");
+static FILE* diagnostic;
 #endif
 extern "C" void* cordial_emutls_get_address(void*);
 static int (*step)(int, int);
@@ -24,13 +27,40 @@ static void pause_thread() {
     usleep(1000);
 #endif
 }
+static bool allocation_stress(int id) {
+    for (int round = 0; round < 64; ++round) {
+        unsigned char* blocks[8]{};
+        size_t sizes[8];
+        bool passed = true;
+        for (int slot = 0; slot < 8; ++slot) {
+            sizes[slot] = 32 + ((round * 97 + slot * 313 + id * 19) % 4096);
+            blocks[slot] = static_cast<unsigned char*>(std::calloc(sizes[slot], 1));
+            if (!blocks[slot]) { passed = false; break; }
+            for (size_t j = 0; j < sizes[slot]; ++j)
+                if (blocks[slot][j]) passed = false;
+            std::memset(blocks[slot], 32 + id + slot, sizes[slot]);
+        }
+        for (int slot = 7; slot >= 0; --slot) {
+            if (!blocks[slot]) continue;
+            auto* grown = static_cast<unsigned char*>(std::realloc(blocks[slot], sizes[slot] * 2));
+            if (!grown) passed = false;
+            else blocks[slot] = grown;
+            for (size_t j = 0; j < sizes[slot]; ++j)
+                if (blocks[slot][j] != 32 + id + slot) passed = false;
+            std::free(blocks[slot]);
+        }
+        if (!passed) return false;
+    }
+    return true;
+}
 static void* concurrent_worker(void* argument) {
     auto* state = static_cast<Race*>(argument);
     ready.fetch_add(1);
     while (!start.load()) pause_thread();
+    const bool allocated = allocation_stress(state->id);
     state->storage = address();
     const int value = 40 + state->id;
-    state->passed = step(17, value) == 42;
+    state->passed = allocated && step(17, value) == 42;
     char missing[64];
     std::snprintf(missing, sizeof(missing), "cordial_missing_thread_%d", state->id);
     (void)linker::dlerror();
@@ -64,6 +94,13 @@ static bool concurrent_test() {
     }
     for (int i = 0; i < 5000 && ready.load() != count; ++i) pause_thread();
     bool passed = count == 4 && ready.load() == count;
+#ifdef CORDIAL_ORBIS
+    int state[4];
+    std::memcpy(state, cordial_libc_state, sizeof(state));
+    std::fprintf(diagnostic, "INFO libc live workers=%d can_thread=%d threaded=%d threads_minus_1=%d\n",
+                 ready.load(), state[0], state[1], state[3]);
+    passed = passed && state[3] != 0;
+#endif
     start.store(true);
     for (int i = 0; i < 5000 && entered.load() != count; ++i) pause_thread();
     passed = passed && entered.load() == count;
@@ -95,6 +132,9 @@ int main(int argc, char** argv) {
     if (!report) return 1;
 #endif
     std::setvbuf(report, nullptr, _IONBF, 0);
+#ifdef CORDIAL_ORBIS
+    diagnostic = report;
+#endif
     linker::init();
     const char* emulated = argc > 1 ? argv[1] : "/app0/libcordial_tls_emulated.so";
     const char* native = argc > 2 ? argv[2] : "/app0/libcordial_tls_native.so";
@@ -125,6 +165,7 @@ int main(int argc, char** argv) {
         std::fprintf(report, "FAIL concurrent TLS or loader symbol/error isolation\n");
         return 1;
     }
+    std::fprintf(report, "PASS concurrent calloc/realloc/free 4 workers/64 rounds/8 live blocks\n");
     std::fprintf(report, "PASS four concurrent TLS threads/distinct storage/1000 rounds\n");
     std::fprintf(report, "PASS concurrent dlsym and per-thread dlerror\n");
     if (!step || step(17, 42) != 42) {

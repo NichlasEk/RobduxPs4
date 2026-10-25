@@ -369,5 +369,34 @@ code 13. See build/errno-native-alias.log and build/log-no-errno.log.
 
 A wider emulator run also exposed an intermittent crash in the unchanged TLS
 probe (run-pdlmrkjw), resolving to an allocator integrity check in __bin_chunk.
-A retry passed (run-e0zye5dd); the fault remains unresolved. See HANDOFF.md for
-addresses and the hypothesis about native thread creation and musl locking.
+A retry passed (run-e0zye5dd). The subsequent investigation below reproduced
+and corrected missing allocator locking; the original failure remains recorded.
+
+## Native threads and the SDK allocator
+
+The native PS4 thread API does not initialise musl's private thread registry.
+The TLS probe measured four simultaneously live native threads while the fourth
+word of __libc (`threads_minus_1`) remained zero. In this installed SDK, allocator
+locks and __lock skip locking when that field is zero. This explains why a
+passing one-off TLS test was insufficient: concurrent allocation could corrupt
+the heap. The new stress phase reproduces a crash without the correction.
+
+`runtime/libc_threads.c` enables internal locking before main and leaves it
+active for the process lifetime. It is linked into every Orbis probe. The value
+one is a permanent locking sentinel, not a count of live native threads. The
+other private fields are unchanged. This does not establish complete stdio,
+musl pthread or C++ thread-local destructor support.
+
+Because the bootstrap touches a private ABI, CMake refuses any libc.a whose
+SHA-256 differs from the audited archive recorded in verification.json. Replacing
+or updating the SDK therefore requires auditing this layout and behaviour again.
+The SDK linker script does not collect priority-suffixed constructor sections;
+the bootstrap deliberately uses the ordinary .init_array section.
+
+The TLS probe checks the live locking flag and stresses four workers across 64
+rounds, with eight live blocks each: calloc zero checks, variable sizes, realloc
+preservation and free (2,048 allocation/reallocation/free cycles per run). The
+unfixed control crashed in run-1k3f4krj; the corrected run-mzmqig5m passed. Final
+reports record repeated tests of the exact final binary. A separate changed-SDK
+control fails configuration before applying the bootstrap. These are emulator
+and host results, not physical-console or Roblox gameplay evidence.

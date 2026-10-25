@@ -54,7 +54,32 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Guest errno and logarithm milestone (latest)
+## Native-thread allocator locking milestone (latest)
+
+- Runtime measurement confirmed the suspected mismatch: run-jf4v0xrx reported
+  four live scePthreadCreate workers with __libc state can_thread=0, threaded=0,
+  threads_minus_1=0. The installed SDK __lock and allocator consult the fourth
+  word and skip locking at zero. Evidence: build/allocator-sdk-disassembly.log.
+- Added a concurrent allocation stress phase to TLS probe: four workers, 64
+  rounds each, eight live calloc blocks per round, varying sizes, realloc to
+  double capacity, byte checks and free. Without the fix run-1k3f4krj crashed
+  (emulator exit 133). The first constructor-priority attempt also failed in
+  run-agedvko9: SDK link.x collects .init_array but not .init_array.101.
+- runtime/libc_threads.c uses an ordinary constructor to set the fourth word
+  to one before main. It stays nonzero across native thread joins, keeping musl
+  internal locking active. It is a locking sentinel, NOT a real thread count.
+  CMake includes it in all five Orbis executables and accepts only the audited
+  libc.a SHA-256 dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7.
+  A mismatched-archive control is rejected (build/allocator-sdk-control.log).
+- First corrected run-mzmqig5m reported threads_minus_1=1 and passed the stress
+  phase and TLS checks. Final probe also requires that live flag to be nonzero.
+  Final repeated runs and hashes are in ports/orbis/verification.json.
+- This addresses the reproduced allocator race. It does not implement musl
+  thread creation, complete stdio locking, C++ TLS destruction or a full native
+  threading ABI. Performance/fairness of SDK internal lock contention and
+  physical PS4 behaviour remain unverified. No Roblox code has been executed.
+
+## Guest errno and logarithm milestone
 
 - Added runtime/errno.cpp: __errno has a stable, initially zero cell per thread,
   allocated via the existing once/key bridge and freed by its key destructor.
@@ -78,13 +103,16 @@ output through those functions have **not** been validated.
   and pthread tests, but the unchanged TLS eboot crashed in allocator __bin_chunk.
   Guest 0x50a6e4 minus module base 0x400000 resolves to 0x10a6e4, an allocator
   integrity-check HLT; 0x50a82b is also __bin_chunk. The standalone retry
-  run-e0zye5dd passed. This is an unresolved intermittent failure, not a fix.
+  run-e0zye5dd passed. This was unresolved at that milestone; the allocator
+  locking investigation and correction above now reproduce and address it.
   SDK __lock checks __libc+0xc (threads_minus_1), while probes create threads
   directly via scePthreadCreate. INFERRED: native creation may bypass musl's
   locking enablement; verify live state and controlled allocation contention
-  before changing private libc state. Sources inspected locally under build/
+  before changing private libc state (now measured and corrected above). Sources
+  inspected locally under build/
   openorbis-libc.h and openorbis-pthread-create.c are upstream master snapshots,
-  not proof of the exact installed SDK revision. Do not claim stable TLS.
+  not proof of the exact installed SDK revision. The new gate pins the actual
+  installed archive and its measured private layout.
 
 ## Shared provider and first libm milestone
 
@@ -311,7 +339,7 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
    now have NDK-guest tests. Detached state is deliberately refused; do not infer
    support from the presence of attr_setdetachstate in the synthetic provider.
 2. Extend the shared pthread/libm tables into full libc/libm/Android providers.
-   Next: resolve the allocator/TLS instability above, then broader errno and
+   Next: broader errno and
    floating-environment semantics before more math/libc.
    The inspected client needs
    576 symbols and ten libraries; none of the synthetic virtual libraries is a
