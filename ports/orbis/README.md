@@ -608,8 +608,9 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at remove before constructors, after the
-[formatted-output adapter](runtime/FORMATTED.md); this is not a client start.
+now stops at clock_gettime before constructors, after the
+[formatted-output](runtime/FORMATTED.md), [removal](runtime/REMOVE.md) and
+[numeric](runtime/NUMBERS.md) adapters; this is not a client start.
 
 The inspected APK has no static OpenSLES imports. Its dependency is discoverable
 but exports no audio functions: slCreateEngine lookup must fail. This advances

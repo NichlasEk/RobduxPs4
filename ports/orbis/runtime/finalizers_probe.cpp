@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cerrno>
+#include <cstring>
 #include <mutex>
 #include <vector>
 #include <initializer_list>
@@ -49,6 +50,12 @@ int main(int argc,char** argv) {
     symbols.emplace("cordial_finalizer_event",reinterpret_cast<void*>(&event));
     linker::load_library("libc.so",symbols);
     void* first=linker::dlopen(a,2);if(!first){std::fprintf(output,"FAIL C++ load %s\n",linker::dlerror());return 1;}
+    if(argc>3&&!std::strcmp(argv[3],"--abort")){
+        auto fatal=reinterpret_cast<void(*)(int)>(linker::dlsym(first,"cordial_abort_test"));
+        if(!fatal)return 1;
+        std::fprintf(output,"BEGIN Android abort\n");fatal(argc>4?std::atoi(argv[4]):0);
+        std::fprintf(output,"FAIL Android abort returned\n");return 1;
+    }
     void* retained=linker::dlopen(a,2);void* other=linker::dlopen(b,2);
     CHECK(retained&&other&&expect({111,112,121,122}));
     CHECK(check_failed_fork(symbols,{320,310,410,420}));

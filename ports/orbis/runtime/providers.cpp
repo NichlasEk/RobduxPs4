@@ -54,6 +54,7 @@ Symbols libc_symbols() {
     const auto finalizers=finalizer_symbols();symbols.insert(finalizers.begin(),finalizers.end());
     const auto mappings=mapping_symbols();symbols.insert(mappings.begin(),mappings.end());
     const auto metadata=stat_symbols();symbols.insert(metadata.begin(),metadata.end());
+    const auto numbers=number_symbols();symbols.insert(numbers.begin(),numbers.end());
     const auto descriptors=descriptor_symbols();symbols.insert(descriptors.begin(),descriptors.end());
     const auto stack=stack_symbols();symbols.insert(stack.begin(),stack.end());
     // Export the pointer slot itself: guest replacement must affect getenv,

@@ -88,3 +88,11 @@ SDK correction and its independent error checks are described in
 [FORMATTED.md](../runtime/FORMATTED.md). The pre-alias executable remains locally
 at build/emulator-fd-build/shadps4-before-writev-alias for a same-artifact control.
 This registration does not assert complete writev semantics for every device.
+
+## Removal path errors
+
+Host path lookup exceptions in unlink/rmdir now return a mapped error; they no
+longer terminate the emulator for a file used as an intermediate directory.
+ENOTDIR is mapped explicitly. Null/empty path checks precede strlen. The previous
+executable is retained as build/emulator-fd-build/shadps4-before-remove-path-errors.
+See [REMOVE.md](../runtime/REMOVE.md) for the NDK tests and same-artifact control.

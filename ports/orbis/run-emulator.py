@@ -81,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -142,6 +142,9 @@ def main():
         cases = [("descriptors_probe", build / "linker/descriptors_probe/eboot.bin", "cordial-descriptors-probe.log",
                   "PASS Android read-only descriptor write rejected with EBADF" if args.fd_readonly else
                   "PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl/permissions/ownership-error/identity")]
+    if args.probe == "numbers_probe":
+        cases = [("numbers_probe", build / "linker/numbers_probe/eboot.bin", "cordial-numbers-probe.log",
+                  "PASS Android integer/float conversion end pointers/ranges/errno; binary128 unavailable")]
     if args.probe == "format_probe":
         cases = [("format_probe", build / "linker/format_probe/eboot.bin", "cordial-format-probe.log",
                   "PASS Android formatted output GP/SSE/stack/va_copy/stdio aliases/fortify bounds/concurrent files; binary128 rejected")]
@@ -214,6 +217,8 @@ def main():
             shutil.copy2(build / "linker/libcordial_descriptors_guest.so", stage)
             if args.fd_readonly:
                 (stage / "fd-readonly").write_text("exact EBADF test\n")
+        if name == "numbers_probe":
+            shutil.copy2(build / "linker/libcordial_numbers_guest.so", stage)
         if name == "format_probe":
             shutil.copy2(build / "linker/libcordial_format_guest.so", stage)
             shutil.copy2(build / "linker/libcordial_format_legacy_guest.so", stage)

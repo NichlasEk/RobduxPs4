@@ -77,3 +77,18 @@ Before accepting a looper backend, exercise real unread/read descriptor
 transitions, bounded waits, wakeup from another thread, callback removal and
 per-thread lifetime, with a negative control. Native API declarations alone are
 not either emulator or physical-console evidence.
+
+## Shell availability and abort
+
+`system(NULL)` reports zero: this Android runtime has no shell backend. Non-null
+commands, including an empty string, return -1 with Android ENOSYS and preserve
+native errno. No command is executed and no atfork callback runs. The NDK
+finalizer fixture checks the query, `exit 0`, an empty command and unchanged
+callback counts. This remains a functional gap if the client requires a shell;
+it is not a successful no-op command implementation.
+
+The `abort` import calls native abort. `__assert` and `__assert2` emit file/line,
+expression and (for __assert2) function diagnostics before aborting. Three separate
+NDK-loaded host subprocesses must reach the calls and terminate with SIGABRT;
+the assertion diagnostics are checked. This does not establish equivalent
+physical PS4 fatal-signal behaviour or a complete Android signal implementation.

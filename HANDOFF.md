@@ -13,7 +13,45 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android formatted output (latest increment)
+## Removal, numeric conversion and fatal/process imports (latest increment)
+
+The libc provider now implements remove with the native path/errno policy and
+an EPERM/EISDIR directory retry guarded by no-follow lstat. NDK tests remove
+files, open-file names, directories and symlinks; targets remain intact and a
+native check confirms final fixture absence. A host permission test verifies
+EACCES and file retention. The separate emulator patch catches unlink/rmdir
+path lookup exceptions instead of aborting on non-directory components.
+
+Fourteen text-to-number exports cover signed/unsigned integers, float/double and
+integer locale ABI aliases. Integers use an allocation-free ASCII parser with
+checked magnitude/range handling, all bases 2..36 and current Android prefixes.
+Float conversion adapts native errno; binary128 remains unavailable. Independent
+NDK base encoding checks 1,400 values across all supported radices.
+
+system(NULL) reports no shell; commands return -1/Android ENOSYS without running
+atfork callbacks. abort, __assert and __assert2 really terminate; three host
+subprocesses verify SIGABRT and assertion diagnostics. These do not provide a
+shell, successful process cloning or physical-console signal proof.
+
+Verification: 33 host tests, ten repeats each of descriptor/numeric/finalizer
+fixtures, 22 native emulator probes plus descriptor and numeric repeats; Cargo
+release build and 1885 passing Rust tests (38 ignored). Negative directory-retry,
+integer-ERANGE and same-artifact prepatch-emulator controls fail. See
+ports/orbis/runtime/REMOVE.md, NUMBERS.md, ATFORK.md and verification.json
+`removal_numbers_process` for precise scope and evidence.
+
+Client relocation progressed through remove, atoi, system, abort and __assert;
+it now refuses clock_gettime before constructors. Next implement Android clock
+IDs and timespec/errno semantics using verified Orbis clocks. The SDK's
+CLOCK_MONOTONIC constant cannot be forwarded blindly (see looper_backend_probe's
+sceKernelGetProcessTime timing source). In the pinned emulator time.cpp/h,
+Orbis 0 is realtime, 4 monotonic, 14 thread CPU; 15 PROCTIME uses elapsed
+process time, not CPU time. Do not map Android process CPU time to 15. VIRTUAL
+and PROF currently use host user/system rusage separately; audit their actual
+Orbis semantics before choosing a CPU mapping. No JNI_OnLoad, login/gameplay or
+physical PS4 execution has been demonstrated.
+
+## Android formatted output
 
 The stdio provider now exports 14 printf-family/fortified functions through the
 existing opaque stream translation. A shared validator also protects Android
@@ -33,13 +71,8 @@ Verification: 31 host tests, ten format repeats, six host fatal-format cases,
 build and 1885 passing Rust tests (38 ignored). Exact reports and hashes are in
 verification.json `formatted_output`. Physical PS4 remains untested.
 
-The client diagnostic now refuses `remove` before constructors. Next implement
-file/directory removal using the existing guest path/errno policy, with actual
-file, directory, missing/non-empty path and symlink tests. Do not simply forward
-an unverified SDK stub. The installed SDK remove object only retries rmdir
-when unlink sets EISDIR (21); the current Orbis emulator returns BSD EPERM for
-directories. Resolve that distinction without following/removing symlink targets
-or hiding file permission errors. JNI_OnLoad, login/gameplay have not run.
+At the formatted-output increment the client refused remove. The subsequent
+removal/numeric/fatal providers above advance relocation to clock_gettime.
 
 ## Android native window, JNI Surface and EGL
 

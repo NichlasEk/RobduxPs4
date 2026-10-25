@@ -174,12 +174,37 @@ int main(int argc,char** argv) {
         auto metadata=reinterpret_cast<int(*)(const char*)>(linker::dlsym(guest,"cordial_lstat_test"));
         errno=1234;result=metadata?metadata(fixture.c_str()):-14;
         if(errno!=1234)result=-2;
+        if(!result){
+            auto removal=reinterpret_cast<int(*)(const char*)>(linker::dlsym(guest,"cordial_remove_test"));
+            errno=1234;result=removal?removal(fixture.c_str()):-15;
+            if(errno!=1234)result=-2;
+            struct stat after{};
+            if(!result&&(::lstat(fixture.c_str(),&after)!=-1||errno!=ENOENT))result=-16;
+            if(!result)std::fprintf(out,"PASS Android remove file/open descriptor/directory/symlink/dangling/nonempty/path errors; native absence verified\n");
+        }
 #ifndef CORDIAL_ORBIS
         for(const char* entry:{"file","link","broken","dirlink","chain"})::unlink((fixture+"/"+entry).c_str());
         ::rmdir((fixture+"/dir").c_str());::rmdir(fixture.c_str());
 #endif
         if(!result)std::fprintf(out,"PASS Android lstat regular/directory/symlink/chain/dangling/trailing-slash/errno/canaries\n");
     }
+#ifndef CORDIAL_ORBIS
+    if(!result&&getuid()!=0){
+        const auto protected_dir=root+"/remove-denied",protected_file=protected_dir+"/keep";
+        if(::mkdir(protected_dir.c_str(),0700))return 1;
+        FILE* keep=std::fopen(protected_file.c_str(),"wb");if(!keep)return 1;
+        std::fclose(keep);if(::chmod(protected_dir.c_str(),0500))return 1;
+        auto denied=reinterpret_cast<int(*)(const char*)>(linker::dlsym(guest,"cordial_remove_denied_test"));
+        errno=1234;result=denied?denied(protected_file.c_str()):-17;
+        if(errno!=1234)result=-2;
+        // Restore permissions even on test failure before removing owned data.
+        const int restored=::chmod(protected_dir.c_str(),0700);
+        struct stat retained{};
+        if(restored||::lstat(protected_file.c_str(),&retained)||!S_ISREG(retained.st_mode))result=-18;
+        ::unlink(protected_file.c_str());::rmdir(protected_dir.c_str());
+        if(!result)std::fprintf(out,"PASS host Android remove EACCES preserves protected file and native errno\n");
+    }
+#endif
     errno=0;if(cordial::set_initial_guest_directory(root.c_str())||errno!=EBUSY)result=-3;
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());

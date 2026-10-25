@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <limits>
 #include <cstdlib>
+#include <cstdio>
 #include <mutex>
 #include <new>
 #include <vector>
@@ -72,6 +73,21 @@ int register_atfork(void (*prepare)(),void (*parent)(),void (*child)(),void* dso
         return 0;
     }catch(const std::bad_alloc&){return 12;} // pthread-style error, not errno.
 }
+[[noreturn]] void assertion(const char* file,int line,const char* expression){
+    std::fprintf(stderr,"Cordial: %s:%d: assertion %s failed\n",file?file:"(unknown)",line,expression?expression:"(unknown)");
+    std::abort();
+}
+[[noreturn]] void assertion2(const char* file,int line,const char* function,const char* expression){
+    std::fprintf(stderr,"Cordial: %s:%d: %s: assertion %s failed\n",file?file:"(unknown)",line,function?function:"(unknown)",expression?expression:"(unknown)");
+    std::abort();
+}
+int unavailable_system(const char* command) {
+    NativeError error;
+    // No shell/process backend is attached to this Android runtime. A query
+    // reports that fact; a command must fail without invoking fork callbacks.
+    if(!command)return 0;
+    *cordial_guest_errno()=38;return -1;
+}
 int unavailable_fork() {
     NativeError error;
     auto& state=registry();std::lock_guard<std::recursive_mutex> lock(state.mutex);
@@ -107,6 +123,10 @@ Symbols finalizer_symbols(){return {
     {"__cxa_atexit",reinterpret_cast<void*>(&register_finalizer)},
     {"__cxa_finalize",reinterpret_cast<void*>(&finalize)},
     {"__register_atfork",reinterpret_cast<void*>(&register_atfork)},
-    {"fork",reinterpret_cast<void*>(&unavailable_fork)}
+    {"fork",reinterpret_cast<void*>(&unavailable_fork)},
+    {"system",reinterpret_cast<void*>(&unavailable_system)},
+    {"abort",reinterpret_cast<void*>(&std::abort)},
+    {"__assert",reinterpret_cast<void*>(&assertion)},
+    {"__assert2",reinterpret_cast<void*>(&assertion2)}
 };}
 }

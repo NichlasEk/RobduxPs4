@@ -1,4 +1,6 @@
 #include <stdint.h>
+#include <stdlib.h>
+#include <assert.h>
 #include <errno.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -104,6 +106,9 @@ extern "C" int cordial_atfork_test(){
     count=0;callback_error=0;added_late=false;errno=77;
     CHECK(__register_atfork(nullptr,nullptr,nullptr,&one)==0&&errno==77);
     CHECK(__register_atfork(mutating_prepare,mutating_parent,never_child,&one)==0&&errno==77);
+    CHECK(system(nullptr)==0&&errno==77&&count==0);
+    CHECK(system("exit 0")==-1&&errno==38&&count==0);
+    errno=77;CHECK(system("")==-1&&errno==38&&count==0);
     CHECK(fork()==-1&&errno==38&&!callback_error);
     CHECK(count==2&&calls[0]==4&&calls[1]==5);
     CHECK(fork()==-1&&errno==38&&!callback_error);
@@ -111,4 +116,10 @@ extern "C" int cordial_atfork_test(){
     __cxa_finalize(&one);
     CHECK(fork()==-1&&errno==38&&count==6);
     return 0;
+}
+
+extern "C" void cordial_abort_test(int variant){
+    if(variant==1)__assert("android-fixture.cpp",123,"value == 7");
+    if(variant==2)__assert2("android-fixture.cpp",456,"guest_function","value != 0");
+    abort();
 }

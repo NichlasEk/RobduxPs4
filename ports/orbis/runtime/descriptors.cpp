@@ -162,6 +162,22 @@ ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
 #endif
     return error.finish(::readlink(absolute.c_str(),buffer,size));
 }
+int bridge_remove(const char* path){
+    Error error;std::string absolute;
+    if(!cordial::guest_path(path,absolute))return error.finish(-1);
+    int result=::unlink(absolute.c_str());
+    if(result==0)return 0;
+    const int unlink_error=errno;
+    // Orbis unlink reports EPERM for directories, whereas Linux uses EISDIR.
+    // Confirm without following links before retrying: EPERM on an ordinary
+    // file must retain its original meaning, and rmdir must never target a link.
+    if(unlink_error==EISDIR||unlink_error==EPERM){
+        struct stat metadata{};
+        if(cordial_loader_lstat(absolute.c_str(),&metadata)==0&&S_ISDIR(metadata.st_mode))
+            return error.finish(::rmdir(absolute.c_str()));
+    }
+    errno=unlink_error;return error.finish(result);
+}
 int bridge_unlink(const char* path){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::unlink(p.c_str()));}
 int bridge_rename(const char* from,const char* to){Error e;std::string a,b;if(!cordial::guest_path(from,a)||!cordial::guest_path(to,b))return e.finish(-1);return e.finish(::rename(a.c_str(),b.c_str()));}
 int bridge_mkdir(const char* path,mode_t mode){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::mkdir(p.c_str(),mode));}
@@ -171,7 +187,7 @@ namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
     FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
-    FD(readlink) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
+    FD(remove) FD(readlink) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}
 }

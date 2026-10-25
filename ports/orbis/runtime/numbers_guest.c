@@ -1,0 +1,71 @@
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <errno.h>
+#include <limits.h>
+#include <float.h>
+#include <stdint.h>
+#include <string.h>
+#include <locale.h>
+#define CHECK(x) do{if(!(x))return __LINE__;}while(0)
+// NDK headers rename the locale variants to their ordinary symbols. Explicit
+// ABI declarations also exercise legacy clients that import the _l names.
+extern long imported_strtol_l(const char*,char**,int,locale_t) __asm__("strtol_l");
+extern long long imported_strtoll_l(const char*,char**,int,locale_t) __asm__("strtoll_l");
+extern unsigned long imported_strtoul_l(const char*,char**,int,locale_t) __asm__("strtoul_l");
+extern unsigned long long imported_strtoull_l(const char*,char**,int,locale_t) __asm__("strtoull_l");
+int cordial_numbers_test(void){
+    char* end;const char* s;
+    errno=77;CHECK(atoi(" \t-123tail")==-123&&atol("+2147483648!")==2147483648L&&atoll("-9223372036854775808")==LLONG_MIN&&errno==77);
+    CHECK(atof("1.25tail")==1.25&&errno==77);
+    s=" \t-0x7f!";CHECK(strtol(s,&end,0)==-127&&end==s+7&&errno==77);
+    s="-0b101tail";CHECK(strtol(s,&end,0)==-5&&end==s+6&&errno==77);
+    s="0B11!";CHECK(strtoul(s,&end,2)==3&&end==s+4&&errno==77);
+    s="0b2";CHECK(strtol(s,&end,0)==0&&end==s&&errno==77);
+    s="0779";CHECK(strtoul(s,&end,0)==63&&end==s+3&&errno==77);
+    s="0x";CHECK(strtol(s,&end,0)==0&&end==s+1&&errno==77);
+    s="10102";CHECK(strtoll(s,&end,2)==10&&end==s+4&&errno==77);
+    s="zZ!";CHECK(strtoull(s,&end,36)==1295&&end==s+2&&errno==77);
+    s="9223372036854775807!";CHECK(strtol(s,&end,10)==LONG_MAX&&end==s+19&&errno==77);
+    s="-9223372036854775808!";CHECK(strtoll(s,&end,10)==LLONG_MIN&&end==s+20&&errno==77);
+    s="18446744073709551615!";CHECK(strtoull(s,&end,10)==ULLONG_MAX&&end==s+20&&errno==77);
+    CHECK(strtoul("-1",0,10)==ULONG_MAX&&errno==77);
+    s="999999999999999999999999!";errno=0;CHECK(strtol(s,&end,10)==LONG_MAX&&errno==ERANGE&&*end=='!');
+    errno=0;CHECK(strtoll("-999999999999999999999999",0,10)==LLONG_MIN&&errno==ERANGE);
+    errno=0;CHECK(strtoull(s,&end,10)==ULLONG_MAX&&errno==ERANGE&&*end=='!');
+    const char* empty[]={""," \t+","not numeric","  -x"};
+    for(unsigned i=0;i<4;++i){s=empty[i];errno=77;CHECK(strtol(s,&end,10)==0&&end==s&&errno==77);CHECK(strtoull(s,&end,10)==0&&end==s&&errno==77);CHECK(strtod(s,&end)==0&&end==s&&errno==77);}
+    for(int base=-1;base<=37;++base)if(base<0||base==1||base>36){s="17";errno=0;end=0;CHECK(strtoll(s,&end,base)==0&&end==s&&errno==EINVAL);}
+    errno=77;CHECK(strtol_l("42",0,10,(locale_t)0)==42&&strtoll_l("-42",0,10,(locale_t)0)==-42&&strtoul_l("42",0,10,(locale_t)0)==42&&strtoull_l("42",0,10,(locale_t)0)==42&&errno==77);
+    CHECK(imported_strtol_l("42",0,10,(locale_t)0)==42&&imported_strtoll_l("-42",0,10,(locale_t)0)==-42&&imported_strtoul_l("42",0,10,(locale_t)0)==42&&imported_strtoull_l("42",0,10,(locale_t)0)==42&&errno==77);
+    s=" -1.25e2suffix";CHECK(strtod(s,&end)==-125.0&&end==s+8&&errno==77);
+    s="0x1.8p+2!";CHECK(strtod(s,&end)==6.0&&*end=='!'&&errno==77);
+    s="1e+oops";CHECK(strtod(s,&end)==1.0&&end==s+1&&errno==77);
+    CHECK(strtof("0.125",0)==0.125f&&errno==77);
+    union {double d;uint64_t bits;} negative={strtod("-0",0)};CHECK(negative.bits==0x8000000000000000ULL);
+    double inf=strtod("-infinity!",&end);CHECK(inf < -DBL_MAX&&*end=='!');
+    double nan=strtod("nan",&end);CHECK(nan!=nan&&!*end);
+    errno=0;CHECK(strtod("1e9999",0)>DBL_MAX&&errno==ERANGE);
+    errno=0;CHECK(strtod("1e-9999",0)==0&&errno==ERANGE);
+    errno=0;CHECK(strtof("1e9999",0)>FLT_MAX&&errno==ERANGE);
+    errno=0;CHECK(strtof("1e-9999",0)==0&&errno==ERANGE);
+    // Independent base encoder checks all supported radices without printf.
+    uint64_t random=0x6d9a7b4c3e2f1085ULL;
+    for(int base=2;base<=36;++base)for(int round=0;round<40;++round){
+        random=random*6364136223846793005ULL+1442695040888963407ULL;
+        uint64_t remaining=random;char reversed[65],encoded[66];unsigned used=0;
+        do{unsigned digit=(unsigned)(remaining%(unsigned)base);reversed[used++]=(char)(digit<10?'0'+digit:'a'+digit-10);remaining/=(unsigned)base;}while(remaining);
+        for(unsigned i=0;i<used;++i)encoded[i]=reversed[used-i-1];encoded[used]='!';encoded[used+1]=0;
+        errno=77;CHECK(strtoull(encoded,&end,base)==random&&end==encoded+used&&errno==77);
+        CHECK(strtoul(encoded,&end,base)==random&&end==encoded+used&&errno==77);
+        errno=77;long long signed_value=strtoll(encoded,&end,base);
+        CHECK(end==encoded+used);
+        CHECK(random>(uint64_t)LLONG_MAX?(signed_value==LLONG_MAX&&errno==ERANGE):(signed_value==(long long)random&&errno==77));
+        char negative_text[67];negative_text[0]='-';memcpy(negative_text+1,encoded,used+2);
+        errno=77;CHECK(strtoull(negative_text,&end,base)==(uint64_t)(0-random)&&end==negative_text+used+1&&errno==77);
+        errno=77;signed_value=strtoll(negative_text,&end,base);
+        CHECK(end==negative_text+used+1);
+        CHECK(random>((uint64_t)LLONG_MAX+1)?(signed_value==LLONG_MIN&&errno==ERANGE):
+              (signed_value==(random==((uint64_t)LLONG_MAX+1)?LLONG_MIN:-(long long)random)&&errno==77));
+    }
+    return 0;
+}

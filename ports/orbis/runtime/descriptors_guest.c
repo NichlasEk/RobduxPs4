@@ -365,3 +365,34 @@ int cordial_lstat_test(const char* fixture) {
     CHECK(b.before==0x123456789abcdef0ULL&&b.after==0xfedcba9876543210ULL);
     return 0;
 }
+
+int cordial_remove_test(const char* fixture) {
+    char absolute[4096];size_t size=strlen(fixture);
+    CHECK(size+6<sizeof(absolute));memcpy(absolute,fixture,size);memcpy(absolute+size,"/file",6);
+    struct stat metadata;char payload[13];
+    errno=0;CHECK(remove("")==-1&&errno==ENOENT);
+    errno=0;CHECK(remove("lstat-fixture/missing")==-1&&errno==ENOENT);
+    errno=0;CHECK(remove("lstat-fixture/file/child")==-1&&errno==ENOTDIR);
+    errno=0;CHECK(remove("lstat-fixture/file/")==-1&&errno==ENOTDIR);
+    errno=0;CHECK(remove("lstat-fixture")==-1&&errno==ENOTEMPTY);
+    const char* links[]={"chain","link","dirlink","broken"};
+    for(unsigned i=0;i<4;++i){
+        char name[64]="lstat-fixture/";strcat(name,links[i]);
+        errno=77;CHECK(remove(name)==0&&errno==77);
+        errno=0;CHECK(lstat(name,&metadata)==-1&&errno==ENOENT);
+        CHECK(stat("lstat-fixture/file",&metadata)==0&&S_ISREG(metadata.st_mode)&&metadata.st_size==13);
+        CHECK(stat("lstat-fixture/dir",&metadata)==0&&S_ISDIR(metadata.st_mode));
+    }
+    int fd=open(absolute,O_RDONLY);CHECK(fd>=0);
+    errno=77;CHECK(remove(absolute)==0&&errno==77);
+    errno=0;CHECK(lstat(absolute,&metadata)==-1&&errno==ENOENT);
+    CHECK(read(fd,payload,sizeof(payload))==13&&!memcmp(payload,"payload-bytes",13)&&close(fd)==0);
+    errno=77;CHECK(remove("lstat-fixture/dir")==0&&errno==77);
+    errno=77;CHECK(remove(fixture)==0&&errno==77);
+    errno=0;CHECK(lstat(fixture,&metadata)==-1&&errno==ENOENT);
+    return 0;
+}
+
+int cordial_remove_denied_test(const char* path) {
+    errno=77;CHECK(remove(path)==-1&&errno==EACCES);return 0;
+}
