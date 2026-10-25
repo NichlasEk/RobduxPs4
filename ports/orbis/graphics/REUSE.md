@@ -175,3 +175,30 @@ NDK GPU tests, negative controls and unsupported features. The current client
 diagnostic registers EGL/GLES and a dependency-only OpenSLES library, then
 refuses AMediaCodec_delete during relocation, before constructors.
 The EGL native-window token has not yet been connected to Android/JNI surfaces.
+
+
+## GitHub refresh and remaining feature map (2026-10-25)
+
+A second authenticated read-only enumeration retrieved all 97 repositories and
+all 95 nonempty recursive trees again; no response was truncated. The two empty
+repositories are Apothictech_YT and NecFj-rr (HTTP 409). Only RobduxPs4 changed
+relative to the earlier inventory. All twelve selected donor revisions above
+remain current. Raw responses and focused committed-source searches are in
+ignored `build/github-graphics-refresh/`; `reuse-refresh.json` records revisions.
+This inventories every repository's paths, not every line or external submodule.
+
+Concrete source review narrows the next graphics work:
+
+| Missing behavior | Existing source to reuse | Remaining integration and check |
+| --- | --- | --- |
+| GLES renderbuffer storage and attachment | ScummVM `compat/ps4gl/ps4gl-framebuffer-vulkan.h:53-105` already allocates optional D32_SFLOAT_S8_UINT image, view and framebuffer attachment | Add GL object ownership, format/dimension checks, attachment lifetime and completeness. Test depth occlusion and stencil pixels independently of color. Existing internal depth allocation is not a GLES renderbuffer implementation. |
+| Polygon offset | Halo `platform/ps4/vertex_draw_probe.c:867-870` maps enabled offset, slope and constant into Vulkan rasterization state | Add GLES state and pipeline-key handling; verify the current driver applies bias using overlapping geometry and opposite-sign controls. The source mapping alone does not prove GPU bias. |
+| Mipmapped textures | Doom3 `patches/ps4-native/vulkan-ps4.patch:1625` onward supplies CPU-owned static mip-chain tiling/upload; Halo `platform/ps4/texture_bridge.c:166` creates images with multiple levels | ScummVM texture allocation currently uses one mip level. Expand storage, views and sampler behavior before implementing generation; check known colors at different LODs. Doom3's reviewed helper is bounded to RGBA8, one layer, at most 1024x1024 and 11 levels. Uploading existing levels is not mipmap generation. |
+| Compressed texture subupdates | ScummVM `compat/ps4gl/ps4gl-s3tc.inc` is an existing decompression reference | Implement format/block alignment, offsets, bounds and updates to CPU/GPU contents; compare unaffected border texels. No ready-made entry point was found in the focused donor search. |
+
+Keep ScummVM PS4GL -> Vulkan -> OpenGNM/PSBC as the main route. The source-level
+map above is an integration plan (INFERRED), not new runtime evidence. Existing
+NDK GPU fixture results remain the rendering evidence. The latest real-client
+loader report still stops at AMediaCodec_delete before constructors, so graphics
+reuse alone cannot make this client start. The uncommitted MediaCodec work is
+separate and was not included in this audit.

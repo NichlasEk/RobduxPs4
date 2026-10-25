@@ -1,0 +1,679 @@
+{
+  "date": "2026-10-25",
+  "scope": "All repository recursive tree paths; focused committed graphics source review, no recursive submodule fetch",
+  "repositories": [
+    {
+      "repo": "RobduxPs4",
+      "sha": "5110af1fa6e3d53196dd16816deca8fbd29ec87d",
+      "changed": true,
+      "truncated": false,
+      "paths": 1025
+    },
+    {
+      "repo": "PS4-BlueHEN",
+      "sha": "8c7e55e5c50b645a5e3d42c2a02928f030a71f3f",
+      "changed": false,
+      "truncated": false,
+      "paths": 90
+    },
+    {
+      "repo": "ApothicTECH",
+      "sha": "e3cd81609f1e190007c8392487f373163f63a902",
+      "changed": false,
+      "truncated": false,
+      "paths": 43
+    },
+    {
+      "repo": "ScummVM-PS4",
+      "sha": "e588202f229e2ba91a6d7c050cfcbdb5b6782e9d",
+      "changed": false,
+      "truncated": false,
+      "paths": 519
+    },
+    {
+      "repo": "ut99-orbis",
+      "sha": "5307b37b9a0ce715da8cbf80175cd36079b9ef08",
+      "changed": false,
+      "truncated": false,
+      "paths": 1786
+    },
+    {
+      "repo": "EutherShould",
+      "sha": "82022b536d5c47e5e0dce5c190dc36d436230606",
+      "changed": false,
+      "truncated": false,
+      "paths": 20
+    },
+    {
+      "repo": "EutherCharge",
+      "sha": "45119c7a5b580b39d45c0f63b87163c6ba9f5846",
+      "changed": false,
+      "truncated": false,
+      "paths": 38
+    },
+    {
+      "repo": "Descent-PS4",
+      "sha": "57ed23273c7da4a54807fd829a0286e37fa7e75c",
+      "changed": false,
+      "truncated": false,
+      "paths": 90
+    },
+    {
+      "repo": "AVP-PS4",
+      "sha": "01b72f9a900557bb145b39f2ef5c86d8f160b3a7",
+      "changed": false,
+      "truncated": false,
+      "paths": 57
+    },
+    {
+      "repo": "Doom3-Ps4",
+      "sha": "446a443f2073b93f972f628cfb1a6aff620951a5",
+      "changed": false,
+      "truncated": false,
+      "paths": 200
+    },
+    {
+      "repo": "MickeyAndDonaldCollection-PS4",
+      "sha": "a585e90ac0f3ee55d5d90c3d21c2f8a4e0db320b",
+      "changed": false,
+      "truncated": false,
+      "paths": 224
+    },
+    {
+      "repo": "EutherUS",
+      "sha": "77d88a1a772e7f6b7daa7acb49d7669fd2c34fd5",
+      "changed": false,
+      "truncated": false,
+      "paths": 84
+    },
+    {
+      "repo": "EutherBoot",
+      "sha": "faa696246258875b4b8525d433bb2416eda3c575",
+      "changed": false,
+      "truncated": false,
+      "paths": 261
+    },
+    {
+      "repo": "EutherVox",
+      "sha": "eeb7e9590a103cd6a83b63227984a858451fd397",
+      "changed": false,
+      "truncated": false,
+      "paths": 239
+    },
+    {
+      "repo": "EutherOxide",
+      "sha": "df6cfc9d9066433f66e9a02188d59852ba72e10f",
+      "changed": false,
+      "truncated": false,
+      "paths": 756
+    },
+    {
+      "repo": "EutherBeam",
+      "sha": "d586d18c08e264703ed38fb45e0b58170ff24cdc",
+      "changed": false,
+      "truncated": false,
+      "paths": 91
+    },
+    {
+      "repo": "EutherCommand",
+      "sha": "6e337b347a05f95eda7a2dd13905b64a9a7e06f2",
+      "changed": false,
+      "truncated": false,
+      "paths": 75
+    },
+    {
+      "repo": "EutherCommand-ESP8266",
+      "sha": "075fdc6857e36fb0608d68ba2685f5823ca030b4",
+      "changed": false,
+      "truncated": false,
+      "paths": 17
+    },
+    {
+      "repo": "SonicUnleashedPS4",
+      "sha": "415548336d5bb8c4cee6166aa26a1849573524bd",
+      "changed": false,
+      "truncated": false,
+      "paths": 339
+    },
+    {
+      "repo": "EutherSignal",
+      "sha": "31c48b42401dc5fae94773bf40240a2a923b844d",
+      "changed": false,
+      "truncated": false,
+      "paths": 18
+    },
+    {
+      "repo": "EutherWash",
+      "sha": "0d9832a9f70b1d4108019ef6720275791327a4ef",
+      "changed": false,
+      "truncated": false,
+      "paths": 195
+    },
+    {
+      "repo": "EutherNet",
+      "sha": "d6eac8edac98a16bffb834ffb298b7b9ec1bd9d3",
+      "changed": false,
+      "truncated": false,
+      "paths": 38
+    },
+    {
+      "repo": "EutherScryer",
+      "sha": "c744424f3844eb6512bbb2e73fc6c26a857bc302",
+      "changed": false,
+      "truncated": false,
+      "paths": 40
+    },
+    {
+      "repo": "EutherBloom",
+      "sha": "702a4523b4b0e8719df1a34dcf3e100918827a1d",
+      "changed": false,
+      "truncated": false,
+      "paths": 40
+    },
+    {
+      "repo": "Ps4hack",
+      "sha": "74399c93685aa9af4632edca3d9705610e24fb6c",
+      "changed": false,
+      "truncated": false,
+      "paths": 36
+    },
+    {
+      "repo": "Halo_PS4",
+      "sha": "d32efa739c3462414d0c778e896420e427796bad",
+      "changed": false,
+      "truncated": false,
+      "paths": 223
+    },
+    {
+      "repo": "Apothictech_YT",
+      "error": "gh: Git Repository is empty. (HTTP 409)"
+    },
+    {
+      "repo": "shadPS4",
+      "sha": "3f21ee0bec273878371f381b81830fd75613ecfc",
+      "changed": false,
+      "truncated": false,
+      "paths": 1210
+    },
+    {
+      "repo": "QuackShotPS4",
+      "sha": "2f7b4d6a1cf1ea8590dbf774d236ccf66ff16ba3",
+      "changed": false,
+      "truncated": false,
+      "paths": 37
+    },
+    {
+      "repo": "war",
+      "sha": "809b8beaccbe7830a7e4a244f2208a2e5283adab",
+      "changed": false,
+      "truncated": false,
+      "paths": 3
+    },
+    {
+      "repo": "mech3ax_PS4",
+      "sha": "b29ee5e0e575c26476eeb15c8b898ea7126855fa",
+      "changed": false,
+      "truncated": false,
+      "paths": 55
+    },
+    {
+      "repo": "SeriousSamPS4",
+      "sha": "cdbb534521590f0c6f4a3d38f96e33a2916e8332",
+      "changed": false,
+      "truncated": false,
+      "paths": 50
+    },
+    {
+      "repo": "EutherDrive_PS4",
+      "sha": "9190d31ab73914ca03ad54ceb0127b19f0f3726a",
+      "changed": false,
+      "truncated": false,
+      "paths": 113
+    },
+    {
+      "repo": "EutherAppRegistry",
+      "sha": "df656e0d62d6dc20904f6194d7cabab70ada5a50",
+      "changed": false,
+      "truncated": false,
+      "paths": 62
+    },
+    {
+      "repo": "EutherDrive_Android",
+      "sha": "7771ae7f736caef7f20399a6315d3140217bfbd2",
+      "changed": false,
+      "truncated": false,
+      "paths": 2855
+    },
+    {
+      "repo": "EutherFX",
+      "sha": "42933e5b28dc2460ac350985d8d0411354367d4b",
+      "changed": false,
+      "truncated": false,
+      "paths": 416
+    },
+    {
+      "repo": "InhaleraMera",
+      "sha": "103a7c398ff87cc21fc875555db87656697bd53b",
+      "changed": false,
+      "truncated": false,
+      "paths": 20
+    },
+    {
+      "repo": "SchengenSvangen",
+      "sha": "7152c7c64e58dd4fc20d79c7f9ef5bc11b787a6d",
+      "changed": false,
+      "truncated": false,
+      "paths": 51
+    },
+    {
+      "repo": "EutherPing",
+      "sha": "771633e15df4284703518042f4032b30e3048c32",
+      "changed": false,
+      "truncated": false,
+      "paths": 245
+    },
+    {
+      "repo": "EutherBreed",
+      "sha": "dfc9a48c47cccc0a6cf8ff4a0331a5c5e9ded556",
+      "changed": false,
+      "truncated": false,
+      "paths": 186
+    },
+    {
+      "repo": "hyprlanddots",
+      "sha": "3c3a4301972d299fb29307dbe49b017b0855d9ed",
+      "changed": false,
+      "truncated": false,
+      "paths": 107
+    },
+    {
+      "repo": "BongoLogg",
+      "sha": "541fb1b7059da46b1c2710188059c8c0529406ef",
+      "changed": false,
+      "truncated": false,
+      "paths": 95
+    },
+    {
+      "repo": "EutherSurfer",
+      "sha": "ceb1a15b5b71df16e80a90c0de618100c4860abf",
+      "changed": false,
+      "truncated": false,
+      "paths": 145
+    },
+    {
+      "repo": "EutherPharma",
+      "sha": "e1ce858f517bc55af9ca34844192cd8ce5ef548b",
+      "changed": false,
+      "truncated": false,
+      "paths": 17
+    },
+    {
+      "repo": "EutherFPScan",
+      "sha": "1599ed4aa679cbfaa51fbafbeafcc1354007c7b6",
+      "changed": false,
+      "truncated": false,
+      "paths": 77
+    },
+    {
+      "repo": "Stormakt3020ep2",
+      "sha": "e66443c4e41cb6e98b68b90586a7f355473af320",
+      "changed": false,
+      "truncated": false,
+      "paths": 4031
+    },
+    {
+      "repo": "ProBook-Dotfiles",
+      "sha": "a5b7da299a689a5aec7cb4f4a601f8b0fecad1b4",
+      "changed": false,
+      "truncated": false,
+      "paths": 79
+    },
+    {
+      "repo": "EutherCivet",
+      "sha": "deff43b2f0de1b6192cfa79f4b197901195cfee4",
+      "changed": false,
+      "truncated": false,
+      "paths": 52
+    },
+    {
+      "repo": "EutherPal",
+      "sha": "0524a552d0bac2da23bba9568e7ac80195cb015a",
+      "changed": false,
+      "truncated": false,
+      "paths": 79
+    },
+    {
+      "repo": "EutherBooks",
+      "sha": "41eacb85031e8dc20ef2a567843f4d483e710f09",
+      "changed": false,
+      "truncated": false,
+      "paths": 106
+    },
+    {
+      "repo": "EutherID",
+      "sha": "a097e2a756a784aedbbd894b26a0affd7c2fd7ae",
+      "changed": false,
+      "truncated": false,
+      "paths": 4
+    },
+    {
+      "repo": "HP_Password_Bios_Recovery",
+      "sha": "b070e091bdcb02cb29d440878bec32d2f02787b8",
+      "changed": false,
+      "truncated": false,
+      "paths": 97
+    },
+    {
+      "repo": "EutherBlue",
+      "sha": "ae9c734f1f2fce1c3b9965023a37ebf94e5736dc",
+      "changed": false,
+      "truncated": false,
+      "paths": 53
+    },
+    {
+      "repo": "EutherReel",
+      "sha": "42d9961489d03113f9fe61af942fd6a59f385d95",
+      "changed": false,
+      "truncated": false,
+      "paths": 66
+    },
+    {
+      "repo": "EutherPs2",
+      "sha": "387a9629918e6a15c64181bb0390769627035d43",
+      "changed": false,
+      "truncated": false,
+      "paths": 121
+    },
+    {
+      "repo": "EutherTime",
+      "sha": "3d379925713b6393dbe31546ff9030f5df09f28f",
+      "changed": false,
+      "truncated": false,
+      "paths": 81
+    },
+    {
+      "repo": "EutherGate",
+      "sha": "1feef24a2b1a5447f3fe68e3f7cc9958eb3c41aa",
+      "changed": false,
+      "truncated": false,
+      "paths": 64
+    },
+    {
+      "repo": "EutherPump",
+      "sha": "a59d4739699a0ba3d658d6c9c31fce0fe6b615a2",
+      "changed": false,
+      "truncated": false,
+      "paths": 58
+    },
+    {
+      "repo": "EutherMajn",
+      "sha": "0e6d281243ba97e926b1371b1903759bb268c081",
+      "changed": false,
+      "truncated": false,
+      "paths": 70
+    },
+    {
+      "repo": "EutherSulawesi",
+      "sha": "c19ac2f0000356766207d9cbe792f54d47d9eb5e",
+      "changed": false,
+      "truncated": false,
+      "paths": 116
+    },
+    {
+      "repo": "NecFjarr",
+      "sha": "4f7cbb854700852bdc0ae3c07805335f8e247791",
+      "changed": false,
+      "truncated": false,
+      "paths": 106
+    },
+    {
+      "repo": "EutherMIG",
+      "sha": "31a3190956c7e5fec2b6c22cc35e17c23f7043fa",
+      "changed": false,
+      "truncated": false,
+      "paths": 15
+    },
+    {
+      "repo": "EutherPunk",
+      "sha": "4d558997454123abe2d657b2f69a00735ac0358a",
+      "changed": false,
+      "truncated": false,
+      "paths": 106
+    },
+    {
+      "repo": "EutherShot",
+      "sha": "d99b37bb9a0a6b9b244ab4f0ecdd53ffa613bfe7",
+      "changed": false,
+      "truncated": false,
+      "paths": 19
+    },
+    {
+      "repo": "EutherEmotion",
+      "sha": "bbbe05419a1c2146fe935ad0e17b1a9277154bf0",
+      "changed": false,
+      "truncated": false,
+      "paths": 71
+    },
+    {
+      "repo": "BusMancer",
+      "sha": "dda55f2997d3a493a3d7eeaecb28f2659ff71777",
+      "changed": false,
+      "truncated": false,
+      "paths": 107
+    },
+    {
+      "repo": "EutherFlash",
+      "sha": "63b0e24c58f2976c97dbe117005558f05ecfe26d",
+      "changed": false,
+      "truncated": false,
+      "paths": 14
+    },
+    {
+      "repo": "WaylandForge",
+      "sha": "f8315fb082f45b1526993a86fc5d752a1abcc8bf",
+      "changed": false,
+      "truncated": false,
+      "paths": 1243
+    },
+    {
+      "repo": "SystemRegisIII",
+      "sha": "41a5b2b77251b819378fcec6c0e2c2a67722b0f6",
+      "changed": false,
+      "truncated": false,
+      "paths": 128
+    },
+    {
+      "repo": "eduke32",
+      "sha": "cbc63ddebc97a33383c5a7a9783933add56a01dc",
+      "changed": false,
+      "truncated": false,
+      "paths": 1113
+    },
+    {
+      "repo": "OpenRA",
+      "sha": "c3f5e3ace2e960db64a21da041dba7fb1d9765c4",
+      "changed": false,
+      "truncated": false,
+      "paths": 4479
+    },
+    {
+      "repo": "Rock4DGentoo",
+      "sha": "ce4fb34f00d867b16843edd2bba20156a86d5e4a",
+      "changed": false,
+      "truncated": false,
+      "paths": 8
+    },
+    {
+      "repo": "Inbildningsportalen",
+      "sha": "7b968dc13ac6a2407bed385c7e415f9853f4fbe9",
+      "changed": false,
+      "truncated": false,
+      "paths": 35
+    },
+    {
+      "repo": "EutherSight",
+      "sha": "a3a717fae1d20b03f051122cdbf879839530a6ee",
+      "changed": false,
+      "truncated": false,
+      "paths": 34
+    },
+    {
+      "repo": "EutherWire",
+      "sha": "9e4f25747d1c3e12bdad245f52bed84b6adc9ad4",
+      "changed": false,
+      "truncated": false,
+      "paths": 94
+    },
+    {
+      "repo": "EutherBoard",
+      "sha": "282e1852f1682d02fbf82a9e4886a8d2ba6d1ad4",
+      "changed": false,
+      "truncated": false,
+      "paths": 32
+    },
+    {
+      "repo": "euthersync",
+      "sha": "4d9bf2b25977b4b439c96546f621e08bb17f70ad",
+      "changed": false,
+      "truncated": false,
+      "paths": 14
+    },
+    {
+      "repo": "EutherEtcher",
+      "sha": "35448b86f7c11cb10479676a260b1b58e746f619",
+      "changed": false,
+      "truncated": false,
+      "paths": 41
+    },
+    {
+      "repo": "WaylandForge.Core.OpenTyrian",
+      "sha": "49c325e77911ae5f5fd301a84d1f69aa3a88b899",
+      "changed": false,
+      "truncated": false,
+      "paths": 132
+    },
+    {
+      "repo": "EutherLink",
+      "sha": "eac894016da4e89a33c93825a62a52d1d0452af2",
+      "changed": false,
+      "truncated": false,
+      "paths": 18
+    },
+    {
+      "repo": "Vandaler",
+      "sha": "4da040b286e6b4056f07221b3d9a38f2ec68a1be",
+      "changed": false,
+      "truncated": false,
+      "paths": 169
+    },
+    {
+      "repo": "EutherToy",
+      "sha": "e82aa9e2308ec8845669e6e472bac76b6fc26088",
+      "changed": false,
+      "truncated": false,
+      "paths": 54
+    },
+    {
+      "repo": "RetroBrawler",
+      "sha": "19e6a20d4e2d7ac2b8a9d29dc26d6c69295a6b1d",
+      "changed": false,
+      "truncated": false,
+      "paths": 20
+    },
+    {
+      "repo": "kung",
+      "sha": "f1d48e0ba793fac7eef714bb05507dc6c6597751",
+      "changed": false,
+      "truncated": false,
+      "paths": 4
+    },
+    {
+      "repo": "EutherMaster",
+      "sha": "247ee56b0beed6d4f11f5cb1a93b61fc894c31ed",
+      "changed": false,
+      "truncated": false,
+      "paths": 88
+    },
+    {
+      "repo": "THE-E10-Project",
+      "sha": "369032f9cf9f75c6c8f887db38ec3787a6326824",
+      "changed": false,
+      "truncated": false,
+      "paths": 34
+    },
+    {
+      "repo": "iriver-E10-necromancer",
+      "sha": "30ea4da8e980baf82fa40f3e4d7b2c6bea80b1a3",
+      "changed": false,
+      "truncated": false,
+      "paths": 5
+    },
+    {
+      "repo": "Gemtris",
+      "sha": "9b71e87ce6379ce6ce3b16012079a2d3f79109f1",
+      "changed": false,
+      "truncated": false,
+      "paths": 33
+    },
+    {
+      "repo": "Greentris",
+      "sha": "8b7c7b76d5d7cb050e62d2eff2e16dfd9cf9df84",
+      "changed": false,
+      "truncated": false,
+      "paths": 22
+    },
+    {
+      "repo": "Checkapa",
+      "sha": "a097a0b162d126cd051140afcc1472d0ae1671c0",
+      "changed": false,
+      "truncated": false,
+      "paths": 105
+    },
+    {
+      "repo": "EutherDrive",
+      "sha": "c0e6a60688114ede0540647b96dfb79c22e1c0c5",
+      "changed": false,
+      "truncated": false,
+      "paths": 665
+    },
+    {
+      "repo": "GoldHEN",
+      "sha": "3bb36e7a9fdc3f38147f7c59c6cbc464c9ca395c",
+      "changed": false,
+      "truncated": false,
+      "paths": 8
+    },
+    {
+      "repo": "NecFj-rr",
+      "error": "gh: Git Repository is empty. (HTTP 409)"
+    },
+    {
+      "repo": "dotfiles",
+      "sha": "e8ee168d43eb2e0ee6aca0eca07ac92b3c64eb1b",
+      "changed": false,
+      "truncated": false,
+      "paths": 458
+    },
+    {
+      "repo": "SmsaDosKund",
+      "sha": "84190999b4dd96aa665b6962fc3772c5cf458016",
+      "changed": false,
+      "truncated": false,
+      "paths": 55
+    },
+    {
+      "repo": "TelefonAppAndroid",
+      "sha": "91b4db698246aaf6fc0fb68e914b567018e93592",
+      "changed": false,
+      "truncated": false,
+      "paths": 81
+    },
+    {
+      "repo": "TelefonAppAvalonia",
+      "sha": "d267e2a075500105eef26f1c428b41f393d8b155",
+      "changed": false,
+      "truncated": false,
+      "paths": 15
+    }
+  ]
+}
