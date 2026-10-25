@@ -3,7 +3,7 @@
 ## Current state
 
 Native Orbis port started in `ports/orbis/`. This is **not yet a Roblox client or
-an installable game PKG**. The current milestone is five standalone PS4 probes,
+an installable game PKG**. The current milestone is six standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.
@@ -54,7 +54,29 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Real libc dependency and first client load diagnostic (latest)
+## Android assets/configuration (latest)
+
+15 Android exports now pass a real NDK guest on host and Orbis: ZIP stored,
+deflated, empty and corrupt resources; traversal rejection; independently owned
+stored-resource descriptors; configuration snapshots and two-byte locale canaries.
+Four native workers perform 32 asset reads each. The APK must stay immutable at
+its absolute path. Descriptor opens reopen and compare the requested stored bytes;
+this avoids shadPS4's nonfunctional `dup` without claiming it works.
+
+All ten host CTests pass (`build/android-final-host-test.log`). All six Orbis
+probes pass in `run-lu581f7g`; final Android rebuild passes `run-prtcuxbf`.
+Disabling CRC checking fails the guest test (`build/android-no-crc.log`).
+Immutable ZIP metadata uses a 16 KiB private snapshot through overlay patch 0006;
+shared writable mappings remain refused. No upstream submodule was edited.
+
+The actual client diagnostic now registers the implemented Android provider and
+refuses **liblog.so**, on host and Orbis (`run-vw9vq6as`). No client constructors
+or JNI_OnLoad ran. Compiled name coverage is 107/576, with 469 absent; this is not
+runtime compatibility. Java AssetManager validation and real-client asset reads
+remain separate gates. Next work: liblog, remaining platform dependencies,
+libc/Android semantics, JNI startup and a real graphics implementation.
+
+## Real libc dependency and first client load diagnostic (previous milestone)
 
 - Added 22 memory/string/sort/search exports. Own NDK tests cover overlap,
   unsigned byte ordering, string truncation/padding, zero lengths, pointer

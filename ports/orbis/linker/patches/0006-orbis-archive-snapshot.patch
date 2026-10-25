@@ -1,0 +1,29 @@
+--- a/core/base/mapped_file.cpp
++++ b/core/base/mapped_file.cpp
+@@ -46,7 +46,14 @@
+ 
+ std::unique_ptr<MappedFile> MappedFile::FromOsHandle(os_handle h, off64_t offset, size_t length,
+                                                      int prot) {
++#if defined(CORDIAL_ORBIS)
++  // Immutable APK metadata is a private snapshot on Orbis. Do not silently
++  // discard writes from callers asking for a shared writable mapping.
++  if (prot != PROT_READ) { errno = EINVAL; return nullptr; }
++  static const off64_t page_size = 16384;
++#else
+   static const off64_t page_size = InitPageSize();
++#endif
+   size_t slop = offset % page_size;
+   off64_t file_offset = offset - slop;
+   off64_t file_length = length + slop;
+@@ -72,7 +79,11 @@
+   return std::unique_ptr<MappedFile>(
+       new MappedFile(static_cast<char*>(base), length, slop, handle));
+ #else
++#if defined(CORDIAL_ORBIS)
++  void* base = mmap(nullptr, file_length, prot, MAP_PRIVATE, h, file_offset);
++#else
+   void* base = mmap(nullptr, file_length, prot, MAP_SHARED, h, file_offset);
++#endif
+   if (base == MAP_FAILED) {
+     // http://b/119818070 "app crashes when reading asset of zero length".
+     // mmap fails with EINVAL for a zero length region.

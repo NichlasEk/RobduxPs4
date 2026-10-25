@@ -47,8 +47,8 @@ pthread operations and actual client integration are still missing. Graphics nee
 an EGL/GLES implementation and a PS4 presentation path. JNI framework lifecycle,
 audio, networking and authentication also remain unported.
 
-A real loader attempt now refuses missing libandroid.so on host and Orbis
-(run-hzpa91w2); no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
+A real loader attempt now refuses missing liblog.so on host and Orbis
+(run-vw9vq6as); no client constructors, JNI_OnLoad or Roblox gameplay were executed. A successful
 layout check is not a successful load or a promise of eventual compatibility.
 
 The compiled-provider comparison now matches 61 import names: 39 pthread, __errno and
@@ -60,6 +60,10 @@ names do not establish full semantics: detached threads are still refused, for
 example. Of 63 imports exported by NDK libm, fmal and powl need a long-double ABI
 bridge (Android binary128 versus Orbis extended80), not native forwarding.
 
-Latest compiled provider coverage is 92 matches / 484 missing. The additional
+The memory/fortify milestone reached 92 matches / 484 missing. The additional
 31 names are 22 memory/string/search/sort operations and nine checked-buffer
 operations. The earlier 61-name figure above records the preceding math stage.
+
+The latest Android asset/configuration provider adds 15 matched names: now 107
+matched / 469 missing. It is registered in the real-client diagnostic, which
+still refuses a missing platform dependency before client constructors.

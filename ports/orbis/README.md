@@ -339,7 +339,7 @@ python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
   > build/roblox-input/provider-coverage.json
 ```
 
-For the inspected client this now matches 92 of 576 unique imports, with 484 missing. This is not a percentage of game compatibility.
+For the inspected client this now matches 107 of 576 unique imports, with 469 missing. This is not a percentage of game compatibility.
 Some exported pthread operations intentionally refuse unsupported states. The
 shared pthread table is intended for libc.so; the probe still exposes it under
 its synthetic libcordial_mutex.so dependency with two private test callbacks.
@@ -463,8 +463,38 @@ python3 ports/orbis/run-emulator.py --probe client_probe \
   --client-library build/roblox-input/libroblox.so --emulator /path/to/shadps4
 ```
 
-It currently expects missing libandroid.so. Its PASS reports correct refusal,
+It currently observes missing liblog.so after registering the implemented Android provider. Its PASS reports correct refusal,
 not a loaded client. The loader has not run Roblox constructors or JNI_OnLoad.
 No client file is staged unless this explicit option is supplied. Host and
 Orbis currently agree on the missing platform dependency. The input's hash is
 recorded; its bytes remain local under ignored build directories.
+
+## Android assets and configuration
+
+`android_probe` loads an NDK-built guest against 15 Android exports. The generated
+`cordial-assets.apk` contains only our own test data, including deliberately bad
+CRC metadata. Tests cover stored/deflated/empty assets, path rejection, CRC,
+stored descriptors surviving asset closure, independent configuration snapshots,
+locale canaries and four workers doing 32 reads each. All ten host CTests pass;
+Orbis reports are recorded in verification.json. Removing the explicit CRC check
+fails the guest test: upstream ziparchive itself disables CRC checking.
+
+Install an immutable APK by absolute path with `android_open_apk` before guest
+startup and set dimensions in dp plus the two-byte language/country. Its archive
+is process-owned; assets own their extracted buffers. Stored descriptors reopen
+the APK and verify their requested bytes before transferring descriptor ownership
+to the caller. Compressed assets refuse descriptor access. Reads are serialized
+at the archive boundary. Java object validation and client JNI startup remain
+unimplemented. These fixtures do not prove real Roblox asset integration.
+
+Overlay patch 0006 maps readonly ZIP metadata as a private 16 KiB snapshot;
+shared writable mappings are still rejected. The emulator's `dup` is a stub;
+its success-looking zero was detected by descriptor readback, not accepted.
+
+For combined name inventory use both host provider probes:
+
+```sh
+python3 ports/orbis/provider-coverage.py build/roblox-input/preflight.json \
+  --provider build/orbis-loader-host/linker/mutex_probe \
+  --provider build/orbis-loader-host/linker/android_probe
+```

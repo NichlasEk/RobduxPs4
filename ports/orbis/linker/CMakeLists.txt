@@ -16,7 +16,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/patches/0002-orbis-fragment-range.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/patches/0003-orbis-loader-lock.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/patches/0004-reject-native-tls.patch"
-  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0005-orbis-library-identity.patch")
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0005-orbis-library-identity.patch"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patches/0006-orbis-archive-snapshot.patch")
 add_subdirectory("${_overlay}" objects)
 # The loader's bare -lz cannot find a cross library outside the SDK. Keep an
 # explicit imported dependency so host headers/libraries cannot slip in.
@@ -196,3 +197,49 @@ if(CORDIAL_ORBIS)
 else()
   target_link_libraries(client_probe PRIVATE Threads::Threads m)
 endif()
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_library(cordial_android STATIC ../runtime/android.cpp)
+target_compile_definitions(cordial_android PRIVATE _GNU_SOURCE)
+target_include_directories(cordial_android PRIVATE "${_overlay}/core/libziparchive/include" "${_overlay}/core/base/include")
+target_link_libraries(cordial_android PRIVATE ZLIB::ZLIB)
+if(CORDIAL_ORBIS)
+  target_include_directories(cordial_android PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cordial-assets.apk"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/android-fixture.py"
+    "${CMAKE_CURRENT_BINARY_DIR}/cordial-assets.apk"
+  DEPENDS ../runtime/android-fixture.py VERBATIM)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_android_probe.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 -fuse-ld=lld -fPIC -shared -nostdlib
+    -Wl,-soname,libcordial_android_probe.so "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/android_imports.c"
+    -o "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_android_probe.so"
+  DEPENDS ../runtime/android_imports.c VERBATIM)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_android_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 -D_GNU_SOURCE "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/android_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libandroid.so"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    "-L${CMAKE_CURRENT_BINARY_DIR}/link-stubs" -lcordial_android_probe -Wl,--no-undefined
+    -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_android_guest.so"
+  DEPENDS ../runtime/android_guest.c "${CMAKE_CURRENT_BINARY_DIR}/link-stubs/libcordial_android_probe.so" VERBATIM)
+add_custom_target(android_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_android_guest.so"
+  "${CMAKE_CURRENT_BINARY_DIR}/cordial-assets.apk")
+add_executable(android_probe ../runtime/android_probe.cpp)
+add_dependencies(android_probe android_guest)
+target_compile_definitions(android_probe PRIVATE _GNU_SOURCE)
+target_link_libraries(android_probe PRIVATE cordial_android linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(android_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(android_probe PRIVATE c++ c++abi m)
+  orbis_executable(android_probe)
+else()
+  target_link_libraries(android_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_assets_config COMMAND android_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_android_guest.so"
+    "${CMAKE_CURRENT_BINARY_DIR}/cordial-assets.apk")
+  set_tests_properties(android_assets_config PROPERTIES TIMEOUT 20)
+endif()
+
+target_link_libraries(client_probe PRIVATE cordial_android linker)

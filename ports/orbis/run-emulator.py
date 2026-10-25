@@ -20,7 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -48,9 +48,11 @@ def main():
         ("mutex_probe", build / "linker/mutex_probe/eboot.bin", "cordial-mutex-probe.log",
          "PASS guest rwlock shared readers/exclusive writer/trylock/canaries"),
     ]
+    cases.append(("android_probe", build / "linker/android_probe/eboot.bin", "cordial-android-probe.log",
+                  "PASS Android asset four workers/32 reads each; no client startup"))
     if args.probe == "client_probe":
         cases = [("client_probe", build / "linker/client_probe/eboot.bin", "cordial-client-probe.log",
-                  "PASS client missing Android dependency reported; client NOT started")]
+                  "PASS client missing platform dependency reported; client NOT started")]
     for name, binary, log_name, marker in cases:
         if args.probe and args.probe != name:
             continue
@@ -61,6 +63,9 @@ def main():
         if name == "loader_probe":
             fixture = "libcordial_guest_android.so" if args.loader_fixture == "android" else "libcordial_guest.so"
             shutil.copy2(build / "linker" / fixture, stage / "libcordial_guest.so")
+        if name == "android_probe":
+            shutil.copy2(build / "linker/libcordial_android_guest.so", stage)
+            shutil.copy2(build / "linker/cordial-assets.apk", stage)
         if name == "client_probe":
             shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
         if name == "mutex_probe":
@@ -126,6 +131,8 @@ def main():
                             eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
+                            staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                         for path in sorted(stage.glob("*.apk"))},
                             log=str(guest_log), command=command))
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",
               flush=True)

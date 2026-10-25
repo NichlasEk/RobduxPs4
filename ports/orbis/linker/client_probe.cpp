@@ -1,5 +1,6 @@
 #include <mcpelauncher/linker.h>
 #include "../runtime/providers.h"
+#include "../runtime/android.h"
 #include <cstdio>
 #include <cstring>
 
@@ -14,7 +15,8 @@ int main(int argc, char** argv) {
     linker::init();
     linker::load_library("libc.so", cordial::libc_symbols());
     linker::load_library("libm.so", cordial::math_symbols());
-    std::fprintf(out, "BEGIN client diagnostic; only implemented libc/libm providers registered\n");
+    linker::load_library("libandroid.so", cordial::android_symbols());
+    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android providers registered\n");
     void* guest = linker::dlopen(path, 2);
     if (guest) {
         // Reaching this changes the prerequisite: constructors may have run.
@@ -24,8 +26,8 @@ int main(int argc, char** argv) {
     }
     const char* error = linker::dlerror();
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
-    if (!error || !std::strstr(error, "library \"libandroid.so\" not found")) return 1;
-    std::fprintf(out, "PASS client missing Android dependency reported; client NOT started\n");
+    if (!error || !std::strstr(error, "library \"") || !std::strstr(error, "\" not found")) return 1;
+    std::fprintf(out, "PASS client missing platform dependency reported; client NOT started\n");
     if (out != stdout) std::fclose(out);
     return 0;
 }
