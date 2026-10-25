@@ -106,6 +106,35 @@ static int trig_control_test() {
     if(!__builtin_isinf(overflow)||(_mm_getcsr()&0x29)!=0x29||(_mm_getcsr()&~0x3fu)!=control)result=2;
     _mm_setcsr(original);return result;
 }
+static int math_policy_control_test() {
+    const unsigned saved=_mm_getcsr(),control=0x9fc0;
+    int failure=0;
+    double (*d[])(double)={cordial_guest_log,cordial_guest_log2,cordial_guest_log10,cordial_guest_asin,cordial_guest_acos};
+    float (*f[])(float)={cordial_guest_logf,cordial_guest_log2f,cordial_guest_log10f,cordial_guest_asinf,cordial_guest_acosf};
+    for(int i=0;i<5;++i) {
+        _mm_setcsr(control);
+        double invalid=d[i](i<3?-1:2);
+        if(!__builtin_isnan(invalid)||!(_mm_getcsr()&1))failure=1;
+        _mm_setcsr(control);
+        float finvalid=f[i](i<3?-1:2);
+        if(!__builtin_isnan(finvalid)||!(_mm_getcsr()&1))failure=2;
+        if(i<3) {
+            _mm_setcsr(control);double pole=d[i](0);
+            if(!__builtin_isinf(pole)||!__builtin_signbit(pole)||!(_mm_getcsr()&4))failure=3;
+            _mm_setcsr(control);float fpole=f[i](0);
+            if(!__builtin_isinf(fpole)||!__builtin_signbit(fpole)||!(_mm_getcsr()&4))failure=4;
+        }
+    }
+    _mm_setcsr(control);double remainder=cordial_guest_fmod(1,0);
+    if(!__builtin_isnan(remainder)||!(_mm_getcsr()&1))failure=5;
+    for(auto function:{cordial_guest_fmodf,cordial_guest_remainderf}) {
+        _mm_setcsr(control);float r=function(1,0);
+        if(!__builtin_isnan(r)||!(_mm_getcsr()&1))failure=6;
+    }
+    int q=0;_mm_setcsr(control);float r=cordial_guest_remquof(1,0,&q);
+    if(!__builtin_isnan(r)||!(_mm_getcsr()&1)||(_mm_getcsr()&~0x3fu)!=control)failure=7;
+    _mm_setcsr(saved);return failure;
+}
 static bool errno_test(void* guest, FILE* out) {
     void* symbol = linker::dlsym(guest, "cordial_errno_worker");
     std::memcpy(&errno_guest, &symbol, sizeof(errno_guest));
@@ -190,14 +219,16 @@ int main(int argc, char** argv) {
     auto memory = resolve(guest, "cordial_memory_test");
     int memory_result = memory ? memory() : -1;
     if (memory_result) { std::fprintf(out, "FAIL memory provider %d\n", memory_result); return 1; }
-    std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks\n");
+    std::fprintf(out, "PASS libc memory/string bounds/overlap/search/sort/callbacks/IPv6 unspecified data\n");
     int scaling_control=scaling_control_test();
     if(scaling_control){std::fprintf(out,"FAIL scaling MXCSR controls %d\n",scaling_control);return 1;}
     std::fprintf(out,"PASS scaling gradual underflow/four rounding modes/sticky flags/native controls\n");
     int trig_control=trig_control_test();
     if(trig_control){std::fprintf(out,"FAIL trig exception flags/native controls %d\n",trig_control);return 1;}
+    int policy=math_policy_control_test();
+    if(policy){std::fprintf(out,"FAIL math policy FP flags %d\n",policy);return 1;}
     if (!errno_test(guest, out)) return 1;
-    std::fprintf(out, "PASS guest errno isolation/native preservation/log domain and pole errors\n");
+    std::fprintf(out, "PASS Android math errno preservation/domain-pole exception flags/gradual underflow\n");
     std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");
     std::fprintf(out, "PASS ldexp/ldexpf normals/subnormals/extreme exponents/signs/errno isolation\n");
     std::fprintf(out,"PASS 18 trig/hyperbolic exports/reference values/quadrants/subnormal bits/paired canaries/errno\n");

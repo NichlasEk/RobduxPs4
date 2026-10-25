@@ -27,11 +27,10 @@ Reviewed files are retained under ignored build/math-trig-source and their
 hashes are recorded in verification.json. No implementation was copied.
 This is source-based policy, not a measurement on a physical Android device.
 
-The older log/inverse-domain/remainder wrappers deliberately inject EDOM/ERANGE.
-Their previous tests validate that implemented policy, not agreement with an
-Android runtime. NDK r30 advertises math_errhandling=MATH_ERREXCEPT; source
-review here exposes a policy inconsistency requiring a separate correction/audit.
-Do not treat the older errno tests as proof of full Bionic math compatibility.
+The policy inconsistency found in older log/inverse-domain/remainder wrappers
+has now been corrected. See MATH-POLICY.md: prior EDOM/ERANGE-injection tests
+validated the implementation, not Bionic compatibility. New tests require
+unchanged errno and verify native error flags instead.
 
 ## Tests and limits
 
@@ -53,4 +52,5 @@ floating-point environment remain unverified.
 The existing standalone NDK/native harness is necessary because Cordial MCP
 cannot exercise these functions before client startup. Host, emulator and
 physical hardware remain separate gates. Client relocation now reaches the
-missing in6addr_any data symbol; constructors and JNI_OnLoad have not run.
+in6addr_any milestone; that constant is now implemented, and the current loader
+refuses exp. Constructors and JNI_OnLoad have not run.

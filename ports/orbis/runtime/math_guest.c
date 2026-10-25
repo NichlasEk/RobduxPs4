@@ -1,5 +1,6 @@
 #include <math.h>
 #include <stdint.h>
+_Static_assert(math_errhandling == MATH_ERREXCEPT, "NDK math error reporting");
 _Static_assert(sizeof(float) == 4 && sizeof(double) == 8, "Android floating ABI");
 _Static_assert(sizeof(long double) == 16 && __LDBL_MANT_DIG__ == 113,
                "Android long double cannot use the native Orbis ABI");
@@ -46,14 +47,14 @@ static int domains_double(void) {
     for (int i = 0; i < 3; ++i) {
         errno = 77;
         if (logs[i](1) != 0 || errno != 77) return 30 + i;
-        if (!__builtin_isnan(logs[i](-1)) || errno != EDOM) return 33 + i;
+        if (!__builtin_isnan(logs[i](-1)) || errno != 77) return 33 + i;
         errno = 77;
         double zero = logs[i](-0.0);
-        if (!__builtin_isinf(zero) || !__builtin_signbit(zero) || errno != ERANGE) return 36 + i;
+        if (!__builtin_isinf(zero) || !__builtin_signbit(zero) || errno != 77) return 36 + i;
         errno = 77;
         if (!__builtin_isnan(logs[i](NAN)) || errno != 77 ||
             !__builtin_isinf(logs[i](INFINITY)) || errno != 77) return 39 + i;
-        if (!__builtin_isnan(logs[i](-INFINITY)) || errno != EDOM) return 42 + i;
+        if (!__builtin_isnan(logs[i](-INFINITY)) || errno != 77) return 42 + i;
     }
     errno = 77;
     if (log2(8) != 3 || log10(100) != 2 || errno != 77) return 45;
@@ -66,11 +67,11 @@ static int domains_double(void) {
         if (__builtin_fabs(inverse[i](1) - positive_end) > 1e-12 || errno != 77 ||
             __builtin_fabs(inverse[i](-1) - negative_end) > 1e-12 || errno != 77) return 48 + i;
         if (__builtin_isnan(inverse[i](0x1.fffffffffffffp-1)) || errno != 77) return 50 + i;
-        if (!__builtin_isnan(inverse[i](0x1.0000000000001p0)) || errno != EDOM) return 52 + i;
+        if (!__builtin_isnan(inverse[i](0x1.0000000000001p0)) || errno != 77) return 52 + i;
         errno = 77;
-        if (!__builtin_isnan(inverse[i](-0x1.0000000000001p0)) || errno != EDOM) return 54 + i;
+        if (!__builtin_isnan(inverse[i](-0x1.0000000000001p0)) || errno != 77) return 54 + i;
         errno = 77;
-        if (!__builtin_isnan(inverse[i](INFINITY)) || errno != EDOM) return 56 + i;
+        if (!__builtin_isnan(inverse[i](INFINITY)) || errno != 77) return 56 + i;
         errno = 77;
         if (!__builtin_isnan(inverse[i](NAN)) || errno != 77) return 58 + i;
     }
@@ -84,14 +85,14 @@ static int domains_float(void) {
     for (int i = 0; i < 3; ++i) {
         errno = 77;
         if (logs[i](1) != 0 || errno != 77) return 30 + i;
-        if (!__builtin_isnan(logs[i](-1)) || errno != EDOM) return 33 + i;
+        if (!__builtin_isnan(logs[i](-1)) || errno != 77) return 33 + i;
         errno = 77;
         float zero = logs[i](-0.0);
-        if (!__builtin_isinf(zero) || !__builtin_signbit(zero) || errno != ERANGE) return 36 + i;
+        if (!__builtin_isinf(zero) || !__builtin_signbit(zero) || errno != 77) return 36 + i;
         errno = 77;
         if (!__builtin_isnan(logs[i](NAN)) || errno != 77 ||
             !__builtin_isinf(logs[i](INFINITY)) || errno != 77) return 39 + i;
-        if (!__builtin_isnan(logs[i](-INFINITY)) || errno != EDOM) return 42 + i;
+        if (!__builtin_isnan(logs[i](-INFINITY)) || errno != 77) return 42 + i;
     }
     errno = 77;
     if (log2f(8) != 3 || log10f(100) != 2 || errno != 77) return 45;
@@ -104,11 +105,11 @@ static int domains_float(void) {
         if (__builtin_fabs(inverse[i](1) - positive_end) > 2e-6f || errno != 77 ||
             __builtin_fabs(inverse[i](-1) - negative_end) > 2e-6f || errno != 77) return 48 + i;
         if (__builtin_isnan(inverse[i](0x1.fffffep-1f)) || errno != 77) return 50 + i;
-        if (!__builtin_isnan(inverse[i](0x1.000002p0f)) || errno != EDOM) return 52 + i;
+        if (!__builtin_isnan(inverse[i](0x1.000002p0f)) || errno != 77) return 52 + i;
         errno = 77;
-        if (!__builtin_isnan(inverse[i](-0x1.000002p0f)) || errno != EDOM) return 54 + i;
+        if (!__builtin_isnan(inverse[i](-0x1.000002p0f)) || errno != 77) return 54 + i;
         errno = 77;
-        if (!__builtin_isnan(inverse[i](INFINITY)) || errno != EDOM) return 56 + i;
+        if (!__builtin_isnan(inverse[i](INFINITY)) || errno != 77) return 56 + i;
         errno = 77;
         if (!__builtin_isnan(inverse[i](NAN)) || errno != 77) return 58 + i;
     }
@@ -126,9 +127,9 @@ static int remainder_tests(void) {
     if (fmod(7, 2) != 1 || fmod(-7, 2) != -1 || fmod(7, -2) != 1 || errno != 77) return 200;
     if (!__builtin_signbit(fmod(-0.0, 2)) || errno != 77 ||
         fmod(3, INFINITY) != 3 || errno != 77) return 201;
-    if (!__builtin_isnan(fmod(INFINITY, 2)) || errno != EDOM) return 202;
+    if (!__builtin_isnan(fmod(INFINITY, 2)) || errno != 77) return 202;
     errno = 77;
-    if (!__builtin_isnan(fmod(2, -0.0)) || errno != EDOM) return 203;
+    if (!__builtin_isnan(fmod(2, -0.0)) || errno != 77) return 203;
     errno = 77;
     if (!__builtin_isnan(fmod(NAN, 0)) || errno != 77 ||
         !__builtin_isnan(fmod(INFINITY, NAN)) || errno != 77) return 204;
@@ -141,9 +142,9 @@ static int remainder_tests(void) {
         if (functions[i](5, 2) != 1 || errno != 77) return 208 + i;
         if (!__builtin_signbit(functions[i](-0.0f, 2)) || errno != 77 ||
             functions[i](3, INFINITY) != 3 || errno != 77) return 211 + i;
-        if (!__builtin_isnan(functions[i](INFINITY, 2)) || errno != EDOM) return 214 + i;
+        if (!__builtin_isnan(functions[i](INFINITY, 2)) || errno != 77) return 214 + i;
         errno = 77;
-        if (!__builtin_isnan(functions[i](2, -0.0f)) || errno != EDOM) return 217 + i;
+        if (!__builtin_isnan(functions[i](2, -0.0f)) || errno != 77) return 217 + i;
         errno = 77;
         if (!__builtin_isnan(functions[i](NAN, 0)) || errno != 77 ||
             !__builtin_isnan(functions[i](INFINITY, NAN)) || errno != 77) return 220 + i;
@@ -181,6 +182,20 @@ static int scaling_tests(void) {
     return 0;
 }
 
+static int gradual_policy_tests(void) {
+    errno=77;
+    if(log2(0x1p-1074)!=-1074||log2f(0x1p-149f)!=-149)return 260;
+    if(!__builtin_isfinite(log(0x1p-1074))||!__builtin_isfinite(logf(0x1p-149f)))return 261;
+    if(!__builtin_isfinite(log10(0x1p-1074))||!__builtin_isfinite(log10f(0x1p-149f)))return 262;
+    if(double_bits(asin(0x1p-1074))!=1||float_bits(asinf(0x1p-149f))!=1)return 263;
+    if(!__builtin_isfinite(acos(0x1p-1074))||!__builtin_isfinite(acosf(0x1p-149f)))return 264;
+    if(double_bits(fmod(0x1p-1074,0x1p-1073))!=1||float_bits(fmodf(0x1p-149f,0x1p-148f))!=1)return 265;
+    if(float_bits(remainderf(0x1p-149f,0x1p-148f))!=1)return 266;
+    int q=99;if(float_bits(remquof(0x1p-149f,0x1p-148f,&q))!=1||q!=0)return 267;
+    if(errno!=77)return 268;
+    return 0;
+}
+
 extern int cordial_trig_test(void);
 int cordial_errno_worker(int id) {
     int saved = cordial_probe_native_errno(1000 + id);
@@ -191,17 +206,17 @@ int cordial_errno_worker(int id) {
     // The barrier's sleep is a host operation; establish its errno baseline anew.
     cordial_probe_native_errno(1000 + id);
     if (__errno() != cell || errno != 2000 + id) return 12;
-    if (!__builtin_isnan(log(-1.0)) || errno != EDOM) return 13;
-    if (log(1.0) != 0 || errno != EDOM) return 14;
+    if (!__builtin_isnan(log(-1.0)) || errno != 2000 + id) return 13;
+    if (log(1.0) != 0 || errno != 2000 + id) return 14;
     double pole = log(-0.0);
-    if (!__builtin_isinf(pole) || !__builtin_signbit(pole) || errno != ERANGE) return 15;
+    if (!__builtin_isinf(pole) || !__builtin_signbit(pole) || errno != 2000 + id) return 15;
     errno = 2000 + id;
     if (!__builtin_isnan(log(NAN)) || errno != 2000 + id ||
         !__builtin_isinf(log(INFINITY)) || errno != 2000 + id) return 16;
-    if (!__builtin_isnan(logf(-1.0f)) || errno != EDOM) return 17;
-    if (logf(1.0f) != 0 || errno != EDOM) return 18;
+    if (!__builtin_isnan(logf(-1.0f)) || errno != 2000 + id) return 17;
+    if (logf(1.0f) != 0 || errno != 2000 + id) return 18;
     float fpole = logf(0.0f);
-    if (!__builtin_isinf(fpole) || !__builtin_signbit(fpole) || errno != ERANGE) return 19;
+    if (!__builtin_isinf(fpole) || !__builtin_signbit(fpole) || errno != 2000 + id) return 19;
     errno = 2000 + id;
     if (!__builtin_isnan(logf(NAN)) || errno != 2000 + id ||
         !__builtin_isinf(logf(INFINITY)) || errno != 2000 + id) return 20;
@@ -210,6 +225,8 @@ int cordial_errno_worker(int id) {
     domain_result = domains_float();
     if (domain_result) return 100 + domain_result;
     domain_result = scaling_tests();
+    if (domain_result) return domain_result;
+    domain_result = gradual_policy_tests();
     if (domain_result) return domain_result;
     domain_result = cordial_trig_test();
     if (domain_result) return domain_result;

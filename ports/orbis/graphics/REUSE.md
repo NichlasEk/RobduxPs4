@@ -173,7 +173,7 @@ Reports and exact artifacts: verification.json native_gles_client_provider.
 See [EGL.md](EGL.md) for the bounded native display/context/window lifecycle,
 NDK GPU tests, negative controls and unsupported features. The current client
 diagnostic registers EGL/GLES and a dependency-only OpenSLES library, then
-refuses in6addr_any during relocation, before constructors.
+refuses exp during relocation, before constructors.
 The EGL native-window token has not yet been connected to Android/JNI surfaces.
 
 
@@ -204,5 +204,6 @@ milestone moved that stop to ldexp; see ../codec/README.md. The scaling adapters
 moved it to __sF (../runtime/SCALING.md); the legacy stdio adapter moves it
 to longjmp (../runtime/STDIO.md). The jump provider subsequently reaches atan
 (../runtime/JUMPS.md), and the trig adapters then reach in6addr_any
-(../runtime/TRIG.md). Graphics reuse alone
+(../runtime/TRIG.md). The address constant now resolves and relocation reaches
+exp (../runtime/MATH-POLICY.md). Graphics reuse alone
 cannot make this client start.

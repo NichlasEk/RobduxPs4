@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <errno.h>
+#include <netinet/in.h>
+_Static_assert(sizeof(struct in6_addr)==16 && _Alignof(struct in6_addr)==4,"NDK IPv6 address data ABI");
 extern int cordial_probe_native_errno(int);
 _Static_assert(sizeof(size_t) == 8 && sizeof(void*) == 8, "Android x86-64 memory ABI");
 
@@ -13,6 +15,11 @@ static int compare(const void* left, const void* right) {
     return (a->key > b->key) - (a->key < b->key);
 }
 int cordial_memory_test(void) {
+    struct {uint32_t before;struct in6_addr address;uint32_t after;} ip={123,{{{0}}},456};
+    if((uintptr_t)&in6addr_any%4)return 500;
+    memcpy(&ip.address,&in6addr_any,sizeof(ip.address));
+    for(int i=0;i<16;++i)if(ip.address.s6_addr[i])return 501;
+    if(!IN6_IS_ADDR_UNSPECIFIED(&ip.address)||ip.before!=123||ip.after!=456)return 502;
     struct { uint64_t before; unsigned char data[32]; uint64_t after; } b = {123, {0}, 456};
     int native_saved = cordial_probe_native_errno(987);
     errno = 789;

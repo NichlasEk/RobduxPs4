@@ -354,17 +354,18 @@ native errno on access, keeping guest writes separate from the SDK and loader.
 `libc_symbols()` combines this entry with the pthread table. Allocation/setup
 failure aborts because __errno cannot return a failure code or a shared cell.
 
-`log` and `logf` now wrap native math and explicitly report Android EDOM (33)
-for negative input and ERANGE (34) for zero, including negative zero. Native musl
-may report floating exceptions without setting errno, so passing through its
-errno alone would be insufficient. Valid inputs, NaN and positive infinity leave
-guest errno unchanged. The wrappers preserve native errno. Floating-environment
-flags/modes, subnormal behaviour and unrelated libc errno conversion remain work.
+The original log/logf adapters injected EDOM/ERANGE. That policy was incorrect
+for the inspected Bionic implementations and has been removed. All fourteen
+logarithm/inverse-domain/remainder wrappers now preserve guest/native errno,
+report native floating-point exceptions and use scoped gradual underflow.
+See [runtime/MATH-POLICY.md](runtime/MATH-POLICY.md) for the source audit and tests.
 
 The NDK fixture tests four concurrent first accesses with distinct live cells,
-stable pointers, separate sentinels, and log error/preservation behaviour. The
-native-cell alias control fails worker code 10; omitting log errno updates fails
-code 13. See build/errno-native-alias.log and build/log-no-errno.log.
+stable pointers and separate sentinels. The original native-cell alias control
+remains valid. The historical omitted-errno control (build/log-no-errno.log)
+is superseded: preserving errno is now explicitly required, and injecting the
+old EDOM policy fails the current test. Those older results do not establish
+Android errno behavior.
 
 A wider emulator run also exposed an intermittent crash in the unchanged TLS
 probe (run-pdlmrkjw), resolving to an allocator integrity check in __bin_chunk.
@@ -404,17 +405,17 @@ and host results, not physical-console or Roblox gameplay evidence.
 
 The shared math provider now also exports log2/log2f/log10/log10f and
 asin/asinf/acos/acosf. `math_wrappers.inc` drives declarations, definitions and
-bindings, preventing separate symbol lists from drifting. The domain helper
-preserves native errno, sets Android EDOM for negative logarithm arguments or
-inverse-trig arguments outside [-1,1], and ERANGE for logarithm zeros. Valid
-arguments and quiet NaN retain the previous guest errno.
+bindings, preventing separate symbol lists from drifting. Wrappers preserve
+both errno values even for domain errors and poles. The original errno-setting
+policy was corrected after the source audit in runtime/MATH-POLICY.md.
 
 The NDK guest checks distinct log bases, normal inverse-trig values, exact
 endpoints and immediately adjacent representable values, infinities, NaN and
 negative zero through actual ELF imports. Each of four errno workers runs both
 float and double checks. Numeric tolerances are 2e-6 and 1e-12 respectively;
-this does not claim bit-identical Android libm results. Floating exception flags,
-rounding modes, signalling NaNs and subnormal accuracy remain unverified.
+this does not claim bit-identical Android libm results. New native checks cover
+domain/pole flags and selected subnormal values; exhaustive rounding, signaling
+NaNs and general subnormal accuracy remain unverified.
 
 The endpoint-rejection control fails worker code 48; substituting natural log
 for log2 fails code 45 (build/math-reject-endpoints.log and
@@ -425,16 +426,17 @@ Cordial's desktop MCP cannot exercise this platform boundary.
 
 The provider adds fmod/fmodf/remainderf/remquof. fmod uses a truncated quotient;
 remainder/remquo choose the nearest integer quotient, with ties to even. Wrappers
-preserve native errno and report Android EDOM for infinite numerators or zero
-denominators when neither operand is NaN. Finite values modulo infinity remain
-valid; quiet NaN propagates without clearing or replacing guest errno.
+preserve native and guest errno, including infinite numerators and zero
+denominators. Invalid inputs still produce NaN and the native exception flag.
+Finite values modulo infinity remain valid; quiet NaN propagates.
 
 The NDK fixture checks signs, ties, negative zero, NaN/infinity and invalid cases.
 remquof writes a native four-byte int: tests check canaries, sign, and at least
 three low quotient magnitude bits, rather than requiring a full quotient. The
 same tests execute in four independent guest errno workers. Wrong rounding fails
-worker 206; reversed quotient sign fails worker 223. Floating exception flags,
-rounding modes and exhaustive subnormal behaviour remain unverified.
+worker 206; reversed quotient sign fails worker 223. Current probes additionally
+check invalid-operation flags and minimum subnormal bit patterns. Exhaustive
+rounding and subnormal behaviour remain unverified.
 
 Evidence for unchanged binaries may be retained in verification.json under
 unchanged_probe_reports. Each entry selects only that probe from its earlier
@@ -641,5 +643,6 @@ The native [MediaCodec adapter](codec/README.md) supports H.264 byte buffers.
 The legacy stdio __sF adapter is now validated with API21/API26 guests; see
 [runtime/STDIO.md](runtime/STDIO.md). The [nonlocal-jump provider](runtime/JUMPS.md) now passes register/stack/mask
 tests. The [trigonometric adapters](runtime/TRIG.md) cover eighteen more imports;
-the current client loader refuses in6addr_any. No client constructors or JNI_OnLoad ran, and there is no gameplay or
+the IPv6 unspecified address constant is now implemented and NDK-tested; the
+current client loader refuses exp. No client constructors or JNI_OnLoad ran, and there is no gameplay or
 physical-PS4 result. Exact reports are in verification.json and HANDOFF.md.

@@ -55,7 +55,28 @@ This emulator also calls unresolved `_fcntl` and `writev` stubs during the loade
 probe. The observed ELF calculation passes, but descriptor flags and diagnostic
 output through those functions have **not** been validated.
 
-## Trigonometric and hyperbolic functions (latest)
+## Math errno correction and IPv6 address constant (latest)
+
+The old EDOM/ERANGE injection in fourteen log/inverse-domain/remainder wrappers
+has been removed after source audit. Guest and native errno are preserved;
+native checks verify invalid-operation flags for all fourteen functions and
+pole flags for six logarithms. Scoped gradual underflow is now used there too.
+NDK workers verify minimum subnormal values/bit patterns. Reintroducing the old
+policy fails worker case 13. Older passing errno-injection tests are explicitly
+superseded and must not be cited as Android compatibility evidence.
+
+The libc provider now supplies the 16-byte, four-byte-aligned in6addr_any object.
+NDK type/byte/canary/macro checks pass; a corrupted byte fails memory case 501.
+This adds no socket or network functionality. See runtime/MATH-POLICY.md under
+ports/orbis for source revisions, rationale and scope.
+
+Client relocation now refuses **exp**. Constructors, JNI_OnLoad and gameplay
+have not run; physical PS4 is untested. Next: add the remaining exponential/
+power/root libm operations with source-backed errno, fenv and ABI tests, then
+continue the actual client dependency walk. General guest FP policy, full Android
+signal/network support and binary128 long-double math remain open.
+
+## Trigonometric and hyperbolic functions (previous milestone)
 
 Eighteen imported functions now have real native implementations with Android
 ABI fixtures, independent high-precision reference values, quadrant/sign tests,
