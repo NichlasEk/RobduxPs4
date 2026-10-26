@@ -1,0 +1,62 @@
+--- timerfd.c
++++ timerfd.c
+@@ -118,8 +118,8 @@
+ {
+ 	errno_t ec;
+ 
+-	if (clockid != CLOCK_MONOTONIC && clockid != CLOCK_REALTIME) {
+-		return EINVAL;
++	if (clockid != CLOCK_MONOTONIC) {
++		return clockid == CLOCK_REALTIME ? ENOTSUP : EINVAL;
+ 	}
+ 
+ 	if (flags & ~(TFD_CLOEXEC | TFD_NONBLOCK)) {
+@@ -137,7 +137,7 @@
+ 	int fd;
+ 	FileDescription *desc;
+ 	ec = epoll_shim_ctx_create_desc(epoll_shim_ctx,
+-	    flags & (O_CLOEXEC | O_NONBLOCK), &fd, &desc);
++	    flags & O_CLOEXEC, &fd, &desc); /* NONBLOCK is logical read state. */
+ 	if (ec != 0) {
+ 		return ec;
+ 	}
+--- timerfd_ctx.c
++++ timerfd_ctx.c
+@@ -3,8 +3,9 @@
+ #include <sys/types.h>
+ 
+ #include <sys/event.h>
++// Exercise the same millisecond fallback on host and Orbis.
++#undef NOTE_USECONDS
+ #include <sys/param.h>
+-#include <sys/sysctl.h>
+ #include <sys/time.h>
+ 
+ #include <assert.h>
+@@ -89,24 +90,8 @@
+ errno_t
+ timerfd_ctx_get_monotonic_offset(struct timespec *monotonic_offset)
+ {
+-#if defined(__DragonFly__)
+-	if (sysctlbyname("kern.basetime", monotonic_offset,
+-		&(size_t) { sizeof(*monotonic_offset) }, NULL, 0) < 0) {
+-		return errno;
+-	}
+-#else
+-	struct timeval boottime;
+-	if (sysctl((int const[2]) { CTL_KERN, KERN_BOOTTIME }, 2, /**/
+-		&boottime, &(size_t) { sizeof(boottime) }, NULL, 0) < 0) {
+-		return errno;
+-	}
+-
+-	*monotonic_offset = (struct timespec) {
+-		.tv_sec = boottime.tv_sec,
+-		.tv_nsec = (long)boottime.tv_usec * 1000,
+-	};
+-#endif
+-	return 0;
++    (void)monotonic_offset;
++    return ENOTSUP; /* Clock-step support is not implemented in this port. */
+ }
+ 
+ static void timerfd_ctx_rearm_kevent(TimerFDCtx *timerfd, int kq,

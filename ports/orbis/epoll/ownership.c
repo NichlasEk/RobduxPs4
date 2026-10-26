@@ -1,13 +1,13 @@
 #include "epoll_shim_ctx.h"
 #include <errno.h>
 #include <fcntl.h>
-// This build includes only epoll descriptors; eventfd is owned by our runtime.
+extern int cordial_epoll_description_is_queue(const FileDescription*);
 int cordial_epoll_native_owned(int fd) {
     int saved=errno, owned=0;
     EpollShimCtx* context;
     if(fd>=0 && epoll_shim_ctx_global(&context)==0) {
         FileDescription* desc=epoll_shim_ctx_find_desc(context,fd);
-        if(desc){owned=1;file_description_unref(&desc);}
+        if(desc){owned=cordial_epoll_description_is_queue(desc);file_description_unref(&desc);}
     }
     errno=saved;return owned;
 }
@@ -21,6 +21,7 @@ int cordial_epoll_native_status(int fd, int command, int argument, int* result) 
     if(fd>=0 && epoll_shim_ctx_global(&context)==0)
         desc=epoll_shim_ctx_find_desc(context,fd);
     if(!desc){errno=saved;return 0;}
+    if(!cordial_epoll_description_is_queue(desc)){file_description_unref(&desc);errno=saved;return 0;}
     pthread_mutex_lock(&desc->mutex);
     if(command==3) {
         *result=2|((desc->flags&O_APPEND)?0x400:0)|((desc->flags&O_NONBLOCK)?0x800:0);

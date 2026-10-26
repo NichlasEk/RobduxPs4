@@ -16,12 +16,26 @@ execute_process(COMMAND "${CORDIAL_PATCH}" --silent --batch --fuzz=0 "${_context
 if(NOT _patched EQUAL 0)
   message(FATAL_ERROR "Pinned epoll close callback patch failed")
 endif()
+configure_file("${_shim}/include/sys/timerfd.h" "${_include}/sys/timerfd.h" COPYONLY)
+foreach(_file timerfd.c timerfd_ctx.c)
+  configure_file("${_shim}/src/${_file}" "${CMAKE_CURRENT_BINARY_DIR}/${_file}" COPYONLY)
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/timer-monotonic.patch")
+execute_process(COMMAND "${CORDIAL_PATCH}" --silent --batch --fuzz=0 -p0
+  -d "${CMAKE_CURRENT_BINARY_DIR}" -i "${CMAKE_CURRENT_SOURCE_DIR}/timer-monotonic.patch"
+  RESULT_VARIABLE _timer_patched)
+if(NOT _timer_patched EQUAL 0)
+  message(FATAL_ERROR "Pinned timer adaptation failed")
+endif()
 add_library(cordial_epoll_native STATIC
-  "${_shim}/src/epoll.c" "${_shim}/src/epollfd_ctx.c"
+  epoll_impl.c "${_shim}/src/epollfd_ctx.c"
   "${_context}" "${_shim}/src/kqueue_event.c"
   "${_shim}/src/timespec_util.c" "${_shim}/src/compat_kqueue1.c"
-  direct.c lock.c ownership.c)
+  direct.c lock.c ownership.c timer_monitor.c
+  "${CMAKE_CURRENT_BINARY_DIR}/timerfd.c" "${CMAKE_CURRENT_BINARY_DIR}/timerfd_ctx.c")
 target_compile_definitions(cordial_epoll_native PRIVATE
+  timerfd_create=cordial_shim_timerfd_create timerfd_settime=cordial_shim_timerfd_settime timerfd_gettime=cordial_shim_timerfd_gettime
+  QUIRK_EVFILT_TIMER_DISALLOWS_ONESHOT_TIMEOUT_ZERO
   _GNU_SOURCE errno_t=int HAVE_TIMERFD EPOLL_SHIM_DISABLE_WRAPPER_MACROS COMPAT_ENABLE_KQUEUE1
   epoll_create=cordial_shim_epoll_create epoll_create1=cordial_shim_epoll_create1
   epoll_ctl=cordial_shim_epoll_ctl epoll_wait=cordial_shim_epoll_wait epoll_pwait=cordial_shim_epoll_pwait)
@@ -46,4 +60,27 @@ if(CORDIAL_ORBIS)
 else()
   add_test(NAME native_epoll_candidate COMMAND epoll_native_probe)
   set_tests_properties(native_epoll_candidate PROPERTIES TIMEOUT 10)
+endif()
+
+add_executable(timer_native_probe timer_probe.cpp)
+target_link_libraries(timer_native_probe PRIVATE cordial_epoll_native)
+target_link_options(timer_native_probe PRIVATE "-Wl,--wrap=cordial_shim_timerfd_settime")
+if(CORDIAL_ORBIS)
+  target_compile_definitions(timer_native_probe PRIVATE CORDIAL_ORBIS=1)
+  target_link_libraries(timer_native_probe PRIVATE c++ c++abi m)
+  orbis_executable(timer_native_probe)
+else()
+  add_test(NAME native_monotonic_timer COMMAND timer_native_probe)
+  set_tests_properties(native_monotonic_timer PROPERTIES TIMEOUT 10)
+endif()
+
+# Explicit integration diagnostic; currently exposes missing nested queue support.
+add_executable(timer_epoll_probe timer_probe.cpp)
+target_compile_definitions(timer_epoll_probe PRIVATE TIMER_EPOLL_TEST=1)
+target_link_libraries(timer_epoll_probe PRIVATE cordial_epoll_native)
+target_link_options(timer_epoll_probe PRIVATE "-Wl,--wrap=cordial_shim_timerfd_settime")
+if(CORDIAL_ORBIS)
+  target_compile_definitions(timer_epoll_probe PRIVATE CORDIAL_ORBIS=1)
+  target_link_libraries(timer_epoll_probe PRIVATE c++ c++abi m)
+  orbis_executable(timer_epoll_probe)
 endif()

@@ -13,7 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native kqueue timer prerequisite (current increment)
+## Native monotonic timer implementation (current increment)
+
+Pinned epoll-shim timerfd.c/timerfd_ctx.c now build as internal prefixed symbols,
+with a narrow build-local patch: monotonic clock only (REALTIME returns ENOTSUP),
+no fabricated sysctl clock-step data, positive millisecond rounding including
+past deadlines, and logical NONBLOCK read state without mutating the kqueue fd.
+The realtime monitor boundary aborts on an impossible nonzero request; monotonic
+creation cannot reach it. No Android timerfd exports are added.
+
+Registry ownership now compares the private epoll vtable exactly via epoll_impl.c,
+rather than treating all shim descriptors as queues. The shared descriptor I/O
+provider still needs timer-aware read/flags/metadata wiring before export.
+
+The standalone timer_native_probe covers errors, kind discrimination, errno,
+CLOEXEC, nonblocking and blocking reads, gettime, relative/past-absolute timers,
+periodic accumulated counts, disarm and close. A dropped-period control must fail.
+The separate timer_epoll_probe retains the integration failure: nested queue
+readiness/metadata is not yet implemented in the host verifier/emulator. Do not
+remove that diagnostic or export timerfd before resolving it. Host libkqueue's
+public fd is a close-notification pipe; native emulator queue fstat currently
+uses BaseDevice behavior. These affect upstream kqueue type detection and watch
+registration. Next fix nested queue translation and metadata, then NDK bridge.
+
+Evidence: verification.json native_monotonic_timer. Client remains at
+timerfd_create; no constructors/JNI_OnLoad, physical PS4 or gameplay proof.
+
+## Native kqueue timer prerequisite (previous increment)
 
 The independent emulator now accepts positive-millisecond EVFILT_TIMER events
 with arbitrary identifiers and zero fflags, backed by actual libkqueue timers.

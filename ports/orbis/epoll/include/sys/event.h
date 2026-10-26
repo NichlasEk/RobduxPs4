@@ -5,6 +5,7 @@
 struct kevent { uintptr_t ident; short filter; unsigned short flags; unsigned fflags; intptr_t data; void* udata; };
 #define EVFILT_READ (-1)
 #define EVFILT_WRITE (-2)
+#define EVFILT_TIMER (-7)
 #define EVFILT_USER (-11)
 #define EV_ADD 1
 #define EV_DELETE 2

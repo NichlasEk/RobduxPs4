@@ -19,9 +19,10 @@ historical isolated-stage scope; current integration does not imply physical PS4
 proof or complete concurrent close/reuse, nested-queue or synthetic-error support.
 
 The selected upstream code includes epoll, its registration/context machinery,
-kqueue events and time helpers. Eventfd/signalfd/timerfd implementations and the
-RTLD_NEXT interposer are excluded. HAVE_TIMERFD suppresses the out-of-scope
-realtime-monitor thread; it is not a claim that Orbis supports timerfd.
+kqueue events and time helpers. Eventfd/signalfd implementations and the RTLD_NEXT interposer are excluded.
+Internal monotonic timerfd code now builds with the restricted adaptation below.
+HAVE_TIMERFD suppresses the upstream realtime-monitor thread; it is not a claim
+of native kernel timerfd or wall-clock adjustment support.
 
 OpenOrbis-specific headers provide the audited 32-byte native kevent layout and
 common READ/WRITE/USER flags. The compiler's FreeBSD define is suppressed within
@@ -154,3 +155,26 @@ metadata. The NDK fixture checks those provider paths. This is not a complete
 file-description lifetime guard across concurrent close/reuse. Queue fcntl and
 other fd-only operations still require review before production exports.
 Evidence: verification.json android_epoll_descriptor_boundaries.
+
+## Internal monotonic timer candidate
+
+Build-local timer-monotonic.patch adapts pinned timerfd.c/timerfd_ctx.c without
+modifying the submodule. REALTIME creation returns ENOTSUP; other unsupported
+clock ids return EINVAL. The clock-step query returns ENOTSUP, and the monitor
+boundary aborts if a nonzero subscription escapes the monotonic-only guard.
+Both host and Orbis use the millisecond fallback and minimum 1 ms kevent quirk.
+O_NONBLOCK remains logical read state, avoiding unsupported native kqueue status
+changes. This is not an Android timerfd export.
+
+The native candidate tests count reads, periodic accumulation, gettime/disarm,
+relative and expired absolute deadlines, blocking/nonblocking behavior, flags,
+errno and exact epoll-kind discrimination. The latter uses epoll_impl.c to
+include the pinned source and compare its private vtable; no duplicate fd registry
+is introduced. CORDIAL_TIMER_DROP_INTERVAL (host) or --timer-drop-interval (native
+runner) removes the period and must fail the accumulated-count check.
+
+The separately built timer_epoll_probe intentionally remains a failing integration
+diagnostic, outside default CTest: it watches the timer through epoll. Nested queue
+readiness and metadata still need host/emulator support. Keep this failure visible;
+standalone timer success is not evidence that Android client timer waits work.
+Evidence and limitations: verification.json native_monotonic_timer.
