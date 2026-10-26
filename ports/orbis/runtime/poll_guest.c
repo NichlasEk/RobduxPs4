@@ -1,4 +1,5 @@
 #include <poll.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <pthread.h>
@@ -10,6 +11,34 @@
 #include <time.h>
 extern int cordial_poll_shutdown(int) __attribute__((weak));
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
+_Static_assert(sizeof(fd_set)==128&&sizeof(fd_mask)==8,"Android x86-64 descriptor set");
+int cordial_fdset_test(void){
+    struct {uint64_t before;fd_set bits;uint64_t after;} storage={0x123456789abcdef0ULL,{0},0xfedcba9876543210ULL};
+    unsigned char expected[128]={0};errno=77;
+    for(int fd=0;fd<1024;++fd){
+        CHECK(!__FD_ISSET_chk(fd,&storage.bits,sizeof(storage.bits)));
+        FD_SET(fd,&storage.bits);expected[fd/8]|=(unsigned char)(1u<<(fd%8));
+        CHECK(FD_ISSET(fd,&storage.bits)==1&&__FD_ISSET(fd,&storage.bits)==1);
+        CHECK(!memcmp(&storage.bits,expected,sizeof(expected))&&errno==77);
+        __FD_SET_chk(fd,&storage.bits,(size_t)-1);CHECK(!memcmp(&storage.bits,expected,sizeof(expected)));
+    }
+    for(int fd=1023;fd>=0;--fd){
+        FD_CLR(fd,&storage.bits);expected[fd/8]&=(unsigned char)~(1u<<(fd%8));
+        CHECK(FD_ISSET(fd,&storage.bits)==0&&__FD_ISSET(fd,&storage.bits)==0);
+        CHECK(!memcmp(&storage.bits,expected,sizeof(expected))&&errno==77);
+        __FD_CLR_chk(fd,&storage.bits,256);CHECK(!memcmp(&storage.bits,expected,sizeof(expected)));
+    }
+    CHECK(storage.before==0x123456789abcdef0ULL&&storage.after==0xfedcba9876543210ULL&&errno==77);
+    return 0;
+}
+int cordial_fdset_fatal(int which){
+    fd_set set;FD_ZERO(&set);int fd=which%3==0?-1:which%3==1?1024:0;
+    size_t capacity=which%3==2?127:sizeof(set);
+    if(which/3==0)__FD_SET_chk(fd,&set,capacity);
+    else if(which/3==1)__FD_CLR_chk(fd,&set,capacity);
+    else return __FD_ISSET_chk(fd,&set,capacity);
+    return 101;
+}
 static double ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000.0+t.tv_nsec/1000000.0;}
 static void* writer(void* p){struct timespec t={0,50000000};nanosleep(&t,0);return write((int)(intptr_t)p,"wake",4)==4?0:(void*)1;}
 static int datagram(int family){

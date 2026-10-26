@@ -13,6 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Checked descriptor sets (verified increment)
+
+__FD_SET_chk, __FD_CLR_chk and __FD_ISSET_chk explicitly handle Android's
+1024-bit record. All positions are checked against raw bytes, including clear,
+repeat/idempotent operations, canaries and errno. All 62 host tests and 20 poll
+repetitions pass. Nine host invalid range/capacity cases terminate with SIGABRT;
+a no-op SET control fails first readback. Two native fdset/poll runs and the client
+diagnostic pass with exact artifact hashes and cleanup verified in verification.json
+under native_fdsets. Final runs completed; build/fdset-final-progress.log.
+
+The client now refuses select before constructors/JNI_OnLoad. These bit operations
+do not implement readiness/select. SDK/emulator unchanged; new fatal paths are
+host-tested only. Physical PS4 and startup/gameplay remain unverified.
+See ports/orbis/runtime/FDSETS.md. Next: select, checking timeout ABI, descriptor
+error behavior, bit counts across read/write/exception sets and existing poll's
+pending-message wake handling. Do not assume native SDK select is implemented.
+
 ## Accept4 (verified increment)
 
 accept4 now shares accept's native path with explicit Android NONBLOCK/CLOEXEC
@@ -22,7 +39,7 @@ fails actual nonblocking readback (line 142), preserving native errno.
 Two final native socket runs and the client diagnostic pass with exact hashes
 and cleanup reconciled under native_accept4 in verification.json. Evidence:
 build/accept4-final-progress.log. Final runs completed; SDK/emulator unchanged.
-The client now refuses __FD_SET_chk before constructors/JNI_OnLoad.
+At this milestone the client refused __FD_SET_chk before constructors/JNI_OnLoad.
 The fcntl fallback does not provide atomic flags versus concurrent fork/exec;
 partial setup failure is not injected in this increment. Physical PS4 and
 Roblox startup/gameplay remain unverified. See ports/orbis/runtime/ACCEPT4.md.

@@ -12,8 +12,22 @@
 #include <unistd.h>
 #include <algorithm>
 #include <fcntl.h>
+#include <cstdlib>
 extern "C" int* cordial_guest_errno();
 namespace {
+void check_set(int fd,size_t capacity){if(fd<0||fd>=1024||capacity<128)std::abort();}
+int checked_bit(int fd,const void* set,size_t capacity){
+    check_set(fd,capacity);uint64_t word;
+    std::memcpy(&word,static_cast<const unsigned char*>(set)+(fd/64)*8,8);
+    return (word>>(fd%64))&1;
+}
+void change_bit(int fd,void* set,size_t capacity,bool enabled){
+    check_set(fd,capacity);auto* address=static_cast<unsigned char*>(set)+(fd/64)*8;
+    uint64_t word;std::memcpy(&word,address,8);const uint64_t mask=uint64_t(1)<<(fd%64);
+    word=enabled?word|mask:word&~mask;std::memcpy(address,&word,8);
+}
+void set_bit(int fd,void* set,size_t capacity){change_bit(fd,set,capacity,true);}
+void clear_bit(int fd,void* set,size_t capacity){change_bit(fd,set,capacity,false);}
 struct GuestPoll {int32_t fd;int16_t events,revents;};
 static_assert(sizeof(GuestPoll)==8&&offsetof(GuestPoll,revents)==6,"Android pollfd ABI");
 struct Error {int saved=errno;~Error(){errno=saved;}};
@@ -93,5 +107,5 @@ int guest_poll(void* array,uint32_t count,int timeout){
 }
 }
 namespace cordial {
-Symbols poll_symbols(){return {{"poll",reinterpret_cast<void*>(&guest_poll)}};}
+Symbols poll_symbols(){return {{"__FD_SET_chk",reinterpret_cast<void*>(&set_bit)},{"__FD_CLR_chk",reinterpret_cast<void*>(&clear_bit)},{"__FD_ISSET_chk",reinterpret_cast<void*>(&checked_bit)},{"poll",reinterpret_cast<void*>(&guest_poll)}};}
 }

@@ -13,6 +13,10 @@
 extern "C" int cordial_native_network_ready();
 static int native_shutdown(int fd){int saved=errno;int rc=::shutdown(fd,SHUT_WR);errno=saved;return rc;}
 #ifndef CORDIAL_ORBIS
+#include <sys/wait.h>
+#include <sys/resource.h>
+#include <signal.h>
+static void ignored_set(int,void*,size_t){}
 static int zero_poll(void*,uint32_t,int){return 0;}
 #endif
 int main(int argc,char** argv){
@@ -38,12 +42,25 @@ int main(int argc,char** argv){
     ::close(listener);
     linker::init();auto symbols=cordial::libc_symbols();
 #ifndef CORDIAL_ORBIS
+    if(std::getenv("CORDIAL_FDSET_IGNORE"))symbols["__FD_SET_chk"]=reinterpret_cast<void*>(&ignored_set);
     if(std::getenv("CORDIAL_POLL_NEGATIVE_ZERO"))symbols["poll"]=reinterpret_cast<void*>(&zero_poll);
 #endif
     symbols.emplace("cordial_poll_shutdown",reinterpret_cast<void*>(&native_shutdown));
     linker::load_library("libc.so",symbols);
     void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_poll_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL poll load %s\n",linker::dlerror());return 1;}
+    auto bits=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_fdset_test"));
+    errno=1234;int bit_result=bits?bits():-1;bool bits_isolated=errno==1234;
+    std::fprintf(output,"%s Android fdset result=%d native_errno_preserved=%d\n",bit_result||!bits_isolated?"FAIL":"PASS",bit_result,bits_isolated);
+    if(bit_result||!bits_isolated)return 1;
+#ifndef CORDIAL_ORBIS
+    auto fatal=reinterpret_cast<int(*)(int)>(linker::dlsym(guest,"cordial_fdset_fatal"));
+    for(int mode=0;mode<9;++mode){
+        pid_t child=fork();if(child==0){struct rlimit limit{0,0};setrlimit(RLIMIT_CORE,&limit);if(fatal)fatal(mode);_exit(101);}
+        int status=0;if(child<0||waitpid(child,&status,0)!=child||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGABRT)return 1;
+    }
+    std::fprintf(output,"PASS Android fdset nine invalid ranges/capacities terminate with SIGABRT\n");
+#endif
     auto test=reinterpret_cast<int(*)(int,int,int,int)>(linker::dlsym(guest,"cordial_poll_test"));
     errno=1234;int result=test?test(pipefd[0],pipefd[1],stream,peer):-1;bool isolated=errno==1234;
     std::fprintf(output,"%s Android poll result=%d native_errno_preserved=%d\n",result||!isolated?"FAIL":"PASS",result,isolated);
