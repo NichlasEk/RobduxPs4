@@ -9,6 +9,27 @@
 #include <orbis/libkernel.h>
 extern "C" int native_scheduler_query(OrbisPthread,int*,int*) __asm__("scePthreadGetschedparam");
 #endif
+static int cpu_mode=0;
+static unsigned cpu_calls=0;
+#ifdef CORDIAL_ORBIS
+extern "C" int __real_sceKernelGetCurrentCpu();
+extern "C" int __wrap_sceKernelGetCurrentCpu(){
+    ++cpu_calls;
+    if(cpu_mode==1)return 7;
+    if(cpu_mode==2)return 0;
+    if(cpu_mode==3)return static_cast<int>(0x8002000cu);
+    return __real_sceKernelGetCurrentCpu();
+}
+#else
+extern "C" int __real_sched_getcpu();
+extern "C" int __wrap_sched_getcpu(){
+    ++cpu_calls;
+    if(cpu_mode==1)return 7;
+    if(cpu_mode==2)return 0;
+    if(cpu_mode==3){errno=ENOMEM;return -1;}
+    return __real_sched_getcpu();
+}
+#endif
 static std::atomic<unsigned> query_calls{0}, set_calls{0};
 static bool inject_set_error=false;
 static int native_errno(int value){int saved=errno;if(value>=0)errno=value;return saved;}
@@ -111,6 +132,36 @@ int main(int argc,char** argv){
     if(refused!=1 || *guest_errno()!=77 || errno!=1234)return 1;
     if(reference(&after_policy,&after_priority)<0 || after_policy!=policy || after_priority!=priority)return 1;
     std::fprintf(output,"PASS pthread_setschedparam direct EPERM; guest/native errno and parent unchanged\n");
+    auto cpu_test=reinterpret_cast<int(*)(int,int)>(linker::dlsym(guest,"cordial_cpu_test"));
+    if(!cpu_test)return 1;
+    for(cpu_mode=1;cpu_mode<=3;++cpu_mode){
+        unsigned before_cpu=cpu_calls;errno=1234;
+        result=cpu_test(cpu_mode==1?7:cpu_mode==2?0:-1,cpu_mode==3?12:0);
+        if(result||errno!=1234||cpu_calls!=before_cpu+1){std::fprintf(output,"FAIL CPU adapter mode=%d result=%d\n",cpu_mode,result);return 1;}
+    }
+    cpu_mode=0;
+#ifdef CORDIAL_ORBIS
+    errno=1234;unsigned before_cpu=cpu_calls;result=cpu_test(0,0);
+    if(result||errno!=1234||cpu_calls!=before_cpu+1)return 1;
+    std::fprintf(output,"PASS native CPU import called; pinned emulator returns constant zero, no CPU placement proof\n");
+#else
+    cpu_set_t original;
+    if(pthread_getaffinity_np(pthread_self(),sizeof(original),&original))return 1;
+    int checked=0;bool cpu_ok=true;
+    for(int cpu=0;cpu<CPU_SETSIZE && checked<2;++cpu){
+        if(!CPU_ISSET(cpu,&original))continue;
+        cpu_set_t target;CPU_ZERO(&target);CPU_SET(cpu,&target);
+        if(pthread_setaffinity_np(pthread_self(),sizeof(target),&target)){cpu_ok=false;break;}
+        errno=1234;unsigned before_cpu=cpu_calls;result=cpu_test(cpu,0);
+        if(result||errno!=1234||cpu_calls!=before_cpu+1){cpu_ok=false;break;}
+        ++checked;
+    }
+    int restored=pthread_setaffinity_np(pthread_self(),sizeof(original),&original);
+    cpu_set_t after;
+    if(restored||pthread_getaffinity_np(pthread_self(),sizeof(after),&after)||!CPU_EQUAL(&original,&after)||!cpu_ok||!checked)return 1;
+    std::fprintf(output,"PASS host CPU placement on %d allowed CPUs; original affinity restored\n",checked);
+#endif
+    std::fprintf(output,"PASS sched_getcpu injected 7/0/ENOMEM; one native call and errno isolation\n");
     if(linker::dlclose(guest))return 1;
     std::fprintf(output,"PASS Android sched_yield invokes native backend 1024 times across four threads; no fairness claim\n");
     if(output!=stdout)std::fclose(output);return 0;

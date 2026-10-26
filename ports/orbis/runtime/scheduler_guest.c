@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include <pthread.h>
 #include <sched.h>
 #include <errno.h>
@@ -125,4 +126,10 @@ int cordial_pthread_set_test(int orbis){
     __atomic_store_n(&setter_state.release,1,__ATOMIC_RELEASE);
     if(pthread_join(child,0))return 59;
     return error?error:setter_state.error;
+}
+
+int cordial_cpu_test(int expected,int error){
+    errno=77;int cpu=sched_getcpu();
+    if(cpu!=expected || errno!=(error?error:77))return 70;
+    return 0;
 }

@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-_tl2o1qj/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-bcfmfliw/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-mjod8iaq/results.json",
-    "expected_missing_symbol": "sched_getcpu"
+    "previous_report": "build/orbis-loader/emulator-runs/run-_tl2o1qj/results.json",
+    "expected_missing_symbol": "statvfs"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-_tl2o1qj/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-bcfmfliw/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1348,7 +1348,7 @@
     "clocks_probe": "build/orbis-loader/emulator-runs/run-stl6wpn8/results.json",
     "error_strings_probe": "build/orbis-loader/emulator-runs/run-5uqa01_8/results.json",
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
-    "scheduler_probe": "build/orbis-loader/emulator-runs/run-22f6bs6r/results.json",
+    "scheduler_probe": "build/orbis-loader/emulator-runs/run-zk6uwj8l/results.json",
     "random_probe": "build/orbis-loader/emulator-runs/run-ll0mv1_o/results.json",
     "process_control_probe": "build/orbis-loader/emulator-runs/run-w4_4jkph/results.json",
     "semaphores_probe": "build/orbis-loader/emulator-runs/run-efv9oimu/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "iso_exit",
+  "current_increment": "sched_getcpu",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10704,6 +10704,74 @@
       "No physical PS4 execution",
       "Does not establish every Android buffered stream or termination initiated by worker",
       "Client still before constructors/JNI_OnLoad"
+    ]
+  },
+  "sched_getcpu": {
+    "reports": {
+      "scheduler": "build/orbis-loader/emulator-runs/run-zk6uwj8l/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-bcfmfliw/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-of9tjpzd/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-pirgpdrk/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/scheduler_probe/eboot.bin": {
+        "sha256": "8a6a14dbbae80926241d47a5a24ba7bb240729cadc45e452840e0fcf6b8acce3",
+        "bytes": 2409536
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "e1c87fd86e10ebba2dc897eb9655b793a897c2a3d68c1f55c83cf5252b710623",
+        "bytes": 34827136
+      },
+      "build/orbis-loader/linker/libcordial_scheduler_guest.so": {
+        "sha256": "dd6d48b9eda395bfc26129db8eb706ac59f275b2505af5d992ff11a14ecdd769",
+        "bytes": 10064
+      },
+      "build/orbis-loader-host/linker/scheduler_probe": {
+        "sha256": "c599c25c5651d10106d07316d2bb143151556564487efe4140afe5c84a8eb160",
+        "bytes": 1845864
+      },
+      "build/orbis-loader-host/linker/libcordial_scheduler_guest.so": {
+        "sha256": "dd6d48b9eda395bfc26129db8eb706ac59f275b2505af5d992ff11a14ecdd769",
+        "bytes": 10064
+      },
+      "ports/orbis/runtime/scheduler.cpp": {
+        "sha256": "53824ed00139512914e3dde701aea1530d7fc349262cadbefb739012ba8f1aa6",
+        "bytes": 5705
+      },
+      "ports/orbis/runtime/scheduler_guest.c": {
+        "sha256": "9269ffffd8190171e730a1c43739c156fcc863365ca07e3d04b0fec19fb42700",
+        "bytes": 8057
+      },
+      "ports/orbis/runtime/scheduler_probe.cpp": {
+        "sha256": "f92a8cfea42e78f0a98627ad923f286a80babd9976c715e5eec1d09bce9575ea",
+        "bytes": 10359
+      },
+      "ports/orbis/linker/CMakeLists.txt": {
+        "sha256": "0016f10d189dd9920b7eb93ee8a9546f25e327a072d794df5ac25d5630b3ac45",
+        "bytes": 88322
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "07c7bf1241005569c9c837aa3a1912237ae9396b249a0f88be86e196c260fba2",
+        "bytes": 4210
+      }
+    },
+    "host_test": "build/getcpu-host-test-fixed.log",
+    "host_detail": "build/getcpu-host-detail-fixed.log",
+    "host_tests_passed": 1,
+    "negative_control": "Constant-zero adapter fails mode 1 fixture 70; restored",
+    "client_missing_symbol": "statvfs",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Host real placement on two allowed CPUs and original affinity restored",
+      "NDK controlled native values 7/0/ENOMEM",
+      "Exactly one native query per call and errno isolation",
+      "Native import called with pinned emulator constant-zero backend"
+    ],
+    "limits": [
+      "Emulator constant zero is not physical CPU placement or migration proof",
+      "No physical console or client startup/gameplay",
+      "Initial builds failed for missing GNU feature macro; tests of old artifacts excluded"
     ]
   }
 }

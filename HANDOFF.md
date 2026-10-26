@@ -13,7 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## ISO C _Exit and no-flush verification (current increment)
+## sched_getcpu native query bridge (current increment)
+
+sched_getcpu delegates to the native CPU query with Android error translation
+and errno isolation. Host tests verify actual placement on two allowed CPUs
+and restoration of the probe thread's original affinity. Native link controls
+exercise CPU 7/0 and ENOMEM with one call each. A constant-zero adapter control
+fails mode 1 at fixture 70 and was removed.
+
+The emulator's own backend still returns constant zero: this is import/adapter
+evidence, not physical CPU placement. Initial pre-rebuild tests are excluded;
+see runtime/GETCPU.md and the ledger for fixed-build reports. The actual client
+next stops at **statvfs**, before constructors/JNI_OnLoad. Next inspect filesystem
+statistics ABI and native statfs support. Physical PS4/gameplay remain unverified.
+
+## ISO C _Exit and no-flush verification (previous increment)
 
 _Exit now aliases the existing native _exit provider. The NDK fixture imports
 both names and invokes _Exit with a blocked worker still alive. Host and native

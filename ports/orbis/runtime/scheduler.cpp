@@ -88,6 +88,17 @@ int guest_sched_setscheduler(int target, int policy, const int* priority) {
     return result?fail(cordial::guest_error(errno?errno:EIO,false)):0;
 #endif
 }
+int guest_sched_getcpu(){
+    const int saved=errno;
+#ifdef CORDIAL_ORBIS
+    int result=sceKernelGetCurrentCpu();
+    if(result<0){*cordial_guest_errno()=cordial::guest_error(result);result=-1;}
+#else
+    errno=0;int result=::sched_getcpu();
+    if(result<0)*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);
+#endif
+    errno=saved;return result;
+}
 int guest_sched_yield(){
     const int saved=errno;
 #ifdef CORDIAL_ORBIS
@@ -106,6 +117,7 @@ namespace cordial {
 Symbols scheduler_symbols(){return {{"sched_getparam",reinterpret_cast<void*>(&guest_sched_getparam)},
     {"sched_getscheduler",reinterpret_cast<void*>(&guest_sched_getscheduler)},
     {"sched_setscheduler",reinterpret_cast<void*>(&guest_sched_setscheduler)},
+    {"sched_getcpu",reinterpret_cast<void*>(&guest_sched_getcpu)},
     {"sched_yield",reinterpret_cast<void*>(&guest_sched_yield)},
     {"sched_get_priority_max",reinterpret_cast<void*>(&guest_sched_get_priority_max)},
     {"sched_get_priority_min",reinterpret_cast<void*>(&guest_sched_get_priority_min)}};}
