@@ -108,3 +108,12 @@ extern "C" double cordial_guest_nan(const char* tag) {
     __builtin_memcpy(&result, &bits, sizeof(result));
     return result;
 }
+
+// Classify the representation: even signalling NaNs must not execute an FP
+// comparison or raise invalid. DAZ/FTZ and native/guest errno remain untouched.
+extern "C" int cordial_guest_finitef(float value) {
+    unsigned bits;
+    static_assert(sizeof(bits) == sizeof(value), "Android binary32 classification");
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    return (bits & 0x7f800000u) != 0x7f800000u;
+}

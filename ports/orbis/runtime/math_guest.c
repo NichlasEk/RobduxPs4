@@ -73,6 +73,57 @@ int cordial_math_test(void) {
 #include <errno.h>
 extern int cordial_probe_native_errno(int);
 extern int cordial_probe_errno_sync(int, void*);
+static int erf_tests(void) {
+    static const struct {float input; uint32_t expected;} cases[] = {
+        {0,0}, {.125f,0x3e0faf0d}, {.5f,0x3f053f7b}, {1,0x3f57bb3d},
+        {2,0x3f7ecd71}, {3,0x3f7ffe8d}, {4,0x3f800000},
+        {-.5f,0xbf053f7b}, {-1,0xbf57bb3d}};
+    float (*volatile function)(float) = erff;
+    unsigned saved, before, after;
+    __asm__ volatile("stmxcsr %0":"=m"(saved));
+    before = (saved & ~0x603fu) | 0x8040u | 0x21u;
+    int guest_errno = errno, native_errno = cordial_probe_native_errno(-1), result = 0;
+    __asm__ volatile("ldmxcsr %0"::"m"(before));
+    for (unsigned i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+        union {float value; uint32_t bits;} output = {function(cases[i].input)};
+        uint32_t expected = cases[i].expected;
+        uint32_t delta = output.bits > expected ? output.bits-expected : expected-output.bits;
+        if (delta > 2) { result = 510+i; break; }
+    }
+    union {uint32_t bits; float value;} tiny = {1}, negative = {0x80000001};
+    union {float value; uint32_t bits;} positive_result = {function(tiny.value)}, negative_result = {function(negative.value)}, zero = {function(-0.0f)};
+    if (positive_result.bits != 1 || negative_result.bits != 0x80000001) result = 530;
+    if (zero.bits != 0x80000000 || function(INFINITY) != 1 || function(-INFINITY) != -1 || !__builtin_isnan(function(NAN))) result = 531;
+    __asm__ volatile("stmxcsr %0":"=m"(after));
+    if ((after & ~0x3fu) != (before & ~0x3fu) || (after & 0x21u) != 0x21u) result = 532;
+    if (errno != guest_errno || cordial_probe_native_errno(-1) != native_errno) result = 533;
+    __asm__ volatile("ldmxcsr %0"::"m"(saved));return result;
+}
+static int finite_tests(void) {
+    int (*volatile classify)(float) = finitef;
+    const uint32_t fractions[] = {0, 1, 0x3fffff, 0x400000, 0x7fffff};
+    unsigned saved, before, after;
+    __asm__ volatile("stmxcsr %0":"=m"(saved));
+    int guest_errno = errno, native_errno = cordial_probe_native_errno(-1), result = 0;
+    for (unsigned mode = 0; mode < 8 && !result; ++mode) {
+        // All rounding modes, both DAZ/FTZ settings, seeded exception status.
+        before = (saved & ~0xe07fu) | ((mode & 3) << 13) | ((mode & 4) ? 0x8040u : 0) | 0x21u;
+        __asm__ volatile("ldmxcsr %0"::"m"(before));
+        for (unsigned sign = 0; sign < 2 && !result; ++sign)
+            for (unsigned exponent = 0; exponent < 256 && !result; ++exponent)
+                for (unsigned fraction = 0; fraction < 5; ++fraction) {
+                    union { uint32_t bits; float value; } input = {
+                        (sign << 31) | (exponent << 23) | fractions[fraction]};
+                    int actual = classify(input.value);
+                    __asm__ volatile("stmxcsr %0":"=m"(after));
+                    if (actual != (exponent != 255)) { result = 500; break; }
+                    if (after != before) { result = 501; break; }
+                }
+        if (errno != guest_errno || cordial_probe_native_errno(-1) != native_errno) result = 502;
+    }
+    __asm__ volatile("ldmxcsr %0"::"m"(saved));
+    return result;
+}
 uint32_t cordial_erfc_observed[4];
 static int erfc_tests(unsigned id){
     static const struct {float input;uint32_t expected;} cases[]={
@@ -295,6 +346,10 @@ int cordial_errno_worker(int id) {
     if (domain_result) return domain_result;
     domain_result = cordial_locale_test();
     if (domain_result) return 450+domain_result;
+    domain_result = finite_tests();
+    if (domain_result) return domain_result;
+    domain_result = erf_tests();
+    if (domain_result) return domain_result;
     domain_result = erfc_tests(id);
     if (domain_result) return domain_result;
     domain_result = remainder_tests();

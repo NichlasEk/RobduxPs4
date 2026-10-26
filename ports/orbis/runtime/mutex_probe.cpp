@@ -342,6 +342,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::fprintf(out,"PASS 12 power/root/nextafter exports and native FP flags\n");
+    std::fprintf(out,"PASS erff references/signed zero/subnormal bits/infinities/NaN/FP controls/errno\n");
+    std::fprintf(out,"PASS finitef binary32 exponent/sign/NaN payload classes/MXCSR/errno across four workers\n");
     std::fprintf(out,"PASS erfcf NDK values/subnormal tail/special values/FP controls/errno across four workers\n");
     std::fprintf(out, "PASS Android math errno preservation/domain-pole exception flags/gradual underflow\n");
     std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");

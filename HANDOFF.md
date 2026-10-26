@@ -13,7 +13,27 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android thread attribute priorities (current increment)
+## finitef classification and erff adapter (current increment)
+
+The shared libm provider exports finitef using integer binary32 classification,
+so signalling NaNs do not raise invalid or change errno/MXCSR. Four NDK workers
+check both signs, every exponent and five fraction patterns under all rounding
+modes with DAZ/FTZ on/off: 81,920 imported calls, not an exhaustive bit-pattern
+sweep. Host and native emulator checks pass.
+
+erff uses the existing gradual-underflow/errno wrapper. Nine finite reference
+inputs, signed zero, infinities, NaN and both signed minimum subnormals pass on
+host and emulator. Inverting finitef classification fails all four workers at
+500; forwarding erff without the wrapper fails all four at 530 (subnormal loss).
+Both controls removed. See runtime/FINITE_ERF.md and verification.json finite_erf.
+
+Actual client relocation progressed finitef -> erff -> **ilogb**. Constructors,
+JNI_OnLoad, frames/gameplay and physical PS4 remain unverified. Next audit ilogb
+against Bionic: its vendored s_ilogb.c explicitly avoids signalling for NaN/inf,
+so do not blindly forward host libm domain-error behaviour. Check Android
+FP_ILOGB0/FP_ILOGBNAN and subnormal exponent handling before exporting it.
+
+## Android thread attribute priorities (previous increment)
 
 pthread_attr_setschedparam/getschedparam now retain Android's signed integer
 priority in the external attribute registry. Native attribute memory and native

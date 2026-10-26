@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-a46uwbz9/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-rj9r6w0d/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-52l0euf1/results.json",
-    "expected_missing_symbol": "finitef"
+    "previous_report": "build/orbis-loader/emulator-runs/run-a46uwbz9/results.json",
+    "expected_missing_symbol": "ilogb"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-a46uwbz9/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-rj9r6w0d/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1321,7 +1321,7 @@
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
     "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
     "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-8hc3nem0/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-c6ha5pqc/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "attr_sched",
+  "current_increment": "finite_erf",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -9438,5 +9438,102 @@
       "Snapshot query result agrees with direct child query; native unsupported policy returns ENOTSUP"
     ],
     "first_test_failure": "Assumed all native children mapped to OTHER; result 130. Actual 5/5 child policies unsupported by existing translation. Revised fixture checks explicit failure and unchanged output."
+  },
+  "finite_erf": {
+    "reports": {
+      "mutex": "build/orbis-loader/emulator-runs/run-c6ha5pqc/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-rj9r6w0d/results.json",
+      "finite_control": "build/orbis-loader/emulator-runs/run-553yf1oq/results.json",
+      "erf_control": "build/orbis-loader/emulator-runs/run-apwm_ywq/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/mutex_probe/eboot.bin": {
+        "sha256": "a5732740c984d51cb75d802887e7e3f24d72db440a64c519ec33fd2da703ca05",
+        "bytes": 2409472
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "40f8748e3f72c941cfd036cb0b78246e2c6218d5ea460cc1d2c98fab2f461f67",
+        "bytes": 34810368
+      },
+      "build/orbis-loader/linker/libcordial_mutex_guest.so": {
+        "sha256": "8919ebc64a44ca143afba54b894442d11ebe59c638603b03b325f90a26070e4e",
+        "bytes": 75040
+      },
+      "build/orbis-loader-host/linker/mutex_probe": {
+        "sha256": "7844e3e3189c98f43f6203f803c08ab378da15b86d27849bc42b898c077df53e",
+        "bytes": 1854704
+      },
+      "build/orbis-loader-host/linker/libcordial_mutex_guest.so": {
+        "sha256": "8919ebc64a44ca143afba54b894442d11ebe59c638603b03b325f90a26070e4e",
+        "bytes": 75040
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "b04dbd19b35d10d8abd783182f063543e56c76a52a60f75e2368fdc11516d2b7",
+        "bytes": 4208
+      },
+      "ports/orbis/runtime/math.cpp": {
+        "sha256": "fc1c2557dc530f1b22c94120d8858a96cecd3b6fceb09f4910dc037186657cc0",
+        "bytes": 4472
+      },
+      "ports/orbis/runtime/math_abi.h": {
+        "sha256": "f427b5c6b919fc568e75ce3ea9330933b6f4f03ea1a2151c265ef004a7e212c0",
+        "bytes": 829
+      },
+      "ports/orbis/runtime/math_wrappers.inc": {
+        "sha256": "2306f43ee4cadf932493e6a2a0b200bfe63e429be00678d1899342375bf8f648",
+        "bytes": 323
+      },
+      "ports/orbis/runtime/math_guest.c": {
+        "sha256": "9194d2cd91f47769fe1499e65323ca063f6aceddeb2ca677b5d356f16d76be7f",
+        "bytes": 19783
+      },
+      "ports/orbis/runtime/mutex_probe.cpp": {
+        "sha256": "25b8e59790a9df80998c3055c56ac9a5651e208d8e03ad82f492665e72a2be57",
+        "bytes": 23658
+      },
+      "ports/orbis/runtime/providers.cpp": {
+        "sha256": "5176fb3d423b876c5a19deb238ade15eeb26e5fda3b34bb9e6fd884497ebc049",
+        "bytes": 8116
+      }
+    },
+    "host_test": "build/finite-erf-host-test.log",
+    "host_bionic_mutex_passed": true,
+    "controls": {
+      "finitef": "Inverted classification fails all four workers at result 500",
+      "erff": "Raw native forwarding loses minimum subnormal outputs; all four workers fail 530",
+      "restored": true
+    },
+    "source_audit": {
+      "s_finitef.c": {
+        "path": "third_party/mcpelauncher-linker/bionic/libm/upstream-freebsd/lib/msun/src/s_finitef.c",
+        "sha256": "f0a0b6f2497b4c4846d5345e5632d65cf133eab0a54026e261f7c76b206d0944"
+      },
+      "s_erff.c": {
+        "path": "third_party/mcpelauncher-linker/bionic/libm/upstream-freebsd/lib/msun/src/s_erff.c",
+        "sha256": "a7f03347d521d27b2a83e65b31882083a9f6128b59c453c02b93a96e943dbb3e"
+      }
+    },
+    "client_missing_symbol": "ilogb",
+    "client_started": false,
+    "constructors_executed": false,
+    "jni_onload_called": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "finitef: all 256 exponents, both signs, five fractions including signalling and quiet NaN",
+      "finitef: four rounding modes and DAZ/FTZ on/off, exact MXCSR and errno preservation",
+      "finitef: 81920 calls across four NDK workers",
+      "erff: nine finite references within two ULP, signs/infinity/NaN/signed zero",
+      "erff: positive/negative minimum subnormal with native DAZ/FTZ enabled",
+      "erff: preserved FP control bits and prior sticky flags plus errno isolation"
+    ],
+    "limits": [
+      "Not exhaustive binary32 bit-pattern coverage",
+      "Not an everywhere correctly-rounded erff claim",
+      "No physical PS4 execution"
+    ],
+    "client_discovery": [
+      "build/finite-first-client.log",
+      "build/finite-erf-first-client.log"
+    ]
   }
 }
