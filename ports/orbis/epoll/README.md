@@ -108,8 +108,25 @@ and fresh registration. A saturated nonblocking socket checks failed flush
 real socket writev for native stdio; it previously fell through to file I/O.
 
 Evidence: verification.json android_epoll_stream_close. This remains isolated.
-In particular, a blocking stream flush still holds the shim ownership locks;
-lock ordering and backpressure must be resolved/audited before production
-integration. Queue fdopen/I/O semantics, simultaneous operations and synthetic
-socket errors also remain open. No claim of general thread-safe FILE ownership
+The former blocking-flush lock cycle is addressed below. Queue fdopen/I/O
+semantics, simultaneous operations and synthetic socket errors remain open. No claim of general thread-safe FILE ownership
 or physical-console behavior follows from these sequential tests.
+
+## Blocking flush ordering
+
+The bridge now calls fflush before acquiring shim ownership locks, then purges
+buffers before the callback invokes native fclose. Purging prevents a second
+write attempt under the epoll locks after a failed flush. The first flush error
+is returned even though removal and close still run. This is internal native
+stdio handling, not a new Android stdio export. Both glibc and the installed
+OpenOrbis SDK provide __fpurge; the audited SDK implementation clears read/write
+buffer pointers. Callers must exclude concurrent access to a FILE being closed.
+
+A two-thread NDK fixture saturates a socket, restores blocking mode, and starts
+fclose with pending output. The peer creates/closes an epoll queue before
+reading. Previously the close held the lock needed by the peer: the pre-change
+host run timed out at 15 seconds. The fixed run receives exactly the filled
+bytes plus the final buffered byte and completes. Existing nonblocking EAGAIN,
+EOF and exact descriptor reuse checks remain. Evidence is recorded separately
+under verification.json android_epoll_flush_order. General concurrent queue
+close/reuse, cancellation, and simultaneous operations are not certified.

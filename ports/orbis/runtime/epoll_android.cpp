@@ -9,6 +9,7 @@
 #include <climits>
 #include <cstddef>
 #include <cstdio>
+#include <stdio_ext.h>
 extern "C" int* cordial_guest_errno();
 extern "C" int cordial_epoll_backend_close(int fd) {
     int result;if(cordial::events::close_native(fd,result))return result;
@@ -18,7 +19,17 @@ namespace {
 int close_stream(int, void* stream){return ::fclose(static_cast<FILE*>(stream));}
 }
 extern "C" int cordial_native_fclose(FILE* stream) {
-    return cordial_epoll_close_with(::fileno(stream), close_stream, stream);
+    // Flush before taking epoll ownership locks: a peer may need those locks
+    // before draining the socket. As with fclose, callers must exclude any
+    // concurrent use of this FILE during its destruction.
+    const int flushed=::fflush(stream), flush_error=errno;
+    // fclose discards unwritten data on failure. Purge it now so libc cannot
+    // retry a blocking write from the close callback under epoll locks.
+    ::__fpurge(stream);
+    errno=0;
+    const int closed=cordial_epoll_close_with(::fileno(stream), close_stream, stream);
+    if(flushed<0){errno=flush_error;return EOF;}
+    return closed;
 }
 namespace {
 struct Error {int saved=errno;~Error(){errno=saved;}int finish(int rc){if(rc<0)*cordial_guest_errno()=cordial::guest_error(errno,false);return rc;}};

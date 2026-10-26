@@ -13,7 +13,27 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Watched stdio closure (current increment)
+## Blocking stream flush outside epoll locks (current increment)
+
+A new NDK two-thread regression fills a socket to EAGAIN, restores blocking
+mode and closes its buffered FILE. The peer must create/close an epoll queue
+before draining. The previous bridge deadlocks (host timeout at 15 seconds in
+build/epoll-flush-host-before.log). The corrected bridge flushes before taking
+shim ownership locks, purges pending buffers so libc cannot retry blocking I/O
+inside the close callback, and preserves the first flush failure while still
+closing/removing the descriptor. The SDK __fpurge implementation clears buffer
+pointers; the SDK archive remains unchanged.
+
+The caller must exclude concurrent use of a FILE being destroyed, as for fclose.
+This test addresses the reproduced cross-thread epoll/flush lock cycle; it is
+not proof of arbitrary concurrent queue destruction or fd reuse safety.
+Production epoll exports are still absent and client refusal is epoll_create1.
+Next: queue-fd operation ownership and central production provider integration.
+Synthetic socket errors, simultaneous wait/ctl/close and nested queues remain
+open. Evidence: verification.json android_epoll_flush_order. No physical PS4,
+Roblox startup or gameplay proof.
+
+## Watched stdio closure (previous increment)
 
 The isolated epoll bridge now participates in the real stdio provider's fclose
 path, after legacy FILE identity translation. A narrow close-callback patch is

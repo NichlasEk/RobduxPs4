@@ -11,10 +11,24 @@
 #include <limits.h>
 #include <time.h>
 #include <stdio.h>
+#include <stdatomic.h>
 _Static_assert(sizeof(struct epoll_event)==12 && offsetof(struct epoll_event,data)==4,"Android epoll ABI");
 _Static_assert(EPOLL_CLOEXEC==0x80000 && EPOLLET==0x80000000u && EPOLLONESHOT==0x40000000u,"Android event bits");
 #define CHECK(x) do {if(!(x))return __LINE__;}while(0)
 static void* delayed_event(void* p){struct timespec t={0,50000000};nanosleep(&t,0);uint64_t value=7;return write((int)(intptr_t)p,&value,8)==8?0:(void*)1;}
+struct drain_job { int fd; atomic_int start; size_t bytes; };
+static void* drain_after_queue(void* arg) {
+    struct drain_job* job=arg;
+    struct timespec delay={0,1000000};
+    while(!atomic_load(&job->start))nanosleep(&delay,0);
+    delay.tv_nsec=50000000;nanosleep(&delay,0);
+    // Must acquire epoll ownership while fclose is blocked on the full peer.
+    int queue=epoll_create1(0);if(queue<0)return (void*)1;
+    if(close(queue))return (void*)2;
+    char data[4096];ssize_t n;
+    while((n=read(job->fd,data,sizeof(data)))>0)job->bytes+=(size_t)n;
+    return n==0?0:(void*)3;
+}
 int cordial_epoll_stream_close_result, cordial_epoll_stream_close_errno;
 int cordial_epoll_test(void) {
     errno=77;int eq=epoll_create1(EPOLL_CLOEXEC);CHECK(eq>=0 && errno==77 && fcntl(eq,F_GETFD)==FD_CLOEXEC);
@@ -96,6 +110,21 @@ int cordial_epoll_test(void) {
     CHECK(sent==-1 && errno==EAGAIN && fills>1 && fills<8192);
     CHECK(fclose(stream)==EOF && errno==EAGAIN);
     CHECK(fcntl(streams[0],F_GETFD)==-1 && errno==EBADF);
+    CHECK(epoll_wait(eq,out.events,2,0)==0 && close(streams[1])==0);
+    // Blocking flush cannot hold the global epoll ownership lock.
+    CHECK(socketpair(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK,0,streams)==0);
+    stream=fdopen(streams[0],"w");CHECK(stream);
+    CHECK(setvbuf(stream,buffer,_IOFBF,sizeof(buffer))==0 && fputc('x',stream)=='x');
+    size_t filled=0;fills=0;
+    do {sent=write(streams[0],fill,sizeof(fill));if(sent>0)filled+=(size_t)sent;++fills;}while(sent>0 && fills<8192);
+    CHECK(sent==-1 && errno==EAGAIN && fills>1 && fills<8192);
+    CHECK(fcntl(streams[0],F_SETFL,0)==0 && fcntl(streams[1],F_SETFL,0)==0);
+    event.events=EPOLLIN;CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,streams[0],&event)==0);
+    struct drain_job job={.fd=streams[1],.start=0,.bytes=0};
+    CHECK(pthread_create(&worker,0,drain_after_queue,&job)==0);
+    atomic_store(&job.start,1);
+    CHECK(fclose(stream)==0);
+    result=(void*)1;CHECK(pthread_join(worker,&result)==0 && !result && job.bytes==filled+1);
     CHECK(epoll_wait(eq,out.events,2,0)==0 && close(streams[1])==0);
     errno=77;CHECK(close(eq)==0&&errno==77);
     CHECK(epoll_wait(eq,out.events,2,0)==-1&&errno==EBADF);
