@@ -5,6 +5,7 @@ extern "C" {
 }
 #include <mcpelauncher/linker.h>
 #include <cstdio>
+extern "C" int cordial_mipmap_upload_test(FILE*);
 static unsigned clears;
 static void break_alpha(unsigned mask){
  auto color=ps4glFramebufferTextureObject(ps4glCurrentContext());
@@ -55,6 +56,7 @@ int main(){
    if(pixels && error)std::fprintf(out,"PIXEL %u,%u,%u,%u GL_ERROR=%x\n",pixels[0],pixels[1],pixels[2],pixels[3],*error);
    return 1;
  }
+ if(cordial_mipmap_upload_test(out))return 1;
  auto ctx=ps4glCurrentContext();if(ctx->renderbuffer_bytes){std::fprintf(out,"FAIL renderbuffer storage leak\n");return 1;}
  if(linker::dlclose(guest)||cordial_gl_present())return 1;
  GLuint rb,fb;glGenRenderbuffers(1,&rb);glBindRenderbuffer(GL_RENDERBUFFER,rb);
@@ -63,10 +65,10 @@ int main(){
  glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
  if(glGetError() || cordial_gl_present() || cordial_gl_reset() || cordial_gl_bind(1))return 1;
  ctx=ps4glCurrentContext();
- if(!ctx || ctx->renderbuffer_bytes || ctx->target_bytes || ctx->renderbuffer || glIsRenderbuffer(rb)){
+ if(!ctx || ctx->renderbuffer_bytes || ctx->target_bytes || ctx->texture_cache_bytes || ctx->renderbuffer || glIsRenderbuffer(rb)){
    std::fprintf(out,"FAIL renderbuffer context reset\n");return 1;
  }
  if(cordial_gl_stop())return 1;
- std::fprintf(out,"PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB\n");
+ std::fprintf(out,"PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB/mip-upload\n");
  std::fclose(out);return 0;
 }

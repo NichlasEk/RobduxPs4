@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Shared renderbuffer exports and RGB alpha (current increment)
+## Native tiled mip upload (current increment)
+
+A native upload candidate now owns a multi-level optimal-tiling RGBA8 image,
+using OpenGNM per-level/per-pixel address calculations reused from Doom3. The
+renderer samples all five levels (16x16 down to 1x1) with distinct verified GPU
+colours using implicit derivatives. The base-only sampler control must fail at
+level 1. See graphics/MIPMAPS.md and verification.json native_mip_upload_candidate.
+The fixture lives in renderbuffer_probe after the existing NDK GPU tests, and
+uses an injected native cache entry; normal GL texture storage is unchanged.
+
+Client remains at **glGenerateMipmap**. Next integrate bounded owned mip storage,
+real reduction/generation, sampler filters, mutation/cache invalidation and
+GPU-authored base contents, then test through Android GLES before export.
+Upload limits: 1024x1024, eleven levels, one 2D RGBA8 layer/sample, 16 MiB allocation.
+Explicit texture2D bias currently fails native PSBC fragment compilation (result 7)
+although GLSL compiles; implicit LOD works. Preserve that limitation separately.
+No SDK/donor modifications or physical-console/client-start evidence.
+
+## Shared renderbuffer exports and RGB alpha (previous increment)
 
 RGB565 now uses RGBA8 backing with permanently one physical alpha, preserving
 source-alpha blending and correct destination-alpha factors. NDK GPU tests cover

@@ -32,9 +32,9 @@ endif()
 if(CORDIAL_ORBIS)
   set(_native "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
   add_library(cordial_gl STATIC gl_bridge.c egl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
-    ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c)
+    ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c)
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
-  target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include"
+  target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include" "${_native}/opengnm/include"
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ps4gl" "${_native}/Vulkan-Headers/include")
   target_link_libraries(cordial_gl PRIVATE cordial_shader cordial_window)
   target_compile_definitions(client_probe PRIVATE CORDIAL_NATIVE_GL)
@@ -104,7 +104,7 @@ if(CORDIAL_ORBIS)
       -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so"
     DEPENDS renderbuffer_guest.c renderbuffer_depth_guest.c renderbuffer_rgb_guest.c VERBATIM)
   add_custom_target(renderbuffer_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so")
-  add_executable(renderbuffer_probe renderbuffer_probe.cpp)
+  add_executable(renderbuffer_probe renderbuffer_probe.cpp mipmap_upload_test.c)
   add_dependencies(renderbuffer_probe renderbuffer_guest)
   target_compile_definitions(renderbuffer_probe PRIVATE _GNU_SOURCE)
   target_include_directories(renderbuffer_probe PRIVATE "${CMAKE_BINARY_DIR}/linker/mcpelauncher-linker/include" "${CMAKE_SOURCE_DIR}/linker/include")

@@ -230,3 +230,9 @@ source/destination-alpha blending and both copy paths, and registers the eight
 renderbuffer functions in the shared provider/proc table. The real client now
 reaches glGenerateMipmap. The mipmap row above is the next implementation path;
 current one-level uploads/views/samplers must all change, not just GL generation.
+
+The first mipmap increment now reuses bounded OpenGNM surface/texel addressing
+from Doom3 for immutable tiled images, and verifies five distinct GPU-sampled
+levels through implicit derivatives. No donor or SDK files were changed.
+Generation and normal GLES texture integration remain pending; see MIPMAPS.md.
+Explicit shader LOD bias exposed a separate PSBC import failure.
