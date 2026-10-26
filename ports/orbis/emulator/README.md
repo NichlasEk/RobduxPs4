@@ -138,3 +138,13 @@ is explicitly unsupported because Linux and BSD count differently. Non-socket
 getsockopt returns ENOTSOCK rather than EBADF. Other device requests retain the
 existing dispatch; Windows remains unsupported. See [IOCTL.md](../runtime/IOCTL.md).
 The pre-change executable is retained as shadps4-before-ioctl.
+
+## Poll flags and TCP half-close
+
+BSD normal/band poll flags now map to actual host events, including BSD's
+write-normal alias and its distinct write-band word. Raw shutdown now uses
+the real underlying socket and network errno conversion instead of always
+returning -1. The NDK fixture verifies readiness, TCP half-close with a reply
+in the remaining direction, and native shutdown errors. See
+[POLL.md](../runtime/POLL.md). The saved controls are shadps4-before-poll-flags
+and shadps4-before-poll-shutdown. Windows and physical PS4 remain unverified.

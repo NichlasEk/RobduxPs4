@@ -13,7 +13,49 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Descriptor ioctl (latest increment)
+## Poll (latest increment)
+
+The new provider exports poll with Android uint32_t nfds_t, local native
+pollfd storage and bounded revents-only copies. BSD/Android write-normal
+aliases and write-band values are translated both ways. Negative descriptors
+are ignored; ERR/HUP/NVAL remain unsolicited output events. Unsupported flags,
+including RDHUP (not BSD INIGNEOF), fail ENOTSUP. The explicit count bound is
+65536. No successful readiness or timeout is fabricated.
+
+The NDK fixture exercises real pipes, a native-prepared IPv4 TCP pair, IPv4/IPv6
+UDP including zero datagrams, partial reads, duplicate descriptors, unaligned
+canaries, delayed-thread wake, actual timeouts, HUP/EOF/NVAL, and TCP half-close
+with a reply in the still-open direction. Existing native sys_shutdown returned
+-1 unconditionally; the independent emulator now calls actual shutdown and
+reuses the socket errno translator. The generic filesystem errno conversion
+is insufficient for ENOTCONN. Native fixture errors cover EBADF/ENOTSOCK/EINVAL/
+ENOTCONN. Urgent/band traffic, signal interruption and physical PS4 are untested.
+
+Host constant-zero poll fails line 32. Final-artifact emulator controls fail
+line 32 without the extended flags and line 55 without real shutdown. The
+corrected native poll fixture passes. The official client now refuses
+freeaddrinfo before constructors/JNI_OnLoad; the diagnostic expectation matches.
+No client start, login, gameplay or PSN behaviour is proved.
+
+Final verification: all 32 affected/new native probes and identical-artifact
+poll/socket repeats pass. Nine earlier reports are retained only for byte-
+identical guest binaries (41 probes total). All 49 host tests and 20 poll
+repetitions pass; Cargo release and 1885 Rust tests pass (38 ignored).
+verification.json contains reconciled report/artifact/emulator hashes and both
+negative controls. No emulator jobs remain; physical PS4 is unverified.
+
+Next resolver audit: the real client imports freeaddrinfo, gai_strerror,
+getaddrinfo and getnameinfo. These need a coherent owned-list adapter, not
+forwarded pointers. Android addrinfo is flags/family/socktype/protocol/addrlen,
+then canonname at 24, addr at 32, next at 40; native SDK swaps addr/canonname.
+Android EAI errors are positive 1..14, SDK errors negative. AI_NUMERICSERV is
+Android 8 vs native0x400, ADDRCONFIG 0x400 vs native0x20, V4MAPPED0x800 vs8,
+ALL0x100 vs0x10; NI flags also differ. Reuse socket family/address conversion
+and existing network initialization. Check numeric IPv4/IPv6, service/flags,
+real DNS, allocation/free ownership, errors and zero/failure output explicitly.
+Do not map Android defaults or AI_ADDRCONFIG to native behaviour by assumption.
+
+## Descriptor ioctl (previous increment)
 
 The new ioctl provider translates Android's 32-bit request word to native BSD
 FIONBIO/FIONREAD/FIOCLEX/FIONCLEX and uses actual native ioctl operations.

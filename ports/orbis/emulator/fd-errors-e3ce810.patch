@@ -16,7 +16,7 @@ index d05b00ed..78d5d377 100644
      std::filesystem::path m_host_name;
      std::string m_guest_name;
 diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
-index 540d0308..5d5edd68 100644
+index 540d0308..3008ab42 100644
 --- a/src/core/libraries/kernel/file_system.cpp
 +++ b/src/core/libraries/kernel/file_system.cpp
 @@ -34,8 +34,12 @@
@@ -55,7 +55,7 @@ index 540d0308..5d5edd68 100644
          file->handle = mnt->Open(file->m_guest_name, access_mode);
          if (!file->handle || !file->handle->IsOpen()) {
              h->DeleteHandle(handle);
-@@ -247,12 +260,302 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+@@ -247,12 +260,308 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
                  host->SetSize(0);
              }
          }
@@ -190,8 +190,8 @@ index 540d0308..5d5edd68 100644
 +            auto& in = fds[i]; auto& out = native[i];
 +            in.revents = 0; out.fd = -1; out.events = 0; out.revents = 0;
 +            if (in.fd < 0) continue;
-+            // Only the common readiness bits used by the looper are supported.
-+            if (in.events & ~(1 | 2 | 4 | 8 | 16 | 32)) {
++            // BSD aliases POLLWRNORM to POLLOUT and uses 0x100 for POLLWRBAND.
++            if (in.events & ~0x1ff) {
 +                *__Error() = POSIX_ENOTSUP; return -1;
 +            }
 +            auto* file = table->GetFile(in.fd);
@@ -210,6 +210,9 @@ index 540d0308..5d5edd68 100644
 +            if (in.events & 1) out.events |= POLLIN;
 +            if (in.events & 2) out.events |= POLLPRI;
 +            if (in.events & 4) out.events |= POLLOUT;
++            if (in.events & 0x40) out.events |= POLLRDNORM;
++            if (in.events & 0x80) out.events |= POLLRDBAND;
++            if (in.events & 0x100) out.events |= POLLWRBAND;
 +        }
 +        const int result = ::poll(native.data(), count, invalid ? 0 : timeout);
 +        if (result < 0) { SetPosixErrno(errno); return -1; }
@@ -222,6 +225,9 @@ index 540d0308..5d5edd68 100644
 +            if (bits & POLLERR) fds[i].revents |= 8;
 +            if (bits & POLLHUP) fds[i].revents |= 16;
 +            if (bits & POLLNVAL) fds[i].revents |= 32;
++            if (bits & POLLRDNORM) fds[i].revents |= 0x40;
++            if (bits & POLLRDBAND) fds[i].revents |= 0x80;
++            if (bits & POLLWRBAND) fds[i].revents |= 0x100;
 +            if (fds[i].revents) ++ready;
 +        }
 +        return ready;
@@ -358,7 +364,7 @@ index 540d0308..5d5edd68 100644
  s32 PS4_SYSV_ABI posix_open(const char* filename, s32 flags, u16 mode) {
      return open(filename, flags, mode);
  }
-@@ -325,7 +628,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
+@@ -325,7 +634,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
          return -1;
      }
  
@@ -380,7 +386,7 @@ index 540d0308..5d5edd68 100644
  }
  
  s64 PS4_SYSV_ABI posix_write(s32 fd, const void* buf, u64 nbytes) {
-@@ -619,6 +935,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
+@@ -619,6 +941,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
  }
  
  s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
@@ -389,7 +395,7 @@ index 540d0308..5d5edd68 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -626,13 +944,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -626,13 +950,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      auto* mnt = Common::Singleton<Core::FileSys::MntPoints>::Instance();
      bool ro = false;
  
@@ -417,7 +423,7 @@ index 540d0308..5d5edd68 100644
      if (dir_name.empty() || !fs::is_directory(dir_name)) {
          *__Error() = POSIX_ENOTDIR;
          return -1;
-@@ -644,13 +975,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -644,13 +981,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      }
  
      std::error_code ec;
@@ -434,7 +440,7 @@ index 540d0308..5d5edd68 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
-@@ -663,13 +995,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
+@@ -663,13 +1001,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
  }
  
  s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
@@ -470,7 +476,7 @@ index 540d0308..5d5edd68 100644
      const bool is_dir = mnt->IsDirectory(path);
      const bool is_file = !is_dir && mnt->Exists(path);
      const bool is_root = strncmp(path, "/", 2) == 0;
-@@ -681,6 +1034,36 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
+@@ -681,6 +1040,36 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
          LOG_WARNING(Kernel_Fs, "Checking accessibility of filesystem root");
      }
      return ORBIS_OK;
@@ -507,7 +513,7 @@ index 540d0308..5d5edd68 100644
  }
  
  s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
-@@ -709,6 +1092,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
+@@ -709,6 +1098,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
          return ORBIS_OK;
      }
  
@@ -524,7 +530,7 @@ index 540d0308..5d5edd68 100644
      // get the difference between file clock and system clock
      const auto now_sys = std::chrono::system_clock::now();
      const auto now_file = fs::file_time_type::clock::now();
-@@ -811,6 +1204,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+@@ -811,6 +1210,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
          return result;
      }
      case Core::FileSys::FileType::Regular: {
@@ -541,7 +547,7 @@ index 540d0308..5d5edd68 100644
          sb->st_mode = 0000777u | 0100000u;
          sb->st_blksize = 512;
          Core::FileSys::FileStat fst{};
-@@ -1217,6 +1620,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
+@@ -1217,6 +1626,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
  }
  
  s32 PS4_SYSV_ABI posix_unlink(const char* path) {
@@ -550,7 +556,7 @@ index 540d0308..5d5edd68 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -1226,11 +1631,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1226,11 +1637,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -568,7 +574,7 @@ index 540d0308..5d5edd68 100644
      if (host_path.empty()) {
          *__Error() = POSIX_ENOENT;
          return -1;
-@@ -1241,6 +1650,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1241,6 +1656,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -588,7 +594,7 @@ index 540d0308..5d5edd68 100644
      if (fs::is_directory(host_path)) {
          *__Error() = POSIX_EPERM;
          return -1;
-@@ -1257,6 +1679,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1257,6 +1685,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
  
      LOG_INFO(Kernel_Fs, "Unlinked {}", path);
      return ORBIS_OK;
@@ -596,7 +602,7 @@ index 540d0308..5d5edd68 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelUnlink(const char* path) {
-@@ -1581,6 +2004,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1581,6 +2010,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("4wSze92BhLI", "libkernel", 1, "libkernel", sceKernelWrite);
      LIB_FUNCTION("+WRlkKjZvag", "libkernel", 1, "libkernel", readv);
      LIB_FUNCTION("YSHRBRLn2pI", "libkernel", 1, "libkernel", writev);
@@ -605,7 +611,7 @@ index 540d0308..5d5edd68 100644
      LIB_FUNCTION("kAt6VDbHmro", "libkernel", 1, "libkernel", sceKernelWritev);
      LIB_FUNCTION("Oy6IpwgtYOk", "libScePosix", 1, "libkernel", posix_lseek);
      LIB_FUNCTION("Oy6IpwgtYOk", "libkernel", 1, "libkernel", posix_lseek);
-@@ -1596,6 +2021,16 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1596,6 +2027,16 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("c7ZnT7V1B98", "libkernel", 1, "libkernel", posix_rmdir);
      LIB_FUNCTION("naInUjYt3so", "libkernel", 1, "libkernel", sceKernelRmdir);
      LIB_FUNCTION("8vE6Z6VEYyk", "libkernel_psmkit", 1, "libkernel", posix_access);
@@ -622,7 +628,7 @@ index 540d0308..5d5edd68 100644
      LIB_FUNCTION("E6ao34wPw+U", "libScePosix", 1, "libkernel", posix_stat);
      LIB_FUNCTION("E6ao34wPw+U", "libkernel", 1, "libkernel", posix_stat);
      LIB_FUNCTION("eV9wAD2riIA", "libkernel", 1, "libkernel", sceKernelStat);
-@@ -1630,6 +2065,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1630,6 +2071,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("AUXVxWeJU-A", "libkernel", 1, "libkernel", sceKernelUnlink);
      LIB_FUNCTION("T8fER+tIGgk", "libScePosix", 1, "libkernel", posix_select);
      LIB_FUNCTION("T8fER+tIGgk", "libkernel", 1, "libkernel", posix_select);
@@ -964,7 +970,7 @@ index 4cb7afdd..ca584d10 100644
  int PS4_SYSV_ABI sceNetGetIfListOnce();
  int PS4_SYSV_ABI sceNetGetIfName();
 diff --git a/src/core/libraries/network/posix_sockets.cpp b/src/core/libraries/network/posix_sockets.cpp
-index 5341307e..89a59d45 100644
+index 5341307e..dadc3b4d 100644
 --- a/src/core/libraries/network/posix_sockets.cpp
 +++ b/src/core/libraries/network/posix_sockets.cpp
 @@ -154,6 +154,39 @@ static void convertPosixSockaddrToOrbis(sockaddr* src, OrbisNetSockaddr* dst) {
@@ -1160,11 +1166,31 @@ index 5341307e..89a59d45 100644
  }
  
  int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
+@@ -709,4 +761,10 @@ int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
+ #endif
+ }
+ 
++int ShutdownNativeSocket(const SocketPtr& socket, int how) {
++    const auto native = socket->Native();
++    if (!native) { *Libraries::Kernel::__Error() = ORBIS_NET_EOPNOTSUPP; return -1; }
++    return ConvertReturnErrorCode(::shutdown(*native, how));
++}
++
+ } // namespace Libraries::Net
+\ No newline at end of file
 diff --git a/src/core/libraries/network/sockets.h b/src/core/libraries/network/sockets.h
-index 5c8b083d..cc187fd1 100644
+index 5c8b083d..3a5dbbaa 100644
 --- a/src/core/libraries/network/sockets.h
 +++ b/src/core/libraries/network/sockets.h
-@@ -100,7 +100,7 @@ struct PosixSocket : public Socket {
+@@ -56,6 +56,7 @@ namespace Libraries::Net {
+ struct Socket;
+ 
+ typedef std::shared_ptr<Socket> SocketPtr;
++int ShutdownNativeSocket(const SocketPtr& socket, int how);
+ 
+ struct OrbisNetLinger {
+     s32 l_onoff;
+@@ -100,7 +101,7 @@ struct PosixSocket : public Socket {
      int sockopt_tcp_mss_to_advertise = 0;
      int socket_type;
      explicit PosixSocket(int domain, int type, int protocol)
@@ -1174,7 +1200,7 @@ index 5c8b083d..cc187fd1 100644
      }
      explicit PosixSocket(net_socket sock) : Socket(0, 0, 0), sock(sock) {}
 diff --git a/src/core/libraries/network/sys_net.cpp b/src/core/libraries/network/sys_net.cpp
-index a0fae3a5..495ee71d 100644
+index a0fae3a5..43cb37d4 100644
 --- a/src/core/libraries/network/sys_net.cpp
 +++ b/src/core/libraries/network/sys_net.cpp
 @@ -114,7 +114,7 @@ int PS4_SYSV_ABI sys_getsockname(OrbisNetId s, OrbisNetSockaddr* addr, u32* padd
@@ -1186,7 +1212,23 @@ index a0fae3a5..495ee71d 100644
          LOG_ERROR(Lib_Net, "socket id is invalid = {}", s);
          return -1;
      }
-@@ -350,11 +350,11 @@ int PS4_SYSV_ABI sys_socketclose(OrbisNetId s) {
+@@ -190,7 +190,14 @@ int PS4_SYSV_ABI sys_setsockopt(OrbisNetId s, int level, int optname, const void
+ }
+ 
+ int PS4_SYSV_ABI sys_shutdown(OrbisNetId s, int how) {
+-    return -1;
++    auto* file = FDTable::Instance()->GetFile(s);
++    if (!file) { *Libraries::Kernel::__Error() = ORBIS_NET_EBADF; return -1; }
++    auto socket = file->socket;
++    if (file->type != Core::FileSys::FileType::Socket || !socket) {
++        *Libraries::Kernel::__Error() = ORBIS_NET_ENOTSOCK; return -1;
++    }
++    if (how < 0 || how > 2) { *Libraries::Kernel::__Error() = ORBIS_NET_EINVAL; return -1; }
++    return ShutdownNativeSocket(socket, how);
+ }
+ 
+ int PS4_SYSV_ABI sys_socketex(const char* name, int family, int type, int protocol) {
+@@ -350,11 +357,11 @@ int PS4_SYSV_ABI sys_socketclose(OrbisNetId s) {
      return -1;
  }
  
