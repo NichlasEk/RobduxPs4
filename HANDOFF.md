@@ -13,7 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Shader compiler release hint (current increment)
+## Compressed base subimages (current increment)
+
+The ordinary provider/proc lookup now exports glCompressedTexSubImage2D
+(146 GLES entries). It reuses the BC1/BC2/BC3 decoder, stores the original
+compressed format, validates block alignment/edges and byte count, then updates
+the RGBA shadow through the existing revision-aware subimage path. Invalid
+updates leave pixels unchanged. Uncompressed base replacement clears compressed
+format metadata. This remains a bounded 2D/base-level path; no S3TC extension is
+advertised and compressed mip levels/cube faces remain unsupported.
+
+NDK GPU tests cover all four S3TC enums, 8x8 and 6x5 storage, partial edge blocks,
+BC2/BC3 alpha, untouched texels, refreshed snapshots, unpack-state preservation,
+zero-area updates, invalid alignment/size/bounds/format and uncompressed replacement.
+The skipped-update control fails line 43 with red instead of green. Final GL/EGL,
+renderbuffer/mip regressions and client diagnostics are recorded in
+verification.json compressed_subimages and build/compressed-subimage-final-suite.log.
+
+The actual client now stops at **glPolygonOffset**, the last currently absent GL
+import. Discovery: build/compressed-subimage-client-discovery.log. Next implement
+factor/units storage/query, enable-state integration and actual depth bias;
+ps4gl currently stores polygon_offset_fill but does not apply bias in pipelines.
+The donor exposes vkCmdSetDepthBias, but its pipeline enable and GNM scale/units
+semantics still need inspection and independent depth-tested pixel validation.
+Resolving this final GL import does not establish a working runtime or startup.
+No constructors/JNI_OnLoad, Roblox frame/gameplay or physical-console proof.
+
+## Shader compiler release hint (previous increment)
 
 The shared GLES provider/proc lookup now exports glReleaseShaderCompiler
 (145 entries). It preserves process-wide compiler initialisation: compile/link

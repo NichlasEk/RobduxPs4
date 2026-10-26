@@ -200,6 +200,7 @@ typedef struct PS4GLTexture {
   GLsizei mip_width,mip_height;
   GLsizei width,height;
   GLenum min_filter,mag_filter,wrap_s,wrap_t,wrap_r;
+  GLenum compressed_format;
   GLboolean rgb_storage, cpu_contents_defined, owned_depth_stencil, compressed_storage;
   GLenum internal_format, target;
   unsigned cube_faces; /* Six base-level faces packed vertically for the 2D-only native sampler. */
@@ -453,6 +454,7 @@ void glShadeModel(GLenum);
 void glCullFace(GLenum);
 void glFrontFace(GLenum);
 void glFlush(void);
+void glCompressedTexSubImage2D(GLenum,GLint,GLint,GLint,GLsizei,GLsizei,GLenum,GLsizei,const void*);
 void glCompressedTexImage2D(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *);
 typedef struct PS4GLContext {
   PS4GLFixed fixed;

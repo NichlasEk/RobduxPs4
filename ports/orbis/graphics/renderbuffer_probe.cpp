@@ -26,7 +26,7 @@ int main(){
  if(FILE* flag=std::fopen("/app0/mipmap-stale-capture","r")){std::fclose(flag);ps4glCurrentContext()->sync_texture=stale_capture;}
  linker::init();auto symbols=cordial::gl_symbols();
  // Exercise the same provider and proc lookup used by the real client.
- const char* required[]={"glGenerateMipmap","glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
+ const char* required[]={"glCompressedTexSubImage2D","glGenerateMipmap","glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
  for(auto name:required)if(!symbols.count(name) || !symbols.at(name) || !ps4glGetProcAddress(name)){
    std::fprintf(out,"FAIL shared renderbuffer export %s\n",name);return 1;
  }
@@ -67,6 +67,14 @@ int main(){
   auto pixel=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_mip_observed"));
   auto err=static_cast<unsigned*>(linker::dlsym(guest,"cordial_mip_error"));
   if(pixel&&err)std::fprintf(out,"PIXEL %u,%u,%u,%u error=%x\n",pixel[0],pixel[1],pixel[2],pixel[3],*err);
+  return 1;
+ }
+ auto compressed=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_compressed_subimage_test"));
+ int compressed_result=compressed?compressed():-1;
+ std::fprintf(out,"%s NDK compressed subimage result=%d\n",compressed_result?"FAIL":"PASS",compressed_result);
+ if(compressed_result){
+  auto pixel=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_compressed_observed"));
+  if(pixel)std::fprintf(out,"COMPRESSED PIXEL %u,%u,%u,%u\n",pixel[0],pixel[1],pixel[2],pixel[3]);
   return 1;
  }
  auto cube=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_mipmap_cube_test"));

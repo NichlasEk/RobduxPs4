@@ -693,7 +693,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glHint); PROC(glEnableClientState); PROC(glDisableClientState); PROC(glClientActiveTexture);
   if(!strcmp(name,"glClientActiveTextureARB")) return (PS4GLProc)glClientActiveTexture;
   PROC(glVertexPointer); PROC(glColorPointer); PROC(glNormalPointer); PROC(glTexCoordPointer); PROC(glOrtho);
-  PROC(glCompressedTexImage2D);
+  PROC(glCompressedTexImage2D); PROC(glCompressedTexSubImage2D);
   PROC(glMatrixMode); PROC(glLoadIdentity); PROC(glLoadMatrixf); PROC(glPushMatrix); PROC(glPopMatrix);
   PROC(glScalef); PROC(glTranslatef); PROC(glBegin); PROC(glEnd); PROC(glVertex3f); PROC(glColor3f); PROC(glColor4f);
   PROC(glMultiTexCoord3f);
@@ -935,7 +935,7 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   if(pixels && bytes) texture_copy(destination,(size_t)width*4,pixels,width,height,bpp,format,internal);
   else if(rgb) for(size_t i=3;i<(size_t)width*height*4;i+=4) destination[i]=255;
   end_target(); t->render_target=0; t->revision=++current->next_texture_revision;
-  free(t->pixels); t->compressed_storage=GL_FALSE; t->cpu_contents_defined=pixels!=NULL; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
+  free(t->pixels); t->compressed_storage=GL_FALSE; t->compressed_format=0; t->cpu_contents_defined=pixels!=NULL; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
 }
 void glTexImage1D(GLenum target, GLint level, GLint internal, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels) {
   if(target!=GL_TEXTURE_1D) {error(GL_INVALID_ENUM);return;}
