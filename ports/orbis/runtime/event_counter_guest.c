@@ -17,6 +17,7 @@ extern ssize_t __write_chk(int,const void*,size_t,size_t);
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 int cordial_event_counter_cases;
 static int ownership_test(void);
+static int file_looper_test(void);
 static int readiness(int fd,int expected){
     struct pollfd p={fd,POLLIN|POLLOUT,0};errno=77;
     CHECK(poll(&p,1,0)==!!expected&&p.revents==expected&&errno==77);
@@ -75,7 +76,7 @@ int cordial_event_counter_test(void){
     CHECK(__write_chk(pipefd[1],&sent,1,1)==1);
     CHECK(__read_chk(pipefd[0],&received,1,1)==1&&received==sent);
     CHECK(!close(pipefd[0])&&!close(pipefd[1]));
-    errno=77;CHECK(eventfd(0,0x40000000)==-1&&errno==EINVAL);return ownership_test();
+    errno=77;CHECK(eventfd(0,0x40000000)==-1&&errno==EINVAL);rc=ownership_test();if(rc)return rc;return file_looper_test();
 }
 
 static int ownership_test(void){
@@ -118,4 +119,59 @@ static int ownership_test(void){
     errno=77;CHECK(read(fd,&counter,8)==-1&&errno==EAGAIN);
     counter=11;CHECK(write(fd,&counter,8)==8);CHECK(read(fd,&counter,8)==8&&counter==11);
     CHECK(!close(fd));return 0;
+}
+
+#include <android/looper.h>
+static int next_event(int timeout,int* fd,int* events,void** data){
+    for(int i=0;i<4;i++){int rc=ALooper_pollOnce(timeout,fd,events,data);if(rc!=ALOOPER_POLL_WAKE)return rc;}
+    return ALOOPER_POLL_ERROR;
+}
+static int counter_callback(int fd,int events,void* data){
+    uint64_t value=0;int* result=data;
+    *result=events==ALOOPER_EVENT_INPUT&&read(fd,&value,8)==8&&value==13?1:-1;
+    return 0;
+}
+static int looper_counter_test(void){
+    CHECK(!ALooper_forThread());ALooper* looper=ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);CHECK(looper);
+    int fd=eventfd(0,EFD_NONBLOCK);CHECK(fd>=0);
+    CHECK(ALooper_addFd(looper,fd,41,ALOOPER_EVENT_INPUT,0,(void*)123)==1);
+    CHECK(next_event(0,0,0,0)==ALOOPER_POLL_TIMEOUT);
+    struct Writer delayed={fd,1,7,-1,0,0};pthread_t writer_thread;
+    CHECK(!pthread_create(&writer_thread,0,writer,&delayed));
+    int ready=0,events=0;void* data=0;
+    CHECK(next_event(2000,&ready,&events,&data)==41&&ready==fd&&events==ALOOPER_EVENT_INPUT&&data==(void*)123);
+    CHECK(!pthread_join(writer_thread,0)&&delayed.result==8);
+    uint64_t value=0;CHECK(read(fd,&value,8)==8&&value==7);
+    CHECK(next_event(0,0,0,0)==ALOOPER_POLL_TIMEOUT);
+    CHECK(ALooper_addFd(looper,fd,42,ALOOPER_EVENT_OUTPUT,0,0)==1);
+    CHECK(next_event(0,&ready,&events,0)==42&&ready==fd&&events==ALOOPER_EVENT_OUTPUT);
+    value=UINT64_MAX-1;CHECK(write(fd,&value,8)==8);
+    CHECK(next_event(0,0,0,0)==ALOOPER_POLL_TIMEOUT);
+    CHECK(read(fd,&value,8)==8&&value==UINT64_MAX-1);
+    CHECK(next_event(0,&ready,&events,0)==42&&ready==fd&&events==ALOOPER_EVENT_OUTPUT);
+    int callback_result=0;
+    CHECK(ALooper_addFd(looper,fd,-1,ALOOPER_EVENT_INPUT,counter_callback,&callback_result)==1);
+    value=13;CHECK(write(fd,&value,8)==8);
+    CHECK(next_event(1000,0,0,0)==ALOOPER_POLL_CALLBACK&&callback_result==1);
+    CHECK(ALooper_removeFd(looper,fd)==0); // Callback returned zero and removed itself.
+    CHECK(!close(fd));return 0;
+}
+static void* looper_counter_worker(void* unused){return (void*)(intptr_t)looper_counter_test();}
+static int file_looper_test(void){
+    int fd=eventfd(17,EFD_NONBLOCK);CHECK(fd>=0);uint64_t value=0;
+    for(int whence=0;whence<=4;whence++){
+        errno=77;CHECK(lseek(fd,-1,whence)==0&&errno==77);CHECK(lseek(fd,999,whence)==0);
+    }
+    errno=77;CHECK(lseek(fd,0,5)==-1&&errno==EINVAL);
+    CHECK(pread(fd,&value,8,0)==-1&&errno==ESPIPE);
+    CHECK(pwrite(fd,&value,8,0)==-1&&errno==ESPIPE);
+    CHECK(pread(fd,&value,8,-1)==-1&&errno==EINVAL);
+    CHECK(pwrite(fd,&value,8,-1)==-1&&errno==EINVAL);
+    CHECK(fsync(fd)==-1&&errno==EINVAL);
+    CHECK(ftruncate(fd,0)==-1&&errno==EINVAL);
+    CHECK(read(fd,&value,8)==8&&value==17);CHECK(!close(fd));
+    // Thread-owned looper wake pipes must be gone before the outer FD readback.
+    pthread_t thread;void* result=0;
+    CHECK(!pthread_create(&thread,0,looper_counter_worker,0));CHECK(!pthread_join(thread,&result));
+    return (int)(intptr_t)result;
 }

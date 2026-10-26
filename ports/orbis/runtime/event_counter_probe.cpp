@@ -1,5 +1,6 @@
 #include <mcpelauncher/linker.h>
 #include "providers.h"
+#include "android.h"
 #include "event_counter.h"
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +12,8 @@
 extern "C" int cordial_native_network_ready();
 namespace {
 int (*real_event)(unsigned,int);
+int (*real_poll)(int,int*,int*,void**);
+int hide_output(int timeout,int* fd,int* events,void** data){int rc=real_poll(timeout,fd,events,data);if(events)*events&=~2;return rc;}
 ssize_t raw_checked_read(int fd,void* p,size_t n,size_t available){if(n>available)std::abort();return ::read(fd,p,n);}
 int wrong_semaphore(unsigned initial,int flags){return real_event(initial,flags&~1);}
 }
@@ -21,12 +24,16 @@ int main(int argc,char** argv){
 #else
     FILE* output=stdout;
 #endif
-    if(!output)return 2;std::setvbuf(output,nullptr,_IONBF,0);linker::init();auto symbols=cordial::libc_symbols();
+    if(!output)return 2;std::setvbuf(output,nullptr,_IONBF,0);linker::init();auto android=cordial::android_symbols();
+    real_poll=reinterpret_cast<decltype(real_poll)>(android.at("ALooper_pollOnce"));
+    if(std::getenv("CORDIAL_EVENT_HIDE_LOOPER_OUTPUT"))android["ALooper_pollOnce"]=reinterpret_cast<void*>(&hide_output);
+    linker::load_library("libandroid.so",android);auto symbols=cordial::libc_symbols();
     auto events=cordial::events::symbols();real_event=reinterpret_cast<decltype(real_event)>(events.at("eventfd"));
     if(std::getenv("CORDIAL_EVENT_IGNORE_SEMAPHORE"))events["eventfd"]=reinterpret_cast<void*>(&wrong_semaphore);
     for(const auto& item:events)symbols[item.first]=item.second;
     if(std::getenv("CORDIAL_EVENT_RAW_CHECKED_READ"))symbols["__read_chk"]=reinterpret_cast<void*>(&raw_checked_read);
     if(std::getenv("CORDIAL_EVENT_RAW_SOCKET_OPTION"))symbols["getsockopt"]=reinterpret_cast<void*>(&::getsockopt);
+    if(std::getenv("CORDIAL_EVENT_RAW_SEEK"))symbols["lseek"]=reinterpret_cast<void*>(&::lseek);
     linker::load_library("libc.so",symbols);void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_event_counter_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL event counter load %s\n",linker::dlerror());return 2;}
     auto test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_event_counter_test"));auto* cases=static_cast<int*>(linker::dlsym(guest,"cordial_event_counter_cases"));

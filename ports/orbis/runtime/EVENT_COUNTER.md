@@ -103,3 +103,27 @@ getsockopt fails at line 103: it exposes the backing socket type. Native errno i
 preserved. Positive host/native descriptor counts must match before/after.
 Close/reuse races remain unverified, including the ownership lookup boundary.
 Metadata, stdio, Android looper and resource-exhaustion validation remain open.
+
+## File operations and Android looper
+
+Managed lseek now follows measured Linux eventfd behavior: whence 0..4 returns
+zero without changing the counter, including negative offsets; invalid whence
+returns EINVAL. Valid-offset pread/pwrite return ESPIPE, negative offsets remain
+EINVAL, and fsync/ftruncate return EINVAL. These operations never reach the
+transport socket. The Linux reference retains the original counter after all
+these calls. Concurrent close/reuse is still outside the verified scope.
+
+The counter fixture now links against the NDK libandroid contract and loads the
+real android_symbols provider. A dedicated guest thread prepares a looper,
+registers an empty counter and checks timeout; a delayed writer then wakes its
+input registration. Draining clears input readiness. Output readiness disappears
+at UINT64_MAX-1 and returns after draining. A callback reads the counter and
+returns zero to unregister itself. Thread exit releases looper wake pipes before
+the outer descriptor-count check. Twenty host repetitions and two native counter
+runs exercise this lifecycle. Ordinary descriptor and looper probes also run.
+
+Two controls fail: replacing lseek with raw native socket lseek fails at line 163
+(and changes host errno); hiding ALooper output events fails at line 147. Both
+controls are probe-only and deliberately exit before the final counter cleanup.
+Production eventfd is still unregistered. Metadata and stdio ownership remain
+before export; async-signal safety, close/reuse and exhaustion still need work.

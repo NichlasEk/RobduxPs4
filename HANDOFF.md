@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Event counter socket/ioctl ownership (current increment)
+## Event counter file operations and Android looper (current increment)
+
+Managed lseek returns zero for whence 0..4, as measured on Linux eventfd.
+Valid-offset pread/pwrite return ESPIPE; fsync/ftruncate return EINVAL. They no
+longer operate on the backing socket. The NDK fixture now loads libandroid and
+verifies counter input wake from a delayed writer, output readiness suppression
+at saturation/restoration after draining, and callback read/self-removal. The
+looper runs on a guest thread so its wake pipes are released before FD readback.
+
+All 63 host tests, 20 repetitions and five native emulator reports pass: counter
+twice, descriptors, looper and actual-client diagnostic. Positive counter FD counts
+match before/after. Raw lseek control fails at line 163; hidden looper output
+control fails at line 147. Linux file-operation reference retains counter value.
+Reports/hashes: verification.json event_counter_looper. Logs and reference:
+build/event-looper-*. SDK/emulator unchanged, no running test jobs.
+The real client still refuses eventfd before constructors/JNI_OnLoad; no physical
+PS4 validation or console deployment occurred.
+
+Next: metadata and stdio ownership before production eventfd export. Close/reuse,
+async-signal safety and resource-exhaustion remain unverified. Earlier reports
+refer to their recorded historical artifacts, not these relinked binaries.
+
+## Event counter socket/ioctl ownership (previous increment)
 
 Counter descriptors are now rejected by socket-only operations, including
 message batches. Counter ioctl handles NONBLOCK virtually, preserves APPEND,
