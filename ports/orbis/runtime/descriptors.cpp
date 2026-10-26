@@ -157,6 +157,20 @@ int bridge_chmod(const char* path,mode_t mode) {
     return error.finish(::chmod(absolute.c_str(),mode&07777));
 #endif
 }
+int bridge_pipe(int* output){
+    Error preserve;if(!output)return reject(14);
+    static_assert(sizeof(int)==4,"Android pipe descriptor ABI");
+    int pair[2]={-1,-1};
+#ifdef CORDIAL_ORBIS
+    int* cell=vector_kernel_errno();if(!cell)return reject(38);
+    int saved=*cell;*cell=0;int result=::pipe(pair);int error=*cell;*cell=saved;
+    if(result<0)return reject(cordial::guest_error(error?error:EIO,false));
+#else
+    int result=preserve.finish(::pipe(pair));if(result<0)return -1;
+#endif
+    // Publish both descriptors only after creation succeeds.
+    std::memcpy(output,pair,sizeof(pair));return 0;
+}
 int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
 ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
@@ -271,7 +285,7 @@ Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
     FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(__open_2) FD(access) FD(close) FD(read) FD(write) FD(__read_chk) FD(__write_chk) FD(lseek) FD(pread) FD(pwrite)
     {"pread64",reinterpret_cast<void*>(&bridge_pread)},
-    FD(writev)
+    FD(writev) FD(pipe)
     FD(posix_fallocate)
     {"posix_fallocate64",reinterpret_cast<void*>(&bridge_posix_fallocate)},
     FD(remove) FD(readlink) FD(__readlink_chk) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)

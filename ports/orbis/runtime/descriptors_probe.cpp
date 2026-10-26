@@ -36,6 +36,20 @@ extern "C" ssize_t __wrap_writev(int fd,const struct iovec* vectors,int count){
     }
     return __real_writev(fd,vectors,count);
 }
+static bool pipe_error=false;
+static int pipe_error_calls=0;
+extern "C" int __real_pipe(int*);
+extern "C" int __wrap_pipe(int* output){
+    if(!pipe_error)return __real_pipe(output);
+    ++pipe_error_calls;
+#ifdef CORDIAL_ORBIS
+    *vector_probe_errno()=EMFILE;
+#else
+    errno=EMFILE;
+#endif
+    return -1;
+}
+static int pipe_control(int active){int calls=pipe_error_calls;pipe_error=active;pipe_error_calls=0;return active?0:calls;}
 static int vector_control(int fd,int mode){int observed=vector_calls;vector_fd=mode?fd:-1;vector_mode=mode;vector_calls=0;return mode?0:observed;}
 #ifndef CORDIAL_ORBIS
 #include <sys/wait.h>
@@ -101,6 +115,7 @@ int main(int argc,char** argv) {
         symbols["madvise"]=reinterpret_cast<void*>(&writable_advice);
     }
 #endif
+    symbols["cordial_probe_pipe_error"]=reinterpret_cast<void*>(&pipe_control);
     symbols["cordial_probe_vector_mode"]=reinterpret_cast<void*>(&vector_control);
     symbols["cordial_probe_lock_check"]=reinterpret_cast<void*>(&lock_check);
     if(std::getenv("CORDIAL_LOCK_NEGATIVE_NOOP"))symbols["mlock"]=reinterpret_cast<void*>(&ignored_lock);
@@ -150,6 +165,12 @@ int main(int argc,char** argv) {
         errno=1234;result=vectors?vectors((root+"/vectors").c_str()):-41;
         if(errno!=1234)result=-2;
         if(!result)std::fprintf(out,"PASS writev file bytes/one-call short write/errors/errno/event-counter vectors\n");
+    }
+    if(!result){
+        auto pipes=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_pipe_test"));
+        errno=1234;result=pipes?pipes():-42;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS pipe stream bytes/access modes/nonblock/EOF/close/error atomicity/errno\n");
     }
     auto ownership=reinterpret_cast<int(*)(const char*,int)>(linker::dlsym(guest,"cordial_ownership_test"));
 #ifdef CORDIAL_ORBIS

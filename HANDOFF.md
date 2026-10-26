@@ -13,7 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android ptrace ABI and native unavailable boundary (current increment)
+## Native pipe provider (current increment)
+
+Android pipe now creates real native endpoints, publishes output on success
+and translates kernel errno separately from SDK errno. Host descriptor suites
+and the native emulator probe verify byte streams, access modes, default flags,
+nonblocking EAGAIN, EOF and closed-descriptor errors. Injected EMFILE preserves
+output; swapped endpoints fail fixture 620. The control was removed.
+
+See runtime/PIPE.md and the ledger for evidence and limitations. The actual
+client now stops at **ldiv**, before constructors/JNI_OnLoad. Next implement
+and verify the Android x86-64 quotient/remainder return ABI. Physical console,
+client startup and gameplay remain unverified; earlier limitations still apply.
+
+## Android ptrace ABI and native unavailable boundary (previous increment)
 
 Host ptrace now supports the Android calling convention with correct handling
 of a successful -1 peek value. The NDK fixture verifies real child tracing,

@@ -605,3 +605,28 @@ int cordial_writev_test(const char* path){
     CHECK(read(event,&value,8)==-1 && errno==EAGAIN);
     CHECK(close(event)==0);return 0;
 }
+
+extern int cordial_probe_pipe_error(int) __attribute__((weak));
+int cordial_pipe_test(void){
+    struct {int before;int fd[2];int after;} out={123,{-11,-22},456};
+    CHECK(cordial_probe_pipe_error);
+    errno=77;CHECK(pipe(0)==-1 && errno==EFAULT);
+    CHECK(cordial_probe_pipe_error(1)==0);errno=77;
+    CHECK(pipe(out.fd)==-1 && errno==EMFILE && out.fd[0]==-11 && out.fd[1]==-22);
+    CHECK(cordial_probe_pipe_error(0)==1);
+    errno=77;CHECK(pipe(out.fd)==0 && errno==77);
+    CHECK(out.before==123 && out.after==456 && out.fd[0]>=0 && out.fd[1]>=0 && out.fd[0]!=out.fd[1]);
+    int reader=out.fd[0],writer=out.fd[1];
+    CHECK((fcntl(reader,F_GETFL)&O_ACCMODE)==O_RDONLY);
+    CHECK((fcntl(writer,F_GETFL)&O_ACCMODE)==O_WRONLY);
+    CHECK(!(fcntl(reader,F_GETFD)&FD_CLOEXEC) && !(fcntl(writer,F_GETFD)&FD_CLOEXEC));
+    CHECK(!(fcntl(reader,F_GETFL)&O_NONBLOCK) && !(fcntl(writer,F_GETFL)&O_NONBLOCK));
+    CHECK(fcntl(reader,F_SETFL,O_NONBLOCK)==0);char data[8]={0};errno=77;
+    CHECK(read(reader,data,8)==-1 && errno==EAGAIN);
+    const char bytes[5]={'a',0,'b','c','d'};errno=77;
+    CHECK(write(writer,bytes,5)==5 && errno==77);
+    CHECK(read(reader,data,2)==2 && read(reader,data+2,6)==3 && !memcmp(data,bytes,5));
+    CHECK(close(writer)==0);errno=77;CHECK(read(reader,data,8)==0 && errno==77);
+    CHECK(close(reader)==0);errno=77;CHECK(read(reader,data,1)==-1 && errno==EBADF);
+    return 0;
+}
