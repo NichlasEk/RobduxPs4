@@ -104,3 +104,14 @@ process/thread CPU clocks and returns EINVAL for unknown IDs instead of aborting
 The pre-change binary is retained as shadps4-before-clocks. The same final clock
 probe fails there and passes with this patch. Windows is unchanged and unverified;
 physical Orbis CPU semantics remain inferred. See ../runtime/CLOCKS.md.
+
+## Kernel semaphore overflow and concurrent registry access
+
+OrbisSem signal overflow now compares the increment against remaining capacity,
+so INT_MAX + 1 cannot overflow before validation. Registry operations are locked;
+lookups retain shared ownership across waits and deletion wakes in-flight waiters
+before their retained object can be released. Create/delete no longer race the
+slot vector while another thread signals or waits. The saved pre-change binary
+is build/emulator-fd-build/shadps4-before-semaphore-overflow. The identical final
+native overflow probe fails there. See ../runtime/SEMAPHORES.md for scope and
+lifetime limits. No full native semaphore cancellation/timing claim is made.

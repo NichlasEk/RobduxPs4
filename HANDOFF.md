@@ -13,7 +13,47 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Thread IDs, identity syscall dispatch and priority boundary (latest increment)
+## Native semaphores and 32-bit wide memory (latest increment)
+
+Five unnamed semaphore exports now use real Orbis kernel semaphore objects with
+native storage outside Android's 16-byte/4-byte-aligned object. Wait blocks,
+post supplies a permit, trywait reports EAGAIN, counts are bounded by INT_MAX,
+and failed init retains guest storage. Process-shared init returns ENOSYS.
+The fixture checks 128 concurrent independent lifecycles and four consumers
+exchanging 512 tokens, with no completion before a post and one after one post.
+Timedwait/getvalue, signal safety and cancellation are not implemented/claimed.
+The emulator patch fixes INT_MAX signal overflow and protects registry lookup/
+create/delete, retaining objects while waits are in flight. Its pre-change
+binary is kept locally and fails the same final native overflow check.
+
+Six wide-memory/string exports use explicit 32-bit signed code-unit operations.
+IMPORTANT CORRECTION: installed SDK headers say sizeof(wchar_t)==4, but libc.a
+wcslen/wmemchr/wmemcmp use 16-bit loads and 2-byte strides. Direct forwarding
+failed the native length probe. Local loops and byte copy/move avoid those SDK
+wide functions, with -fno-builtin preventing lowering back to them. Do not
+forward future wide/locale/multibyte operations based on header sizeof alone.
+The SDK archive is unchanged. Tests cover supplementary-plane values, embedded
+zero, INT_MIN/-1/INT_MAX ordering, overlap, pointers, errno and canaries.
+
+Verification: all 45 host tests pass, including 20 repetitions each of the new
+semaphore and wide-memory fixtures. All 36 native emulator probes were rerun
+against the final artifacts and passed, plus identical-artifact repeats of
+both new probes. Cargo release and 1885 Rust tests pass (38 ignored). The
+original-emulator overflow control fails with the same final guest artifacts.
+
+Client relocation now refuses gethostbyname. Next audit native DNS/network
+initialization and hostent/address ABI; this is not yet login or gameplay.
+Initial source audit: this emulator has dummy sceNetInit and stubbed
+sceNetResolverDestroy (network/net.cpp), although StartNtoa performs real
+host resolution. Do not treat successful init/destroy as validated lifecycle.
+SDK libc.a exports gethostbyname/getaddrinfo, but exports alone do not establish
+a working Orbis DNS path. NDK uses __get_h_errno, SDK __h_errno_location;
+hostent fields appear compatible but still need compiled layout/readback checks.
+See ports/orbis/runtime/SEMAPHORES.md, WIDE_MEMORY.md and verification.json
+`semaphores_and_wide_memory` for exact evidence. Nice/futex, locale conversions
+and physical PS4 remain unfinished. No constructors/JNI_OnLoad have run.
+
+## Thread IDs, identity syscall dispatch and priority boundary (previous increment)
 
 gettid now uses native scePthreadGetthreadid. Android x86-64 syscall numbers
 39/102/107/110/186 dispatch to getpid/getuid/geteuid/getppid/gettid; other numbers,
@@ -36,24 +76,9 @@ for byte-identical executables/guest libraries. Cargo release and 1885 Rust
 tests pass (38 ignored). See ports/orbis/runtime/PROCESS_CONTROL.md and
 verification.json `process_control`.
 
-Client relocation now refuses sem_init (also imports sem_destroy/wait/post).
-Next implement real unnamed semaphores with Android/native storage separation.
-SDK semaphore.h has a 32-byte musl-style sem_t, but its wrappers actually call
-ksem_init/destroy/getvalue/post/timedwait/trywait; sem_init passes the output
-address and value. These ksem symbols are exported by libkernel.so. The pinned
-emulator lists their NIDs in aerolib but has no HLE implementations yet. Its
-existing POSIX sem_* backend uses an unrelated PthreadSem** ABI. Do not confuse
-those pointer handles with kernel ksem IDs, or apply SDK sem_t to Android storage.
-Local object audit files: build/audit-sem_init.lo, audit-sem_timedwait.lo,
-audit-sem_post.lo and audit-sem_destroy.lo. The latter two forward their pointer
-argument unchanged, while public FreeBSD 9 ksem signatures take an intptr_t ID;
-do not assume this proves the actual Orbis libkernel wrapper ABI. Public BSD
-references are build/freebsd9-_semaphore.h and freebsd9-uipc_sem.c. A more direct
-alternative is the SDK's fully typed sceKernelCreateSema/WaitSema/SignalSema/
-PollSema/DeleteSema family, already implemented in the emulator. Audit that
-backend first instead of adding a speculative ksem ABI mapping.
-Physical priority changes, futex, client startup/JNI_OnLoad and gameplay remain
-unverified. No physical PS4 execution has been demonstrated.
+At this previous increment relocation refused sem_init. The current native
+kernel semaphore adapter avoids the uncertain SDK ksem ABI and advances the
+client through semaphores and wide memory to gethostbyname.
 
 ## Fortified block I/O (previous increment)
 
@@ -1481,8 +1506,8 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Implement unnamed semaphores using an audited real backend. Keep Linux-task
-   nice and unimplemented syscalls explicit; they are not completed by exports. Guest detached
+1. Audit and implement native DNS/network setup and gethostbyname. Keep nice,
+   futex and unsupported locale conversions explicit. Guest detached
    threads now have NDK/native-state tests; arbitrary concurrent DSO unload
    and physical thread reclamation remain unverified.
 2. Extend the shared pthread/libm tables into full libc/libm/Android providers.

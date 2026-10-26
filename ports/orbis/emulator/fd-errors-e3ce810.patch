@@ -1,7 +1,7 @@
 SPDX-License-Identifier: GPL-2.0-or-later
 Base: e3ce810f3a653f43ac64ebab63023de281a4103a
 Copyright 2025-2026 shadPS4 Emulator Project
-Purpose: independent Linux POSIX file validation; no emulator success stubs.
+Purpose: independent Linux native-runtime validation; no emulator success stubs.
 
 diff --git a/src/core/file_sys/fs.h b/src/core/file_sys/fs.h
 index d05b00ed..78d5d377 100644
@@ -661,6 +661,117 @@ index 26707aec..3f8753c9 100644
  
  namespace Core::Loader {
  class SymbolsResolver;
+diff --git a/src/core/libraries/kernel/threads/semaphore.cpp b/src/core/libraries/kernel/threads/semaphore.cpp
+index 8c4eebbc..58a81905 100644
+--- a/src/core/libraries/kernel/threads/semaphore.cpp
++++ b/src/core/libraries/kernel/threads/semaphore.cpp
+@@ -4,6 +4,7 @@
+ #include <condition_variable>
+ #include <list>
+ #include <mutex>
++#include <memory>
+ #include <semaphore>
+ 
+ #include "core/libraries/kernel/sync/semaphore.h"
+@@ -183,7 +184,8 @@ public:
+ 
+     bool Signal(s32 signal_count) {
+         std::scoped_lock lk{mutex};
+-        if (token_count + signal_count > max_count) {
++        // Subtract first: INT_MAX + 1 would overflow before the old comparison.
++        if (signal_count > max_count - token_count) {
+             return false;
+         }
+         token_count += signal_count;
+@@ -311,7 +313,13 @@ public:
+ 
+ using OrbisKernelSema = Common::SlotId;
+ 
+-static Common::SlotVector<std::unique_ptr<OrbisSem>> orbis_sems;
++static Common::SlotVector<std::shared_ptr<OrbisSem>> orbis_sems;
++static std::mutex orbis_sems_mutex;
++
++static std::shared_ptr<OrbisSem> GetOrbisSem(OrbisKernelSema sem) {
++    std::scoped_lock lock{orbis_sems_mutex};
++    return orbis_sems.is_allocated(sem) ? orbis_sems[sem] : nullptr;
++}
+ 
+ s32 PS4_SYSV_ABI sceKernelCreateSema(OrbisKernelSema* sem, const char* pName, u32 attr,
+                                      s32 initCount, s32 maxCount, const void* pOptParam) {
+@@ -319,48 +327,59 @@ s32 PS4_SYSV_ABI sceKernelCreateSema(OrbisKernelSema* sem, const char* pName, u3
+         LOG_ERROR(Lib_Kernel, "Semaphore creation parameters are invalid!");
+         return ORBIS_KERNEL_ERROR_EINVAL;
+     }
+-    *sem = orbis_sems.insert(
+-        std::move(std::make_unique<OrbisSem>(initCount, maxCount, pName, attr == 1)));
++    auto object = std::make_shared<OrbisSem>(initCount, maxCount, pName, attr == 1);
++    std::scoped_lock lock{orbis_sems_mutex};
++    *sem = orbis_sems.insert(std::move(object));
+     return ORBIS_OK;
+ }
+ 
+ s32 PS4_SYSV_ABI sceKernelWaitSema(OrbisKernelSema sem, s32 needCount, u32* pTimeout) {
+-    if (!orbis_sems.is_allocated(sem)) {
++    auto object = GetOrbisSem(sem);
++    if (!object) {
+         return ORBIS_KERNEL_ERROR_ESRCH;
+     }
+-    return orbis_sems[sem]->Wait(true, needCount, pTimeout);
++    return object->Wait(true, needCount, pTimeout);
+ }
+ 
+ s32 PS4_SYSV_ABI sceKernelSignalSema(OrbisKernelSema sem, s32 signalCount) {
+-    if (!orbis_sems.is_allocated(sem)) {
++    auto object = GetOrbisSem(sem);
++    if (!object) {
+         return ORBIS_KERNEL_ERROR_ESRCH;
+     }
+-    if (!orbis_sems[sem]->Signal(signalCount)) {
++    if (!object->Signal(signalCount)) {
+         return ORBIS_KERNEL_ERROR_EINVAL;
+     }
+     return ORBIS_OK;
+ }
+ 
+ s32 PS4_SYSV_ABI sceKernelPollSema(OrbisKernelSema sem, s32 needCount) {
+-    if (!orbis_sems.is_allocated(sem)) {
++    auto object = GetOrbisSem(sem);
++    if (!object) {
+         return ORBIS_KERNEL_ERROR_ESRCH;
+     }
+-    return orbis_sems[sem]->Wait(false, needCount, nullptr);
++    return object->Wait(false, needCount, nullptr);
+ }
+ 
+ s32 PS4_SYSV_ABI sceKernelCancelSema(OrbisKernelSema sem, s32 setCount, s32* pNumWaitThreads) {
+-    if (!orbis_sems.is_allocated(sem)) {
++    auto object = GetOrbisSem(sem);
++    if (!object) {
+         return ORBIS_KERNEL_ERROR_ESRCH;
+     }
+-    return orbis_sems[sem]->Cancel(setCount, pNumWaitThreads);
++    return object->Cancel(setCount, pNumWaitThreads);
+ }
+ 
+ s32 PS4_SYSV_ABI sceKernelDeleteSema(OrbisKernelSema sem) {
+-    if (!orbis_sems.is_allocated(sem)) {
+-        return ORBIS_KERNEL_ERROR_ESRCH;
++    std::shared_ptr<OrbisSem> object;
++    {
++        std::scoped_lock lock{orbis_sems_mutex};
++        if (!orbis_sems.is_allocated(sem)) {
++            return ORBIS_KERNEL_ERROR_ESRCH;
++        }
++        object = orbis_sems[sem];
++        orbis_sems.erase(sem);
+     }
+-    orbis_sems[sem]->Delete();
+-    orbis_sems.erase(sem);
++    // In-flight waits retain their object while Delete wakes them.
++    object->Delete();
+     return ORBIS_OK;
+ }
+ 
 diff --git a/src/core/libraries/kernel/time.cpp b/src/core/libraries/kernel/time.cpp
 index 2967dd4b..7391e015 100644
 --- a/src/core/libraries/kernel/time.cpp
