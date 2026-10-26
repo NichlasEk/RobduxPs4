@@ -1,4 +1,7 @@
 #include "providers.h"
+#include "abort_message.h"
+#include <atomic>
+#include <cstring>
 #include <cerrno>
 #include <unistd.h>
 #include <algorithm>
@@ -11,6 +14,27 @@
 #include <vector>
 extern "C" int* cordial_guest_errno();
 namespace {
+std::atomic<char*> saved_abort_message{nullptr};
+static_assert(std::atomic<char*>::is_always_lock_free,"Crash diagnostic publication must not require a lock");
+void set_abort_message(const char* message){
+    const int saved=errno;
+    if(!saved_abort_message.load(std::memory_order_acquire)){
+        if(!message)message="(null)";
+        size_t length=std::strlen(message);
+        if(length<SIZE_MAX){
+            char* copy=static_cast<char*>(std::malloc(length+1));
+            if(copy){
+                std::memcpy(copy,message,length+1);
+                char* expected=nullptr;
+                // Keep the first successfully published explanation. Retain it
+                // until process exit so fatal readers never need a mutex.
+                if(!saved_abort_message.compare_exchange_strong(expected,copy,std::memory_order_acq_rel,std::memory_order_acquire))std::free(copy);
+            }
+        }
+    }
+    errno=saved;
+}
+[[noreturn]] void abort_with_message(){cordial::write_abort_message(stderr);std::abort();}
 struct Entry {void (*function)(void*);void* argument;void* dso;};
 struct ForkEntry {void (*prepare)();void (*parent)();void (*child)();void* dso;uint64_t id;};
 struct Registry {
@@ -76,11 +100,11 @@ int register_atfork(void (*prepare)(),void (*parent)(),void (*child)(),void* dso
 }
 [[noreturn]] void assertion(const char* file,int line,const char* expression){
     std::fprintf(stderr,"Cordial: %s:%d: assertion %s failed\n",file?file:"(unknown)",line,expression?expression:"(unknown)");
-    std::abort();
+    abort_with_message();
 }
 [[noreturn]] void assertion2(const char* file,int line,const char* function,const char* expression){
     std::fprintf(stderr,"Cordial: %s:%d: %s: assertion %s failed\n",file?file:"(unknown)",line,function?function:"(unknown)",expression?expression:"(unknown)");
-    std::abort();
+    abort_with_message();
 }
 int unavailable_system(const char* command) {
     NativeError error;
@@ -130,6 +154,14 @@ int unavailable_fork() {
 }
 }
 namespace cordial {
+const char* abort_message(){return saved_abort_message.load(std::memory_order_acquire);}
+void write_abort_message(FILE* output){
+    const int saved=errno;
+    if(const char* message=abort_message()){
+        std::fputs("Cordial abort message: ",output);std::fputs(message,output);std::fputc('\n',output);std::fflush(output);
+    }
+    errno=saved;
+}
 Symbols finalizer_symbols(){return {
     {"__cxa_atexit",reinterpret_cast<void*>(&register_finalizer)},
     {"__cxa_finalize",reinterpret_cast<void*>(&finalize)},
@@ -141,7 +173,8 @@ Symbols finalizer_symbols(){return {
     {"exit",reinterpret_cast<void*>(&std::exit)},
     {"_exit",reinterpret_cast<void*>(&::_exit)},
     {"_Exit",reinterpret_cast<void*>(&::_exit)},
-    {"abort",reinterpret_cast<void*>(&std::abort)},
+    {"android_set_abort_message",reinterpret_cast<void*>(&set_abort_message)},
+    {"abort",reinterpret_cast<void*>(&abort_with_message)},
     {"__assert",reinterpret_cast<void*>(&assertion)},
     {"__assert2",reinterpret_cast<void*>(&assertion2)}
 };}

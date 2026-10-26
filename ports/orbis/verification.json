@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-a8eptpiq/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-4rem7f0b/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-hn2a42lu/results.json",
-    "expected_missing_symbol": "android_set_abort_message"
+    "previous_report": "build/orbis-loader/emulator-runs/run-a8eptpiq/results.json",
+    "expected_missing_symbol": "openlog"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-a8eptpiq/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-4rem7f0b/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1340,7 +1340,7 @@
     "codec_probe": "build/orbis-loader/emulator-runs/run-vg08vxhp/results.json",
     "codec_backend_probe": "build/orbis-loader/emulator-runs/run-q45nj38d/results.json",
     "stack_probe": "build/orbis-loader/emulator-runs/run-73a6hj0e/results.json",
-    "finalizers_probe": "build/orbis-loader/emulator-runs/run-s3_o8qaa/results.json",
+    "finalizers_probe": "build/orbis-loader/emulator-runs/run-yqx_a4g5/results.json",
     "looper_backend_probe": "build/orbis-loader/emulator-runs/run-d_gknkhm/results.json",
     "looper_probe": "build/orbis-loader/emulator-runs/run-2928fnco/results.json",
     "window_probe": "build/orbis-loader/emulator-runs/run-faolbdi_/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "sysinfo_integer_rounding",
+  "current_increment": "android_set_abort_message",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -11251,6 +11251,125 @@
       "Invalid rounding return values unspecified; exception tested",
       "Android binary128 functions still unsupported",
       "No actual client startup, JNI or physical PS4 gameplay"
+    ]
+  },
+  "android_set_abort_message": {
+    "reports": {
+      "finalizers_probe": "build/orbis-loader/emulator-runs/run-yqx_a4g5/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-4rem7f0b/results.json"
+    },
+    "artifacts": {
+      "ports/orbis/runtime/finalizers.cpp": {
+        "sha256": "4043af765f18cdbd9c47b6e734b355bbc31728d4fd2ae264bd378a586d73ac61",
+        "bytes": 7958
+      },
+      "build/orbis-loader/linker/libcordial_finalizers_a.so": {
+        "sha256": "911b04b60131f7374d5c2737945b8ce45b09e4659f734c6cec59d201e227c954",
+        "bytes": 16336
+      },
+      "build/orbis-loader/linker/libcordial_finalizers_b.so": {
+        "sha256": "4aa1a27418d1cb5d49a0fa96956959b363d40c2eb58e94de4e46c9f5654643ec",
+        "bytes": 16336
+      },
+      "build/client-import-inventory-abort-message.json": {
+        "sha256": "3aae58eebc157daf51f1b1775d9c4fc931f885f2891596315be4f0d17eb0c086",
+        "bytes": 1618
+      },
+      "build/orbis-loader/linker/finalizers_probe/eboot.bin": {
+        "sha256": "6624134b8a6d3340c53c888932109cf9cb2ab91a1f3da7b303b775087308118c",
+        "bytes": 2491776
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "e249a6fc30c8b74d5b1e04d3fb9523308948961ef15b81836f692e4a49395d8b",
+        "bytes": 34909440
+      },
+      "/run/media/nichlas/Kingston1TB/RobduxPs4/cordial/build/orbis-loader/emulator-runs/run-yqx_a4g5/finalizers_probe/profile/shadPS4/data/cordial-abort-message.txt": {
+        "sha256": "ed4393a5b6629a9988340545ebb99f64aefa6102d1f971f7ee30116e716cec67",
+        "bytes": 8216
+      }
+    },
+    "inventory": {
+      "library_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
+      "report": "build/orbis-loader/emulator-runs/run-4rem7f0b/results.json",
+      "probe_eboot_sha256": "e249a6fc30c8b74d5b1e04d3fb9523308948961ef15b81836f692e4a49395d8b",
+      "provider_inventory_sha256": "4afeae01eb8da02f6a9245e9ab7af536c1b125f75785a3705a42c2dd5c319379",
+      "registered_symbols": 654,
+      "strong_imports": 568,
+      "weak_imports": 8,
+      "strong_without_registration_count": 39,
+      "strong_without_registration": [
+        "__ctype_get_mb_cur_max",
+        "btowc",
+        "closelog",
+        "fmal",
+        "fputwc",
+        "freelocale",
+        "getwc",
+        "iswalpha_l",
+        "iswblank_l",
+        "iswcntrl_l",
+        "iswdigit_l",
+        "iswlower_l",
+        "iswprint_l",
+        "iswpunct_l",
+        "iswspace_l",
+        "iswupper_l",
+        "iswxdigit_l",
+        "mbrlen",
+        "mbrtowc",
+        "mbsnrtowcs",
+        "mbsrtowcs",
+        "mbtowc",
+        "newlocale",
+        "openlog",
+        "powl",
+        "strcoll_l",
+        "strftime_l",
+        "strtold_l",
+        "strxfrm_l",
+        "syslog",
+        "towlower_l",
+        "towupper_l",
+        "ungetwc",
+        "uselocale",
+        "wcrtomb",
+        "wcscoll_l",
+        "wcsnrtombs",
+        "wcsxfrm_l",
+        "wctob"
+      ],
+      "weak_without_registration": [
+        "ZSTD_trace_compress_begin",
+        "ZSTD_trace_compress_end",
+        "ZSTD_trace_decompress_begin",
+        "ZSTD_trace_decompress_end",
+        "__cxa_thread_atexit_impl",
+        "__gcov_dump",
+        "__gcov_flush",
+        "getentropy"
+      ],
+      "limits": "Registration inventory only: not symbol-version/dependency resolution, execution, dynamic lookups, constructors, JNI or gameplay proof. Linker builtins can be absent from this list."
+    },
+    "host_tests": {
+      "passed": 69,
+      "failed": 0,
+      "log": "build/abort-message-final-host-test.log",
+      "fatal_cases": 5
+    },
+    "earlier_pass": "build/orbis-loader/emulator-runs/run-w9u2oxbp/results.json",
+    "negative_control": {
+      "report": "build/orbis-loader/emulator-runs/run-tns4hv5v/results.json",
+      "injection": "no-op setter",
+      "rejected_at_fixture": 166,
+      "removed": true
+    },
+    "limitations": [
+      "Process-lifetime native diagnostic storage; no Android debuggerd/tombstone ABI",
+      "Best-effort stdio emission is not async-signal-safe",
+      "Native message copy/concurrency/emission verified; actual fatal termination only tested on host",
+      "Unrelated native faults/stack/fortify crash integration not included",
+      "Client next stops at openlog before constructors/JNI_OnLoad",
+      "No physical PS4 or gameplay verification"
     ]
   }
 }

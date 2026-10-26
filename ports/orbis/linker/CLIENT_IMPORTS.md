@@ -11,7 +11,7 @@ Run the native probe with the private client as usual, then audit its results:
 ```sh
 python3 ports/orbis/tools/audit-client-imports.py \
   --library build/roblox-input/libroblox.so \
-  --report build/orbis-loader/emulator-runs/run-a8eptpiq/results.json \
+  --report build/orbis-loader/emulator-runs/run-4rem7f0b/results.json \
   --output build/client-import-inventory.json
 ```
 
@@ -22,10 +22,10 @@ imports separately. Controls with a removed registration and a mismatched
 client hash are both rejected. Generated output and client data remain local.
 
 The measured client has 568 strong imports and eight weak imports. The final
-probe records 653 distinct symbols across all providers; 40 strong imports are
+probe records 654 distinct symbols across all providers; 39 strong imports are
 not registered. The six built-in libdl symbols are included, correcting the
-first 51-name preliminary count. After adding sysinfo and four rounding exports,
-the full list and hashes are recorded under sysinfo_integer_rounding.inventory
+first 51-name preliminary count. After adding sysinfo, four rounding exports and abort-message support,
+the full list and hashes are recorded under android_set_abort_message.inventory
 in verification.json. Native sysinfo still returns ENOSYS; registration does
 not mean working system statistics. System information, locale/wide
 characters, logging and numeric functions dominate the remaining list.
@@ -33,7 +33,7 @@ characters, logging and numeric functions dominate the remaining list.
 This is a registration inventory, not proof of symbol versions, dependency
 scope, runtime dlsym requests or correct execution. Existing functions may still
 have unsupported paths; even an empty missing list would not demonstrate
-startup. Native loading still stops at android_set_abort_message before constructors/JNI_OnLoad.
+startup. Native loading still stops at openlog before constructors/JNI_OnLoad.
 The host diagnostic separately stops at its expected absent libGLESv2 library.
 Neither successful diagnostic is a running Roblox client. MCP cannot attach
 before relocation, which is why this metadata is captured by the native probe.

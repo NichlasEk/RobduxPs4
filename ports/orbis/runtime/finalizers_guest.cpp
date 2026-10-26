@@ -1,3 +1,4 @@
+#include <android/set_abort_message.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <assert.h>
@@ -130,6 +131,10 @@ extern "C" int cordial_atfork_test(){
 }
 
 extern "C" void cordial_abort_test(int variant){
+    char message[]="copied %s abort explanation";
+    android_set_abort_message(variant==3?nullptr:variant==4?"":message);
+    memset(message,'X',sizeof(message)-1);
+    android_set_abort_message("must not replace the first message");
     if(variant==1)__assert("android-fixture.cpp",123,"value == 7");
     if(variant==2)__assert2("android-fixture.cpp",456,"guest_function","value != 0");
     abort();
@@ -143,4 +148,23 @@ extern "C" void cordial_immediate_exit(int status) {
         _exit(98);
     // A live, blocked worker must not keep the process alive.
     _Exit(status);
+}
+
+extern "C" const char* cordial_probe_abort_message() __attribute__((weak));
+static void* abort_message_worker(void* argument){
+    char message[8193];message[0]='0'+(uintptr_t)argument;
+    for(unsigned i=1;i<8192;++i)message[i]=(char)('a'+i%26);message[8192]=0;
+    errno=77;android_set_abort_message(message);memset(message,'X',8192);
+    return errno==77?nullptr:(void*)1;
+}
+extern "C" int cordial_abort_message_test(){
+    CHECK(cordial_probe_abort_message&&!cordial_probe_abort_message());
+    pthread_t workers[4];int created=0,error=0;
+    for(;created<4;++created)if(pthread_create(&workers[created],nullptr,abort_message_worker,(void*)(uintptr_t)created)){error=1;break;}
+    for(int i=0;i<created;++i){void* result=nullptr;if(pthread_join(workers[i],&result)||result)error=2;}
+    CHECK(!error);const char* text=cordial_probe_abort_message();
+    CHECK(text&&strlen(text)==8192&&text[0]>='0'&&text[0]<='3');
+    for(unsigned i=1;i<8192;++i)CHECK(text[i]==(char)('a'+i%26));
+    errno=77;android_set_abort_message("replacement");android_set_abort_message(nullptr);
+    CHECK(errno==77&&cordial_probe_abort_message()==text&&text[1]=='b');return 0;
 }

@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## sysinfo boundary and four integer rounding exports (current increment)
+## Android abort-message diagnostics (current increment)
+
+android_set_abort_message now copies the first explanation into immutable
+process-lifetime storage. Native allocation failure leaves it unset for retry;
+concurrent losers release their copies. NULL, empty strings and errno are handled.
+Guest abort/__assert/__assert2 emit the retained text before native abort.
+
+NDK tests race four workers, overwrite source buffers, and read back the full
+8192-byte diagnostic in shadPS4. A no-op setter fails fixture 166. Five host
+subprocesses verify actual SIGABRT and copied/NULL/empty diagnostics. The native
+fatal termination path itself is not re-tested here; there is no debuggerd or
+Android tombstone integration. See runtime/ABORT_MESSAGE.md for precise scope.
+
+All 69 host tests pass. Final tests and inventory are in verification.json;
+39 strong imports remain unregistered. Actual client loading now
+stops at **openlog**, before constructors/JNI_OnLoad. Next handle the syslog
+family using real diagnostic output, preserving formatting and errno semantics.
+No client startup, gameplay or physical PS4 result is established.
+
+## sysinfo boundary and four integer rounding exports (previous increment)
 
 The four lround/llround float/double exports now have 64-bit return adapters,
 errno isolation and FP-control preservation. NDK tests cover halfway cases,

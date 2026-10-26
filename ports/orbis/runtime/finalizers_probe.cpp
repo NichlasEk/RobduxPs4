@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "abort_message.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +9,12 @@
 #include <vector>
 #include <initializer_list>
 extern "C" int* cordial_guest_errno();
+static bool fail_message_allocation;
+extern "C" void* __real_malloc(size_t);
+extern "C" void* __wrap_malloc(size_t size){
+    if(fail_message_allocation){errno=ENOMEM;return nullptr;}
+    return __real_malloc(size);
+}
 static FILE* output;
 static std::mutex event_mutex;
 static std::vector<int> events;
@@ -60,6 +67,7 @@ int main(int argc,char** argv) {
     linker::init();auto symbols=cordial::libc_symbols();
     CHECK(symbols.at("_Exit")==symbols.at("_exit"));
     if(control) symbols["_Exit"]=symbols.at("exit");
+    symbols.emplace("cordial_probe_abort_message",reinterpret_cast<void*>(&cordial::abort_message));
     symbols.emplace("cordial_finalizer_event",reinterpret_cast<void*>(&event));
     linker::load_library("libc.so",symbols);
     void* first=linker::dlopen(a,2);if(!first){std::fprintf(output,"FAIL C++ load %s\n",linker::dlerror());return 1;}
@@ -89,6 +97,24 @@ int main(int argc,char** argv) {
         std::fprintf(output,"BEGIN Android abort\n");fatal(argc>4?std::atoi(argv[4]):0);
         std::fprintf(output,"FAIL Android abort returned\n");return 1;
     }
+    auto set_message=reinterpret_cast<void(*)(const char*)>(symbols.at("android_set_abort_message"));
+    CHECK(!cordial::abort_message());errno=1234;*cordial_guest_errno()=77;
+    fail_message_allocation=true;set_message("allocation must fail");fail_message_allocation=false;
+    CHECK(!cordial::abort_message()&&errno==1234&&*cordial_guest_errno()==77);
+    auto message_test=reinterpret_cast<int(*)()>(linker::dlsym(first,"cordial_abort_message_test"));
+    errno=1234;int message_result=message_test?message_test():-1;
+    if(message_result||errno!=1234){std::fprintf(output,"FAIL abort message fixture=%d\n",message_result);return 1;}
+#ifdef CORDIAL_ORBIS
+    FILE* message_file=std::fopen("/data/cordial-abort-message.txt","w+");
+#else
+    FILE* message_file=std::tmpfile();
+#endif
+    CHECK(message_file);cordial::write_abort_message(message_file);std::rewind(message_file);
+    char readback[8256]{};size_t bytes=std::fread(readback,1,sizeof(readback)-1,message_file);std::fclose(message_file);
+    const char* prefix="Cordial abort message: ";size_t prefix_size=std::strlen(prefix);
+    CHECK(bytes==prefix_size+8193&&!std::memcmp(readback,prefix,prefix_size));
+    CHECK(!std::memcmp(readback+prefix_size,cordial::abort_message(),8192)&&readback[bytes-1]=='\n');
+    std::fprintf(output,"PASS abort message allocation failure/retry/copy/first-writer/four workers/8192-byte diagnostic/errno\n");
     void* retained=linker::dlopen(a,2);void* other=linker::dlopen(b,2);
     CHECK(retained&&other&&expect({111,112,121,122}));
     CHECK(check_failed_fork(symbols,{320,310,410,420}));

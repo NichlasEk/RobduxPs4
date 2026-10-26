@@ -87,7 +87,7 @@ finalizer fixture checks the query, `exit 0`, an empty command and unchanged
 callback counts. This remains a functional gap if the client requires a shell;
 it is not a successful no-op command implementation.
 
-The `abort` import calls native abort. `__assert` and `__assert2` emit file/line,
+The `abort` import emits the saved abort message, when present, then calls native abort. `__assert` and `__assert2` emit file/line,
 expression and (for __assert2) function diagnostics before aborting. Three separate
 NDK-loaded host subprocesses must reach the calls and terminate with SIGABRT;
 the assertion diagnostics are checked. This does not establish equivalent
