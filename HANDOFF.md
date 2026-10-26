@@ -13,7 +13,37 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Socket messages (latest increment)
+## Formatted input (latest increment)
+
+sscanf/vsscanf/fscanf/vfscanf/scanf/vscanf now validate and copy the full format
+before any input or assignments, then use native scanning with va_copy. Scalar
+sizes, legacy D/O/q, scansets, suppression, %n, input exhaustion and partial
+matching are covered. Android binary128, wide/locale/allocation/positional and
+newer b/w formats remain explicitly unsupported. See runtime/SCANNING.md.
+
+Both NDK API21 and API26 fixtures pass in the emulator. They cover mutable stdin
+and legacy __sF routing using real native stdin pushback and files, not console
+input. Initial native freopen setup failed (SDK __dup3); no freopen export was
+added. SDK mismatch EINVAL is suppressed only for ordinary matching failure;
+write-only stream error flags/EBADF are reconciled for SDK and glibc differences.
+The native __toread public SDK object audit is in build/sdk-scan-toread.lo;
+AOSP source audits are build/android-vfscanf.cpp and build/android-refill.c.
+
+All 55 host tests and 20 scan repetitions pass. The raw-binary128 control fails
+at guest line 50. All seven affected/new native probes and the scan repeat pass;
+39 reports are retained only for byte-identical artifacts and identical emulator.
+build/update-scan-verification.py reconciles all 46 current probe reports and
+executed artifact hashes, including 20/20 descriptor lock readbacks. Cargo release
+and 1885 Rust tests pass (38 ignored); logs are build/scan-cargo-*.log. No build
+or emulator job remains. The SDK archive and emulator binary are unchanged.
+The next actual client refusal is sigaction; no constructors or JNI_OnLoad run.
+
+Next: audit Android/native signal
+numbers, sigaction layouts, handlers, masks and flag semantics. Existing native
+signal-mask and sigsetjmp probes do not implement Android sigaction. Preserve
+fatal signal diagnostics and do not install success-returning handler stubs.
+
+## Socket messages (previous increment)
 
 sendmsg/recvmsg/sendmmsg/recvmmsg now translate Android and raw Orbis records,
 including real IPv4/IPv6 scatter/gather, timestamp controls, partial batches,
@@ -41,7 +71,7 @@ The independent emulator includes raw libkernel bindings, signed sendmsg returns
 real Orbis/Linux message and timestamp conversion, and ENOTSOCK distinction.
 The cumulative GPL patch reverse-applies cleanly; SDK libc.a remains unchanged.
 Current physical ancillary layout is INFERRED from FreeBSD 9, not console-tested.
-Next: see build/scanf-audit.md and
+Historical next step, now implemented above: see build/scanf-audit.md and
 build/android-vfscanf.cpp (public AOSP source), then implement bounded scanf-family
 format parsing with explicit rejection of Android binary128 and unimplemented
 wide/locale conversions, preserving assignment counts and untouched outputs.

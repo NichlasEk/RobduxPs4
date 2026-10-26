@@ -215,7 +215,7 @@ else()
 endif()
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
-add_library(cordial_format STATIC ../runtime/format.cpp)
+add_library(cordial_format STATIC ../runtime/format.cpp ../runtime/scan.cpp)
 target_compile_definitions(cordial_format PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_format PRIVATE cordial_guest_mutex)
 if(CORDIAL_ORBIS)
@@ -736,6 +736,36 @@ else()
   add_test(NAME android_formatted_output COMMAND format_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_guest.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_legacy_guest.so")
   add_test(NAME android_format_fatal COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/format-test.py" "$<TARGET_FILE:format_probe>" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_guest.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_format_legacy_guest.so")
   set_tests_properties(android_formatted_output android_format_fatal PROPERTIES TIMEOUT 20)
+endif()
+
+foreach(_scan_api IN ITEMS 21 26)
+  if(_scan_api EQUAL 21)
+    set(_scan_name libcordial_scan_legacy_guest.so)
+  else()
+    set(_scan_name libcordial_scan_guest.so)
+  endif()
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${_scan_name}"
+    COMMAND "${CLANG}" --target=x86_64-linux-android${_scan_api} "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+      -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+      -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+      "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/scan_guest.c"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/${_scan_api}/libc.so"
+      -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/${_scan_name}"
+    DEPENDS ../runtime/scan_guest.c VERBATIM)
+endforeach()
+add_custom_target(scan_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scan_guest.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scan_legacy_guest.so")
+add_executable(scan_probe ../runtime/scan_probe.cpp)
+target_compile_definitions(scan_probe PRIVATE _GNU_SOURCE)
+add_dependencies(scan_probe scan_guest)
+target_link_libraries(scan_probe PRIVATE cordial_stdio linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(scan_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(scan_probe PRIVATE c++ c++abi m)
+  orbis_executable(scan_probe)
+else()
+  target_link_libraries(scan_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_scanned_input COMMAND scan_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scan_guest.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_scan_legacy_guest.so")
+  set_tests_properties(android_scanned_input PROPERTIES TIMEOUT 20)
 endif()
 
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so"

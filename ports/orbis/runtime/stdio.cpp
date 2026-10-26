@@ -110,7 +110,13 @@ int bridge_vprintf(const char* format,va_list a){return cordial::format_vfprintf
 int bridge_vsnprintf(char* output,size_t size,const char* format,va_list a){return cordial::format_vsnprintf(output,size,format,a);}
 int bridge_vsprintf(char* output,const char* format,va_list a){return cordial::format_vsprintf(output,format,a);}
 int bridge_vasprintf(char** output,const char* format,va_list a){return cordial::format_vasprintf(output,format,a);}
+int bridge_vsscanf(const char* input,const char* format,va_list a){return cordial::scan_vsscanf(input,format,a);}
+int bridge_vfscanf(FILE* input,const char* format,va_list a){return cordial::scan_vfscanf(native_stream(input),format,a);}
+int bridge_vscanf(const char* format,va_list a){return cordial::scan_vfscanf(native_stream(guest_input),format,a);}
 #define VARIADIC(name,signature,last,call) int bridge_##name signature {va_list a;va_start(a,last);int result=call;va_end(a);return result;}
+VARIADIC(sscanf,(const char* input,const char* format,...),format,bridge_vsscanf(input,format,a))
+VARIADIC(fscanf,(FILE* input,const char* format,...),format,bridge_vfscanf(input,format,a))
+VARIADIC(scanf,(const char* format,...),format,bridge_vscanf(format,a))
 VARIADIC(fprintf,(FILE* f,const char* format,...),format,bridge_vfprintf(f,format,a))
 VARIADIC(printf,(const char* format,...),format,bridge_vprintf(format,a))
 VARIADIC(snprintf,(char* output,size_t size,const char* format,...),format,bridge_vsnprintf(output,size,format,a))

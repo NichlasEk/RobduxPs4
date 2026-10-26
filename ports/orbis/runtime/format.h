@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdio>
 namespace cordial {
+int scan_vsscanf(const char*,const char*,va_list);
+int scan_vfscanf(FILE*,const char*,va_list);
 int format_vsnprintf(char*,size_t,const char*,va_list);
 int format_vsprintf(char*,const char*,va_list);
 int format_vasprintf(char**,const char*,va_list);

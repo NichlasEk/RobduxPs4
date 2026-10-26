@@ -72,6 +72,7 @@ Disabling binary128 rejection fails the host fixture. The native pre-callback
 run fails after printing stdout; the pre-alias emulator fails with the final
 artifact. Current reports, repeats and hashes are in verification.json under
 formatted_output. Cordial MCP cannot reach this ABI before client relocation,
-so the standalone NDK fixture is necessary. Scanning remains unavailable.
-The actual client now refuses the missing remove import before constructors;
+so the standalone NDK fixture is necessary. The subsequent
+[formatted-input adapter](SCANNING.md) adds the scanf family with explicit limits.
+At this output milestone, the client refused the missing remove import before constructors;
 JNI_OnLoad, login/gameplay and physical PS4 execution remain unverified.
