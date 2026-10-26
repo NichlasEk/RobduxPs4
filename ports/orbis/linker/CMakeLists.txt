@@ -1246,3 +1246,33 @@ else()
 endif()
 
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_socketpairs)
+
+add_library(cordial_inet STATIC ../runtime/inet.cpp)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_inet PRIVATE CORDIAL_ORBIS=1)
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_inet_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/inet_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_inet_guest.so"
+  DEPENDS ../runtime/inet_guest.c VERBATIM)
+add_custom_target(inet_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_inet_guest.so")
+add_executable(inet_probe ../runtime/inet_probe.cpp)
+target_compile_definitions(inet_probe PRIVATE _GNU_SOURCE)
+add_dependencies(inet_probe inet_guest)
+target_link_libraries(inet_probe PRIVATE cordial_inet linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(inet_probe PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(inet_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(inet_probe PRIVATE c++ c++abi m)
+  orbis_executable(inet_probe)
+else()
+  target_link_libraries(inet_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_inet COMMAND inet_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_inet_guest.so")
+  set_tests_properties(android_inet PROPERTIES TIMEOUT 20)
+endif()
+
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_inet)

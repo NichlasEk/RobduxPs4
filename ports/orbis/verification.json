@@ -75,7 +75,7 @@
       "bytes": 67064
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "69c2773d442919717eb85af9f5a1b3172ef023c4cde1d519de696dc818c9ccb3",
+      "sha256": "9838feb35399beca6195580e619b57f80cb4081cfe4f1d5d7f8332665a559b6c",
       "bytes": 34644464
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -457,6 +457,14 @@
     "build/orbis-loader/linker/libcordial_socketpairs_guest.so": {
       "sha256": "bf4f7f7323944403bd15c70656c8427bc0da325d1be4f9501a43834b0810691c",
       "bytes": 10488
+    },
+    "build/orbis-loader/linker/inet_probe/eboot.bin": {
+      "sha256": "463b0aff67d642eb908d26c7a16db9bae8bdb263d07b936cf066e87be6cc9ec2",
+      "bytes": 2243040
+    },
+    "build/orbis-loader/linker/libcordial_inet_guest.so": {
+      "sha256": "939c3ca9492709118353885a406b47e141b0950cb193f7de39be16c036590ef4",
+      "bytes": 6160
     }
   },
   "emulator_reports": [
@@ -734,13 +742,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-m1ozkret/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-ig_6_s22/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-6l8zbe5v/results.json",
-    "expected_missing_symbol": "inet_pton"
+    "previous_report": "build/orbis-loader/emulator-runs/run-m1ozkret/results.json",
+    "expected_missing_symbol": "utime"
   },
   "android_checks": {
     "exports": 15,
@@ -1044,7 +1052,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-m1ozkret/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-ig_6_s22/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-ef49zbwy/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-fklmb87r/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-zsa6zk72/results.json",
@@ -1093,7 +1101,8 @@
     "descriptors_probe": "build/orbis-loader/emulator-runs/run-mp_k6wzd/results.json",
     "format_probe": "build/orbis-loader/emulator-runs/run-0n8pq4c_/results.json",
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
-    "directories_probe": "build/orbis-loader/emulator-runs/run-77kqwko3/results.json"
+    "directories_probe": "build/orbis-loader/emulator-runs/run-77kqwko3/results.json",
+    "inet_probe": "build/orbis-loader/emulator-runs/run-5a5eflef/results.json"
   },
   "native_stdio": {
     "reports": [
@@ -5565,7 +5574,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_socketpairs",
+  "current_increment": "native_inet",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -5927,5 +5936,27 @@
     "client_started": false,
     "physical_ps4_tested": false,
     "cargo_tests": "Retained: Rust source unchanged; 1885 passed, 38 ignored"
+  },
+  "native_inet": {
+    "reports": {
+      "inet_probe": "build/orbis-loader/emulator-runs/run-5a5eflef/results.json",
+      "inet_probe-repeat": "build/orbis-loader/emulator-runs/run-7wy1nwp9/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-ig_6_s22/results.json"
+    },
+    "host_tests": 61,
+    "host_repetitions": 20,
+    "negative_control": "Host probe maps IPv6 to IPv4; fails line 12 after 3 IPv4 cases, native errno preserved",
+    "host_logs": [
+      "build/inet-host-tests.log",
+      "build/inet-host-repeat.log",
+      "build/inet-host-negative.log"
+    ],
+    "emulator_sha256": "c328e0c8ba81045ddd05c678288d3a7bbf32c397900c3352b4050b1658272dc3",
+    "runner_sha256": "c734352bd11e28d87d060a5564d9418b38b89a4eb5101d0fc94933edfe9318a4",
+    "client_missing_symbol": "utime",
+    "physical_ps4_tested": false,
+    "constructors_executed": false,
+    "jni_onload_called": false,
+    "regression_scope": "Targeted native inet twice and client; prior 51-probe suite retained for unchanged executable artifacts. Host full suite rerun."
   }
 }

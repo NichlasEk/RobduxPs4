@@ -13,9 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## IP address conversions (verified increment)
+
+inet_pton/inet_ntop now map Android IPv4/IPv6 to the native SDK families.
+The NDK fixture passes on host and native shadPS4; all 61 host tests and 20 inet
+repetitions pass. A wrong-family control fails at the first IPv6 address.
+The actual client progresses to utime, still before constructors/JNI_OnLoad.
+Final native inet/repeat/client runs completed successfully; exact hashes and
+cleanup are checked in verification.json under native_inet. Logs are in
+build/inet-final-progress.log. The previous 51-probe native suite is retained
+for unchanged artifacts; this increment ran targeted native tests and the full
+host suite. Next: file timestamp ABI and utime.
+See ports/orbis/runtime/INET.md. Physical PS4 and gameplay remain unverified.
+
 ## Native socketpairs (verified increment)
 
-The socketpair provider is registered. The actual client now stops at inet_pton,
+The socketpair provider is registered. At this milestone the client stopped at inet_pton,
 before constructors/JNI_OnLoad. Real native AF_UNIX stream/datagram/seqpacket/RAW
 alias tests pass, including flags, half-close, messages, names, empty source
 addresses, buffer options and timestamp ancillary data. Direct native protocol
