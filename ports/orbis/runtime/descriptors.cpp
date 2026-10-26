@@ -1,3 +1,4 @@
+#include "epoll_ownership.h"
 #include "providers.h"
 #include "event_counter.h"
 #include "message_errors.h"
@@ -18,6 +19,7 @@
 #include <orbis/libkernel.h>
 #endif
 extern "C" int* cordial_guest_errno();
+extern "C" __attribute__((weak)) int cordial_epoll_owned(int){return 0;}
 namespace {
 static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8&&sizeof(size_t)==8,"Android descriptor scalar ABI");
 struct Error {
@@ -148,9 +150,9 @@ int bridge_chmod(const char* path,mode_t mode) {
 #endif
 }
 int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
-ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
-ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
-off_t bridge_lseek(int fd,off_t offset,int whence){if(cordial::events::owns(fd))return whence>=0&&whence<=4?0:reject(22);if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
+ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
+off_t bridge_lseek(int fd,off_t offset,int whence){if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return whence>=0&&whence<=4?0:reject(22);if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
 ssize_t bridge___read_chk(int fd,void* buffer,size_t count,size_t available){
     if(count>SSIZE_MAX||count>available)std::abort();
     return bridge_read(fd,buffer,count);
@@ -159,10 +161,10 @@ ssize_t bridge___write_chk(int fd,const void* buffer,size_t count,size_t availab
     if(count>SSIZE_MAX||count>available)std::abort();
     return bridge_write(fd,buffer,count);
 }
-ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd))return reject(29);Error e;return e.finish(::pread(fd,p,n,at));}
-ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd))return reject(29);Error e;return e.finish(::pwrite(fd,p,n,at));}
-int bridge_ftruncate(int fd,off_t length){if(length<0||cordial::events::owns(fd))return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
-int bridge_fsync(int fd){if(cordial::events::owns(fd))return reject(22);Error e;return e.finish(::fsync(fd));}
+ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(29);Error e;return e.finish(::pread(fd,p,n,at));}
+ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(29);Error e;return e.finish(::pwrite(fd,p,n,at));}
+int bridge_ftruncate(int fd,off_t length){if(length<0||cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
+int bridge_fsync(int fd){if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(22);Error e;return e.finish(::fsync(fd));}
 ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
     if(!size||size>SSIZE_MAX)return reject(22);
     if(!buffer)return reject(14);

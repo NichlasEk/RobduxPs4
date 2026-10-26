@@ -11,6 +11,8 @@
 #include <cstdio>
 #include <stdio_ext.h>
 extern "C" int* cordial_guest_errno();
+extern "C" int cordial_epoll_native_owned(int);
+extern "C" int cordial_epoll_owned(int fd){return cordial_epoll_native_owned(fd);}
 extern "C" int cordial_epoll_backend_close(int fd) {
     int result;if(cordial::events::close_native(fd,result))return result;
     cordial::net::forget_message_error(fd);return ::close(fd);

@@ -130,3 +130,17 @@ bytes plus the final buffered byte and completes. Existing nonblocking EAGAIN,
 EOF and exact descriptor reuse checks remain. Evidence is recorded separately
 under verification.json android_epoll_flush_order. General concurrent queue
 close/reuse, cancellation, and simultaneous operations are not certified.
+
+## Descriptor boundaries
+
+ownership.c queries/refcounts the upstream registry and releases the reference
+without changing errno. Only epoll descriptors are built into this registry;
+the runtime's separate eventfd implementation is not compiled from epoll-shim.
+When the isolated bridge is linked it overrides the weak false ownership query
+used by the shared descriptor, stdio and stat providers. read/write, positioned
+I/O, seek, truncate and fsync follow the tested anonymous-inode boundaries;
+fdopen and fstat explicitly refuse ENOTSUP rather than exposing backing kqueue
+metadata. The NDK fixture checks those provider paths. This is not a complete
+file-description lifetime guard across concurrent close/reuse. Queue fcntl and
+other fd-only operations still require review before production exports.
+Evidence: verification.json android_epoll_descriptor_boundaries.

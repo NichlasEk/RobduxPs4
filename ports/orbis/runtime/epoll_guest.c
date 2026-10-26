@@ -11,6 +11,7 @@
 #include <limits.h>
 #include <time.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdatomic.h>
 _Static_assert(sizeof(struct epoll_event)==12 && offsetof(struct epoll_event,data)==4,"Android epoll ABI");
 _Static_assert(EPOLL_CLOEXEC==0x80000 && EPOLLET==0x80000000u && EPOLLONESHOT==0x40000000u,"Android event bits");
@@ -32,6 +33,16 @@ static void* drain_after_queue(void* arg) {
 int cordial_epoll_stream_close_result, cordial_epoll_stream_close_errno;
 int cordial_epoll_test(void) {
     errno=77;int eq=epoll_create1(EPOLL_CLOEXEC);CHECK(eq>=0 && errno==77 && fcntl(eq,F_GETFD)==FD_CLOEXEC);
+    char queue_byte=0;struct stat queue_stat;
+    CHECK(read(eq,&queue_byte,1)==-1 && errno==EINVAL);
+    CHECK(write(eq,&queue_byte,1)==-1 && errno==EINVAL);
+    CHECK(pread(eq,&queue_byte,1,0)==-1 && errno==ESPIPE);
+    CHECK(pwrite(eq,&queue_byte,1,0)==-1 && errno==ESPIPE);
+    CHECK(lseek(eq,123,SEEK_SET)==0);
+    CHECK(ftruncate(eq,0)==-1 && errno==EINVAL);
+    CHECK(fsync(eq)==-1 && errno==EINVAL);
+    CHECK(fdopen(eq,"r")==0 && errno==ENOTSUP);
+    CHECK(fstat(eq,&queue_stat)==-1 && errno==ENOTSUP);
     CHECK(epoll_create(0)==-1&&errno==EINVAL);
     CHECK(epoll_create1(1)==-1&&errno==EINVAL);
     int plain=epoll_create(1);CHECK(plain>=0 && fcntl(plain,F_GETFD)==0 && close(plain)==0);

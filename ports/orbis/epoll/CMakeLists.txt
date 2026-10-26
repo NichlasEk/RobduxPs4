@@ -20,7 +20,7 @@ add_library(cordial_epoll_native STATIC
   "${_shim}/src/epoll.c" "${_shim}/src/epollfd_ctx.c"
   "${_context}" "${_shim}/src/kqueue_event.c"
   "${_shim}/src/timespec_util.c" "${_shim}/src/compat_kqueue1.c"
-  direct.c lock.c)
+  direct.c lock.c ownership.c)
 target_compile_definitions(cordial_epoll_native PRIVATE
   _GNU_SOURCE errno_t=int HAVE_TIMERFD EPOLL_SHIM_DISABLE_WRAPPER_MACROS COMPAT_ENABLE_KQUEUE1
   epoll_create=cordial_shim_epoll_create epoll_create1=cordial_shim_epoll_create1

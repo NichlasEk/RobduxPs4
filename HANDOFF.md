@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Blocking stream flush outside epoll locks (current increment)
+## Epoll descriptor I/O boundaries (current increment)
+
+The bridge now queries the native shim's refcounted descriptor registry instead
+of exposing the backing kqueue as an ordinary file. Only epoll descriptors are
+built into that registry (eventfd remains in the separate runtime registry).
+The shared descriptor providers reject read/write with EINVAL, positioned I/O
+with ESPIPE, truncate/fsync with EINVAL, and provide the anonymous-inode seek
+behavior. fdopen/fstat explicitly refuse ENOTSUP until their Android contracts
+are implemented; they must not leak backing queue metadata or stdio behavior.
+
+The weak ownership query defaults to false without the isolated bridge. The
+strong bridge query preserves native errno and releases its descriptor reference.
+NDK checks run through the actual shared descriptor/stdio/stat providers.
+Production epoll exports are still absent; fcntl queue status and other fd-only
+operations need integration before export. Concurrent close/reuse remains
+unproven. Evidence: verification.json android_epoll_descriptor_boundaries.
+No physical PS4, Roblox startup or gameplay proof.
+
+## Blocking stream flush outside epoll locks (previous increment)
 
 A new NDK two-thread regression fills a socket to EAGAIN, restores blocking
 mode and closes its buffered FILE. The peer must create/close an epoll queue
