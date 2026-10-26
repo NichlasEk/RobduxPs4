@@ -1,3 +1,4 @@
+#include "event_counter.h"
 #include "providers.h"
 #include "error.h"
 #include "socket_address.h"
@@ -51,24 +52,30 @@ int socket_open(int domain,int type,int protocol){
     if(rc<0){error.finish(rc);::close(fd);return -1;}forget_message_error(fd);return fd;
 }
 int bind_address(int fd,const void* p,uint32_t length){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;Address address{};socklen_t size;int e=input(p,length,address,size);if(e)return fail(e);
     return error.finish(::bind(fd,&address.base,size));
 }
 int connect_address(int fd,const void* p,uint32_t length){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;Address address{};socklen_t size;int e=input(p,length,address,size);if(e)return fail(e);
     return error.finish(::connect(fd,&address.base,size));
 }
 int name(int fd,void* p,uint32_t* length,bool peer){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;if(!length||(!p&&*length))return fail(14);Address address{};socklen_t size=sizeof(address);
     int rc=error.finish(peer?::getpeername(fd,&address.base,&size) : ::getsockname(fd,&address.base,&size));
     if(rc<0)return rc;int e=output(address,size,p,length);return e?fail(e):0;
 }
-int listen_socket(int fd,int backlog){Error error;return error.finish(::listen(fd,backlog));}
+int listen_socket(int fd,int backlog){
+    if(cordial::events::owns(fd))return fail(88);Error error;return error.finish(::listen(fd,backlog));}
 int shutdown_socket(int fd,int how){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;if(how<0||how>2)return fail(22);
     return error.finish(::shutdown(fd,how));
 }
 int accept_flags(int fd,void* address,uint32_t* length,int requested){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;if(requested&~(0x800|0x80000))return fail(22);if(address&&!length)return fail(14);
     Address native{};socklen_t size=sizeof(native);
     int accepted=error.finish(::accept(fd,address?&native.base:nullptr,address?&size:nullptr));
@@ -106,6 +113,7 @@ int option(int level,int guest,int& native_level,int& native,bool writing){
     }return 0;
 }
 int get_option(int fd,int level,int key,void* value,uint32_t* length){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;int native_level,native,e=option(level,key,native_level,native,false);if(e)return fail(e);
     if(!length||(!value&&*length))return fail(14);
     int pending=level==1&&key==4?take_message_error(fd):0;
@@ -117,6 +125,7 @@ int get_option(int fd,int level,int key,void* value,uint32_t* length){
     uint32_t copied=*length<4?*length:4;if(copied)std::memcpy(value,&data,copied);*length=copied;return 0;
 }
 int set_option(int fd,int level,int key,const void* value,uint32_t length){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;int native_level,native,e=option(level,key,native_level,native,true);if(e)return fail(e);
     if(!value)return fail(14);if(length<4)return fail(22);int data;std::memcpy(&data,value,4);
     return error.finish(::setsockopt(fd,native_level,native,&data,sizeof(data)));
@@ -132,6 +141,7 @@ int message_flags(int flags,int& native){
     return 0;
 }
 ssize_t send_packet(int fd,const void* data,size_t size,int flags,const void* to,uint32_t length){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;int native,e=message_flags(flags,native);if(e)return fail(e);
     if(size>INT_MAX)return fail(90); // Current emulator/backend length domain is signed int.
     Address address{};socklen_t n=0;
@@ -143,6 +153,7 @@ ssize_t checked_send_packet(int fd,const void* data,size_t size,size_t available
     return send_packet(fd,data,size,flags,to,length);
 }
 ssize_t receive_packet(int fd,void* data,size_t size,int flags,void* from,uint32_t* length){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;int native,e=message_flags(flags,native);if(e)return fail(e);
     if(size>INT_MAX)return fail(90);if(from&&!length)return fail(14);
     if(int pending=take_message_error(fd))return fail(pending);

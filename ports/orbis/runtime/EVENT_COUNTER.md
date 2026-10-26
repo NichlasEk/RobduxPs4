@@ -3,8 +3,9 @@
 This module is experimental and is registered only inside event_counter_probe.
 The production client still refuses eventfd. The probe installs only eventfd. Central read/write/close/fcntl now route managed
 counters through the counter API; fortified __read_chk/__write_chk share that
-path. Other descriptors retain the existing adapters. Socket-only, metadata,
-ioctl and stdio ownership handling remains a prerequisite for production export.
+path. Other descriptors retain the existing adapters. Socket-only operations now reject counters, and ioctl preserves virtual counter
+flags. Metadata and stdio ownership handling remains a prerequisite for production
+export.
 
 The counter holds values 0..UINT64_MAX-1. Normal reads return and clear its value;
 semaphore reads return one and decrement. Writes add a 64-bit value, with
@@ -76,7 +77,29 @@ the readiness byte instead of the counter value. The deliberately failed fixture
 exits before closing that final counter; its descriptor counts are not a leak
 assertion. Positive fixtures must retain matching before/after descriptor counts.
 
-This increment does not publish eventfd to the client. Backing socket metadata,
-socket-only operations, ioctl and stdio are still outstanding. It does not prove
+That increment did not publish eventfd to the client. Backing socket metadata,
+socket-only operations, ioctl and stdio were outstanding at that point. It does not prove
 async-signal safety, close/reuse races, Android looper behavior or physical PS4
 execution. Earlier foundation reports/hashes describe the earlier binaries.
+
+## Socket and ioctl ownership
+
+All exported socket descriptor operations (including sendmsg/recvmsg and batched
+messages) reject a counter with Android ENOTSOCK before reaching its backing
+socket. Ordinary descriptors still reach the existing socket providers. Fortified
+sendto retains its bounds check before reaching the guarded send path. This does
+not claim exhaustive error ordering when several arguments are invalid.
+
+Counter FIONBIO changes the virtual NONBLOCK flag and preserves APPEND, leaving
+both native socket endpoints permanently nonblocking. FIOCLEX/FIONCLEX change the
+real public descriptor flag. FIONREAD, terminal and unknown requests return ENOTTY
+without accessing a pointer or leaking readiness-byte counts. Unknown/no-argument
+requests do not fetch a variadic argument. Null FIONBIO returns EFAULT.
+
+The same ownership fixture passes on native Linux eventfd as a reference. The NDK
+fixture verifies rejected socket calls, counter values/readiness after rejection,
+flags and continued I/O. A control replacing only getsockopt with raw native
+getsockopt fails at line 103: it exposes the backing socket type. Native errno is
+preserved. Positive host/native descriptor counts must match before/after.
+Close/reuse races remain unverified, including the ownership lookup boundary.
+Metadata, stdio, Android looper and resource-exhaustion validation remain open.

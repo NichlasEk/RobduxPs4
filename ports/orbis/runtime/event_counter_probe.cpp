@@ -7,6 +7,7 @@
 #include <cstdarg>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/socket.h>
 extern "C" int cordial_native_network_ready();
 namespace {
 int (*real_event)(unsigned,int);
@@ -25,6 +26,7 @@ int main(int argc,char** argv){
     if(std::getenv("CORDIAL_EVENT_IGNORE_SEMAPHORE"))events["eventfd"]=reinterpret_cast<void*>(&wrong_semaphore);
     for(const auto& item:events)symbols[item.first]=item.second;
     if(std::getenv("CORDIAL_EVENT_RAW_CHECKED_READ"))symbols["__read_chk"]=reinterpret_cast<void*>(&raw_checked_read);
+    if(std::getenv("CORDIAL_EVENT_RAW_SOCKET_OPTION"))symbols["getsockopt"]=reinterpret_cast<void*>(&::getsockopt);
     linker::load_library("libc.so",symbols);void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_event_counter_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL event counter load %s\n",linker::dlerror());return 2;}
     auto test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_event_counter_test"));auto* cases=static_cast<int*>(linker::dlsym(guest,"cordial_event_counter_cases"));

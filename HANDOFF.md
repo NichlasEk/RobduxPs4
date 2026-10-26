@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Event counter central I/O (current increment)
+## Event counter socket/ioctl ownership (current increment)
+
+Counter descriptors are now rejected by socket-only operations, including
+message batches. Counter ioctl handles NONBLOCK virtually, preserves APPEND,
+changes public CLOEXEC, and rejects FIONREAD/terminal requests with ENOTTY.
+No socket transport bytes are exposed through those paths. The same ownership
+fixture passes against Linux eventfd. Raw getsockopt negative control fails at
+line 103, detecting backing socket type exposure.
+
+All 63 host tests, 20 counter repetitions and six native emulator runs pass:
+counter twice, sockets, messages, ioctl and actual-client diagnostic. Counter
+positive runs retain descriptor counts before/after. The actual client still
+refuses eventfd before constructors/JNI_OnLoad. No console deployment or physical
+PS4 proof. Exact current hashes/reports: verification.json event_counter_ownership;
+logs: build/event-ownership-*.log. Earlier reports retain their historical hashes.
+SDK/emulator unchanged; no test jobs remain running.
+
+Next: metadata/file-operation ownership and stdio cookie integration, then Android
+looper behavior, before exporting eventfd to the client. Close/reuse races,
+async-signal safety and resource-exhaustion paths remain unverified.
+
+## Event counter central I/O (previous increment)
 
 Central libc read/write/close/fcntl now handle managed counters, and fortified
 read/write aliases follow the same path. The probe only registers eventfd itself.
@@ -51,7 +72,7 @@ under event_counter_foundation in verification.json; final runs completed.
 Logs: build/event-counter-native-final.log and build/event-counter-native-repeat.log.
 SDK/emulator and all pre-existing native artifact hashes remain unchanged.
 
-Next: audit metadata,
+Next at that point: audit metadata,
 ioctl, socket-only and stdio operations to avoid exposing transport bytes or socket
 metadata; verify Android looper use and failure/close behavior. Async-signal safety,
 close/reuse races and allocation/exhaustion injection remain outstanding. See

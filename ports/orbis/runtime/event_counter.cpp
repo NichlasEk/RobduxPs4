@@ -79,6 +79,22 @@ int create(unsigned initial,int flags){
 }
 }
 namespace cordial::events {
+bool owns(int fd){Error guard;return bool(lookup(fd));}
+bool ioctl(int fd,unsigned command,void* pointer,int& result){
+    Error guard;auto state=lookup(fd);if(!state)return false;std::lock_guard<std::mutex> lock(state->mutex);
+    if(state->fd<0){result=fail(9);return true;}
+    if(command==0x5421){
+        if(!pointer){result=fail(14);return true;}
+        int value;std::memcpy(&value,pointer,sizeof(value));
+        state->status=(state->status&~0x800)|(value?0x800:0);
+        notify(*state);result=0;return true;
+    }
+    if(command==0x5450||command==0x5451){
+        result=::fcntl(fd,F_SETFD,command==0x5451?FD_CLOEXEC:0);
+        if(result<0)fail(native_error());return true;
+    }
+    result=fail(25);return true;
+}
 Symbols symbols(){return {{"eventfd",reinterpret_cast<void*>(&create)}};}
 bool read(int fd,void* output,size_t size,ssize_t& result){
     Error guard;auto state=lookup(fd);if(!state)return false;

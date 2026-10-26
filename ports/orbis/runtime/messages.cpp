@@ -1,3 +1,4 @@
+#include "event_counter.h"
 #include "providers.h"
 #include "error.h"
 #include "message_abi.h"
@@ -84,6 +85,7 @@ int vectors(const GuestMessage& message,std::vector<iovec>& native){
     return 0;
 }
 ssize_t send_message(int fd,const GuestMessage* message,int options){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;if(!message)return fail(14);int native_flags,invalid=flags(options,native_flags);if(invalid)return fail(invalid);
     // Local pairs do not imply SCM_RIGHTS/credential support. Never forward
     // Android control records as arbitrary BSD ancillary layouts.
@@ -104,6 +106,7 @@ ssize_t send_message(int fd,const GuestMessage* message,int options){
     }catch(const std::bad_alloc&){return fail(12);}
 }
 ssize_t receive_message(int fd,GuestMessage* message,int options){
+    if(cordial::events::owns(fd))return fail(88);
     Error error;int pending=take_message_error(fd);if(pending)return fail(pending);if(!message)return fail(14);int native_flags,invalid=flags(options,native_flags);if(invalid)return fail(invalid);
     if(message->control_size&&!message->control)return fail(14);
     if(message->control_size>65536)return fail(105);
@@ -164,7 +167,7 @@ bool monotonic(int64_t& value){
     if(stamp.tv_sec<0||stamp.tv_sec>(INT64_MAX-stamp.tv_nsec)/1000000000){errno=EOVERFLOW;return false;}
     value=stamp.tv_sec*1000000000+stamp.tv_nsec;return true;
 }
-int validate_socket(int fd){int type=0;socklen_t length=sizeof(type);return ::getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&length);}
+int validate_socket(int fd){if(cordial::events::owns(fd)){errno=ENOTSOCK;return -1;}int type=0;socklen_t length=sizeof(type);return ::getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&length);}
 int send_messages(int fd,GuestMultiMessage* messages,unsigned count,int options){
     Error error;int saved=*cordial_guest_errno();
     if(validate_socket(fd))return native_failure();
