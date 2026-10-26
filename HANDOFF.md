@@ -13,7 +13,49 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Fortified block I/O (latest increment)
+## Thread IDs, identity syscall dispatch and priority boundary (latest increment)
+
+gettid now uses native scePthreadGetthreadid. Android x86-64 syscall numbers
+39/102/107/110/186 dispatch to getpid/getuid/geteuid/getppid/gettid; other numbers,
+including futex, return Android ENOSYS without reading arguments or memory.
+Four live worker IDs are independently checked against native IDs and each other.
+The emulator IDs are its guest-thread identities, not Linux host TIDs.
+
+Orbis setpriority/getpriority return explicit ENOTSUP (invalid selectors EINVAL).
+They DO NOT implement nice changes. BSD process scope versus Linux task scope
+is a compatibility concern; physical Orbis scope is INFERRED and not tested.
+The SDK libkernel.so does export both symbols even though libc.a does not define
+them. The emulator's pthread priority setters only update metadata and lack
+_thr_setscheduler. Do not use their success as proof of real scheduling.
+Linux-host priority changes and native readback are tested on worker threads;
+main-thread nice remains unchanged. Host injections distinguish legitimate -1
+nice from ESRCH. PID-substitution and no-op-nice controls both fail.
+Verification: 43 host tests, 20 process-control repeats, 22 affected/new native
+emulator probes and one identical-artifact repeat; 12 earlier reports retained
+for byte-identical executables/guest libraries. Cargo release and 1885 Rust
+tests pass (38 ignored). See ports/orbis/runtime/PROCESS_CONTROL.md and
+verification.json `process_control`.
+
+Client relocation now refuses sem_init (also imports sem_destroy/wait/post).
+Next implement real unnamed semaphores with Android/native storage separation.
+SDK semaphore.h has a 32-byte musl-style sem_t, but its wrappers actually call
+ksem_init/destroy/getvalue/post/timedwait/trywait; sem_init passes the output
+address and value. These ksem symbols are exported by libkernel.so. The pinned
+emulator lists their NIDs in aerolib but has no HLE implementations yet. Its
+existing POSIX sem_* backend uses an unrelated PthreadSem** ABI. Do not confuse
+those pointer handles with kernel ksem IDs, or apply SDK sem_t to Android storage.
+Local object audit files: build/audit-sem_init.lo, audit-sem_timedwait.lo,
+audit-sem_post.lo and audit-sem_destroy.lo. The latter two forward their pointer
+argument unchanged, while public FreeBSD 9 ksem signatures take an intptr_t ID;
+do not assume this proves the actual Orbis libkernel wrapper ABI. Public BSD
+references are build/freebsd9-_semaphore.h and freebsd9-uipc_sem.c. A more direct
+alternative is the SDK's fully typed sceKernelCreateSema/WaitSema/SignalSema/
+PollSema/DeleteSema family, already implemented in the emulator. Audit that
+backend first instead of adding a speculative ksem ABI mapping.
+Physical priority changes, futex, client startup/JNI_OnLoad and gameplay remain
+unverified. No physical PS4 execution has been demonstrated.
+
+## Fortified block I/O (previous increment)
 
 __fread_chk/__fwrite_chk now enforce compiler-known capacities and reuse the
 opaque FILE adapter. Non-overflowing requests above capacity abort. Plain and
@@ -31,14 +73,9 @@ and 1885 passing Rust tests (38 ignored). Earlier native reports are retained
 only for byte-identical executables and guest libraries. See
 ports/orbis/runtime/BLOCK_IO.md and verification.json `fortified_block_io`.
 
-The client now refuses setpriority before constructors. The actual client also
-imports getpriority, sched_getparam/getscheduler/setscheduler, priority min/max,
-sched_getcpu and pthread scheduling functions. The installed SDK declares
-setpriority/getpriority but libc.a defines neither. scePthreadGetprio/Setprio are
-available, while several schedparam declarations are incomplete/void. Audit
-actual Orbis process/thread priority semantics before choosing a mapping; do not
-pretend Linux nice values and Orbis native priorities are interchangeable.
-No client startup, JNI_OnLoad, login/gameplay or physical PS4 execution yet.
+At this previous increment the client refused setpriority. The current identity
+and explicit-priority-boundary providers advance relocation to sem_init;
+actual Orbis nice support remains unimplemented.
 
 ## Scheduler yield and Android PRNG (previous increment)
 
@@ -1444,8 +1481,8 @@ Artifact/dependency hashes: [ports/orbis/verification.json](ports/orbis/verifica
 
 ## Next work
 
-1. Audit and implement the scheduling/priority surface, starting with the
-   observed setpriority import. Keep unsupported native operations explicit. Guest detached
+1. Implement unnamed semaphores using an audited real backend. Keep Linux-task
+   nice and unimplemented syscalls explicit; they are not completed by exports. Guest detached
    threads now have NDK/native-state tests; arbitrary concurrent DSO unload
    and physical thread reclamation remain unverified.
 2. Extend the shared pthread/libm tables into full libc/libm/Android providers.

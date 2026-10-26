@@ -1,0 +1,68 @@
+#include "providers.h"
+#include "error.h"
+#include <cerrno>
+#include <cstdint>
+#include <unistd.h>
+#include <sys/resource.h>
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#endif
+extern "C" int* cordial_guest_errno();
+namespace {
+struct Error {int saved=errno;Error(){errno=0;}~Error(){errno=saved;}};
+int fail(int error){*cordial_guest_errno()=error;return -1;}
+int guest_gettid(){
+    Error saved;
+#ifdef CORDIAL_ORBIS
+    return scePthreadGetthreadid();
+#else
+    return ::gettid();
+#endif
+}
+int guest_setpriority(int which,uint32_t who,int priority){
+    Error saved;if(which<0||which>2)return fail(22);
+#ifdef CORDIAL_ORBIS
+    // Android PRIO_PROCESS targets a Linux task/TID. BSD setpriority targets
+    // a process. Orbis scope is INFERRED from BSD, not hardware-verified;
+    // a matching native per-thread backend has not been established.
+    // Do not substitute unrelated FIFO priorities or emulator metadata writes.
+    (void)who;(void)priority;return fail(95);
+#else
+    int result=::setpriority(which,who,priority);
+    if(result)return fail(cordial::guest_error(errno?errno:EIO,false));
+    return result;
+#endif
+}
+int guest_getpriority(int which,uint32_t who){
+    Error saved;if(which<0||which>2)return fail(22);
+#ifdef CORDIAL_ORBIS
+    (void)who;return fail(95);
+#else
+    int result=::getpriority(which,who);
+    // -1 is also a valid priority: errno, not the result alone, signals failure.
+    if(errno)return fail(cordial::guest_error(errno,false));
+    return result;
+#endif
+}
+long guest_syscall(long number,...){
+    Error saved;
+    // Linux x86-64 syscall numbers. Never forward them into the Orbis syscall
+    // namespace, and never read nonexistent varargs for an unsupported number.
+    switch(number){
+    case 39:return ::getpid();
+    case 102:return ::getuid();
+    case 107:return ::geteuid();
+    case 110:return ::getppid();
+    case 186:return guest_gettid();
+    default:return fail(38);
+    }
+}
+}
+namespace cordial {
+Symbols process_control_symbols(){return {
+    {"gettid",reinterpret_cast<void*>(&guest_gettid)},
+    {"setpriority",reinterpret_cast<void*>(&guest_setpriority)},
+    {"getpriority",reinterpret_cast<void*>(&guest_getpriority)},
+    {"syscall",reinterpret_cast<void*>(&guest_syscall)}
+};}
+}

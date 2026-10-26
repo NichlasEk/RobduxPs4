@@ -117,7 +117,8 @@ remain unimplemented. Base-provider name inventory (without stdio/native graphic
 is now 136 matched / 440 missing. No client constructors have run.
 
 Current relocation checkpoint (2026-10-26): the native diagnostic refuses
-setpriority after fortified block I/O and stream-overflow handling were added.
+sem_init after native thread IDs, identity syscalls and explicit nice failures
+were added; actual Orbis priority changes remain unsupported.
 The client has not run constructors or JNI_OnLoad. See HANDOFF.md and
 verification.json for the current test reports; numerical inventories above
 record earlier milestones, not current coverage.

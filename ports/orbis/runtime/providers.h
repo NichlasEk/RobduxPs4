@@ -8,6 +8,7 @@ Symbols libc_symbols();
 Symbols number_symbols();
 Symbols clock_symbols();
 Symbols scheduler_symbols();
+Symbols process_control_symbols();
 Symbols random_symbols();
 Symbols error_string_symbols();
 Symbols calendar_symbols();

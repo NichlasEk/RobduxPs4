@@ -608,7 +608,7 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at setpriority before constructors, after the
+now stops at sem_init before constructors, after the
 [formatted-output](runtime/FORMATTED.md), [removal](runtime/REMOVE.md) and
 [numeric](runtime/NUMBERS.md) adapters; this is not a client start.
 
@@ -681,4 +681,9 @@ TLS destructor fixture and the requirement to retain code while it is executing.
 Native scheduler yield and the Android-compatible default BSD PRNG are covered
 by [SCHEDULER.md](runtime/SCHEDULER.md) and [RANDOM.md](runtime/RANDOM.md).
 Fortified stdio is covered in [BLOCK_IO.md](runtime/BLOCK_IO.md); the client
-now reaches priority imports and still has not started.
+now reaches semaphore imports and still has not started.
+
+[PROCESS_CONTROL.md](runtime/PROCESS_CONTROL.md) covers native TIDs, five
+identity syscall routes and the explicit unsupported Orbis nice/futex boundary.
+The presence of setpriority/getpriority exports does not mean priority changes
+are implemented on PS4.
