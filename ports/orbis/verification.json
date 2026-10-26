@@ -67,7 +67,7 @@
       "bytes": 3792
     },
     "build/orbis-loader/linker/mutex_probe/eboot.bin": {
-      "sha256": "f2dc2e3d4090e787d330742e754867b23a4c712bae6e47405b42df1173f00e14",
+      "sha256": "90a0c7aad82eac39bde15a31f9abca5a7c446acd5f23accd9bfaf5a89b1d7e2a",
       "bytes": 2342336
     },
     "build/orbis-loader/linker/libcordial_mutex_guest.so": {
@@ -75,12 +75,12 @@
       "bytes": 67064
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "15f6825b8181aec714fd76abad1be6faf935ba03a388f9fd8f1cc78a894c7f6e",
+      "sha256": "ee41b35aa4d6636039ae455026a23a4c3d71acc911b1d04620f22c03cde920a8",
       "bytes": 34710560
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
-      "sha256": "4a5b0ca4bc804adc5217db6068fbe4f347f81661356d4fa000aef230ba6d3310",
-      "bytes": 2535584
+      "sha256": "97f1cae51ad667020550bfc280541228e5cfe52f64d12c1844211c7b81b52519",
+      "bytes": 2552000
     },
     "build/orbis-loader/linker/libcordial_android_guest.so": {
       "sha256": "323408071ef0510e0324b08ad9d3f513a7b23f667b08c5ab9caf7b3cbfe2e6e9",
@@ -91,7 +91,7 @@
       "bytes": 883
     },
     "build/orbis-loader/linker/log_probe/eboot.bin": {
-      "sha256": "839004fdf177ccd9baaee7542a870bc568d210ad991f28e466abc957869a70ab",
+      "sha256": "dec1d70f87d345201e989d83210325a5b3b72aa40b61cdaca50bb941b5146d64",
       "bytes": 2325904
     },
     "build/orbis-loader/linker/libcordial_log_guest.so": {
@@ -99,7 +99,7 @@
       "bytes": 5048
     },
     "build/orbis-loader/linker/dl_probe/eboot.bin": {
-      "sha256": "7dd869c84e24be927a99b5ba45a19a8084f49a366201d3224d7e80da1ac2dc58",
+      "sha256": "bbbf37c6add85a308c0b6db27fcff61748b4545a22edc2eb03b21ecef76d4130",
       "bytes": 2325712
     },
     "build/orbis-loader/linker/libcordial_dl_guest.so": {
@@ -123,7 +123,7 @@
       "bytes": 3640
     },
     "build/orbis-loader/linker/media_probe/eboot.bin": {
-      "sha256": "7e584e8f6ada07d0570101676e05a2338bb43af690395eb909ec3102ed39b59b",
+      "sha256": "e55d2f69f7098972f18550a817271040c1fd026758f8e35ffe03de71e080be8e",
       "bytes": 2342400
     },
     "build/orbis-loader/linker/libcordial_media_guest.so": {
@@ -151,7 +151,7 @@
       "bytes": 17088
     },
     "build/orbis-loader/linker/stdio_probe/eboot.bin": {
-      "sha256": "d16e3a29a04801444c88db038d2995426fcac919243aa2646b686c174d0ae3d4",
+      "sha256": "c7374181e6380fc825b813d61871d48c229c586fe9bb65c332fe6c460f8dbfd6",
       "bytes": 2342800
     },
     "build/orbis-loader/linker/libcordial_stdio_guest.so": {
@@ -159,7 +159,7 @@
       "bytes": 8560
     },
     "build/orbis-loader/codec/codec_probe/eboot.bin": {
-      "sha256": "23934be64f225364a250e6cc936bb4f420f9c2b4a6ba83066d0a2fc44ae52288",
+      "sha256": "ffb5667f4be8715121bb726772b245f8b9f4a7610a4b38ab30d9846d8bbcbe78",
       "bytes": 16628352
     },
     "build/orbis-loader/codec/codec_backend_probe/eboot.bin": {
@@ -195,7 +195,7 @@
       "bytes": 86928
     },
     "build/orbis-loader/linker/jump_probe/eboot.bin": {
-      "sha256": "cf2fdb153a25963d56442110d28df51c0f1041be174547cc73825a4d9eb4a996",
+      "sha256": "1d5836d109a157f576a42eaa1455a7f5b598e57a0b587978b73c32eeb57a6752",
       "bytes": 2325568
     },
     "build/orbis-loader/linker/libcordial_jump_guest.so": {
@@ -215,7 +215,7 @@
       "bytes": 13888
     },
     "build/orbis-loader/linker/descriptors_probe/eboot.bin": {
-      "sha256": "80afb75074063fac60e5e9ea0fe4cbdf82471158823cdd51562d5627e7987cc6",
+      "sha256": "81ffe4f41a4410dd391816a4c9b03711614e776a5320fac7badcfc94b959b09a",
       "bytes": 2526096
     },
     "build/orbis-loader/linker/libcordial_descriptors_guest.so": {
@@ -223,7 +223,7 @@
       "bytes": 38672
     },
     "build/orbis-loader/linker/finalizers_probe/eboot.bin": {
-      "sha256": "d739c650bdb92b115bdbc3899affe14ca8c681f777011fa56e69681a74b3ce64",
+      "sha256": "02bf5e26245c398ac0b47ac6f17fd02836c30362338852cac991ece49c1a77f1",
       "bytes": 2342032
     },
     "build/orbis-loader/linker/libcordial_finalizers_a.so": {
@@ -235,7 +235,7 @@
       "bytes": 12688
     },
     "build/orbis-loader/linker/looper_probe/eboot.bin": {
-      "sha256": "68e9a7dd740f2391dcb19ad322696e6705012b7d92c46e8f837ac2b9f133abe6",
+      "sha256": "26ba99d1a90be1abf956f3b316e466ef3dc1a4ff5b27d8865addb00cf1a401da",
       "bytes": 2552064
     },
     "build/orbis-loader/linker/looper_backend_probe/eboot.bin": {
@@ -247,7 +247,7 @@
       "bytes": 8336
     },
     "build/orbis-loader/linker/window_probe/eboot.bin": {
-      "sha256": "04716b1cd7f70ee4572c8e53489b9fad1e28e5a3f0bcf58e8493c93336bce8dd",
+      "sha256": "09958888b7276dcd891e05f5978c002b2ff5635e4cdc04d0daa8d61714ee7ea4",
       "bytes": 20843280
     },
     "build/orbis-loader/linker/libcordial_window_guest.so": {
@@ -255,7 +255,7 @@
       "bytes": 8288
     },
     "build/orbis-loader/linker/format_probe/eboot.bin": {
-      "sha256": "61fb4ec9a48bb437e48c26c54ea4c02e86c8680f1614378466a39613a7c0b04c",
+      "sha256": "f1a650b5ff31dfca3f8eefc45bff59b7f7941c89fc5b722376faaf40fa6dfaff",
       "bytes": 2342800
     },
     "build/orbis-loader/linker/libcordial_format_guest.so": {
@@ -267,7 +267,7 @@
       "bytes": 14216
     },
     "build/orbis-loader/linker/numbers_probe/eboot.bin": {
-      "sha256": "d1eff1fd1c0a5b1ca429a9fe41b4501ef5daf9cfe42f1d439b0fa13ea8c80c37",
+      "sha256": "e3823356acc4c03f593750b35d8c65836a19b06539a3c799c06fcfdd1664d880",
       "bytes": 2325584
     },
     "build/orbis-loader/linker/libcordial_numbers_guest.so": {
@@ -275,7 +275,7 @@
       "bytes": 10232
     },
     "build/orbis-loader/linker/clocks_probe/eboot.bin": {
-      "sha256": "4970cbd2e149d927b72ad5193a86404fcfa48d1148adb5cb7e4f0c876ace460a",
+      "sha256": "18662270c7ca7470d5f7de71f19d783599dda1b5cfac67f3947b6763bcbc5a77",
       "bytes": 2325712
     },
     "build/orbis-loader/linker/libcordial_clocks_guest.so": {
@@ -283,7 +283,7 @@
       "bytes": 10352
     },
     "build/orbis-loader/linker/error_strings_probe/eboot.bin": {
-      "sha256": "aa1fac40765a74b20f4e58356cad3d32248c90d8c805d6d539e63b677805d4f9",
+      "sha256": "0e8531c6065a945724da09ab76c46d506797a6615f62242fa26ae63807112fb9",
       "bytes": 2309184
     },
     "build/orbis-loader/linker/libcordial_error_strings_guest.so": {
@@ -291,7 +291,7 @@
       "bytes": 8688
     },
     "build/orbis-loader/linker/detach_probe/eboot.bin": {
-      "sha256": "15ff50241672ccfb71f77f95154758803b377b018c7a3bbb1189619360346600",
+      "sha256": "585e295d2a6e5b77159faee21fb46249344d3a72ef1f290b00eb280bbd9c285c",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_detach_guest.so": {
@@ -299,7 +299,7 @@
       "bytes": 7784
     },
     "build/orbis-loader/linker/scheduler_probe/eboot.bin": {
-      "sha256": "7aa3dc4c58b92d2bf87f8cdc7437e29e0b040f03f3b8f85e7ad53494386d94ff",
+      "sha256": "70815392904725ca6b7a2043de26d24c9447f279ff4c140ec0f5b60d7bd9211f",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_scheduler_guest.so": {
@@ -307,7 +307,7 @@
       "bytes": 3936
     },
     "build/orbis-loader/linker/random_probe/eboot.bin": {
-      "sha256": "5f13f8bae061d2bd3da87169dbdc0ecfce527a613bd46b515a6aae1346c4c427",
+      "sha256": "13815c6cf4504117e5355a8239519a962726dfe6457cb2748cdd1d06b9083500",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_random_guest.so": {
@@ -315,7 +315,7 @@
       "bytes": 10168
     },
     "build/orbis-loader/linker/block_io_probe/eboot.bin": {
-      "sha256": "fd0580afdae6538df18f402ca99ed21c523497a4508673187a8c19c22a3c56dc",
+      "sha256": "db1aa45ef6ca142119a57a671bc52304994d179ae4d1c3b5da9eb9607917f605",
       "bytes": 2342800
     },
     "build/orbis-loader/linker/libcordial_block_io_guest.so": {
@@ -323,15 +323,15 @@
       "bytes": 6872
     },
     "build/orbis-loader/linker/process_control_probe/eboot.bin": {
-      "sha256": "52cf89ed3cd10a7e99d435eb83e771f4b6960180ba8fa333b7e4a11303870032",
-      "bytes": 2309184
+      "sha256": "f7bed45df487e1ae16afe9aac126367d65770ab5dc3fcf64719ab48a0762f9a3",
+      "bytes": 2325600
     },
     "build/orbis-loader/linker/libcordial_process_control_guest.so": {
-      "sha256": "8924318b075d7411ed6c814e94c57ff4a1c6ed827861d6553cc3550aa4acd7ea",
-      "bytes": 6800
+      "sha256": "624ca6003007595c01dc059ececa7a32a017f9c1ce7e555383af33e2479f1ed8",
+      "bytes": 9224
     },
     "build/orbis-loader/linker/semaphores_probe/eboot.bin": {
-      "sha256": "7e7019cad39fe9a31cb338cfb404a22e96e1df568ba9bf431bef13b088e4aa5e",
+      "sha256": "91e7dd293c65e8935c7b5f69d23c2782e7b2d70ab6041c265a572ec5f7ec75e2",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_semaphores_guest.so": {
@@ -339,7 +339,7 @@
       "bytes": 7040
     },
     "build/orbis-loader/linker/wide_memory_probe/eboot.bin": {
-      "sha256": "a2b5c970194be7991a81189d5d300f263608adb4be9a27b9eba65032a6887714",
+      "sha256": "7fc1da01b0e835bebb77864acae8ac071d52757543580f7b773a8d00b38fd68e",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_wide_memory_guest.so": {
@@ -351,7 +351,7 @@
       "bytes": 120816
     },
     "build/orbis-loader/linker/resolver_probe/eboot.bin": {
-      "sha256": "a130562bbbe316d500029f50f30fe9b20980c8341b2505007711258afa367453",
+      "sha256": "e2c22bfdb474f01fd9cdb36a375ec6ef9490fcc89f6bb02aa904a83e6c6b5d65",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_resolver_guest.so": {
@@ -359,15 +359,15 @@
       "bytes": 6056
     },
     "build/orbis-loader/linker/sockets_probe/eboot.bin": {
-      "sha256": "9e8d52400b0636f5aa76abeda32f997962444c0fe7f64990b0c736b0079ecb02",
-      "bytes": 2309168
+      "sha256": "79c4626610c45f01cec8bfd602055c590a9ab1b41cf0afab2c54518cbfd70c70",
+      "bytes": 2325584
     },
     "build/orbis-loader/linker/libcordial_sockets_guest.so": {
       "sha256": "bc4a262b8bce0572450d6ceeb5445ed8a0b5e2a59bd38c8c51b3ea5326e87b57",
       "bytes": 17008
     },
     "build/orbis-loader/linker/ioctl_probe/eboot.bin": {
-      "sha256": "7439f12f28087f0548628e435775d1ae786841686dd7ab4c4f6c2a3e4a280721",
+      "sha256": "716b405c9ee7aca5233655f28ec61618327df2ce3baf84c58ec269c98229a22b",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_ioctl_guest.so": {
@@ -375,7 +375,7 @@
       "bytes": 6728
     },
     "build/orbis-loader/linker/poll_probe/eboot.bin": {
-      "sha256": "af400062fc96207c7ae313cfac51908cf046229c45a01157e3acfd919acb0417",
+      "sha256": "08a5322394d5ab307c553a4446eeb4f979a9f8ecfde1445b0aa066e4a4b5d600",
       "bytes": 2325568
     },
     "build/orbis-loader/linker/libcordial_poll_guest.so": {
@@ -383,7 +383,7 @@
       "bytes": 16080
     },
     "build/orbis-loader/linker/addrinfo_probe/eboot.bin": {
-      "sha256": "13f239936862f5c91d63a38f62313b74ca162bef700c5d8ec6349252d5e7a06f",
+      "sha256": "088f13a985dc466f013ac08340a28a1226a7d1eb12c46c0b395f4ef95844e65e",
       "bytes": 2309168
     },
     "build/orbis-loader/linker/libcordial_addrinfo_guest.so": {
@@ -391,7 +391,7 @@
       "bytes": 11216
     },
     "build/orbis-loader/linker/directories_probe/eboot.bin": {
-      "sha256": "32b0be89abf21b950350bb63a558ec975cfb634a8874dad3a5982c7f71e960dd",
+      "sha256": "7617c4b273073359fc854fa243c7a7a7b0b061852e2e2cb417e66ca617e9e06b",
       "bytes": 2342848
     },
     "build/orbis-loader/linker/libcordial_directories_guest.so": {
@@ -399,7 +399,7 @@
       "bytes": 6744
     },
     "build/orbis-loader/linker/auxiliary_probe/eboot.bin": {
-      "sha256": "e52ec6366d01e51806e18ffd870c12dfa6f7f16245de63b2c5a40113b956424a",
+      "sha256": "7e751bbe8426dcc7e99390caf6c12eb8f29f2412ccca13ddd3154407943788db",
       "bytes": 2325616
     },
     "build/orbis-loader/linker/libcordial_auxiliary_guest.so": {
@@ -407,7 +407,7 @@
       "bytes": 5712
     },
     "build/orbis-loader/linker/messages_probe/eboot.bin": {
-      "sha256": "187293950f85915b7b56123fcdf2e39e355a229b1b17d20909c0c12049bad0ca",
+      "sha256": "ec9e934fbde4ed1c30a8b190d82042fc3e1c2762cce2fa4456c2c5942b647d31",
       "bytes": 2325584
     },
     "build/orbis-loader/linker/libcordial_messages_guest.so": {
@@ -415,7 +415,7 @@
       "bytes": 16640
     },
     "build/orbis-loader/linker/scan_probe/eboot.bin": {
-      "sha256": "a70134afbe201cd97854dd2b9204a43f44c54465fe414c7aa7195a4d17125579",
+      "sha256": "22a1958c80d8637b75d95e73f8cc9bfdf7c35e02418e0678eb6b8a8669379ff7",
       "bytes": 2342800
     },
     "build/orbis-loader/linker/libcordial_scan_guest.so": {
@@ -435,15 +435,15 @@
       "bytes": 86544
     },
     "build/orbis-loader/linker/signals_probe/eboot.bin": {
-      "sha256": "f3919c10c1b2b1d2915465de1ef14756899ee4b5f7490bc053bde5108bbc903d",
-      "bytes": 2325744
+      "sha256": "665a50d8f7b8f44484ed336555ecf2b039d4bc03b97454056f6042eb35e6b2f8",
+      "bytes": 2342160
     },
     "build/orbis-loader/linker/libcordial_signals_guest.so": {
       "sha256": "7f29171a09bbbd019c99eb6904ad6ce334c3542ecf4c7ad94198c798f353ce6c",
       "bytes": 15936
     },
     "build/orbis-loader/linker/terminals_probe/eboot.bin": {
-      "sha256": "2d9fe391a90efe679432674274f195b4e236ea67fcd7d562f4a0d100c7ac95e5",
+      "sha256": "efc951a657d760e75f3cad575e07b6160df3b32613b8167e1ee807444c030e58",
       "bytes": 2325584
     },
     "build/orbis-loader/linker/libcordial_terminals_guest.so": {
@@ -451,7 +451,7 @@
       "bytes": 6864
     },
     "build/orbis-loader/linker/socketpairs_probe/eboot.bin": {
-      "sha256": "db7c62c4820926a172495abeb8bd2144eaee6fa43fd33e61fb0525c5d1163677",
+      "sha256": "98b92f6b6e3277024ebf88f83914cec007ff51339bccff42322a92ab695a1e68",
       "bytes": 2325584
     },
     "build/orbis-loader/linker/libcordial_socketpairs_guest.so": {
@@ -459,7 +459,7 @@
       "bytes": 10488
     },
     "build/orbis-loader/linker/inet_probe/eboot.bin": {
-      "sha256": "959ad951cdcf93cca7018058c3bd81a9e7ca5c23470b52b8223f0de1c7401920",
+      "sha256": "02d6e277094d14d6e7cd0390787fd95287a78dda3e7ce6beb93041613a444734",
       "bytes": 2325568
     },
     "build/orbis-loader/linker/libcordial_inet_guest.so": {
@@ -467,7 +467,7 @@
       "bytes": 6768
     },
     "build/orbis-loader/linker/file_times_probe/eboot.bin": {
-      "sha256": "b54110bf4e12946098ac4833cc4b832f46c26b464302bd0a76f046144e07de13",
+      "sha256": "1b2c87340b79bbabb76f5c6aa1d8c444a7a055ec6869fcbc7978bee400cac23d",
       "bytes": 2325584
     },
     "build/orbis-loader/linker/libcordial_file_times_guest.so": {
@@ -475,7 +475,7 @@
       "bytes": 7768
     },
     "build/orbis-loader/linker/event_counter_probe/eboot.bin": {
-      "sha256": "3d63bd65c982fe5300f09cad77fcaa849a96b2aeea39a3771bde2f6ba614af85",
+      "sha256": "563f9521096e78b22561643003745fcd3152103678746fd85a65fbcc57059652",
       "bytes": 2569280
     },
     "build/orbis-loader/linker/libcordial_event_counter_guest.so": {
@@ -483,7 +483,7 @@
       "bytes": 18784
     },
     "build/orbis-loader/linker/realpath_probe/eboot.bin": {
-      "sha256": "4918eaf34ea86a1edb0b5747240ede9a0cea54d115244281993a6f61bbf5f0f2",
+      "sha256": "5764aa089e50cbf7f06d06becbd7eadb3cb83d30ad6954d7c0e86afc5d447c93",
       "bytes": 2325584
     },
     "build/orbis-loader/linker/libcordial_realpath_guest.so": {
@@ -766,13 +766,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-u53mbwso/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-3uji2iqz/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-npmdeyc7/results.json",
-    "expected_missing_symbol": "prctl"
+    "previous_report": "build/orbis-loader/emulator-runs/run-u53mbwso/results.json",
+    "expected_missing_symbol": "pthread_getschedparam"
   },
   "android_checks": {
     "exports": 15,
@@ -1076,7 +1076,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-u53mbwso/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-3uji2iqz/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-i6n92dok/results.json",
@@ -1084,7 +1084,7 @@
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
     "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
     "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-iacclkzj/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-ntd4220z/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
@@ -1113,7 +1113,7 @@
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
     "scheduler_probe": "build/orbis-loader/emulator-runs/run-sb4l4f8b/results.json",
     "random_probe": "build/orbis-loader/emulator-runs/run-ll0mv1_o/results.json",
-    "process_control_probe": "build/orbis-loader/emulator-runs/run-abdudhei/results.json",
+    "process_control_probe": "build/orbis-loader/emulator-runs/run-4gsmxjsk/results.json",
     "semaphores_probe": "build/orbis-loader/emulator-runs/run-efv9oimu/results.json",
     "wide_memory_probe": "build/orbis-loader/emulator-runs/run-m246cav5/results.json",
     "dns_backend_probe": "build/orbis-loader/emulator-runs/run-utdkdsi3/results.json",
@@ -5601,7 +5601,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_thread_masks",
+  "current_increment": "native_prctl",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -6659,5 +6659,73 @@
     "unsupported_signals": "Realtime/reserved and excluded common signals return ENOTSUP",
     "physical_ps4_tested": false,
     "client_missing_symbol": "prctl"
+  },
+  "native_prctl": {
+    "reports": {
+      "process_control_probe": "build/orbis-loader/emulator-runs/run-4gsmxjsk/results.json",
+      "process_control_probe-repeat": "build/orbis-loader/emulator-runs/run-j5de8tc5/results.json",
+      "mutex_probe": "build/orbis-loader/emulator-runs/run-ntd4220z/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-3uji2iqz/results.json",
+      "client_probe-repeat": "build/orbis-loader/emulator-runs/run-cz1dt18p/results.json"
+    },
+    "host_tests": 64,
+    "host_repetitions": 20,
+    "host_logs": [
+      "build/prctl-host-tests.log",
+      "build/prctl-host-repeat.log",
+      "build/prctl-host-positive.log",
+      "build/prctl-host-negative.log"
+    ],
+    "negative_control": "No-op prctl fails at guest line 24",
+    "emulator_sha256": "2f969c99f48fc0d4da692796be2abfdce3a6f38b66ab7072445dd4436186090e",
+    "patch_sha256": "5756026596ea8f3d537ac0cf811a798fd1c4a204d471bb4225c9da41a8e8528d",
+    "runner_sha256": "c0b03cba78927058141ace9751175fd40754406705c2cf631b5cd984b552adf9",
+    "rebuilt_artifacts": [
+      "build/orbis-loader/linker/mutex_probe/eboot.bin",
+      "build/orbis-loader/linker/client_probe/eboot.bin",
+      "build/orbis-loader/linker/android_probe/eboot.bin",
+      "build/orbis-loader/linker/log_probe/eboot.bin",
+      "build/orbis-loader/linker/dl_probe/eboot.bin",
+      "build/orbis-loader/linker/media_probe/eboot.bin",
+      "build/orbis-loader/linker/stdio_probe/eboot.bin",
+      "build/orbis-loader/codec/codec_probe/eboot.bin",
+      "build/orbis-loader/linker/jump_probe/eboot.bin",
+      "build/orbis-loader/linker/descriptors_probe/eboot.bin",
+      "build/orbis-loader/linker/finalizers_probe/eboot.bin",
+      "build/orbis-loader/linker/looper_probe/eboot.bin",
+      "build/orbis-loader/linker/window_probe/eboot.bin",
+      "build/orbis-loader/linker/format_probe/eboot.bin",
+      "build/orbis-loader/linker/numbers_probe/eboot.bin",
+      "build/orbis-loader/linker/clocks_probe/eboot.bin",
+      "build/orbis-loader/linker/error_strings_probe/eboot.bin",
+      "build/orbis-loader/linker/detach_probe/eboot.bin",
+      "build/orbis-loader/linker/scheduler_probe/eboot.bin",
+      "build/orbis-loader/linker/random_probe/eboot.bin",
+      "build/orbis-loader/linker/block_io_probe/eboot.bin",
+      "build/orbis-loader/linker/process_control_probe/eboot.bin",
+      "build/orbis-loader/linker/libcordial_process_control_guest.so",
+      "build/orbis-loader/linker/semaphores_probe/eboot.bin",
+      "build/orbis-loader/linker/wide_memory_probe/eboot.bin",
+      "build/orbis-loader/linker/resolver_probe/eboot.bin",
+      "build/orbis-loader/linker/sockets_probe/eboot.bin",
+      "build/orbis-loader/linker/ioctl_probe/eboot.bin",
+      "build/orbis-loader/linker/poll_probe/eboot.bin",
+      "build/orbis-loader/linker/addrinfo_probe/eboot.bin",
+      "build/orbis-loader/linker/directories_probe/eboot.bin",
+      "build/orbis-loader/linker/auxiliary_probe/eboot.bin",
+      "build/orbis-loader/linker/messages_probe/eboot.bin",
+      "build/orbis-loader/linker/scan_probe/eboot.bin",
+      "build/orbis-loader/linker/signals_probe/eboot.bin",
+      "build/orbis-loader/linker/terminals_probe/eboot.bin",
+      "build/orbis-loader/linker/socketpairs_probe/eboot.bin",
+      "build/orbis-loader/linker/inet_probe/eboot.bin",
+      "build/orbis-loader/linker/file_times_probe/eboot.bin",
+      "build/orbis-loader/linker/event_counter_probe/eboot.bin",
+      "build/orbis-loader/linker/realpath_probe/eboot.bin"
+    ],
+    "artifact_note": "Current hashes refreshed; earlier reports describe historical binaries. Only listed native reports rerun.",
+    "unsupported_options": "All options except SET_NAME/GET_NAME return EINVAL",
+    "physical_ps4_tested": false,
+    "client_missing_symbol": "pthread_getschedparam"
   }
 }

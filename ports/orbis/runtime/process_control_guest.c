@@ -7,13 +7,34 @@
 #include <errno.h>
 #include <stdint.h>
 #include <limits.h>
+#include <sys/prctl.h>
+#include <string.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 extern int cordial_probe_native_tid(void) __attribute__((weak));
 extern int cordial_probe_native_nice(void) __attribute__((weak));
 static int native_orbis;
+static int name_test(void){
+    char original[16],native[16];CHECK(!prctl(PR_GET_NAME,original));
+    struct {uint64_t before;char name[16];uint64_t after;} out={123,{0},456};
+    const char* names[]={"short","12345678901234567890",""};
+    for(int i=0;i<3;i++){
+        errno=77;CHECK(!prctl(PR_SET_NAME,names[i])&&errno==77);
+        memset(out.name,0x5a,16);CHECK(!prctl(PR_GET_NAME,out.name)&&errno==77);
+        char expected[16]={0};memcpy(expected,names[i],strnlen(names[i],15));
+        CHECK(!memcmp(out.name,expected,16)&&out.before==123&&out.after==456);
+        CHECK(!pthread_getname_np(pthread_self(),native,16)&&!strcmp(native,expected));
+    }
+    errno=77;CHECK(prctl(PR_SET_NAME,(void*)0)==-1&&errno==EFAULT);
+    CHECK(prctl(PR_GET_NAME,(void*)0)==-1&&errno==EFAULT);
+    CHECK(prctl(-1)==-1&&errno==EINVAL);CHECK(prctl(PR_SET_DUMPABLE)==-1&&errno==EINVAL);
+    CHECK(!prctl(PR_SET_NAME,original));return 0;
+}
 static struct Worker {int tid,ready,release,error;} workers[4];
 static void* worker(void* argument){
-    struct Worker* w=argument;errno=77;w->tid=gettid();
+    struct Worker* w=argument;
+    char name[]="control0";name[7]+=(int)(w-workers);
+    char readback[16];if(prctl(PR_SET_NAME,name)||prctl(PR_GET_NAME,readback)||strcmp(name,readback))w->error=6;
+    errno=77;w->tid=gettid();
     if(w->tid<=0||w->tid!=cordial_probe_native_tid()||syscall(SYS_gettid)!=w->tid||errno!=77)w->error=1;
     if(!native_orbis){
         int before=getpriority(PRIO_PROCESS,0);
@@ -28,6 +49,8 @@ static void* worker(void* argument){
     return (void*)(uintptr_t)w->error;
 }
 int cordial_process_control_test(int orbis){
+    int name_result=name_test();if(name_result)return name_result;
+    char parent_name[16],parent_after[16];CHECK(!prctl(PR_GET_NAME,parent_name));
     native_orbis=orbis;CHECK(cordial_probe_native_tid&&cordial_probe_native_nice);
     errno=77;int main_tid=gettid();CHECK(main_tid>0&&main_tid==cordial_probe_native_tid()&&syscall(SYS_gettid)==main_tid&&errno==77);
     CHECK(syscall(SYS_getpid)==getpid()&&syscall(SYS_getppid)==getppid());
@@ -47,5 +70,6 @@ int cordial_process_control_test(int orbis){
     for(int i=0;i<created;++i)__atomic_store_n(&workers[i].release,1,__ATOMIC_RELEASE);
     for(int i=0;i<created;++i){void* value=0;if(pthread_join(threads[i],&value)||value)error=4;}
     CHECK(!error);CHECK(orbis||cordial_probe_native_nice()==initial);
+    CHECK(!prctl(PR_GET_NAME,parent_after)&&!strcmp(parent_name,parent_after));
     return 0;
 }

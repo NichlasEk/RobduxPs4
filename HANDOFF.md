@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Thread signal masks (current increment)
+## prctl task names (current increment)
+
+Production prctl implements SET_NAME/GET_NAME for the calling native thread.
+Names truncate to 15 bytes; GET_NAME writes a zero-padded 16-byte result from a
+bounded native buffer. Null pointers fail EFAULT. All other options fail EINVAL
+without reading varargs or changing process state. This is not full Linux prctl
+support; dumpability/security controls and SYS_prctl dispatch remain unsupported.
+
+64 host tests, 20 process-control repetitions and five native emulator reports
+pass: process_control twice, mutex, client twice. The NDK fixture checks names,
+padding/canaries, pthread readback, errors, worker isolation and parent restoration.
+No-op control fails line 24. Linux reference confirms padding/truncation. Reports
+and exact hashes: verification.json native_prctl; logs: build/prctl-*. SDK and
+emulator unchanged. No live test jobs or console deployment.
+
+The official client now stops at pthread_getschedparam before constructors and
+JNI_OnLoad. Next: audit actual scheduler query semantics and Android/native
+policy/priority mapping. Do not certify emulator metadata as real scheduling
+behavior; PROCESS_CONTROL.md records that previous scheduler setters lack a
+real emulator backend. Physical PS4 and Roblox gameplay remain unverified.
+
+## Thread signal masks (previous increment)
 
 pthread_sigmask now translates Android operations and the existing common-signal
 map to actual native thread masks. Positive pthread error codes do not set guest

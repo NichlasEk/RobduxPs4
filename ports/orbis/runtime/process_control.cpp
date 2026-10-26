@@ -2,6 +2,9 @@
 #include "error.h"
 #include <cerrno>
 #include <cstdint>
+#include <cstdarg>
+#include <cstring>
+#include <pthread.h>
 #include <unistd.h>
 #include <sys/resource.h>
 #ifdef CORDIAL_ORBIS
@@ -44,6 +47,31 @@ int guest_getpriority(int which,uint32_t who){
     return result;
 #endif
 }
+int guest_prctl(int option,...){
+    Error saved;
+    // Only Linux task-name operations have a verified native equivalent here.
+    // Unknown/unsupported commands consume no variadic arguments.
+    if(option!=15&&option!=16)return fail(22);
+    va_list args;va_start(args,option);void* pointer=va_arg(args,void*);va_end(args);
+    if(!pointer)return fail(14);
+    char name[33]{};int error=0;
+    if(option==15){
+        std::memcpy(name,pointer,strnlen(static_cast<const char*>(pointer),15));
+#ifdef CORDIAL_ORBIS
+        error=cordial::guest_error(scePthreadRename(scePthreadSelf(),name));
+#else
+        error=cordial::guest_error(::pthread_setname_np(::pthread_self(),name),false);
+#endif
+    }else{
+#ifdef CORDIAL_ORBIS
+        error=cordial::guest_error(scePthreadGetname(scePthreadSelf(),name));
+#else
+        error=cordial::guest_error(::pthread_getname_np(::pthread_self(),name,sizeof(name)),false);
+#endif
+        if(!error){char output[16]{};std::memcpy(output,name,strnlen(name,15));std::memcpy(pointer,output,sizeof(output));}
+    }
+    return error?fail(error):0;
+}
 long guest_syscall(long number,...){
     Error saved;
     // Linux x86-64 syscall numbers. Never forward them into the Orbis syscall
@@ -60,6 +88,7 @@ long guest_syscall(long number,...){
 }
 namespace cordial {
 Symbols process_control_symbols(){return {
+    {"prctl",reinterpret_cast<void*>(&guest_prctl)},
     {"gettid",reinterpret_cast<void*>(&guest_gettid)},
     {"setpriority",reinterpret_cast<void*>(&guest_setpriority)},
     {"getpriority",reinterpret_cast<void*>(&guest_getpriority)},

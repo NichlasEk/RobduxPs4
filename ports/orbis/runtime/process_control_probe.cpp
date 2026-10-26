@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include <unistd.h>
 #include <sys/resource.h>
 #ifdef CORDIAL_ORBIS
@@ -17,6 +18,7 @@ extern "C" int __wrap_getpriority(int which,unsigned who){
     return __real_getpriority(which,who);
 }
 #endif
+static int ignored_prctl(int,...){return 0;}
 static int native_tid(){int saved=errno;
 #ifdef CORDIAL_ORBIS
     int result=scePthreadGetthreadid();
@@ -43,6 +45,7 @@ int main(int argc,char** argv){
     linker::init();auto symbols=cordial::libc_symbols();
     symbols.emplace("cordial_probe_native_tid",reinterpret_cast<void*>(&native_tid));
     symbols.emplace("cordial_probe_native_nice",reinterpret_cast<void*>(&native_nice));
+    if(std::getenv("CORDIAL_PRCTL_NOOP"))symbols["prctl"]=reinterpret_cast<void*>(&ignored_prctl);
     linker::load_library("libc.so",symbols);
     void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_process_control_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL process control load %s\n",linker::dlerror());return 1;}

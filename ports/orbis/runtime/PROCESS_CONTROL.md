@@ -49,3 +49,29 @@ Reference contracts: [FreeBSD setpriority](https://man.freebsd.org/cgi/man.cgi?q
 and [Linux getpriority/setpriority](https://man7.org/linux/man-pages/man2/setpriority.2.html)
 (the Linux per-thread difference is documented under BUGS). These sources do
 not prove physical Orbis kernel behavior.
+
+
+## prctl task names
+
+The prctl provider implements PR_SET_NAME (15) and PR_GET_NAME (16) for the
+calling thread. Orbis uses scePthreadRename/scePthreadGetname; host builds use
+pthread_setname_np/pthread_getname_np. SET_NAME truncates to 15 bytes and adds a
+terminator, unlike the pthread naming API's overlength rejection. GET_NAME copies
+exactly 16 bytes with zero padding. Native names are read into a private 33-byte
+buffer before exposing the Android-sized record. Null pointers return EFAULT;
+non-null inaccessible pointers remain outside the fault-safe contract.
+
+Other options return EINVAL without fetching variadic arguments or changing
+process state. This includes dumpability/security/process-control options; those
+are not implemented or reported successful. syscall(SYS_prctl, ...) is still
+unsupported by the separate bounded syscall dispatcher. Only the named libc
+entry point is newly supported. Native errno is preserved.
+
+The NDK fixture checks short, long and empty names, 16-byte padding/canaries,
+pthread_getname_np readback, errors, and four concurrent worker names without
+changing the parent's name. The parent name is restored. A separate Linux prctl
+reference confirms truncation/padding; a no-op provider fails guest line 24.
+All 64 host tests and 20 process-control repetitions pass. Native Orbis probes
+run in the isolated emulator; physical-console naming behavior remains untested.
+The actual client now stops at pthread_getschedparam before constructors and
+JNI_OnLoad. No Roblox call into prctl has been observed yet.
