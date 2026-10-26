@@ -2,6 +2,7 @@
 #include "gl_bridge.h"
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 extern int ps4glCreateMipSnapshot(PS4GLContext*,const PS4GLTexture*,unsigned,const unsigned char*const*,PS4GLTextureSnapshot*);
 #define CHECK(x) do{if(!(x)){fprintf(out,"FAIL mip upload line %d error=%x\n",__LINE__,glGetError());return 1;}}while(0)
 int cordial_mipmap_upload_test(FILE* out){
@@ -45,6 +46,24 @@ int cordial_mipmap_upload_test(FILE* out){
   unsigned char pixel[4];read(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
   fprintf(out,"MIP %u pixel=%u,%u,%u,%u\n",mip,pixel[0],pixel[1],pixel[2],pixel[3]);
   for(unsigned c=0;c<4;++c)CHECK(pixel[c]==colors[mip][c]);CHECK(!glGetError());
+ }
+ // Install known lower levels as owned native data, then exercise normal upload.
+ source->mip_bytes=sizeof(storage)-16u*16u*4u;source->mip_pixels=malloc(source->mip_bytes);CHECK(source->mip_pixels);
+ memcpy(source->mip_pixels,storage+16u*16u*4u,source->mip_bytes);ctx->texture_bytes+=source->mip_bytes;
+ source->mip_count=5;source->mip_width=16;source->mip_height=16;source->mip_internal_format=source->internal_format;
+ source->revision=++ctx->next_texture_revision;
+ FILE* nearest_flag=fopen("/app0/mipmap-nearest-level","r");int force_nearest=nearest_flag!=NULL;if(nearest_flag)fclose(nearest_flag);
+ const GLenum filters[]={GL_NEAREST_MIPMAP_LINEAR,GL_LINEAR_MIPMAP_LINEAR,GL_NEAREST_MIPMAP_NEAREST,GL_LINEAR_MIPMAP_NEAREST};
+ for(unsigned f=0;f<4;++f){
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,force_nearest && f<2?GL_NEAREST_MIPMAP_NEAREST:filters[f]);
+  for(unsigned level=0;level<2;++level){
+   glUniform1f(scale,level?3.0f:1.5f);glDrawArrays(GL_TRIANGLES,0,3);
+   unsigned char pixel[4];read(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+   const unsigned char blend[2][4]={{106,149,0,255},{0,106,149,255}};
+   const unsigned char* expected=f<2?blend[level]:colors[level+1];
+   fprintf(out,"FILTER %x level=%u pixel=%u,%u,%u,%u\n",filters[f],level,pixel[0],pixel[1],pixel[2],pixel[3]);
+   for(unsigned c=0;c<4;++c){int diff=(int)pixel[c]-expected[c];CHECK(diff>=-4 && diff<=4);}CHECK(!glGetError());
+  }
  }
  glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&vbo);glDeleteProgram(program);glDeleteShader(vs);glDeleteShader(fs);
  glDeleteFramebuffers(1,&fb);glDeleteTextures(2,tex);CHECK(!glGetError());

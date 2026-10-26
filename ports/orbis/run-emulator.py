@@ -96,6 +96,7 @@ def main():
     parser.add_argument("--exit-finalizers-control", action="store_true")
     parser.add_argument("--epoll-force-level", action="store_true", help="negative epoll_native_probe control")
     parser.add_argument("--epoll-bad-data", action="store_true", help="negative Android epoll payload control")
+    parser.add_argument("--mipmap-nearest-level", action="store_true")
     parser.add_argument("--mipmap-stale-capture", action="store_true")
     parser.add_argument("--mipmap-skip-generation", action="store_true")
     parser.add_argument("--mipmap-clamp-base", action="store_true")
@@ -436,6 +437,8 @@ def main():
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "renderbuffer_probe":
             shutil.copy2(build / "graphics/libcordial_renderbuffer_guest.so", stage)
+            if args.mipmap_nearest_level:
+                (stage / "mipmap-nearest-level").write_text("1\n")
             if args.mipmap_stale_capture:
                 (stage / "mipmap-stale-capture").write_text("1\n")
             if args.mipmap_skip_generation:
@@ -585,7 +588,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

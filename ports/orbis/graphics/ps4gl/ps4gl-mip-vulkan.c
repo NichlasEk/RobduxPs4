@@ -20,11 +20,18 @@ static int pack_levels(VkImage image,unsigned levels,const unsigned char*const* 
        size<4 || base<end || base>capacity || size>capacity-base ||
        sceGpaTpInit(&tp,&info,mip,0)!=GPA_ERR_OK ||
        sceGpaInitSurfaceContext(&context,size,&tp)!=GPA_ERR_OK)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
+    /* TpInit retains the tile table's original array mode, while SurfaceInfo
+     * can downgrade a small mip to micro tiling. Address with that resolved mode. */
+    GpaSurfaceInfo surface={0};
+    if(sceGpaComputeSurfaceInfo(&surface,&tp)!=GPA_ERR_OK)return 0;
+    tp.tilemode=surface.tilemode;
+    if(sceGpaInitSurfaceContext(&context,size,&tp)!=GPA_ERR_OK)return 0;
     unsigned w=img->create_info.extent.width>>mip,h=img->create_info.extent.height>>mip;
     if(!w)w=1;if(!h)h=1;
     for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
       uint64_t offset=0,bit=0;
-      if(sceGpaComputeSurfaceCoord(&offset,&bit,&context,x,y,0,0)!=GPA_ERR_OK || bit || offset>size-4)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
+      GpaError result=sceGpaComputeSurfaceCoord(&offset,&bit,&context,x,y,0,0);
+      if(result!=GPA_ERR_OK || bit || offset>size-4){fprintf(stderr,"MIP address rejected level=%u xy=%u,%u size=%llu offset=%llu bit=%llu result=%d\n",mip,x,y,(unsigned long long)size,(unsigned long long)offset,(unsigned long long)bit,result);return 0;}
       memcpy((char*)mapped+base+offset,pixels[mip]+((size_t)y*w+x)*4,4);
     }
     end=base+size;
@@ -34,8 +41,8 @@ static int pack_levels(VkImage image,unsigned levels,const unsigned char*const* 
 int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned levels,
                            const unsigned char*const* pixels,PS4GLTextureSnapshot* t){
   if(!ctx || !source || !pixels || !t || t->image || t->memory || t->view || t->sampler ||
-     source->width<1 || source->height<1 || source->width>1024 || source->height>1024 ||
-     source->target!=GL_TEXTURE_2D || source->render_target || !levels || levels>11)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
+     source->width<1 || source->height<1 || source->width>PS4GL_TEXTURE_LIMIT || source->height>PS4GL_TEXTURE_LIMIT ||
+     source->target!=GL_TEXTURE_2D || source->render_target || !levels || levels>PS4GL_MIP_LEVELS)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
   unsigned max_levels=1,w=source->width,h=source->height;
   while(w>1 || h>1){w=w>1?w/2:1;h=h>1?h/2:1;++max_levels;}
   if(levels>max_levels)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
@@ -47,7 +54,7 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
     .usage=VK_IMAGE_USAGE_SAMPLED_BIT,.initialLayout=VK_IMAGE_LAYOUT_PREINITIALIZED};
   if(vkCreateImage(device,&ci,NULL,&t->image)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
   VkMemoryRequirements req; vkGetImageMemoryRequirements(device,t->image,&req);
-  if(!req.size || req.size>16u*1024u*1024u)return 0;
+  if(!req.size || req.size>32u*1024u*1024u)return 0;
   VkPhysicalDeviceMemoryProperties properties; vkGetPhysicalDeviceMemoryProperties(ctx->physical,&properties);
   uint32_t type=UINT32_MAX;
   for(uint32_t i=0;i<properties.memoryTypeCount;++i) if((req.memoryTypeBits&(1u<<i)) &&

@@ -32,7 +32,7 @@ static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GL
   if(cached) { *t=*cached; t->borrowed_snapshot=1; ++ctx->texture_snapshot_reuses; return 1; }
   VkDevice device=ctx->program_device;
   if(source->min_filter>=GL_NEAREST_MIPMAP_NEAREST && source->min_filter<=GL_LINEAR_MIPMAP_LINEAR){
-    const unsigned char* levels[11]={source->pixels};size_t offset=0;
+    const unsigned char* levels[PS4GL_MIP_LEVELS]={source->pixels};size_t offset=0;
     unsigned w=source->width,h=source->height;
     for(unsigned i=1;i<source->mip_count;++i){
       w=w>1?w/2:1;h=h>1?h/2:1;levels[i]=source->mip_pixels+offset;offset+=(size_t)w*h*4;

@@ -21,7 +21,7 @@ int cordial_mipmap_generation_test(void){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
  glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());
  const char* vertex="#version 100\nattribute vec2 position;varying vec2 uv;void main(){uv=(position+1.0)*0.5;gl_Position=vec4(position,0,1);}";
- const char* fragment="#version 100\nprecision mediump float;varying vec2 uv;uniform sampler2D image;uniform float scale;void main(){gl_FragColor=texture2D(image,uv*scale);}";
+ const char* fragment="#version 100\nprecision mediump float;varying vec2 uv;uniform sampler2D image;uniform float scale;uniform vec2 offset;void main(){gl_FragColor=texture2D(image,uv*scale+offset);}";
  GLuint vs=glCreateShader(GL_VERTEX_SHADER),fs=glCreateShader(GL_FRAGMENT_SHADER);GLint ok;
  glShaderSource(vs,1,&vertex,NULL);glCompileShader(vs);glGetShaderiv(vs,GL_COMPILE_STATUS,&ok);CHECK(ok);
  glShaderSource(fs,1,&fragment,NULL);glCompileShader(fs);glGetShaderiv(fs,GL_COMPILE_STATUS,&ok);CHECK(ok);
@@ -81,6 +81,20 @@ int cordial_mipmap_generation_test(void){
  glClearColor(1,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,16,16);
  glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(255,0,255));
  glDeleteFramebuffers(1,&source_fb);
+ // Exercise the advertised maximum with a full twelve-level chain.
+ static unsigned char large[2048u*2048u*4u];
+ for(unsigned y=0;y<2048;++y)for(unsigned x=0;x<2048;++x){unsigned i=(y*2048+x)*4;int blue=x>=1024;large[i]=blue?0:255;large[i+1]=0;large[i+2]=blue?255:0;large[i+3]=255;}
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,2048,2048,0,GL_RGBA,GL_UNSIGNED_BYTE,large);
+ glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());
+ glUniform1f(scale,16);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(128,0,128));
+ // Sample both halves at the previously failing 64x64 level, including y>8.
+ GLint shift=glGetUniformLocation(program,"offset");CHECK(shift>=0);
+ glUniform1f(scale,.25f);glUniform2f(shift,0,.25f);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(255,0,0));
+ glUniform2f(shift,.5f,.25f);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(0,0,255));
+ glUniform2f(shift,0,0);glUniform1f(scale,16);
+ // Rejected oversize storage preserves the generated maximum-size image.
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,2049,2048,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+ CHECK(glGetError()==GL_INVALID_VALUE);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(128,0,128));
  glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&vbo);glDeleteProgram(program);glDeleteShader(vs);glDeleteShader(fs);
  glDeleteFramebuffers(1,&fb);glDeleteTextures(2,tex);CHECK(!glGetError());return 0;
 }

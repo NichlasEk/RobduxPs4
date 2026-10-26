@@ -1,6 +1,39 @@
 # Mipmap integration
 
-## GPU-authored bases (current increment)
+## Full 2D size and between-level filters (current increment)
+
+The candidate now accepts the advertised 2048x2048 2D limit with twelve levels.
+The immutable tiled allocation cap is 32 MiB; CPU/generated-level accounting and
+frame/cache budgets remain in force. The NDK fixture uploads a 2048x2048 image
+split red/blue, generates through 1x1 and verifies the purple final level. It also
+samples both halves of the 64x64 level at rows beyond eight, and verifies rejected
+2049-wide storage preserves the previous chain.
+
+That maximum-size test exposed an address-layout bug hidden by the smaller
+fixtures: at mip 5, (0,8), the coordinate helper produced offset 16640 for a
+16384-byte surface. The bounds guard refused the upload. OpenGNM SurfaceInfo
+selects a resolved tile mode for small mips, while TpInit uses the tile table's
+original array mode when adjusting its parameters. The local uploader now
+reinitializes its addressing context with SurfaceInfo.tilemode. GPU samples from
+the affected nonuniform mip verify the result; the SDK/donor files are unchanged.
+Failed diagnostics remain in build/mipmap-limits-address.log and
+build/mipmap-limits-layout.log. The first proposed tileinfo-only correction did
+not resolve the mismatch; the final code uses the resolved tile mode.
+
+The native fixture supplies known-colour owned levels and exercises normal draw
+snapshot upload with all four minification filter enums. Implicit scales 1.5 and
+3 select fractional LODs: between-level linear filtering reads 106/149 blends,
+while nearest-level selection reads pure green/blue. The independent control
+forces nearest-level filtering and must fail line 65 with green instead of the
+red/green blend. This tests interpolation between levels, not exhaustive
+within-level bilinear edge behaviour. Exact reports/hashes are recorded under
+verification.json mip_limits_filter_candidate.
+
+Next: cube generation and cube sampling semantics before ordinary GL export.
+The production client still stops at glGenerateMipmap. Resource-failure coverage,
+physical PS4 results and explicit shader LOD bias support remain incomplete.
+
+## GPU-authored bases (previous increment)
 
 Generation now synchronizes a GPU-authored 2D base before reduction. The frame
 owner submits/waits for pending commands, then captures the texture's actual

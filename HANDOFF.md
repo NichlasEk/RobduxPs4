@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## GPU-authored mip bases (current increment)
+## 2048 mip chains and filter interpolation (current increment)
+
+The candidate now generates/samples full twelve-level 2048x2048 2D chains.
+The max-size test found that OpenGNM's initial coordinate context retained a
+larger tile mode for a 64x64 mip; its bounds guard rejected offset 16640 in a
+16384-byte surface. The local uploader now uses SurfaceInfo.tilemode and passes
+nonuniform samples from that exact level, plus the generated 1x1 result.
+No SDK/donor file was modified. Tiled allocation cap is now 32 MiB.
+
+All four mip minification enums have GPU between-level filtering evidence:
+linear mode produces 106/149 blends at scales 1.5/3, nearest mode pure levels.
+Forced-nearest control fails line 65. Existing stale-shadow, no-generation,
+base-clamp controls and GL/EGL/client checks remain. See graphics/MIPMAPS.md and
+verification.json mip_limits_filter_candidate. The NDK maximum-image input uses
+static storage; its attempted malloc import was unavailable in the shared libc,
+so no unrelated allocator adapter was added just for the fixture.
+
+Next: cube chains and their sampling before exporting generation. The ordinary
+client still stops at **glGenerateMipmap**. No physical-console/client-start proof;
+explicit shader LOD bias still fails PSBC, and within-level bilinear edge cases
+and resource failures are not exhaustively tested.
+
+## GPU-authored mip bases (previous increment)
 
 GPU base capture is now integrated with candidate generation and mip-filtered
 sampling. The frame owner submits pending work before direct texture readback;

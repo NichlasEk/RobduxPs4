@@ -187,6 +187,7 @@ typedef struct PS4GLBlendVariant { PS4GLBlend state; PS4GLRaster raster; VkPipel
 #define PS4GL_TEXTURE_UNITS PS4GL_MAX_SAMPLERS
 #define PS4GL_MAX_TEXTURES 1024
 #define PS4GL_TEXTURE_LIMIT 2048
+#define PS4GL_MIP_LEVELS 12
 #define PS4GL_TEXTURE_BUDGET (256u*1024u*1024u)
 typedef struct PS4GLTexture {
   GLuint name;

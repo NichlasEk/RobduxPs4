@@ -5,7 +5,7 @@ void glGenerateMipmap(GLenum target){
   if(target==GL_TEXTURE_CUBE_MAP){error(GL_INVALID_OPERATION);return;}
   if(target!=GL_TEXTURE_2D){error(GL_INVALID_ENUM);return;}
   PS4GLTexture* t=bound_texture(target);if(!t)return;
-  if(!t->pixels || t->width<1 || t->height<1 || t->width>1024 || t->height>1024 || t->compressed_storage || (t->width&(t->width-1)) || (t->height&(t->height-1))){error(GL_INVALID_OPERATION);return;}
+  if(!t->pixels || t->width<1 || t->height<1 || t->width>PS4GL_TEXTURE_LIMIT || t->height>PS4GL_TEXTURE_LIMIT || t->compressed_storage || (t->width&(t->width-1)) || (t->height&(t->height-1))){error(GL_INVALID_OPERATION);return;}
   if(t->render_target && (!current->sync_texture || !current->sync_texture(current,t))){error(GL_INVALID_OPERATION);return;}
   unsigned count=1,w=t->width,h=t->height;size_t bytes=0;
   while(w>1 || h>1){w=w>1?w/2:1;h=h>1?h/2:1;bytes+=(size_t)w*h*4;++count;}
