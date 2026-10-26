@@ -2,6 +2,7 @@
 #include <sched.h>
 #include <errno.h>
 #include <stdint.h>
+#include <unistd.h>
 extern int cordial_probe_scheduler_reference(int*,int*) __attribute__((weak));
 static int query(void){
     if(!cordial_probe_scheduler_reference)return 9;
@@ -34,3 +35,41 @@ int cordial_scheduler_test(void){
     return error;
 }
 int cordial_scheduler_error_test(void){errno=77;return sched_yield()==-1&&errno==EAGAIN?0:1;}
+
+extern int cordial_probe_scheduler_errno(int) __attribute__((weak));
+static void* set_worker(void* arg){
+    if(!cordial_probe_scheduler_errno)return (void*)19;
+    int orbis=(int)(uintptr_t)arg;
+    int saved=cordial_probe_scheduler_errno(1234);
+    struct sched_param parameter={0};
+    errno=77;
+    if(sched_setscheduler(-1,SCHED_OTHER,&parameter)!=-1 || errno!=EINVAL)return (void*)20;
+    if(sched_setscheduler(0,4,&parameter)!=-1 || errno!=EINVAL)return (void*)21;
+    int (*volatile setter)(pid_t,int,const struct sched_param*)=sched_setscheduler;
+    if(setter(0,SCHED_OTHER,0)!=-1 || errno!=EFAULT)return (void*)33;
+    parameter.sched_priority=1;
+    if(sched_setscheduler(0,SCHED_OTHER,&parameter)!=-1 || errno!=EINVAL)return (void*)22;
+    if(orbis && (sched_setscheduler(0,SCHED_FIFO,&parameter)!=-1 || errno!=ENOTSUP))return (void*)23;
+    parameter.sched_priority=0;
+    if(orbis && (sched_setscheduler(2147483647,SCHED_OTHER,&parameter)!=-1 || errno!=ENOTSUP))return (void*)24;
+    if(orbis && (sched_setscheduler(0,SCHED_RESET_ON_FORK|SCHED_OTHER,&parameter)!=-1 || errno!=ENOTSUP))return (void*)25;
+    int old_policy=0,old_priority=0;
+    if(cordial_probe_scheduler_reference(&old_policy,&old_priority)<0)return (void*)26;
+    errno=77;
+    if(sched_setscheduler(0,SCHED_OTHER,&parameter) || errno!=77)return (void*)27;
+    int policy=-1;parameter.sched_priority=-1;
+    if(pthread_getschedparam(pthread_self(),&policy,&parameter) || policy!=SCHED_OTHER || parameter.sched_priority!=0)return (void*)28;
+    int native_policy=-1,native_priority=-1;
+    if(cordial_probe_scheduler_reference(&native_policy,&native_priority)<0)return (void*)29;
+    if(orbis && (native_policy!=2 || native_priority!=(old_policy==2?old_priority:900)))return (void*)30;
+    parameter.sched_priority=0;
+    if(sched_setscheduler(gettid(),SCHED_OTHER,&parameter) || errno!=77)return (void*)31;
+    if(cordial_probe_scheduler_errno(-1)!=1234)return (void*)32;
+    cordial_probe_scheduler_errno(saved);return 0;
+}
+int cordial_scheduler_set_test(int orbis){
+    pthread_t thread;
+    if(pthread_create(&thread,0,set_worker,(void*)(uintptr_t)orbis))return 40;
+    void* result=0;if(pthread_join(thread,&result))return 41;
+    return (int)(uintptr_t)result;
+}

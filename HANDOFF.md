@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android scheduling priority range queries (current increment)
+## sched_setscheduler current-thread NORMAL bridge (current increment)
+
+The provider validates Android target/policy/priority and maps native failures.
+Linux uses sched_setscheduler. Orbis supports target zero/current getthreadid
+with NORMAL/zero through real scePthreadGetschedparam/Setschedparam calls. Native
+OTHER policy 2 retains its priority when already selected, otherwise uses the
+native default 900. These native values are evidenced by the emulator sources;
+physical policy semantics remain INFERRED. Non-self targets, reset flags and
+other native policies return ENOTSUP pending a validated mapping.
+
+Host and native scheduler probes verify two real setter calls in an isolated
+NDK worker, independent native/Android readback, errors and errno isolation.
+Parent policy remains unchanged. Injected native denial maps EPERM. Omitting the
+native mutation fails readback at 28 with zero setter calls; control removed.
+The emulator setter updates attributes but has a TODO for scheduling enforcement,
+so no scheduling-performance claim follows. See runtime/SCHED_SET.md and ledger
+sched_set. Earlier mutex-suite name mismatch at 121 remains unresolved.
+
+Actual client relocation now stops at **waitpid**, before constructors/JNI_OnLoad.
+Next inspect child-process support, wait status encoding, native wait interfaces
+and guest signal/error translation. Client startup, gameplay and physical PS4
+validation remain outstanding; native allocation is also still unavailable.
+
+## Android scheduling priority range queries (previous increment)
 
 The libc provider exports sched_get_priority_min/max using Android policy values:
 FIFO/RR 1..99, NORMAL/BATCH/IDLE/DEADLINE/EXT zero; invalid/reset-flag policies

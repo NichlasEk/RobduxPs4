@@ -9,7 +9,16 @@
 #include <orbis/libkernel.h>
 extern "C" int native_scheduler_query(OrbisPthread,int*,int*) __asm__("scePthreadGetschedparam");
 #endif
-static std::atomic<unsigned> query_calls{0};
+static std::atomic<unsigned> query_calls{0}, set_calls{0};
+static bool inject_set_error=false;
+static int native_errno(int value){int saved=errno;if(value>=0)errno=value;return saved;}
+#ifdef CORDIAL_ORBIS
+extern "C" int __real_scePthreadSetschedparam(OrbisPthread,int,const int*);
+extern "C" int __wrap_scePthreadSetschedparam(OrbisPthread thread,int policy,const int* priority){set_calls.fetch_add(1);if(inject_set_error)return static_cast<int>(0x80020001u);return __real_scePthreadSetschedparam(thread,policy,priority);}
+#else
+extern "C" int __real_sched_setscheduler(pid_t,int,const struct sched_param*);
+extern "C" int __wrap_sched_setscheduler(pid_t thread,int policy,const struct sched_param* priority){set_calls.fetch_add(1);if(inject_set_error){errno=EPERM;return -1;}return __real_sched_setscheduler(thread,policy,priority);}
+#endif
 #ifdef CORDIAL_ORBIS
 extern "C" int __real_scePthreadGetschedparam(OrbisPthread,int*,int*);
 extern "C" int __wrap_scePthreadGetschedparam(OrbisPthread thread,int* policy,int* priority){query_calls.fetch_add(1);return __real_scePthreadGetschedparam(thread,policy,priority);}
@@ -48,6 +57,7 @@ int main(int argc,char** argv){
 #endif
     if(!output)return 1;std::setvbuf(output,nullptr,_IONBF,0);
     linker::init();auto symbols=cordial::libc_symbols();
+    symbols["cordial_probe_scheduler_errno"]=reinterpret_cast<void*>(&native_errno);
     symbols["cordial_probe_scheduler_reference"]=reinterpret_cast<void*>(&reference);
     if(std::getenv("CORDIAL_SCHED_QUERY_BAD"))symbols["pthread_getschedparam"]=reinterpret_cast<void*>(&bad_query);
     linker::load_library("libc.so",symbols);
@@ -70,6 +80,20 @@ int main(int argc,char** argv){
     if(result||errno!=1234)return 1;
     std::fprintf(output,"PASS host injected native yield failure maps EAGAIN and preserves native errno\n");
 #endif
+    auto set_test=reinterpret_cast<int(*)(int)>(linker::dlsym(guest,"cordial_scheduler_set_test"));
+    errno=1234;unsigned set_before=set_calls.load();result=set_test?set_test(platform):-1;
+    int after_policy=0,after_priority=0;
+    if(reference(&after_policy,&after_priority)<0 || after_policy!=policy || after_priority!=priority || errno!=1234)return 1;
+    unsigned set_count=set_calls.load()-set_before;
+    std::fprintf(output,"%s scheduler set-self OTHER result=%d native_set_calls=%u; parent unchanged\n",result||set_count!=2?"FAIL":"PASS",result,set_count);
+    if(result||set_count!=2)return 1;
+    auto setter=reinterpret_cast<int(*)(int,int,const int*)>(symbols.at("sched_setscheduler"));
+    auto guest_errno=reinterpret_cast<int*(*)()>(symbols.at("__errno"));
+    int normal_priority=0;*guest_errno()=77;errno=1234;inject_set_error=true;
+    int refused=setter(0,0,&normal_priority);inject_set_error=false;
+    if(refused!=-1 || *guest_errno()!=1 || errno!=1234)return 1;
+    if(reference(&after_policy,&after_priority)<0 || after_policy!=policy || after_priority!=priority)return 1;
+    std::fprintf(output,"PASS injected native scheduler denial maps EPERM; parent unchanged\n");
     if(linker::dlclose(guest))return 1;
     std::fprintf(output,"PASS Android sched_yield invokes native backend 1024 times across four threads; no fairness claim\n");
     if(output!=stdout)std::fclose(output);return 0;

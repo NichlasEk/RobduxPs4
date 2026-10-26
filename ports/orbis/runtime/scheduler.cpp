@@ -2,8 +2,11 @@
 #include "error.h"
 #include <cerrno>
 #include <sched.h>
+#include <unistd.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
+extern "C" int native_scheduler_get(OrbisPthread,int*,int*) __asm__("scePthreadGetschedparam");
+extern "C" int native_scheduler_set(OrbisPthread,int,const int*) __asm__("scePthreadSetschedparam");
 #endif
 extern "C" int* cordial_guest_errno();
 namespace {
@@ -22,6 +25,35 @@ int priority_range(int policy, bool maximum) {
 }
 int guest_sched_get_priority_max(int policy){return priority_range(policy,true);}
 int guest_sched_get_priority_min(int policy){return priority_range(policy,false);}
+int guest_sched_setscheduler(int target, int policy, const int* priority) {
+    struct Preserve { int saved=errno; ~Preserve(){errno=saved;} } preserve;
+    auto fail=[](int error){*cordial_guest_errno()=error;return -1;};
+    if(target<0)return fail(22);
+    if(!priority)return fail(14);
+    constexpr int reset=0x40000000;
+    int base=policy&~reset;
+    // DEADLINE requires sched_setattr, not this sched_param interface.
+    if(base!=0 && base!=1 && base!=2 && base!=3 && base!=5 && base!=7)return fail(22);
+    if((base==1 || base==2)?(*priority<1 || *priority>99):(*priority!=0))return fail(22);
+#ifdef CORDIAL_ORBIS
+    // Linux pid arguments are task IDs. Do not send them to a BSD process API.
+    if(target && target!=scePthreadGetthreadid())return fail(95);
+    if(base!=0 || (policy&reset))return fail(95);
+    int current_policy=0,current_priority=0;
+    auto self=scePthreadSelf();
+    int error=cordial::guest_error(native_scheduler_get(self,&current_policy,&current_priority));
+    if(error)return fail(error);
+    // Keep the native normal-thread priority when already OTHER. When changing
+    // policy, select the native OTHER default rather than an Android integer.
+    const int native_priority=current_policy==2?current_priority:900;
+    error=cordial::guest_error(native_scheduler_set(self,2,&native_priority));
+    return error?fail(error):0;
+#else
+    struct sched_param native{};native.sched_priority=*priority;
+    int result=::sched_setscheduler(target,policy,&native);
+    return result?fail(cordial::guest_error(errno?errno:EIO,false)):0;
+#endif
+}
 int guest_sched_yield(){
     const int saved=errno;
 #ifdef CORDIAL_ORBIS
@@ -37,7 +69,8 @@ int guest_sched_yield(){
 }
 }
 namespace cordial {
-Symbols scheduler_symbols(){return {{"sched_yield",reinterpret_cast<void*>(&guest_sched_yield)},
+Symbols scheduler_symbols(){return {{"sched_setscheduler",reinterpret_cast<void*>(&guest_sched_setscheduler)},
+    {"sched_yield",reinterpret_cast<void*>(&guest_sched_yield)},
     {"sched_get_priority_max",reinterpret_cast<void*>(&guest_sched_get_priority_max)},
     {"sched_get_priority_min",reinterpret_cast<void*>(&guest_sched_get_priority_min)}};}
 }
