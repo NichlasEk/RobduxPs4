@@ -1,4 +1,42 @@
-# Native mip upload candidate
+# Mipmap integration
+
+## Owned generation candidate
+
+The candidate now implements CPU-authored 2D glGenerateMipmap through the real
+Android loader/GLES calls, with texture-owned lower levels, budget accounting,
+rounded box reduction, generation revisions and normal draw snapshot upload.
+The ordinary provider and proc lookup still do not export generation: GPU-authored
+bases, cube chains and the advertised 2048 size limit remain incomplete.
+
+Lower levels survive base subupdates until explicit regeneration. Replacing the
+base increments its revision; existing lower levels retain their own dimensional
+and internal-format metadata and mismatched chains are rejected until regenerated. Generating builds
+a replacement chain before committing it, so validation/allocation failures
+preserve existing levels. Object deletion and context teardown release the tail
+and its accounting. Minification filter state now accepts all four mip filters;
+the native helper selects the corresponding in-level and between-level filters.
+The fixture currently verifies nearest-level sampling, not fractional trilinear
+interpolation or all texture-format combinations.
+
+The NDK fixture checks red/blue checkerboard reduction to purple, a green base
+subupdate that leaves the old purple lower levels, a non-mip draw that sees green,
+and regeneration that changes the lower levels to green. It also verifies
+invalid target rejection, incompatible RGBA-to-RGB lower levels and successful
+RGB regeneration, ES2 non-power-of-two/compressed-base rejection, a 1x8
+chain, a 1x1 base, and deletion/reset accounting. Compressed base uploads now
+retain an internal compressed-origin flag, rather than losing that distinction
+after CPU decompression. Skipping generation must fail the first mip draw;
+base-only sampler control still fails the independent five-colour upload test.
+See verification.json owned_mip_generation_candidate for exact reports/hashes.
+These are emulator GPU results, not physical PS4 or client startup.
+
+The error/level-replacement contract follows the
+[Khronos GLES2 reference](https://registry.khronos.org/OpenGL-Refpages/es2.0/xhtml/glGenerateMipmap.xml).
+The official client still refuses relocation at glGenerateMipmap. Next integrate
+synchronized capture of GPU-authored base contents and correct sampling after
+further FBO writes, then cube/larger-image coverage before ordinary export.
+
+## Native upload foundation (previous increment)
 
 The current production client still stops at glGenerateMipmap. Generation is not
 exported. This increment verifies the lower-level prerequisite: a fresh, immutable

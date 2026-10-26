@@ -169,7 +169,10 @@ typedef struct PS4GLBlendVariant { PS4GLBlend state; PS4GLRaster raster; VkPipel
 #define GL_TEXTURE_WRAP_R 0x8072
 #define GL_NEAREST 0x2600
 #define GL_LINEAR 0x2601
+#define GL_NEAREST_MIPMAP_NEAREST 0x2700
+#define GL_LINEAR_MIPMAP_NEAREST 0x2701
 #define GL_NEAREST_MIPMAP_LINEAR 0x2702
+#define GL_LINEAR_MIPMAP_LINEAR 0x2703
 #define GL_REPEAT 0x2901
 #define GL_CLAMP_TO_EDGE 0x812f
 #define GL_FRAMEBUFFER_UNSUPPORTED 0x8cdd
@@ -189,9 +192,14 @@ typedef struct PS4GLTexture {
   GLuint name;
   GLboolean created;
   unsigned char *pixels;
+  unsigned char *mip_pixels;
+  size_t mip_bytes;
+  unsigned mip_count;
+  GLenum mip_internal_format;
+  GLsizei mip_width,mip_height;
   GLsizei width,height;
   GLenum min_filter,mag_filter,wrap_s,wrap_t,wrap_r;
-  GLboolean rgb_storage, cpu_contents_defined, owned_depth_stencil;
+  GLboolean rgb_storage, cpu_contents_defined, owned_depth_stencil, compressed_storage;
   GLenum internal_format, target;
   unsigned cube_faces; /* Six base-level faces packed vertically for the 2D-only native sampler. */
   unsigned render_target;
@@ -601,6 +609,7 @@ void glTexParameteri(GLenum, GLenum, GLint);
 void glCopyTexImage2D(GLenum, GLint, GLenum, GLint, GLint, GLsizei, GLsizei, GLint);
 void glCopyTexSubImage2D(GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei);
 void glTexImage1D(GLenum, GLint, GLint, GLsizei, GLint, GLenum, GLenum, const void *);
+void glGenerateMipmap(GLenum target);
 void glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
 void glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *);
 const PS4GLTexture *ps4glCubeAtUnit(PS4GLContext *, unsigned);

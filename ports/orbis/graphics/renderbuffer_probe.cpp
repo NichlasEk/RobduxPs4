@@ -7,6 +7,7 @@ extern "C" {
 #include <cstdio>
 extern "C" int cordial_mipmap_upload_test(FILE*);
 static unsigned clears;
+static void skip_mipmap(unsigned){}
 static void break_alpha(unsigned mask){
  auto color=ps4glFramebufferTextureObject(ps4glCurrentContext());
  GLboolean rgb=color?color->rgb_storage:GL_FALSE;
@@ -31,6 +32,9 @@ int main(){
  if(FILE* flag=std::fopen("/app0/renderbuffer-skip-clear","r")){std::fclose(flag);symbols["glClear"]=reinterpret_cast<void*>(&skip_second_clear);}
  if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-depth","r")){std::fclose(flag);symbols["glDepthFunc"]=reinterpret_cast<void*>(&always_depth);}
  if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-stencil","r")){std::fclose(flag);symbols["glStencilFunc"]=reinterpret_cast<void*>(&always_stencil);}
+ // Generation stays candidate-only until GPU base capture and wider formats pass.
+ symbols["glGenerateMipmap"]=reinterpret_cast<void*>(&glGenerateMipmap);
+ if(FILE* flag=std::fopen("/app0/mipmap-skip-generation","r")){std::fclose(flag);symbols["glGenerateMipmap"]=reinterpret_cast<void*>(&skip_mipmap);}
  linker::load_library("libc.so",cordial::libc_symbols());
  linker::load_library("libGLESv2.so",symbols);
  void* guest=linker::dlopen("/app0/libcordial_renderbuffer_guest.so",2);
@@ -56,6 +60,15 @@ int main(){
    if(pixels && error)std::fprintf(out,"PIXEL %u,%u,%u,%u GL_ERROR=%x\n",pixels[0],pixels[1],pixels[2],pixels[3],*error);
    return 1;
  }
+ auto generate=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_mipmap_generation_test"));
+ result=generate?generate():-1;
+ std::fprintf(out,"%s NDK mip generation result=%d\n",result?"FAIL":"PASS",result);
+ if(result){
+  auto pixel=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_mip_observed"));
+  auto err=static_cast<unsigned*>(linker::dlsym(guest,"cordial_mip_error"));
+  if(pixel&&err)std::fprintf(out,"PIXEL %u,%u,%u,%u error=%x\n",pixel[0],pixel[1],pixel[2],pixel[3],*err);
+  return 1;
+ }
  if(cordial_mipmap_upload_test(out))return 1;
  auto ctx=ps4glCurrentContext();if(ctx->renderbuffer_bytes){std::fprintf(out,"FAIL renderbuffer storage leak\n");return 1;}
  if(linker::dlclose(guest)||cordial_gl_present())return 1;
@@ -65,10 +78,10 @@ int main(){
  glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
  if(glGetError() || cordial_gl_present() || cordial_gl_reset() || cordial_gl_bind(1))return 1;
  ctx=ps4glCurrentContext();
- if(!ctx || ctx->renderbuffer_bytes || ctx->target_bytes || ctx->texture_cache_bytes || ctx->renderbuffer || glIsRenderbuffer(rb)){
+ if(!ctx || ctx->renderbuffer_bytes || ctx->target_bytes || ctx->texture_cache_bytes || ctx->texture_bytes || ctx->renderbuffer || glIsRenderbuffer(rb)){
    std::fprintf(out,"FAIL renderbuffer context reset\n");return 1;
  }
  if(cordial_gl_stop())return 1;
- std::fprintf(out,"PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB/mip-upload\n");
+ std::fprintf(out,"PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB/mip-upload/generation\n");
  std::fclose(out);return 0;
 }

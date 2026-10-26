@@ -325,7 +325,8 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     if(!sources[i] && !((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)))
       sources[i]=unbound_texture_2d();
     if((sources[i] && ctx->framebuffer && sources[i]==ps4glFramebufferTextureObject(ctx)) || !sources[i] || !sources[i]->pixels || sources[i]->width<=0 || sources[i]->height<=0 ||
-        (sources[i]->min_filter!=GL_NEAREST && sources[i]->min_filter!=GL_LINEAR)) {
+        (sources[i]->min_filter!=GL_NEAREST && sources[i]->min_filter!=GL_LINEAR &&
+         (!sources[i]->mip_count || sources[i]->compressed_storage || sources[i]->mip_internal_format!=sources[i]->internal_format || sources[i]->mip_width!=sources[i]->width || sources[i]->mip_height!=sources[i]->height || sources[i]->render_target))) {
       static unsigned failures[PS4GL_MAX_PROGRAMS]; if(ctx->program<PS4GL_MAX_PROGRAMS && failures[ctx->program]++<16) fprintf(stderr,"HPL sampler rejected program=%u slot=%u unit=%d tex=%u size=%dx%d filter=%x\n",ctx->program,i,p->sampler_units[i],sources[i]?sources[i]->name:0,sources[i]?sources[i]->width:0,sources[i]?sources[i]->height:0,sources[i]?sources[i]->min_filter:0);
       if(!ctx->error) ctx->error=GL_INVALID_OPERATION;
       return 0;
@@ -333,7 +334,7 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     if((p->cube_sampler_mask&(1u<<i)) && sources[i]->cube_faces!=63) {if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;}
     int duplicate=0;for(unsigned j=0;j<i;++j) if(sources[j]==sources[i]) duplicate=1;
     if(!sources[i]->render_target && !find_texture_snapshot(ctx,sources[i]) && !duplicate)
-      texture_bytes+=(size_t)sources[i]->width*sources[i]->height*4;
+      texture_bytes+=(size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes;
   }
   static unsigned trace_draws;
   if(trace_draws++<120) {fprintf(stderr,"HPL draw p=%u depth=%u/%x blend=%u mask=%u tex",ctx->program,ctx->raster.depth_enabled,ctx->raster.depth_func,ctx->blend.enabled,ctx->raster.color_mask);for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) fprintf(stderr," %u:u%d:t%u:%dx%d",i,p->sampler_units[i],sources[i]->name,sources[i]->width,sources[i]->height);fprintf(stderr,"\n");}

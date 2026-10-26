@@ -49,6 +49,8 @@ void glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei w
     }
   }
   unsigned align=current->unpack_alignment; current->unpack_alignment=1;
+  PS4GLTexture* object=bound_texture(target);uint64_t revision=object?object->revision:0;
   glTexImage2D(target,0,GL_RGBA,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+  if(object && object->revision!=revision)object->compressed_storage=GL_TRUE;
   current->unpack_alignment=align; free(pixels);
 }

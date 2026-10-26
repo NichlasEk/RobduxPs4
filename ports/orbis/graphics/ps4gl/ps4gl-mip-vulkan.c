@@ -67,9 +67,9 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
   if(vkCreateImageView(device,&vi,NULL,&t->view)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
 
   VkSamplerCreateInfo si={.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-    .minFilter=source->min_filter==GL_LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST,
+    .minFilter=(source->min_filter==GL_LINEAR || source->min_filter==GL_LINEAR_MIPMAP_NEAREST || source->min_filter==GL_LINEAR_MIPMAP_LINEAR) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST,
     .magFilter=source->mag_filter==GL_LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST,
-    .mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST,.maxLod=(float)(levels-1),
+    .mipmapMode=(source->min_filter==GL_NEAREST_MIPMAP_LINEAR || source->min_filter==GL_LINEAR_MIPMAP_LINEAR)?VK_SAMPLER_MIPMAP_MODE_LINEAR:VK_SAMPLER_MIPMAP_MODE_NEAREST,.maxLod=(float)(levels-1),
     .addressModeU=source->wrap_s==GL_REPEAT ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
     .addressModeV=source->wrap_t==GL_REPEAT ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
     .addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};

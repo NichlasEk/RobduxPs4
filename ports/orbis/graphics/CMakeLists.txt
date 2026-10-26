@@ -99,10 +99,11 @@ if(CORDIAL_ORBIS)
       "${CMAKE_CURRENT_SOURCE_DIR}/renderbuffer_guest.c"
       "${CMAKE_CURRENT_SOURCE_DIR}/renderbuffer_depth_guest.c"
       "${CMAKE_CURRENT_SOURCE_DIR}/renderbuffer_rgb_guest.c"
+      "${CMAKE_CURRENT_SOURCE_DIR}/mipmap_generation_guest.c"
       "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libGLESv2.so"
       "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
       -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so"
-    DEPENDS renderbuffer_guest.c renderbuffer_depth_guest.c renderbuffer_rgb_guest.c VERBATIM)
+    DEPENDS renderbuffer_guest.c renderbuffer_depth_guest.c renderbuffer_rgb_guest.c mipmap_generation_guest.c VERBATIM)
   add_custom_target(renderbuffer_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so")
   add_executable(renderbuffer_probe renderbuffer_probe.cpp mipmap_upload_test.c)
   add_dependencies(renderbuffer_probe renderbuffer_guest)

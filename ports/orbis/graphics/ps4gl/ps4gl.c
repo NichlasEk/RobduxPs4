@@ -780,8 +780,8 @@ static void collect_deleted_textures(PS4GLContext *ctx) {
     for(unsigned f=0;f<PS4GL_MAX_FRAMEBUFFERS;++f) if(ctx->framebuffers[f].texture_slot==i+1) attached=1;
     if(attached) continue;
     PS4GLTexture *t=&ctx->textures[i];
-    ctx->texture_bytes-=(size_t)t->width*t->height*4;
-    free(t->pixels); *t=(PS4GLTexture){0};
+    ctx->texture_bytes-=(size_t)t->width*t->height*4+t->mip_bytes;
+    free(t->pixels); free(t->mip_pixels); *t=(PS4GLTexture){0};
   }
 }
 void glDeleteTextures(GLsizei count, const GLuint *names) {
@@ -808,7 +808,7 @@ void glDeleteTextures(GLsizei count, const GLuint *names) {
 }
 void ps4glDestroyTextures(PS4GLContext *ctx) {
   if(!ctx) return;
-  for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) { free(ctx->textures[i].pixels); ctx->textures[i]=(PS4GLTexture){0}; }
+  for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) { free(ctx->textures[i].pixels); free(ctx->textures[i].mip_pixels); ctx->textures[i]=(PS4GLTexture){0}; }
   memset(ctx->texture_bindings,0,sizeof(ctx->texture_bindings)); ctx->texture_bytes=0;
 }
 static PS4GLTexture *bound_texture(GLenum target) {
@@ -849,7 +849,7 @@ void glTexParameteri(GLenum target, GLenum pname, GLint value) {
   PS4GLTexture *t=bound_texture(target); if(!t) return;
   if(target==GL_TEXTURE_RECTANGLE && ((pname==GL_TEXTURE_MIN_FILTER && value!=GL_NEAREST && value!=GL_LINEAR) || ((pname==GL_TEXTURE_WRAP_S || pname==GL_TEXTURE_WRAP_T) && value!=GL_CLAMP_TO_EDGE))) {error(GL_INVALID_ENUM);return;}
   if(pname==GL_TEXTURE_MIN_FILTER || pname==GL_TEXTURE_MAG_FILTER) {
-    if(value!=GL_NEAREST && value!=GL_LINEAR && !(pname==GL_TEXTURE_MIN_FILTER && value==GL_NEAREST_MIPMAP_LINEAR)) {
+    if(value!=GL_NEAREST && value!=GL_LINEAR && !(pname==GL_TEXTURE_MIN_FILTER && value>=GL_NEAREST_MIPMAP_NEAREST && value<=GL_LINEAR_MIPMAP_LINEAR)) {
       error(GL_INVALID_ENUM); return;
     }
     if(pname==GL_TEXTURE_MIN_FILTER) t->min_filter=value; else t->mag_filter=value;
@@ -921,7 +921,7 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   if(pixels && bytes) texture_copy(destination,(size_t)width*4,pixels,width,height,bpp,format,internal);
   else if(rgb) for(size_t i=3;i<(size_t)width*height*4;i+=4) destination[i]=255;
   end_target(); t->render_target=0; t->revision=++current->next_texture_revision;
-  free(t->pixels); t->cpu_contents_defined=pixels!=NULL; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
+  free(t->pixels); t->compressed_storage=GL_FALSE; t->cpu_contents_defined=pixels!=NULL; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
 }
 void glTexImage1D(GLenum target, GLint level, GLint internal, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels) {
   if(target!=GL_TEXTURE_1D) {error(GL_INVALID_ENUM);return;}
@@ -931,6 +931,7 @@ void glTexImage2D(GLenum target, GLint level, GLint internal, GLsizei width, GLs
   if(target==GL_TEXTURE_1D || target==GL_TEXTURE_CUBE_MAP) {error(GL_INVALID_ENUM);return;}
   texture_image(target,level,internal,width,height,border,format,type,pixels);
 }
+#include "ps4gl-mipmap.inc"
 /* Allocate and copy on the GPU using the same bounded RGBA path as subimages.
  * Other internal formats remain explicit errors until their conversion exists. */
 void glCopyTexImage2D(GLenum target, GLint level, GLenum internal, GLint x, GLint y,

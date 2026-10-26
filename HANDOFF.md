@@ -13,7 +13,24 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native tiled mip upload (current increment)
+## Owned mip generation candidate (current increment)
+
+Candidate glGenerateMipmap now owns and reduces CPU-authored 2D mip chains through
+Android GLES. NDK GPU tests cover checkerboard reduction, retained lower levels
+across a base subupdate, fresh generation/cache revision, 1x8 and 1x1 chains,
+ES2 NPOT/compressed rejection, and deletion/reset accounting. The no-generation
+control fails the first mip draw; the upload sampler clamp control remains.
+See graphics/MIPMAPS.md and verification.json owned_mip_generation_candidate.
+
+Production client still stops at **glGenerateMipmap**: the function is registered
+only in the candidate harness, not gl_exports.inc or ps4glGetProcAddress. It
+currently rejects render-target bases and cube targets explicitly. Next integrate
+synchronized GPU base capture without reading stale CPU shadows; sampling after
+later FBO writes needs corresponding base freshness/cache handling. Then verify
+cube chains, 2048 dimensions and fractional mip filters before shared export.
+Do not conflate CPU-generated NDK GPU pixels with GPU-authored base capture.
+
+## Native tiled mip upload (previous increment)
 
 A native upload candidate now owns a multi-level optimal-tiling RGBA8 image,
 using OpenGNM per-level/per-pixel address calculations reused from Doom3. The
