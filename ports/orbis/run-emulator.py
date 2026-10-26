@@ -81,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
+    parser.add_argument("--probe", choices=("auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -138,6 +138,9 @@ def main():
     if args.probe == "shader_probe":
         cases = [("shader_probe", build / "graphics/shader_probe/eboot.bin", "cordial-shader-probe.log",
                   "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested")]
+    if args.probe == "auxiliary_probe":
+        cases = [("auxiliary_probe", build / "linker/auxiliary_probe/eboot.bin", "cordial-auxiliary-probe.log",
+                  "PASS Android auxiliary pages/identity/platform/capabilities/random lifetime/absence/thread errno")]
     if args.probe == "directories_probe":
         cases = [("directories_probe", build / "linker/directories_probe/eboot.bin", "cordial-directories-probe.log",
                   "PASS Android directory records/refills/inodes/types/streams/paths/EOF/errors")]
@@ -261,6 +264,8 @@ def main():
             shutil.copy2(args.client_apk.resolve(strict=True), stage / "assets.apk")
             subprocess.run([sys.executable, str(Path(__file__).parent / "runtime/asset-manifest.py"),
                             str(stage / "assets.apk"), str(stage / "assets.manifest")], check=True)
+        if name == "auxiliary_probe":
+            shutil.copy2(build / "linker/libcordial_auxiliary_guest.so", stage)
         if name == "directories_probe":
             shutil.copy2(build / "linker/libcordial_directories_guest.so", stage)
         if name == "descriptors_probe":

@@ -21,8 +21,12 @@ proprietary client.
 
 The typed random-service signature is audited against the pinned emulator:
 https://github.com/shadps4-emu/shadPS4/blob/e3ce810f3a653f43ac64ebab63023de281a4103a/src/core/libraries/random/random.cpp
-Its service uses std::rand(), so emulator results are ABI evidence and cannot
-prove cryptographic randomness. Physical-console entropy quality/availability
+The pinned base uses std::rand(); its original results were ABI evidence only.
+The later [auxiliary-value regression](AUXILIARY.md) measured identical bytes
+across independent starts and replaces that backend with host getrandom in the
+independent Linux emulator patch. No guard bytes are logged. Distinct auxiliary
+fingerprints detect the former constant source but do not prove entropy quality.
+Physical-console entropy quality/availability
 and module delivery remain unverified. No emulator fallback is added to the
 production adapter.
 
@@ -48,5 +52,6 @@ because emulator access() always returned zero; the harness now checks the
 flag with actual fopen, preserving that failed run as historical evidence.
 
 Cordial MCP cannot exercise this pre-client Orbis ABI. The existing standalone
-runner and NDK/native harness provide measured evidence. Client relocation now
-reaches close before constructors/JNI_OnLoad; Roblox has not started.
+runner and NDK/native harness provide measured evidence. At this milestone
+client relocation reached close. Current relocation reaches recvmmsg after the
+auxiliary and ancillary adapters; Roblox has not started.

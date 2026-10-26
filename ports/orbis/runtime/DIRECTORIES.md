@@ -60,5 +60,7 @@ historical milestones, not rebuilt artifacts.
 Final validation: 43 native probes and one directory repeat pass. All 51 host
 tests, 20 directory repetitions, Cargo release and 1885 Rust tests pass (38
 ignored). The final negative control uses identical eboot/guest artifacts.
-Client relocation advances to `getauxval`; constructors and JNI_OnLoad have not
+At that milestone client relocation advanced to `getauxval`; the later
+[auxiliary adapter](AUXILIARY.md) and ancillary helper advance it to `recvmmsg`.
+Constructors and JNI_OnLoad have not
 run. This is not client startup or physical-console evidence.

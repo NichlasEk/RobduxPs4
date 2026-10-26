@@ -608,7 +608,7 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at getauxval before constructors, after the
+now stops at recvmmsg before constructors, after the
 [address-list/name/service adapters](runtime/ADDRINFO.md),
 [poll adapter](runtime/POLL.md),
 [bounded descriptor ioctl adapter](runtime/IOCTL.md),
@@ -708,3 +708,6 @@ across advice/protection/remapping; staged emulator readbacks verify actual lock
 
 Directory streams now translate native records into the Android layout, including
 long names and independent stream storage. See [directory support and verification](runtime/DIRECTORIES.md).
+
+[Guest auxiliary values](runtime/AUXILIARY.md) provide x86-64 metadata and owned
+random bytes; [ancillary traversal](runtime/SOCKETS.md#android-ancillary-header-traversal) follows Android control-message layout.

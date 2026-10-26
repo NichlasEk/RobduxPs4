@@ -123,7 +123,36 @@ static int stream(int family){
     length=1234;int accepted=accept(listener,0,&length);CHECK(accepted>=0&&length==1234);
     CHECK(!close(accepted)&&!close(client)&&!close(listener));return 0;
 }
+static int ancillary(void){
+    _Static_assert(sizeof(struct msghdr)==56&&offsetof(struct msghdr,msg_control)==32&&offsetof(struct msghdr,msg_controllen)==40,"Android msghdr ABI");
+    _Static_assert(sizeof(struct cmsghdr)==16,"Android cmsghdr ABI");
+    union {struct cmsghdr align;unsigned char bytes[256];} buffer;
+    memset(&buffer,0xa5,sizeof(buffer));
+    struct msghdr message={0};message.msg_control=buffer.bytes;
+    for(size_t offset=0;offset<=32;offset+=8){
+        struct cmsghdr* current=(struct cmsghdr*)(buffer.bytes+offset);
+        for(size_t length=0;length<=80;++length){
+            current->cmsg_len=length;
+            for(size_t capacity=offset+16;capacity<=128;++capacity){
+                message.msg_controllen=capacity;errno=77;
+                size_t next=offset+CMSG_ALIGN(length);
+                struct cmsghdr* expected=next+sizeof(struct cmsghdr)<=capacity?(struct cmsghdr*)(buffer.bytes+next):0;
+                CHECK(CMSG_NXTHDR(&message,current)==expected&&errno==77);
+                CHECK(current->cmsg_len==length&&buffer.bytes[255]==0xa5);
+            }
+        }
+    }
+    struct cmsghdr* current=(struct cmsghdr*)buffer.bytes;
+    message.msg_controllen=sizeof(buffer);current->cmsg_len=SIZE_MAX;
+    errno=77;CHECK(!CMSG_NXTHDR(&message,current)&&errno==77);
+    current->cmsg_len=16;message.msg_controllen=15;
+    CHECK(!CMSG_NXTHDR(&message,current)&&errno==77);
+    message.msg_controllen=SIZE_MAX;
+    CHECK(!CMSG_NXTHDR(&message,current)&&errno==77);
+    return 0;
+}
 int cordial_sockets_test(void){
+    int ancillary_result=ancillary();if(ancillary_result)return ancillary_result;
     CHECK(cordial_probe_socket_address!=0);
     errno=0;CHECK(sendto(-1,"x",1,0,0,0)==-1&&errno==EBADF);
     errno=0;CHECK(socket(AF_UNIX,SOCK_DGRAM,0)==-1&&errno==EAFNOSUPPORT);

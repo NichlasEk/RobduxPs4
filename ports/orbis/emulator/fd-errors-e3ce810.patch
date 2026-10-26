@@ -1461,6 +1461,50 @@ index 5749803b..4c4f165a 100644
                              const OrbisNetSockaddr* addr, u32 addrlen);
  int PS4_SYSV_ABI sys_sendmsg(OrbisNetId s, const OrbisNetMsghdr* msg, int flags);
  s64 PS4_SYSV_ABI sys_recv(OrbisNetId s, void* buf, u64 len, int flags);
+diff --git a/src/core/libraries/random/random.cpp b/src/core/libraries/random/random.cpp
+index 8549a9b0..47442a47 100644
+--- a/src/core/libraries/random/random.cpp
++++ b/src/core/libraries/random/random.cpp
+@@ -1,6 +1,10 @@
+ // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#ifdef __linux__
++#include <cerrno>
++#include <sys/random.h>
++#endif
+ #include "random.h"
+ #include "random_error.h"
+ 
+@@ -12,14 +16,25 @@ namespace Libraries::Random {
+ 
+ s32 PS4_SYSV_ABI sceRandomGetRandomNumber(u8* buf, std::size_t size) {
+     LOG_TRACE(Lib_Random, "called");
+-    if (size > SCE_RANDOM_MAX_SIZE) {
++    if (size > SCE_RANDOM_MAX_SIZE || (!buf && size)) {
+         return SCE_RANDOM_ERROR_INVALID;
+     }
+ 
+-    for (auto i = 0; i < size; ++i) {
+-        buf[i] = std::rand() & 0xFF;
++#ifdef __linux__
++    // rand() repeats the same bytes after every process start. This API is
++    // also used for guest stack guards; obtain real kernel random bytes.
++    std::size_t done = 0;
++    while (done < size) {
++        const auto count = ::getrandom(buf + done, size - done, 0);
++        if (count < 0 && errno == EINTR) continue;
++        if (count <= 0) return SCE_RANDOM_ERROR_FATAL;
++        done += static_cast<std::size_t>(count);
+     }
+     return ORBIS_OK;
++#else
++    // This independent validation patch has only a verified Linux backend.
++    return SCE_RANDOM_ERROR_FATAL;
++#endif
+ }
+ 
+ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
 diff --git a/src/core/memory.cpp b/src/core/memory.cpp
 index 4278a330..a12d246a 100644
 --- a/src/core/memory.cpp

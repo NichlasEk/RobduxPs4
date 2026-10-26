@@ -18,6 +18,28 @@ struct Error {int saved=errno;Error(){errno=0;}~Error(){errno=saved;}
     template<class T>T finish(T r){if(r<0)*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);return r;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
 using namespace cordial::net;
+struct GuestMessage {
+    void* name;uint32_t name_length,padding;void* vectors;size_t vector_count;
+    void* control;size_t control_size;int flags;uint32_t tail;
+};
+static_assert(sizeof(GuestMessage)==56&&offsetof(GuestMessage,control)==32&&offsetof(GuestMessage,control_size)==40,"Android msghdr ABI");
+void* next_control(const GuestMessage* message,const void* current){
+    // Use Android layout and 8-byte alignment, never native BSD CMSG macros.
+    // A next header need only fit; its own length is examined on the next call.
+    if(!message||!current||!message->control)return nullptr;
+    uintptr_t base=reinterpret_cast<uintptr_t>(message->control);
+    uintptr_t position=reinterpret_cast<uintptr_t>(current);
+    size_t size=message->control_size;
+    if(size>UINTPTR_MAX-base||position<base||position-base>size)return nullptr;
+    size_t remaining=size-(position-base);
+    if(remaining<16)return nullptr;
+    size_t length;std::memcpy(&length,current,sizeof(length));
+    if(length>SIZE_MAX-7)return nullptr;
+    size_t advance=(length+7)&~size_t(7);
+    if(advance>remaining-16)return nullptr;
+    return reinterpret_cast<void*>(position+advance);
+}
+
 int socket_open(int domain,int type,int protocol){
     Error error;int af=family(domain);if(af<0)return fail(97);
     constexpr int flags=0x80000|0x800;
@@ -117,7 +139,8 @@ ssize_t receive_packet(int fd,void* data,size_t size,int flags,void* from,uint32
 }
 }
 namespace cordial {
-Symbols socket_symbols(){return {{"socket",reinterpret_cast<void*>(&socket_open)},
+Symbols socket_symbols(){return {{"__cmsg_nxthdr",reinterpret_cast<void*>(&next_control)},
+    {"socket",reinterpret_cast<void*>(&socket_open)},
     {"getsockopt",reinterpret_cast<void*>(&get_option)},{"setsockopt",reinterpret_cast<void*>(&set_option)},
     {"accept",reinterpret_cast<void*>(&accept_socket)},{"listen",reinterpret_cast<void*>(&listen_socket)},
     {"shutdown",reinterpret_cast<void*>(&shutdown_socket)},

@@ -118,3 +118,18 @@ nine byte-identical earlier reports retained. All 50 host tests, 20 socket
 repetitions, Cargo release and 1885 Rust tests pass (38 ignored). The same final
 socket binaries fail fragmented MSG_WAITALL on shadps4-before-accept. The real
 client advances to missing isspace before constructors/JNI_OnLoad.
+
+## Android ancillary header traversal
+
+`__cmsg_nxthdr` now uses Android's 56-byte msghdr and 16-byte cmsghdr, with
+8-byte alignment. It checks that the current header and the next header fit,
+and rejects pointer/length arithmetic overflow without changing either errno.
+The next header's own payload length is deliberately not interpreted: Bionic
+examines it on the following call. A zero current length can return the current
+header, matching Bionic; callers must use CMSG_OK when validating received data.
+
+The NDK socket fixture covers alignment, offsets, exact/truncated tails, zero
+lengths, overflowing lengths and unchanged buffers/errno. An always-null helper
+fails at line 140. This pointer helper does not implement sendmsg/recvmsg or
+batched message I/O; the client now stops at recvmmsg after auxiliary values
+and this helper have been registered.

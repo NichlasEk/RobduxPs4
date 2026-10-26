@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #ifndef CORDIAL_ORBIS
+static void* no_control(const void*,const void*){return nullptr;}
 static int (*real_name)(int,void*,uint32_t*);
 static int unbounded_name(int fd,void* output,uint32_t* length){
     if(!output||!length)return real_name(fd,output,length);
@@ -33,6 +34,7 @@ int main(int argc,char** argv){
     if(invalid_send!=-1||errno!=EBADF){std::fprintf(output,"FAIL native sendto signed return=%lld errno=%d\n",static_cast<long long>(invalid_send),errno);return 1;}
     linker::init();auto symbols=cordial::libc_symbols();
 #ifndef CORDIAL_ORBIS
+    if(std::getenv("CORDIAL_SOCKET_NO_CONTROL"))symbols["__cmsg_nxthdr"]=reinterpret_cast<void*>(&no_control);
     if(std::getenv("CORDIAL_SOCKET_NEGATIVE_FULL_COPY")){
         real_name=reinterpret_cast<int(*)(int,void*,uint32_t*)>(symbols.at("getsockname"));
         symbols["getsockname"]=reinterpret_cast<void*>(&unbounded_name);

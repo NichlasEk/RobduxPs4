@@ -13,7 +13,71 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Directory streams (latest increment)
+## Auxiliary values and ancillary traversal (latest increment)
+
+getauxval now returns owned x86-64 metadata: the 16 KiB guest page contract,
+native UID/EUID, a stable platform string, an explicitly supported CPUID
+instruction mask, no Linux HWCAP2 extensions, and 16 persistent random bytes
+from sceRandomGetRandomNumber/getentropy. Missing metadata returns zero with
+Android ENOENT; present zero values preserve errno. Native errno is isolated.
+Do not interpret this as a complete Linux kernel auxv. See runtime/AUXILIARY.md.
+
+The NDK fixture checks lifetime, identity, supported/absent entries and thread
+errno. The native harness executes x87/SSE2/MMX/FXSR/CMOV/CMPXCHG8B and conditional
+RDTSC/CLFLUSH. Two independent process fingerprints detect constant random data;
+this is not entropy-quality proof. Host zero-only, wrong-page and fixed-random
+controls are retained. No raw random material is logged.
+
+The next observed import was __cmsg_nxthdr. It is now implemented with explicit
+Android msghdr/cmsghdr layout, 8-byte alignment and checked arithmetic. The socket
+fixture verifies offsets, short/exact tails, zero length, overflow, unchanged
+storage and errno. Its always-null negative control fails line 140. This does
+not implement message I/O; client relocation now stops at recvmmsg.
+
+The first full regression found identical random fingerprints across separate
+emulator starts: its sceRandomGetRandomNumber used unseeded std::rand(). The
+independent Linux patch now uses real host getrandom with short-read/EINTR
+handling and fatal failure, not predictable output. Other host platforms are
+explicitly unsupported by this validation patch. The final native fixture also
+checks 64-byte canaries, 65-byte rejection without writes and zero-length success.
+Saved shadps4-before-native-entropy repeats the same fingerprint with identical
+final artifacts even though per-process tests pass. Initial pre-fix reports are
+retained in build/auxiliary-before-entropy-*.log as diagnostics, not acceptance.
+
+Final verification: all 44 native probes and auxiliary/socket repeats pass.
+Two saved-emulator controls repeat fingerprint cb087eda with identical final
+eboot/guest artifacts. The new emulator gives distinct fingerprints 863844cc and
+0ef792b4; this detects the old constant source, not entropy quality. All 53 host
+tests and 20 auxiliary plus 20 socket repetitions pass; Cargo release and 1885
+Rust tests pass (38 ignored). build/auxiliary-final-progress.log and
+build/update-auxiliary-verification.py reconcile all final reports, binary hashes
+and the unchanged SDK. Descriptor readbacks remain 20/20; GL/EGL/window GPU
+readbacks remain mode 2. No old reports are substituted for the 44 current probes.
+No emulator jobs remain; physical PS4 is untested.
+No client start, constructors, JNI_OnLoad or physical PS4 result is established.
+
+Next: audit recvmsg/sendmsg and batched recvmmsg/sendmmsg together. All four are
+actual client imports, alongside socketpair/select/epoll. No relevant runtime
+trace was found. Public emulator network sources include sys_net.cpp,
+posix_sockets.cpp and unix_sockets.cpp; kernel.cpp registers sys_sendmsg under
+libScePosix, and existing casts/32-bit lengths need auditing. Preserve Android
+56-byte msghdr and 64-byte mmsghdr layout, iovec bounds, address/control conversion,
+partial batch counts, timeout and MSG_WAITFORONE semantics. Do not forward BSD
+control headers or silently discard requested controls.
+
+Important next-step ABI finding: SDK sys/socket.h uses a 56-byte padded musl
+msghdr (flags at 48), but the public OrbisNetMsghdr in orbis/_types/net.h and
+shadPS4 is 48 bytes (flags at 44). SDK recvmsg.lo/sendmsg.lo contain no code;
+libkernel exports the raw functions, so no SDK translation is established.
+Emulator PosixSocket::SendMessage/ReceiveMessage currently reinterpret-cast the
+48-byte Orbis structure to Linux's 56-byte msghdr. This must be corrected, not
+copied into the adapter. Raw recvmsg NID hI7oVeOluPM returns s64; sendmsg NID
+aNeavPDNKzA currently returns int in sys_net.cpp (signed-return audit needed).
+Native ancillary-header layout remains to be established; several SDK socket
+constants are Linux leftovers and must not be assumed to describe Orbis.
+Public-object inspection is retained in build/sdk-recvmsg.lo/sdk-sendmsg.lo.
+
+## Directory streams (previous increment)
 
 opendir/readdir/closedir now own native directory descriptors and translate raw
 BSD records into Android x86-64 dirent records. Buffers/results/mutexes are per
@@ -46,8 +110,9 @@ hashes in verification.json. Earlier per-feature sections describe historical
 milestones; current_probe_reports points to all 43 freshly executed probes.
 No emulator jobs remain; physical PS4 is untested.
 
-Actual client relocation now stops at getauxval before constructors/JNI_OnLoad.
-No client start, login/gameplay or physical PS4 result is established. Next audit:
+At this milestone client relocation stopped at getauxval before constructors/JNI_OnLoad.
+No client start, login/gameplay or physical PS4 result was established. Audit used
+by the following increment:
 crates/cordial-runtime/src/guest_libc.rs has an ARM-translation-specific adapter;
 do not reuse its aarch64 platform, HWCAP masks or 4096-byte page size here.
 Bionic getauxval.cpp requires zero plus ENOENT for absent entries. The public
