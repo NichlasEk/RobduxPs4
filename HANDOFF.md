@@ -13,7 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native kqueue I/O backend (current increment)
+## Isolated native epoll candidate (current increment)
+
+Pinned MIT epoll-shim as ports/orbis/third_party/epoll-shim at
+18159584bb3d17e601b9315a7398ace018251bdc. New epoll/ target builds its kqueue
+adapter with prefixed exports, direct I/O, explicit signal-mask refusal and a
+native mutex/condition RWLock. It is not registered in Android libc yet.
+Native flags, errno and descriptor ownership still need an NDK bridge.
+
+Found another host backend gap: libkqueue's public fd is a close-notification
+pipe, not a pollable queue. The separate pinned libkqueue patch supplies a
+pollable duplicate, used by host and emulator wrappers and closed after poll.
+Build-libkqueue.sh now applies/verifies that exact patch. Its host suite passes.
+Details/reproduction/limits: ports/orbis/epoll/README.md.
+
+66 host tests, 20 candidate repetitions and eight native reports pass their
+expectations: three candidate runs, edge-removal negative control, kqueue,
+event_counter, gl and client. Four workers exercise 64 independent queue
+lifecycles per candidate run. Native control needs a staged file, not getenv.
+Evidence: verification.json native_epoll_candidate, build/epoll-*.
+
+Client remains at epoll_create1. Next: NDK epoll fixture and Android ABI/error
+translation, then central descriptor/eventfd ownership integration. Signal-mask
+waits, socket EOF/error, multiple waiters, registration while blocked, nested
+queues, close/reuse races and exhaustion remain unverified. SDK unchanged;
+no physical PS4 or Roblox startup/gameplay proof.
+
+## Native kqueue I/O backend (previous increment)
 
 Local Linux emulator POSIX queues now use pinned libkqueue
 46a3e130f88b0b0742575dcb01d77e336538024b (static archive; source stays in ignored

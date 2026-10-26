@@ -7,3 +7,6 @@
 [submodule "third_party/dynarmic"]
 	path = third_party/dynarmic
 	url = https://github.com/azahar-emu/dynarmic
+[submodule "orbis-epoll-shim"]
+	path = ports/orbis/third_party/epoll-shim
+	url = https://github.com/jiixyj/epoll-shim.git

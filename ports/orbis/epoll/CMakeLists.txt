@@ -1,0 +1,37 @@
+set(_shim "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/epoll-shim")
+set(_include "${CMAKE_CURRENT_BINARY_DIR}/include")
+file(MAKE_DIRECTORY "${_include}/sys")
+set(POLLRDHUP_VALUE 0x2000)
+configure_file("${_shim}/include/sys/epoll.h" "${_include}/sys/epoll.h" @ONLY)
+file(WRITE "${_include}/epoll_shim_export.h" "#define EPOLL_SHIM_EXPORT\n")
+add_library(cordial_epoll_native STATIC
+  "${_shim}/src/epoll.c" "${_shim}/src/epollfd_ctx.c"
+  "${_shim}/src/epoll_shim_ctx.c" "${_shim}/src/kqueue_event.c"
+  "${_shim}/src/timespec_util.c" "${_shim}/src/compat_kqueue1.c"
+  direct.c lock.c)
+target_compile_definitions(cordial_epoll_native PRIVATE
+  _GNU_SOURCE errno_t=int HAVE_TIMERFD EPOLL_SHIM_DISABLE_WRAPPER_MACROS COMPAT_ENABLE_KQUEUE1
+  epoll_create=cordial_shim_epoll_create epoll_create1=cordial_shim_epoll_create1
+  epoll_ctl=cordial_shim_epoll_ctl epoll_wait=cordial_shim_epoll_wait epoll_pwait=cordial_shim_epoll_pwait)
+target_compile_options(cordial_epoll_native PRIVATE
+  "-include${CMAKE_CURRENT_SOURCE_DIR}/config.h" "-include${_shim}/src/compat_kqueue1.h")
+target_include_directories(cordial_epoll_native PRIVATE
+  "${_include}" "${_shim}/external/tree-macros/include" "${_shim}/external/queue-macros/include" "${_shim}/src")
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_epoll_native PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(cordial_epoll_native PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+else()
+  set(CORDIAL_KQUEUE_BUILD "${CMAKE_SOURCE_DIR}/../../build/libkqueue-build" CACHE PATH "Pinned host libkqueue build")
+  target_include_directories(cordial_epoll_native PRIVATE "${CORDIAL_KQUEUE_BUILD}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(cordial_epoll_native PUBLIC "${CORDIAL_KQUEUE_BUILD}/libkqueue.a" Threads::Threads)
+endif()
+add_executable(epoll_native_probe probe.cpp)
+target_link_libraries(epoll_native_probe PRIVATE cordial_epoll_native)
+target_link_options(epoll_native_probe PRIVATE "-Wl,--wrap=cordial_shim_epoll_ctl")
+if(CORDIAL_ORBIS)
+  target_link_libraries(epoll_native_probe PRIVATE c++ c++abi m)
+  orbis_executable(epoll_native_probe)
+else()
+  add_test(NAME native_epoll_candidate COMMAND epoll_native_probe)
+  set_tests_properties(native_epoll_candidate PROPERTIES TIMEOUT 10)
+endif()

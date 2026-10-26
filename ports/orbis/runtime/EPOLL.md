@@ -2,7 +2,8 @@
 
 The official Android client imports epoll_create1, epoll_create, epoll_ctl and
 epoll_wait. Relocation currently stops at epoll_create1. No epoll functions are
-exported by this port yet. The SDK's src/linux/epoll.c deliberately returns
+exported to Android by this port yet. An isolated native candidate now passes;
+see [epoll/README.md](../epoll/README.md) for its tested scope and remaining gates. The SDK's src/linux/epoll.c deliberately returns
 ENOSYS on PS4; forwarding those symbols would not supply an event queue.
 
 PS4 libkernel exports kqueue and kevent. The standalone native
@@ -45,7 +46,8 @@ need targeted checks before claiming the adapter complete.
 
 Audited https://github.com/jiixyj/epoll-shim at
 18159584bb3d17e601b9315a7398ace018251bdc (MIT). The ignored checkout is
-build/epoll-shim-audit; no upstream code is vendored or linked yet. It provides
+build/epoll-shim-audit; the exact revision is now pinned as a submodule and linked only into the
+isolated candidate probe. It provides
 kqueue-based epoll with edge/one-shot logic and file-description bookkeeping.
 Its poll-only fallback explicitly lacks edge-triggering support. Blindly
 replacing epoll with our poll wrapper would preserve that gap.

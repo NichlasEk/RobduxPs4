@@ -1380,3 +1380,6 @@ if(CORDIAL_ORBIS)
   target_link_libraries(kqueue_backend_probe PRIVATE c++ c++abi m)
   orbis_executable(kqueue_backend_probe)
 endif()
+
+# Isolated native epoll candidate; not registered in the Android libc provider.
+add_subdirectory(../epoll epoll)

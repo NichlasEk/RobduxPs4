@@ -10,7 +10,13 @@ if [ ! -d "$source_dir/.git" ]; then
     git -C "$source_dir" checkout --detach "$revision"
 fi
 [ "$(git -C "$source_dir" rev-parse HEAD)" = "$revision" ]
-[ -z "$(git -C "$source_dir" status --porcelain)" ]
+patch_file="$root/ports/orbis/emulator/libkqueue-poll-46a3e130.patch"
+if git -C "$source_dir" diff --quiet; then
+    git -C "$source_dir" apply "$patch_file"
+fi
+# Refuse unrelated source changes; retain the exact local readiness patch.
+git -C "$source_dir" diff --binary --no-ext-diff | cmp - "$patch_file"
+[ -z "$(git -C "$source_dir" ls-files --others --exclude-standard)" ]
 # Upstream tests link its shared target; the emulator links the static archive.
 cmake -S "$source_dir" -B "$build_dir" -DENABLE_STATIC=ON -DENABLE_SHARED=ON \
     -DENABLE_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON

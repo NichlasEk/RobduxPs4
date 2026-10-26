@@ -61,3 +61,14 @@ that EV_ADD does not replace existing filter mode flags. The fixture now deletes
 and re-adds that filter, retaining both edge-transition checks:
 https://github.com/freebsd/freebsd-src/blob/releng/9.0/sys/kern/kern_event.c
 This is source-supported behaviour, not physical PS4 proof.
+
+## Pollable descriptor follow-up
+
+The isolated epoll candidate exposed that libkqueue's public fd is its closure
+pipe, so polling it does not report queued events. The separate tracked
+libkqueue-poll-46a3e130.patch adds a private host API that duplicates the internal
+epoll fd under the library's global mutex. Native emulator poll and the host
+candidate poll use and close these duplicates. Build-libkqueue.sh now requires
+exactly this patch, not a clean unpatched tree. This is a Linux verifier change;
+console poll operates on genuine native kqueues. The upstream suite and native
+kqueue regression still pass. Close/reuse races around lookup remain unverified.

@@ -1,0 +1,33 @@
+diff --git a/src/common/kqueue.c b/src/common/kqueue.c
+index ecc85e3..a3d7169 100644
+--- a/src/common/kqueue.c
++++ b/src/common/kqueue.c
+@@ -1,3 +1,4 @@
++#define _GNU_SOURCE
+ /*
+  * Copyright (c) 2009 Mark Heily <mark@heily.com>
+  *
+@@ -491,3 +492,23 @@ kqueue(void)
+ 
+     return (kq->kq_id);
+ }
++
++#ifdef __linux__
++/* Private host-verifier API: a pinned, pollable duplicate, never the close pipe.
++ * The caller owns the returned fd. This is not part of the console ABI. */
++int VISIBLE
++cordial_kqueue_poll_dup(int fd)
++{
++    int result = -1;
++    int error = ENOENT;
++    tracing_mutex_lock(&kq_mtx);
++    struct kqueue *kq = kqmap ? kqueue_lookup(fd) : NULL;
++    if (kq != NULL) {
++        result = fcntl(kqueue_epoll_fd(kq), F_DUPFD_CLOEXEC, 0);
++        error = errno;
++    }
++    tracing_mutex_unlock(&kq_mtx);
++    if (result < 0) errno = error;
++    return result;
++}
++#endif
