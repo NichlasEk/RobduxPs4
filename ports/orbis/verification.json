@@ -5556,7 +5556,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_terminals",
+  "current_increment": "socketpair_host_foundation",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -5728,5 +5728,54 @@
     "client_started": false,
     "physical_ps4_tested": false,
     "cargo_tests": "Retained: Rust source unchanged; 1885 passed, 38 ignored"
+  },
+  "socketpair_host_foundation": {
+    "client_registered": false,
+    "host_tests": 60,
+    "host_repetitions": 20,
+    "host_type_flag_cases": 8,
+    "host_controls": {
+      "second_endpoint_flag_failure": "Both endpoints closed; output and native errno preserved",
+      "ignored_flags": "Fails line17 after one completed case"
+    },
+    "host_logs": [
+      "build/socketpairs-host-tests.log",
+      "build/socketpairs-host-repeat.log",
+      "build/socketpairs-host-positive.log",
+      "build/socketpairs-host-negative.log"
+    ],
+    "native_report": "build/orbis-loader/emulator-runs/run-ankt1mol/results.json",
+    "native_pass": false,
+    "native_failure": "SO_TYPE readback at NDK line19, cases0, native errno preserved, cleanup complete",
+    "native_emulator_sha256": "6005e8ee874a69e1cb6c6e04ebb565e76fc79c546a30779e2c39407666a67c43",
+    "artifacts": {
+      "build/orbis-loader-host/linker/socketpairs_probe": {
+        "sha256": "7bfaf1ee20150ed6a23ad5de457bc588d523422541c918d94c500e2b0fef1743",
+        "bytes": 1500152
+      },
+      "build/orbis-loader-host/linker/libcordial_socketpairs_guest.so": {
+        "sha256": "0efb7d05c76dde03a68ba3b4004ce32dcd5f8133db4326df0d4590d438348f10",
+        "bytes": 8776
+      },
+      "build/orbis-loader/linker/socketpairs_probe/eboot.bin": {
+        "sha256": "5d18d9421d7397692aff8117128a117b3b3e91aed892ec5a72a19b88113d27b5",
+        "bytes": 2243056
+      },
+      "build/orbis-loader/linker/libcordial_socketpairs_guest.so": {
+        "sha256": "0efb7d05c76dde03a68ba3b4004ce32dcd5f8133db4326df0d4590d438348f10",
+        "bytes": 8776
+      }
+    },
+    "linux_alias_reference": "build/socketpairs-linux-reference.json",
+    "unverified": [
+      "native pair data flow",
+      "unnamed address queries",
+      "atomic flags versus fork/exec",
+      "descriptor exhaustion",
+      "physical PS4"
+    ],
+    "client_missing_symbol": "socketpair",
+    "constructors_executed": false,
+    "physical_ps4_tested": false
   }
 }

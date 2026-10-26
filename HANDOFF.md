@@ -13,6 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Socketpair host foundation (current increment)
+
+A separate socketpair provider supports real local stream/datagram/seqpacket
+pairs, Linux RAW/protocol aliases, explicit flags, output preservation and
+partial-failure cleanup. It is not registered in the client yet. All 60 host
+tests and 20 pair repetitions pass. A host link-wrapper injects failure on the
+second endpoint's flag setup and verifies both endpoints close. The ignored-flag
+control fails NDK line17 after one completed case; normal execution completes8.
+See ports/orbis/runtime/SOCKETPAIRS.md and socketpair_host_foundation in the ledger.
+
+The new native probe compiled and ran, but fails at SO_TYPE readback (NDK line19,
+cases0, errno isolated, report cleanup complete). Exact report:
+build/socketpairs-native-first.log. This is not an accepted native probe and does
+not replace the 50-probe terminal baseline. Emulator/SDK and prior artifacts are
+unchanged. No test process remains active.
+
+Next: fix the independent emulator's UnixSocket options, adopted-descriptor type,
+packet flags and message-layout conversion, reusing the existing PosixSocket
+conversion helpers. Also map socketpair failure errno and partial allocation
+cleanup. Extend tests to unnamed pair name queries, run native positives/repeats
+and a discriminating control, then register the provider and observe the next
+actual client refusal. The client remains stopped at socketpair, before
+constructors/JNI_OnLoad. No physical PS4 or gameplay proof.
+
 ## Native terminal integration (verified increment)
 
 Native PTY and Android function/ioctl tests pass. The actual client now stops at
