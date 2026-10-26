@@ -1218,10 +1218,10 @@ index 8c4eebbc..58a81905 100644
  
 diff --git a/src/core/libraries/kernel/threads/signal_actions.inc b/src/core/libraries/kernel/threads/signal_actions.inc
 new file mode 100644
-index 00000000..9c7be001
+index 00000000..b63066d3
 --- /dev/null
 +++ b/src/core/libraries/kernel/threads/signal_actions.inc
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,247 @@
 +// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
@@ -1266,11 +1266,9 @@ index 00000000..9c7be001
 +    default: return code;
 +    }
 +}
-+void PosixActionHandler(int signal, siginfo_t* information, void* context) {
++void InvokePosixAction(const SignalActionRecord* record, int signal, siginfo_t* information, void* context) {
 +    const int saved_errno = errno;
 +    int number = NativeToOrbisSignal(signal);
-+    const auto* record = signal_actions[number].load(std::memory_order_acquire);
-+    if (!record) _exit(128 + signal);
 +    const auto& action = record->action;
 +    if (!(action.sa_flags & 64)) {
 +        action.__sigaction_handler.handler(number);
@@ -1312,7 +1310,16 @@ index 00000000..9c7be001
 +    g.mc_gs = (h[REG_CSGSFS] >> 16) & 0xffff;
 +    g.mc_fs = (h[REG_CSGSFS] >> 32) & 0xffff;
 +    g.mc_addr = h[REG_CR2];
++    // FXSAVE legacy payload only. Preserve the host XSAVE metadata and extended
++    // state on return; the raw Orbis AVX extension is not established here.
++    if (host->uc_mcontext.fpregs) {
++        std::memcpy(g.mc_fpstate, host->uc_mcontext.fpregs, 416);
++        g.mc_fpformat = 0x10002;
++        g.mc_ownedfp = 0x20001;
++    }
++    g.mc_onstack = (host->uc_stack.ss_flags & SS_ONSTACK) != 0;
 +    action.__sigaction_handler.sigaction(number, &info, &guest);
++    if (host->uc_mcontext.fpregs) std::memcpy(host->uc_mcontext.fpregs, g.mc_fpstate, 416);
 +#define COPY_OUT(reg, name) h[REG_##reg] = g.mc_##name
 +    COPY_OUT(R8,r8); COPY_OUT(R9,r9); COPY_OUT(R10,r10); COPY_OUT(R11,r11);
 +    COPY_OUT(R12,r12); COPY_OUT(R13,r13); COPY_OUT(R14,r14); COPY_OUT(R15,r15);
@@ -1323,17 +1330,92 @@ index 00000000..9c7be001
 +    GuestSigsetToNative(guest.uc_sigmask, host->uc_sigmask);
 +    errno = saved_errno;
 +}
++void PosixActionHandler(int signal, siginfo_t* information, void* context) {
++    const auto* record = signal_actions[NativeToOrbisSignal(signal)].load(std::memory_order_acquire);
++    if (!record) _exit(128 + signal);
++    InvokePosixAction(record, signal, information, context);
++}
++bool IsCoreFault(int signal) { return signal == SIGSEGV || signal == SIGBUS || signal == SIGILL; }
++// Core always receives faults on its alternate stack. A guest without ONSTACK
++// must run below the interrupted normal stack's red zone, keeping Core's frame
++// intact. Nested faults already on the alternate stack use the current frame.
++extern "C" void CordialInvokeOnStack(void (*)(void*), void*, uintptr_t);
++asm(".text\n.hidden CordialInvokeOnStack\n.type CordialInvokeOnStack,@function\n"
++    "CordialInvokeOnStack:\npush %r12\nmov %rsp,%r12\nmov %rdi,%rax\n"
++    "mov %rsi,%rdi\nmov %rdx,%rsp\nand $-16,%rsp\ncall *%rax\n"
++    "mov %r12,%rsp\npop %r12\nret\n.size CordialInvokeOnStack,.-CordialInvokeOnStack\n");
++struct FaultDelivery {const SignalActionRecord* record;int signal;siginfo_t* info;void* context;};
++void DeliverFault(void* opaque) {
++    auto* d = static_cast<FaultDelivery*>(opaque);
++    InvokePosixAction(d->record, d->signal, d->info, d->context);
++}
++bool DeliverCoreFault(int signal, siginfo_t* info, void* context) {
++    const int saved_errno = errno;
++    auto& slot = signal_actions[NativeToOrbisSignal(signal)];
++    const auto* record = slot.load(std::memory_order_acquire);
++    if (!record) return false;
++    auto pointer = reinterpret_cast<uintptr_t>(record->action.__sigaction_handler.handler);
++    if (!pointer) return false;
++    if (pointer == 1) return info->si_code <= 0; // Ignoring a synchronous fault cannot resume it.
++    if (record->action.sa_flags & 4) {
++        const auto* expected = record;
++        slot.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
++    }
++    auto* host = static_cast<ucontext_t*>(context);
++    sigset_t mask = host->uc_sigmask, previous{};
++    for (int bit = 1; bit <= 31; ++bit) {
++        if (record->action.sa_mask.bits[(bit-1)/32] & (1u << ((bit-1)%32)))
++            sigaddset(&mask, ActionNativeSignal(bit));
++    }
++    if (!(record->action.sa_flags & 16)) sigaddset(&mask, signal);
++    if (::pthread_sigmask(SIG_SETMASK, &mask, &previous)) return false;
++    FaultDelivery delivery{record, signal, info, context};
++    auto interrupted = static_cast<uintptr_t>(host->uc_mcontext.gregs[REG_RSP]);
++    auto low = reinterpret_cast<uintptr_t>(host->uc_stack.ss_sp);
++    bool interrupted_on_alt = interrupted >= low && interrupted-low < host->uc_stack.ss_size;
++    stack_t active{};
++    ::sigaltstack(nullptr, &active);
++    if (!(record->action.sa_flags & 1) && (active.ss_flags & SS_ONSTACK) && !interrupted_on_alt)
++        CordialInvokeOnStack(DeliverFault, &delivery, interrupted-128);
++    else
++        DeliverFault(&delivery);
++    ::pthread_sigmask(SIG_SETMASK, &previous, nullptr);
++    errno = saved_errno;
++    return true;
++}
 +int LinuxSignalAction(int signal, const Sigaction* action, Sigaction* previous) {
 +    if (signal < 1 || signal > 128) { *__Error() = POSIX_EINVAL; return -1; }
 +    int native = ActionNativeSignal(signal);
-+    // Fault signals still belong to Core's HLE fault dispatcher. Do not replace
-+    // it with a POSIX trampoline until mask/stack/context chaining is verified.
-+    if (native < 0 || native == SIGSEGV || native == SIGBUS || native == SIGILL) {
++    if (native < 0) {
 +        *__Error() = POSIX_ENOTSUP; return -1;
 +    }
 +    if (action && (action->sa_flags & ~127)) { *__Error() = POSIX_ENOTSUP; return -1; }
 +    std::lock_guard guard(signal_actions_mutex);
 +    const auto* old = signal_actions[signal].load(std::memory_order_acquire);
++    if (IsCoreFault(native)) {
++        if (action) {
++            for (int bit = 1; bit <= 128; ++bit) {
++                if ((action->sa_mask.bits[(bit-1)/32] & (1u << ((bit-1)%32))) && ActionNativeSignal(bit) < 0) {
++                    *__Error() = POSIX_ENOTSUP; return -1;
++                }
++            }
++            // Keep Core's handler, mask and ONSTACK policy. Only RESTART needs
++            // kernel participation before the deferred guest callback runs.
++            struct sigaction core{};
++            if (::sigaction(native, nullptr, &core)) { SetPosixErrno(errno); return -1; }
++            if (core.sa_sigaction != Core::SignalHandler) { *__Error() = POSIX_ENOTSUP; return -1; }
++            const SignalActionRecord* published;
++            try {
++                auto next = std::make_unique<SignalActionRecord>(); next->action = *action;
++                published = next.get(); signal_action_records.push_back(std::move(next));
++            } catch (const std::bad_alloc&) { *__Error() = POSIX_ENOMEM; return -1; }
++            core.sa_flags = (core.sa_flags & ~SA_RESTART) | ((action->sa_flags & 2) ? SA_RESTART : 0);
++            if (::sigaction(native, &core, nullptr)) { SetPosixErrno(errno); return -1; }
++            signal_actions[signal].store(published, std::memory_order_release);
++        }
++        if (previous) *previous = old ? old->action : Sigaction{};
++        return 0;
++    }
 +    struct sigaction installed{}, observed{}, existing{};
 +    if (::sigaction(native, nullptr, &existing)) {SetPosixErrno(errno);return -1;}
 +    if (reinterpret_cast<uintptr_t>(existing.sa_handler) > 1 && existing.sa_sigaction != PosixActionHandler) {
@@ -1383,6 +1465,9 @@ index 00000000..9c7be001
 +    return 0;
 +}
 +} // namespace
++bool DispatchPosixFault(int signal, siginfo_t* info, void* context) {
++    return DeliverCoreFault(signal, info, context);
++}
 +#endif
 diff --git a/src/core/libraries/kernel/time.cpp b/src/core/libraries/kernel/time.cpp
 index 2967dd4b..7391e015 100644
@@ -2105,3 +2190,37 @@ index 58857d12..92e6fac2 100644
      s32 QueryProtection(VAddr addr, void** start, void** end, u32* prot);
  
      s32 Protect(VAddr addr, u64 size, MemoryProt prot);
+diff --git a/src/core/signals.cpp b/src/core/signals.cpp
+index 0dedf174..6b7397b2 100644
+--- a/src/core/signals.cpp
++++ b/src/core/signals.cpp
+@@ -25,6 +25,9 @@ static constexpr DWORD MS_VC_EXCEPTION = 0x406D1388;
+ namespace Libraries::Kernel {
+ void SigactionHandler(int native_signum, siginfo_t* inf, ucontext_t* raw_context);
+ extern std::array<OrbisKernelExceptionHandler, 32> Handlers;
++#if defined(__linux__) && defined(ARCH_X86_64)
++bool DispatchPosixFault(int signal, siginfo_t* info, void* context);
++#endif
+ } // namespace Libraries::Kernel
+ #endif
+ 
+@@ -124,6 +127,9 @@ void SignalHandler(int sig, siginfo_t* info, void* raw_context) {
+         if (!signals->DispatchAccessViolation(raw_context, info->si_addr)) {
+             // If the guest has installed a custom signal handler, and the access violation didn't
+             // come from HLE memory tracking, pass the signal on
++#if defined(__linux__) && defined(ARCH_X86_64)
++            if (Libraries::Kernel::DispatchPosixFault(sig, info, raw_context)) return;
++#endif
+             if (Libraries::Kernel::Handlers[Libraries::Kernel::NativeToOrbisSignal(sig)]) {
+                 Libraries::Kernel::SigactionHandler(sig, info,
+                                                     reinterpret_cast<ucontext_t*>(raw_context));
+@@ -137,6 +143,9 @@ void SignalHandler(int sig, siginfo_t* info, void* raw_context) {
+     }
+     case SIGILL:
+         if (!signals->DispatchIllegalInstruction(raw_context)) {
++#if defined(__linux__) && defined(ARCH_X86_64)
++            if (Libraries::Kernel::DispatchPosixFault(sig, info, raw_context)) return;
++#endif
+             if (Libraries::Kernel::Handlers[Libraries::Kernel::NativeToOrbisSignal(sig)]) {
+                 Libraries::Kernel::SigactionHandler(sig, info,
+                                                     reinterpret_cast<ucontext_t*>(raw_context));

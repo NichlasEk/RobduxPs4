@@ -71,18 +71,18 @@ positive errors without changing errno; sigprocmask now performs that operation
 and reports failures through errno instead of returning stubbed success. Output
 masks are untouched on failure. Android mask APIs are not exported by this work.
 
-The action path deliberately refuses fault signals SEGV/BUS/ILL, HLE-reserved
-signals, real-time/unsupported numbers and emulator-owned handlers. It preserves
-Core's memory/illegal-instruction dispatcher. The SCE two-argument install/remove
+The action path refuses HLE-reserved signals, real-time/unsupported numbers and
+unknown emulator-owned handlers. Fault signals SEGV/BUS/ILL now use a separate
+path after Core's memory/illegal-instruction dispatcher; see [FAULTS.md](FAULTS.md). The SCE two-argument install/remove
 API is explicitly unsupported in this Linux validation path until its callback
 and context chain is implemented separately. The original user emulator is
 untouched. This patch is a port-validation tool, not a general shadPS4 release.
 
 Only tested siginfo fields (thread-directed signal number, code and sender pid)
-are established here. General register/context translation exists in the
-emulator helper but is **unverified**, as are FP/SIMD state, arbitrary siginfo
-payloads, fault recovery and concurrent delivery. The alternate-stack scope
-measured separately below does not establish fault-context translation.
+are established here. Fault-register and limited FP writeback now have their own fixture and controls
+in [FAULTS.md](FAULTS.md). General siginfo payloads, full FP/SIMD state and
+concurrent delivery remain unverified. The alternate-stack scope measured
+separately below does not by itself establish fault-context translation.
 Do not pass that raw structure to Android or equate it with Android ucontext.
 
 ## What is measured
@@ -148,8 +148,6 @@ The unchanged Rust source retains the prior 1885 passing tests (38 ignored).
 
 ## Next work
 
-Preserve the Core fault dispatcher while adding POSIX fault delivery and actual
-register writeback tests (for example a fixture-owned fault instruction with a
-handler-controlled return PC). Verify FP/context and fault delivery on both normal and alternate stacks
-before translating Android siginfo/ucontext and exporting sigaction. The existing
-native mask and action successes are prerequisites, not Android signal support.
+Translate Android siginfo/ucontext and export the real signal adapter using the
+native fault/context baseline in [FAULTS.md](FAULTS.md). Preserve its documented
+limits and add a real NDK fixture. Native successes alone are not Android support.

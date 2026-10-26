@@ -13,7 +13,43 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native alternate stacks (latest verified increment)
+## Native fault contexts (latest verified increment)
+
+The independent Linux emulator now dispatches POSIX fault callbacks after Core
+HLE handlers decline, retaining Core's native handler. Guest masks/NODEFER and
+software RESETHAND are applied separately; only RESTART adjusts Core's kernel
+flags. A stack trampoline preserves Core's frame and the interrupted red zone
+when a guest callback requests the normal stack. Legacy FXSAVE payload copyback
+preserves Linux extended-state metadata. See ports/orbis/runtime/FAULTS.md for
+explicit scope and unverified corners; Android sigaction is still not exported.
+
+New signal_fault_probe recovers from its own UD2 and read from address 1. Ten
+faults cover normal/alternate stacks, NODEFER, reset and reinstallation. It checks
+input signal/context, actual GPR/PC/XMM0/MXCSR/mask writeback, red-zone sentinels
+and stack canaries. Host and native focused checks pass. Saved pre-context
+emulator refuses fault registration; saved without-fault-writeback reaches the
+handler but fails actual RAX/FP readback with the identical final fixture.
+
+All 57 host tests and 60 signal/action/fault repetitions pass. All 48 native
+probes and fault/action repeats pass. Rust source is unchanged; retain its prior
+verified results. The initial report reconciler reused its output-path variable
+and overwrote the writeback-negative results.json (not guest logs or the ledger).
+That malformed report is preserved; see build/fault-verifier-recovery.txt. The
+fixed reconciler uses fault-writeback-negative-rerun.log for that fresh control.
+It reconciled all 48 reports, two repeats, two controls, executed hashes, 20/20
+descriptor readbacks and graphics mode 2. The ledger and both control reports
+were then independently reparsed. No regression job remains. Originals remain
+unchanged.
+
+Next: implement the Android signal adapter and
+real NDK fixture. Current client imports sigaction, signal, sigfillset,
+pthread_sigmask, raise, sigaltstack and sigemptyset. Inspect Bionic reserved RT
+signals before mask conversion; raw Orbis/emulator RT mapping remains unverified.
+Pinned AOSP audit and precise next-step notes: build/android-signal-next.md and
+build/android-signal-audit.json (source revision 731631f300090436d7f5df80d50b6275c8c60a93).
+No constructors, JNI_OnLoad, gameplay or physical PS4 result yet.
+
+## Native alternate stacks (previous verified increment)
 
 The independent Linux sigaltstack path now preserves the exact allocation size,
 replaces output flags and leaves output untouched on errors. It no longer logs

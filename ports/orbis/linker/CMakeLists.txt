@@ -459,6 +459,16 @@ else()
   set_tests_properties(native_signal_action PROPERTIES TIMEOUT 10)
 endif()
 
+add_executable(signal_fault_probe ../runtime/signal_fault_probe.cpp)
+if(CORDIAL_ORBIS)
+  target_link_libraries(signal_fault_probe PRIVATE c++ c++abi m)
+  orbis_executable(signal_fault_probe)
+else()
+  target_link_libraries(signal_fault_probe PRIVATE Threads::Threads)
+  add_test(NAME native_signal_fault COMMAND signal_fault_probe)
+  set_tests_properties(native_signal_fault PROPERTIES TIMEOUT 10)
+endif()
+
 # Assembly owns the returns-twice boundary; no C++ setjmp wrapper frame survives.
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cordial_jump.o"
   COMMAND "${CLANG}" -c -fPIC "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/jump.S"
