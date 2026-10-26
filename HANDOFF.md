@@ -13,6 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Accept4 (verified increment)
+
+accept4 now shares accept's native path with explicit Android NONBLOCK/CLOEXEC
+translation. All four flag combinations pass real IPv4/IPv6 readback/data tests.
+All 62 host tests and 20 socket repetitions pass. The final ignored-flags control
+fails actual nonblocking readback (line 142), preserving native errno.
+Two final native socket runs and the client diagnostic pass with exact hashes
+and cleanup reconciled under native_accept4 in verification.json. Evidence:
+build/accept4-final-progress.log. Final runs completed; SDK/emulator unchanged.
+The client now refuses __FD_SET_chk before constructors/JNI_OnLoad.
+The fcntl fallback does not provide atomic flags versus concurrent fork/exec;
+partial setup failure is not injected in this increment. Physical PS4 and
+Roblox startup/gameplay remain unverified. See ports/orbis/runtime/ACCEPT4.md.
+Next: the three checked FD_SET/CLR/ISSET imports. NDK sys/select.h declares
+1024 bits, with fd_mask words (unsigned long on x86-64). Verify Bionic's complete
+size/range contract before implementation, then exercise real NDK bit operations.
+
 ## Fortified sendto (verified increment)
 
 __sendto_chk uses the existing socket adapter after checking buffer capacity.
@@ -23,7 +40,7 @@ SIGABRT; a no-op sender control fails actual receive at line 66.
 Two final native socket runs and the actual client diagnostic pass; hashes and
 cleanup verified under native_checked_send in verification.json. Evidence:
 build/sendchk-final-progress.log. Final runs are complete; SDK/emulator unchanged.
-The client next refuses accept4, before constructors/JNI_OnLoad. No native fatal,
+At this milestone the client next refused accept4, before constructors/JNI_OnLoad. No native fatal,
 physical console or gameplay proof. See ports/orbis/runtime/CHECKED_SEND.md.
 Next-step notes: build/accept4-next.md. Plain accept already exists; accept4 does
 not yet exist despite an earlier mistaken sentence in SOCKETS.md, now corrected.

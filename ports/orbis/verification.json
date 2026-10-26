@@ -75,7 +75,7 @@
       "bytes": 67064
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "b7d7606ce36671991ba2eb45b74ebb84e2bbbab749ad4e9aa48a448707961216",
+      "sha256": "083994bc17540e22b7607c85bc1e5fd63c7e825b1984693191a878bc8d01640d",
       "bytes": 34644528
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -359,12 +359,12 @@
       "bytes": 6056
     },
     "build/orbis-loader/linker/sockets_probe/eboot.bin": {
-      "sha256": "7c4dc54c10bbc469551327aad4f880d244efaf1070eed9fcaf83e3ffe2bc1b9a",
-      "bytes": 2243120
+      "sha256": "1b03dc228cd799407dfe0bda57e8eefb92c87f2cb8e6a11962d46a2182d02f31",
+      "bytes": 2259536
     },
     "build/orbis-loader/linker/libcordial_sockets_guest.so": {
-      "sha256": "4e64c23737d4dc10003881e39caa7ba31e4e01807fc5e2d24ca7a178960bd1c7",
-      "bytes": 15624
+      "sha256": "bc4a262b8bce0572450d6ceeb5445ed8a0b5e2a59bd38c8c51b3ea5326e87b57",
+      "bytes": 17008
     },
     "build/orbis-loader/linker/ioctl_probe/eboot.bin": {
       "sha256": "658fe9d71065f78d119b80befedb7538d66b9c5888a239bbbc6f4202db0e22ec",
@@ -750,13 +750,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-v11av0d9/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-6gzvn3vn/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-shn1_lb6/results.json",
-    "expected_missing_symbol": "accept4"
+    "previous_report": "build/orbis-loader/emulator-runs/run-v11av0d9/results.json",
+    "expected_missing_symbol": "__FD_SET_chk"
   },
   "android_checks": {
     "exports": 15,
@@ -1060,8 +1060,8 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-v11av0d9/results.json",
-    "sockets_probe": "build/orbis-loader/emulator-runs/run-7xl_oofw/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-6gzvn3vn/results.json",
+    "sockets_probe": "build/orbis-loader/emulator-runs/run-c7weie_u/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-fklmb87r/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-zsa6zk72/results.json",
     "poll_probe": "build/orbis-loader/emulator-runs/run-49fy_yvu/results.json",
@@ -5583,7 +5583,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_checked_send",
+  "current_increment": "native_accept4",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -6051,6 +6051,35 @@
     "emulator_sha256": "633a7c0b8c9557e5c66a8b2420b7f5f16b2188727d0c629f0b6b09254e352fe7",
     "runner_sha256": "ea738eac251853cc79e3d9330c62e21ad7d963983964efa4f9112c939e09ed9f",
     "client_missing_symbol": "accept4",
+    "physical_ps4_tested": false,
+    "constructors_executed": false,
+    "jni_onload_called": false,
+    "regression_scope": "Targeted native sockets twice and client on unchanged emulator; earlier reports retained for unchanged native executables. Host full suite rerun."
+  },
+  "native_accept4": {
+    "reports": {
+      "sockets_probe": "build/orbis-loader/emulator-runs/run-c7weie_u/results.json",
+      "sockets_probe-repeat": "build/orbis-loader/emulator-runs/run-ajdv6qn7/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-6gzvn3vn/results.json"
+    },
+    "atomic_accept_flags": false,
+    "partial_setup_failure_injected": false,
+    "host_artifacts": {
+      "build/orbis-loader-host/linker/sockets_probe": "80c8bc81cd49c5bbddc1593f5a23ad09734295954bcb24860bc33d2be44637fa",
+      "build/orbis-loader-host/linker/libcordial_sockets_guest.so": "bc4a262b8bce0572450d6ceeb5445ed8a0b5e2a59bd38c8c51b3ea5326e87b57"
+    },
+    "host_tests": 62,
+    "host_repetitions": 20,
+    "negative_control": "Host control ignores supported flags; nonblocking readback fails line 142, native errno preserved",
+    "host_logs": [
+      "build/accept4-host-tests.log",
+      "build/accept4-host-repeat.log",
+      "build/accept4-host-negative-final.log",
+      "build/accept4-host-positive.log"
+    ],
+    "emulator_sha256": "633a7c0b8c9557e5c66a8b2420b7f5f16b2188727d0c629f0b6b09254e352fe7",
+    "runner_sha256": "ea738eac251853cc79e3d9330c62e21ad7d963983964efa4f9112c939e09ed9f",
+    "client_missing_symbol": "__FD_SET_chk",
     "physical_ps4_tested": false,
     "constructors_executed": false,
     "jni_onload_called": false,

@@ -68,19 +68,20 @@ int shutdown_socket(int fd,int how){
     Error error;if(how<0||how>2)return fail(22);
     return error.finish(::shutdown(fd,how));
 }
-int accept_socket(int fd,void* address,uint32_t* length){
-    Error error;if(address&&!length)return fail(14);
+int accept_flags(int fd,void* address,uint32_t* length,int requested){
+    Error error;if(requested&~(0x800|0x80000))return fail(22);if(address&&!length)return fail(14);
     Address native{};socklen_t size=sizeof(native);
     int accepted=error.finish(::accept(fd,address?&native.base:nullptr,address?&size:nullptr));
     if(accepted<0)return accepted;
     // Linux accept does not inherit O_NONBLOCK or FD_CLOEXEC from the listener.
     int flags=::fcntl(accepted,F_GETFL,0);
-    if(flags<0||::fcntl(accepted,F_SETFL,flags&~O_NONBLOCK)<0||::fcntl(accepted,F_SETFD,0)<0){
+    if(flags<0||::fcntl(accepted,F_SETFL,(flags&~O_NONBLOCK)|((requested&0x800)?O_NONBLOCK:0))<0||::fcntl(accepted,F_SETFD,(requested&0x80000)?FD_CLOEXEC:0)<0){
         error.finish(-1);::close(accepted);return -1;
     }
     if(address){int e=output(native,size,address,length);if(e){::close(accepted);return fail(e);}}
     forget_message_error(accepted);return accepted;
 }
+int accept_socket(int fd,void* address,uint32_t* length){return accept_flags(fd,address,length,0);}
 int local_name(int fd,void* p,uint32_t* length){return name(fd,p,length,false);}
 int peer_name(int fd,void* p,uint32_t* length){return name(fd,p,length,true);}
 int option(int level,int guest,int& native_level,int& native,bool writing){
@@ -154,6 +155,7 @@ namespace cordial {
 Symbols socket_symbols(){return {{"__cmsg_nxthdr",reinterpret_cast<void*>(&next_control)},
     {"socket",reinterpret_cast<void*>(&socket_open)},
     {"getsockopt",reinterpret_cast<void*>(&get_option)},{"setsockopt",reinterpret_cast<void*>(&set_option)},
+    {"accept4",reinterpret_cast<void*>(&accept_flags)},
     {"accept",reinterpret_cast<void*>(&accept_socket)},{"listen",reinterpret_cast<void*>(&listen_socket)},
     {"shutdown",reinterpret_cast<void*>(&shutdown_socket)},
     {"bind",reinterpret_cast<void*>(&bind_address)},{"connect",reinterpret_cast<void*>(&connect_address)},

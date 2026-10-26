@@ -13,6 +13,8 @@
 #include <signal.h>
 #include <unistd.h>
 static ssize_t fake_send(int,const void*,size_t n,size_t,int,const void*,uint32_t){return n;}
+static int (*real_accept4)(int,void*,uint32_t*,int);
+static int ignored_accept_flags(int fd,void* address,uint32_t* size,int flags){return real_accept4(fd,address,size,flags&~(0x800|0x80000));}
 static void* no_control(const void*,const void*){return nullptr;}
 static int (*real_name)(int,void*,uint32_t*);
 static int unbounded_name(int fd,void* output,uint32_t* length){
@@ -39,6 +41,8 @@ int main(int argc,char** argv){
     if(invalid_send!=-1||errno!=EBADF){std::fprintf(output,"FAIL native sendto signed return=%lld errno=%d\n",static_cast<long long>(invalid_send),errno);return 1;}
     linker::init();auto symbols=cordial::libc_symbols();
 #ifndef CORDIAL_ORBIS
+    real_accept4=reinterpret_cast<int(*)(int,void*,uint32_t*,int)>(symbols.at("accept4"));
+    if(std::getenv("CORDIAL_ACCEPT4_IGNORE_FLAGS"))symbols["accept4"]=reinterpret_cast<void*>(&ignored_accept_flags);
     if(std::getenv("CORDIAL_CHECKED_SEND_NOOP"))symbols["__sendto_chk"]=reinterpret_cast<void*>(&fake_send);
     if(std::getenv("CORDIAL_SOCKET_NO_CONTROL"))symbols["__cmsg_nxthdr"]=reinterpret_cast<void*>(&no_control);
     if(std::getenv("CORDIAL_SOCKET_NEGATIVE_FULL_COPY")){

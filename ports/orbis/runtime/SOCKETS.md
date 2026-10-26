@@ -108,7 +108,8 @@ at the peer while a reply in the reverse direction remains deliverable.
 The independent emulator needed full sockaddr_storage and bounded IPv4/IPv6
 conversion in accept, plus initialization of the accepted PosixSocket's type
 from the listener. The previous emulator fails the final guest fixture; the
-corrected emulator passes. Raw BSD nonblocking inheritance, accept4, interrupted
+corrected emulator passes. [accept4](ACCEPT4.md) was added subsequently with
+explicit requested flags and a documented non-atomic fallback. Raw BSD nonblocking inheritance, interrupted
 accept and descriptor-exhaustion paths remain unverified. This adapter clears
 accepted flags irrespective of the underlying inheritance policy.
 

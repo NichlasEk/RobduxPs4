@@ -130,6 +130,25 @@ static int stream(int family){
         CHECK(shutdown(accepted,3)==-1&&errno==EINVAL);
         CHECK(!close(accepted)&&!close(client));
     }
+    for(int mode=0;mode<4;++mode){
+        int flags=(mode&1?SOCK_NONBLOCK:0)|(mode&2?SOCK_CLOEXEC:0);
+        int connection=socket(family,SOCK_STREAM,0);CHECK(connection>=0&&!connect(connection,&local.base,size));
+        union Address expected={0};socklen_t expected_size=sizeof(expected);CHECK(!getsockname(connection,&expected.base,&expected_size));
+        memset(guard,0xa5,sizeof(guard));length=7;errno=77;
+        CHECK(accept4(listener,(struct sockaddr*)(guard+1),&length,0x40000000)==-1&&errno==EINVAL&&length==7&&guard[1]==0xa5);
+        errno=77;int accepted4=accept4(listener,(struct sockaddr*)(guard+1),&length,flags);
+        CHECK(accepted4>=0&&errno==77&&length==size&&guard[0]==0xa5&&!memcmp(guard+1,&expected,7));
+        for(unsigned i=8;i<sizeof(guard);i++)CHECK(guard[i]==0xa5);
+        CHECK(!!(fcntl(accepted4,F_GETFL)&O_NONBLOCK)==!!(flags&SOCK_NONBLOCK));
+        CHECK(!!(fcntl(accepted4,F_GETFD)&FD_CLOEXEC)==!!(flags&SOCK_CLOEXEC));
+        char data[8]={0};CHECK(sendto(connection,"accept4",7,MSG_NOSIGNAL,0,0)==7);
+        CHECK(receive(accepted4,data,7,0,0,0)==7&&!memcmp(data,"accept4",7));
+        CHECK(sendto(accepted4,"back",4,MSG_NOSIGNAL,0,0)==4);
+        CHECK(receive(connection,data,4,0,0,0)==4&&!memcmp(data,"back",4));
+        CHECK(!close(accepted4)&&!close(connection));
+    }
+    errno=77;CHECK(accept4(listener,0,0,SOCK_NONBLOCK)==-1&&errno==EAGAIN);
+    errno=77;CHECK(accept4(-1,0,0,0)==-1&&errno==EBADF);
     int client=socket(family,SOCK_STREAM,0);CHECK(client>=0&&!connect(client,&local.base,size));
     length=1234;int accepted=accept(listener,0,&length);CHECK(accepted>=0&&length==1234);
     CHECK(!close(accepted)&&!close(client)&&!close(listener));return 0;
