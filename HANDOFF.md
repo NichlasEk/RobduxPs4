@@ -13,7 +13,37 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Isolated native epoll candidate (current increment)
+## Isolated Android epoll bridge (current increment)
+
+New runtime/epoll_android.cpp translates Android create flags, packed 12-byte
+records and native errors over the pinned kqueue adapter. epoll_probe loads an
+NDK-built ELF through the real Bionic linker and overrides epoll/close only in
+that probe. Production libc exports remain unchanged: client still stops at
+epoll_create1 before constructors/JNI_OnLoad.
+
+The native close hook removes managed eventfd registry state and closes its
+backing descriptor through the shim. Explicit F_SETFD corrects libkqueue's
+host default CLOEXEC. A failing native half-close/closed-fd check exposed the
+missing OpenOrbis _fstat NID alias in the independent emulator; it now reaches
+real fstat. The native pipe regression then exposed missing device metadata;
+pipe/PTY descriptors now use host fstat and native stat translation as well.
+No SDK changes or fabricated success implementation.
+
+Fixture covers high-bit payloads/canaries, errors and errno isolation, levels,
+edges, one-shot/rearm, socket half-close/RDHUP/EOF/full HUP, delayed eventfd wake,
+drain, watched close and sequential reuse. Bad-data control must fail. See
+verification.json android_epoll_candidate for final reports and hashes.
+67 host tests and 20 repetitions pass. Seven final native reports meet their
+expectations: two Android runs, payload negative control, native epoll, eventfd,
+poll and client diagnostic. Client diagnostic PASS means the expected refusal,
+not successful Roblox startup.
+
+Next: integrate ownership with all production close paths (including fclose),
+and audit queue fd operations, socket pending-error state, concurrent wait/ctl,
+close/reuse races and nested queues before exporting epoll to the client.
+No physical PS4 or Roblox startup/gameplay proof.
+
+## Isolated native epoll candidate (previous increment)
 
 Pinned MIT epoll-shim as ports/orbis/third_party/epoll-shim at
 18159584bb3d17e601b9315a7398ace018251bdc. New epoll/ target builds its kqueue

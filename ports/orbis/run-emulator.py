@@ -82,7 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
+    parser.add_argument("--probe", choices=("epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -95,7 +95,10 @@ def main():
     parser.add_argument("--immediate-exit", type=int, help="finalizers_probe immediate exit status")
     parser.add_argument("--exit-finalizers-control", action="store_true")
     parser.add_argument("--epoll-force-level", action="store_true", help="negative epoll_native_probe control")
+    parser.add_argument("--epoll-bad-data", action="store_true", help="negative Android epoll payload control")
     args = parser.parse_args()
+    if args.epoll_bad_data and args.probe != "epoll_probe":
+        parser.error("--epoll-bad-data requires epoll_probe")
     if args.epoll_force_level and args.probe != "epoll_native_probe":
         parser.error("--epoll-force-level requires epoll_native_probe")
     if args.immediate_exit is not None and args.probe != "finalizers_probe":
@@ -251,6 +254,9 @@ def main():
     if args.probe == "looper_backend_probe":
         cases = [("looper_backend_probe", build / "linker/looper_backend_probe/eboot.bin", "cordial-looper-backend.log",
                   "PASS native looper pipe/poll bytes/timeouts/thread wake/HUP/EOF/NVAL; no Android looper yet")]
+    if args.probe == "epoll_probe":
+        cases = [("epoll_probe", build / "linker/epoll_probe/eboot.bin", "cordial-epoll-probe.log",
+                  "PASS Android epoll packed events/flags/errno/edge/oneshot/eventfd/close; isolated provider")]
     if args.probe == "epoll_native_probe":
         cases = [("epoll_native_probe", build / "linker/epoll/epoll_native_probe/eboot.bin", "cordial-epoll-native.log",
                   "PASS isolated native epoll levels/edges/oneshot/token/wake/timeout/close; no Android provider yet")]
@@ -379,6 +385,10 @@ def main():
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "looper_probe":
             shutil.copy2(build / "linker/libcordial_looper_guest.so", stage)
+        if name == "epoll_probe":
+            shutil.copy2(build / "linker/libcordial_epoll_guest.so", stage)
+            if args.epoll_bad_data:
+                (stage / "epoll-bad-data").write_text("1\n")
         if name == "epoll_native_probe" and args.epoll_force_level:
             (stage / "epoll-force-level").write_text("1\n")
         if name == "finalizers_probe":
@@ -533,7 +543,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

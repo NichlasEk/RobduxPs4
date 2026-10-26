@@ -125,10 +125,16 @@ bool write(int fd,const void* input,size_t size,ssize_t& result){
     if(!sync(*state,state->value+value)){result=fail(5);return true;}
     state->value+=value;notify(*state);result=8;return true;
 }
-bool close(int fd,int& result){
-    Error guard;std::shared_ptr<Counter> state;
+bool close_native(int fd,int& result){
+    std::shared_ptr<Counter> state;
     {std::lock_guard<std::mutex> lock(registry_mutex);auto it=registry.find(fd);if(it==registry.end())return false;state=it->second;registry.erase(it);}
-    std::lock_guard<std::mutex> lock(state->mutex);state->fd=-1;result=::close(fd);if(result<0)fail(native_error());cordial::net::forget_message_error(fd);return true;
+    int error;
+    {std::lock_guard<std::mutex> lock(state->mutex);state->fd=-1;result=::close(fd);error=errno;cordial::net::forget_message_error(fd);}
+    state.reset();errno=error;return true;
+}
+bool close(int fd,int& result){
+    Error guard;if(!close_native(fd,result))return false;
+    if(result<0)fail(native_error());return true;
 }
 bool fcntl(int fd,int command,int argument,int& result){
     Error guard;auto state=lookup(fd);if(!state)return false;std::lock_guard<std::mutex> lock(state->mutex);

@@ -1383,3 +1383,32 @@ endif()
 
 # Isolated native epoll candidate; not registered in the Android libc provider.
 add_subdirectory(../epoll epoll)
+
+add_library(cordial_epoll_android STATIC ../runtime/epoll_android.cpp)
+target_link_libraries(cordial_epoll_android PUBLIC cordial_epoll_native cordial_event_counter)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_epoll_android PRIVATE CORDIAL_ORBIS=1)
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/epoll_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so"
+  DEPENDS ../runtime/epoll_guest.c VERBATIM)
+add_custom_target(epoll_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so")
+add_executable(epoll_probe ../runtime/epoll_probe.cpp)
+target_compile_definitions(epoll_probe PRIVATE _GNU_SOURCE)
+add_dependencies(epoll_probe epoll_guest)
+target_link_libraries(epoll_probe PRIVATE cordial_epoll_android linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(epoll_probe PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(epoll_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(epoll_probe PRIVATE c++ c++abi m)
+  orbis_executable(epoll_probe)
+else()
+  target_link_libraries(epoll_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_epoll_candidate COMMAND epoll_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so")
+  set_tests_properties(android_epoll_candidate PROPERTIES TIMEOUT 15)
+endif()

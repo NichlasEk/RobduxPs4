@@ -1,0 +1,71 @@
+#define _GNU_SOURCE 1
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <errno.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <limits.h>
+#include <time.h>
+_Static_assert(sizeof(struct epoll_event)==12 && offsetof(struct epoll_event,data)==4,"Android epoll ABI");
+_Static_assert(EPOLL_CLOEXEC==0x80000 && EPOLLET==0x80000000u && EPOLLONESHOT==0x40000000u,"Android event bits");
+#define CHECK(x) do {if(!(x))return __LINE__;}while(0)
+static void* delayed_event(void* p){struct timespec t={0,50000000};nanosleep(&t,0);uint64_t value=7;return write((int)(intptr_t)p,&value,8)==8?0:(void*)1;}
+int cordial_epoll_test(void) {
+    errno=77;int eq=epoll_create1(EPOLL_CLOEXEC);CHECK(eq>=0 && errno==77 && fcntl(eq,F_GETFD)==FD_CLOEXEC);
+    CHECK(epoll_create(0)==-1&&errno==EINVAL);
+    CHECK(epoll_create1(1)==-1&&errno==EINVAL);
+    int plain=epoll_create(1);CHECK(plain>=0 && fcntl(plain,F_GETFD)==0 && close(plain)==0);
+    struct {uint64_t before;struct epoll_event events[2];uint64_t after;} out={123,{{0}},456};
+    struct epoll_event event={.events=EPOLLIN,.data.u64=0xfedcba9876543210ULL};
+    int pair[2];CHECK(socketpair(AF_UNIX,SOCK_STREAM,0,pair)==0);
+    errno=77;CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,pair[0],&event)==0&&errno==77);
+    CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,pair[0],&event)==-1&&errno==EEXIST);
+    CHECK(epoll_ctl(eq,EPOLL_CTL_MOD,pair[0],0)==-1&&errno==EFAULT);
+    event.events=EPOLLIN|EPOLLEXCLUSIVE;CHECK(epoll_ctl(eq,EPOLL_CTL_MOD,pair[0],&event)==-1&&errno==ENOTSUP);event.events=EPOLLIN;
+    CHECK(epoll_wait(eq,out.events,0,0)==-1&&errno==EINVAL);
+    CHECK(epoll_wait(eq,0,1,0)==-1&&errno==EFAULT);
+    CHECK(epoll_wait(eq,out.events,INT_MAX,0)==-1&&errno==EINVAL);
+    errno=77;CHECK(epoll_wait(eq,out.events,2,0)==0&&errno==77);
+    CHECK(write(pair[1],"ab",2)==2 && epoll_wait(eq,out.events,2,0)==1 && out.events[0].events==EPOLLIN && out.events[0].data.u64==event.data.u64);
+    char byte;CHECK(read(pair[0],&byte,1)==1 && epoll_wait(eq,out.events,2,0)==1);
+    CHECK(read(pair[0],&byte,1)==1 && epoll_wait(eq,out.events,2,0)==0);
+    event.events=EPOLLIN|EPOLLET;event.data.u64=0x123456789abcdef0ULL;
+    CHECK(epoll_ctl(eq,EPOLL_CTL_MOD,pair[0],&event)==0 && write(pair[1],"c",1)==1);
+    CHECK(epoll_wait(eq,out.events,2,0)==1 && out.events[0].data.u64==event.data.u64);
+    CHECK(epoll_wait(eq,out.events,2,0)==0 && read(pair[0],&byte,1)==1);
+    event.events=EPOLLIN|EPOLLONESHOT;
+    CHECK(epoll_ctl(eq,EPOLL_CTL_MOD,pair[0],&event)==0 && write(pair[1],"d",1)==1);
+    CHECK(epoll_wait(eq,out.events,2,0)==1 && epoll_wait(eq,out.events,2,0)==0);
+    CHECK(epoll_ctl(eq,EPOLL_CTL_MOD,pair[0],&event)==0 && epoll_wait(eq,out.events,2,0)==1);
+    CHECK(read(pair[0],&byte,1)==1 && epoll_ctl(eq,EPOLL_CTL_DEL,pair[0],0)==0);
+    CHECK(epoll_ctl(eq,EPOLL_CTL_DEL,pair[0],0)==-1 && errno==ENOENT);
+    event.events=EPOLLIN|EPOLLRDHUP;
+    CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,pair[0],&event)==0);
+    CHECK(write(pair[1],"e",1)==1 && shutdown(pair[1],SHUT_WR)==0);
+    int eof_count=epoll_wait(eq,out.events,2,1000);
+    CHECK(eof_count==1 && (out.events[0].events&(EPOLLIN|EPOLLRDHUP))==(EPOLLIN|EPOLLRDHUP));
+    CHECK(read(pair[0],&byte,1)==1 && byte=='e' && read(pair[0],&byte,1)==0);
+    CHECK(epoll_wait(eq,out.events,2,0)==1 && (out.events[0].events&EPOLLRDHUP));
+    CHECK(close(pair[1])==0 && epoll_wait(eq,out.events,2,1000)==1 && (out.events[0].events&EPOLLHUP));
+    CHECK(close(pair[0])==0 && epoll_wait(eq,out.events,2,0)==0);
+    int counter=eventfd(0,EFD_NONBLOCK|EFD_CLOEXEC);CHECK(counter>=0);
+    event.events=EPOLLIN;event.data.u64=0xaabbccddeeff1234ULL;
+    CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,counter,&event)==0 && epoll_wait(eq,out.events,2,0)==0);
+    pthread_t worker;CHECK(pthread_create(&worker,0,delayed_event,(void*)(intptr_t)counter)==0);
+    CHECK(epoll_wait(eq,out.events,2,1000)==1&&out.events[0].data.u64==event.data.u64&&out.events[0].events==EPOLLIN);
+    void* result=(void*)1;CHECK(pthread_join(worker,&result)==0&&!result);
+    uint64_t value=0;CHECK(read(counter,&value,8)==8&&value==7&&epoll_wait(eq,out.events,2,0)==0);
+    value=9;CHECK(write(counter,&value,8)==8 && close(counter)==0 && epoll_wait(eq,out.events,2,0)==0);
+    int again=eventfd(0,EFD_NONBLOCK);CHECK(again>=0);
+    CHECK(write(again,&value,8)==8&&epoll_wait(eq,out.events,2,0)==0);
+    CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,again,&event)==0 && epoll_wait(eq,out.events,2,0)==1);
+    CHECK(read(again,&value,8)==8 && value==9 && close(again)==0);
+    errno=77;CHECK(close(eq)==0&&errno==77);
+    CHECK(epoll_wait(eq,out.events,2,0)==-1&&errno==EBADF);
+    CHECK(out.before==123&&out.after==456);
+    return 0;
+}

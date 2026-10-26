@@ -56,10 +56,36 @@ three candidate repetitions, the expected failing control, kqueue/eventfd/GPU
 regressions and client diagnostic. Reports/hashes are in verification.json
 native_epoll_candidate. The client still stops at epoll_create1.
 
-Before production export: add an NDK loader fixture and Android errno/flags
-translation; integrate descriptor close/fcntl/read/write ownership with the
-existing eventfd registry; exercise eventfd/socket EOF/error, registration while
-blocked, multiple simultaneous waiters, fd reuse, nested queues and resource
-failures. None of these gates is implied by this native-only probe. The caller
-still uses epoll_shim_close explicitly. No physical PS4 or gameplay proof.
-Cordial MCP cannot exercise the client before relocation succeeds.
+## Android bridge (isolated)
+
+runtime/epoll_android.cpp and the NDK epoll_guest.c fixture now exercise this
+adapter through the Bionic loader. The probe overrides epoll and close locally;
+production libc has no epoll exports yet. Android CLOEXEC is translated and set
+explicitly (host libkqueue otherwise sets it by default). Error returns update
+only guest errno. The native close hook removes managed eventfd ownership before
+closing; standalone native tests retain plain close through its weak default.
+
+The guest tests packed records/high-bit data/canaries, level/edge/one-shot, socket
+half-close/RDHUP/EOF/full HUP, delayed eventfd wake, draining, watched close and
+sequential descriptor reuse. The native run exposed an unresolved SDK _fstat
+alias; the independent emulator patch now connects it to actual POSIX fstat.
+Pipe/PTY device metadata now comes from actual host fstat with native layout
+translation; the old base-device method rejected it.
+The negative control corrupts returned data and must fail the guest assertion:
+
+```sh
+ctest --test-dir build/orbis-loader-host -R android_epoll_candidate --output-on-failure
+python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe epoll_probe
+python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe epoll_probe --epoll-bad-data
+```
+
+Final evidence is in verification.json android_epoll_candidate. The prior
+native_epoll_candidate section retains historical hashes and results.
+
+Before production export: centralize descriptor ownership including fclose and
+queue fcntl/read/write operations; audit synthetic socket pending errors,
+registration while blocked, multiple waiters, concurrent close/reuse, nested
+queues and resource failures. Combined-invalid-argument error precedence and
+non-null invalid pointers are not certified. Unsupported event flags fail
+ENOTSUP. No physical PS4 or gameplay proof. Cordial MCP cannot exercise the
+client before relocation succeeds.

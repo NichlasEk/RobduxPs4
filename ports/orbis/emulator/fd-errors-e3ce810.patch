@@ -216,7 +216,7 @@ index 29ab897f..eccfb52d 100644
      LIB_FUNCTION("RW-GEfpnsqg", "libScePosix", 1, "libkernel", posix_kevent);
      LIB_FUNCTION("D0OdFMjp46I", "libkernel", 1, "libkernel", sceKernelCreateEqueue);
 diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
-index 540d0308..eb93ae50 100644
+index 540d0308..556ff3f0 100644
 --- a/src/core/libraries/kernel/file_system.cpp
 +++ b/src/core/libraries/kernel/file_system.cpp
 @@ -34,8 +34,15 @@
@@ -890,7 +890,24 @@ index 540d0308..eb93ae50 100644
      // get the difference between file clock and system clock
      const auto now_sys = std::chrono::system_clock::now();
      const auto now_file = fs::file_time_type::clock::now();
-@@ -811,6 +1355,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+@@ -803,6 +1347,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+ 
+     switch (file->type) {
+     case Core::FileSys::FileType::Device: {
++#ifndef _WIN32
++        if (auto pipe = std::dynamic_pointer_cast<HostPipeDevice>(file->device)) {
++            struct stat host_stat{};
++            if (::fstat(pipe->descriptor, &host_stat) < 0) {
++                SetPosixErrno(errno); return -1;
++            }
++            copy_host_file_metadata(sb, host_stat);
++            return ORBIS_OK;
++        }
++#endif
+         s32 result = file->device->fstat(sb);
+         if (result < 0) {
+             ErrSceToPosix(result);
+@@ -811,6 +1365,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
          return result;
      }
      case Core::FileSys::FileType::Regular: {
@@ -907,7 +924,7 @@ index 540d0308..eb93ae50 100644
          sb->st_mode = 0000777u | 0100000u;
          sb->st_blksize = 512;
          Core::FileSys::FileStat fst{};
-@@ -1217,6 +1771,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
+@@ -1217,6 +1781,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
  }
  
  s32 PS4_SYSV_ABI posix_unlink(const char* path) {
@@ -916,7 +933,7 @@ index 540d0308..eb93ae50 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -1226,11 +1782,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1226,11 +1792,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -934,7 +951,7 @@ index 540d0308..eb93ae50 100644
      if (host_path.empty()) {
          *__Error() = POSIX_ENOENT;
          return -1;
-@@ -1241,6 +1801,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1241,6 +1811,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -954,7 +971,7 @@ index 540d0308..eb93ae50 100644
      if (fs::is_directory(host_path)) {
          *__Error() = POSIX_EPERM;
          return -1;
-@@ -1257,6 +1830,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1257,6 +1840,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
  
      LOG_INFO(Kernel_Fs, "Unlinked {}", path);
      return ORBIS_OK;
@@ -962,7 +979,7 @@ index 540d0308..eb93ae50 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelUnlink(const char* path) {
-@@ -1461,109 +2035,62 @@ s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set_posix* readfds, fd_set_posix* wri
+@@ -1461,109 +2045,62 @@ s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set_posix* readfds, fd_set_posix* wri
  #else
  s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set* readfds, fd_set* writefds, fd_set* exceptfds,
                                OrbisKernelTimeval* timeout) {
@@ -1124,7 +1141,7 @@ index 540d0308..eb93ae50 100644
  #endif
  
  void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
-@@ -1581,6 +2108,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1581,6 +2118,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("4wSze92BhLI", "libkernel", 1, "libkernel", sceKernelWrite);
      LIB_FUNCTION("+WRlkKjZvag", "libkernel", 1, "libkernel", readv);
      LIB_FUNCTION("YSHRBRLn2pI", "libkernel", 1, "libkernel", writev);
@@ -1133,7 +1150,7 @@ index 540d0308..eb93ae50 100644
      LIB_FUNCTION("kAt6VDbHmro", "libkernel", 1, "libkernel", sceKernelWritev);
      LIB_FUNCTION("Oy6IpwgtYOk", "libScePosix", 1, "libkernel", posix_lseek);
      LIB_FUNCTION("Oy6IpwgtYOk", "libkernel", 1, "libkernel", posix_lseek);
-@@ -1596,6 +2125,17 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1596,12 +2135,26 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("c7ZnT7V1B98", "libkernel", 1, "libkernel", posix_rmdir);
      LIB_FUNCTION("naInUjYt3so", "libkernel", 1, "libkernel", sceKernelRmdir);
      LIB_FUNCTION("8vE6Z6VEYyk", "libkernel_psmkit", 1, "libkernel", posix_access);
@@ -1151,7 +1168,16 @@ index 540d0308..eb93ae50 100644
      LIB_FUNCTION("E6ao34wPw+U", "libScePosix", 1, "libkernel", posix_stat);
      LIB_FUNCTION("E6ao34wPw+U", "libkernel", 1, "libkernel", posix_stat);
      LIB_FUNCTION("eV9wAD2riIA", "libkernel", 1, "libkernel", sceKernelStat);
-@@ -1630,6 +2170,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+     LIB_FUNCTION("uWyW3v98sU4", "libkernel", 1, "libkernel", sceKernelCheckReachability);
+     LIB_FUNCTION("mqQMh1zPPT8", "libScePosix", 1, "libkernel", posix_fstat);
+     LIB_FUNCTION("mqQMh1zPPT8", "libkernel", 1, "libkernel", posix_fstat);
++    // OpenOrbis musl fstat calls the underscore POSIX alias.
++    LIB_FUNCTION("A0O5kF5x4LQ", "libkernel", 1, "libkernel", posix_fstat);
++    LIB_FUNCTION("A0O5kF5x4LQ", "libScePosix", 1, "libkernel", posix_fstat);
+     LIB_FUNCTION("kBwCPsYX-m4", "libkernel", 1, "libkernel", sceKernelFstat);
+     LIB_FUNCTION("ih4CD9-gghM", "libkernel", 1, "libkernel", posix_ftruncate);
+     LIB_FUNCTION("ih4CD9-gghM", "libScePosix", 1, "libkernel", posix_ftruncate);
+@@ -1630,6 +2183,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("AUXVxWeJU-A", "libkernel", 1, "libkernel", sceKernelUnlink);
      LIB_FUNCTION("T8fER+tIGgk", "libScePosix", 1, "libkernel", posix_select);
      LIB_FUNCTION("T8fER+tIGgk", "libkernel", 1, "libkernel", posix_select);

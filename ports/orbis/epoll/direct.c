@@ -10,7 +10,10 @@
 #include <time.h>
 ssize_t real_read(int fd,void* data,size_t size){return read(fd,data,size);}
 ssize_t real_write(int fd,const void* data,size_t size){return write(fd,data,size);}
-int real_close(int fd){return close(fd);}
+// Optional runtime ownership hook. The standalone native probe has no guest
+// descriptors, so its backend remains plain close.
+__attribute__((weak)) int cordial_epoll_backend_close(int fd){return close(fd);}
+int real_close(int fd){return cordial_epoll_backend_close(fd);}
 int real_fcntl(int fd,int cmd,...) {
     int arg=0;
     if(cmd!=F_GETFD && cmd!=F_GETFL){va_list ap;va_start(ap,cmd);arg=va_arg(ap,int);va_end(ap);}
