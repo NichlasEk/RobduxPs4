@@ -13,7 +13,24 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Binary128 parsing (current increment)
+## Binary128 fused multiply-add (current increment)
+
+fmal now uses Berkeley SoftFloat 3e's real binary128 fused operation. NDK tests
+pass in shadPS4, including fused cancellation, signed zeros, invalid input,
+512 independent GNU libquadmath result/flag vectors, MXCSR preservation and
+four workers with different rounding modes. Returning the addend is rejected.
+All 69 host tests pass; reports are in verification.json under binary128_fma.
+Source provenance and limits are in third_party/softfloat/README.md.
+
+The client records **699 registered symbols** and now stops at **powl**, the
+only strong import still absent. No constructors/JNI_OnLoad or gameplay have
+run. SSE flags are verified; x87 is untouched and hardware traps are unverified.
+Next adapt the Bionic/FreeBSD binary128 powl algorithm with real binary128
+arithmetic, never native extended80 or narrowed double. The reference source is
+ignored build/reference-e_powl.c. It needs floorl, sqrtl, scalbnl and compiler
+binary128 arithmetic/conversion helpers; source compilation alone is not proof.
+
+## Binary128 parsing (previous increment)
 
 strtold_l now uses Bionic/OpenBSD gdtoa to produce binary128 bits directly.
 NDK fixtures pass in shadPS4: low mantissa precision, subnormals, four rounding

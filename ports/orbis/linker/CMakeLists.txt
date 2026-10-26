@@ -164,8 +164,12 @@ foreach(name strtorQ strtodg misc gethex hexnan sum gmisc smisc ulp hd_init)
 endforeach()
 add_library(cordial_binary128_parse STATIC ${_gdtoa_sources} ../runtime/binary128_parse.cpp)
 target_compile_options(cordial_binary128_parse PRIVATE -fno-strict-aliasing -fno-fast-math)
+add_library(cordial_binary128_fma STATIC ../third_party/softfloat/f128_mulAdd.c ../third_party/softfloat/s_add256M.c ../third_party/softfloat/s_mulAddF128.c ../third_party/softfloat/s_normSubnormalF128Sig.c ../third_party/softfloat/s_propagateNaNF128UI.c ../third_party/softfloat/s_roundPackToF128.c ../third_party/softfloat/s_shiftRightJam128.c ../third_party/softfloat/s_shiftRightJam128Extra.c ../third_party/softfloat/s_shiftRightJam256M.c ../third_party/softfloat/s_sub256M.c ../third_party/softfloat/softfloat_raiseFlags.c ../third_party/softfloat/softfloat_state.c ../runtime/binary128_fma.cpp)
+target_include_directories(cordial_binary128_fma PRIVATE ../third_party/softfloat)
+target_compile_definitions(cordial_binary128_fma PRIVATE SOFTFLOAT_FAST_INT64 INLINE_LEVEL=5 SOFTFLOAT_ROUND_ODD)
+target_compile_options(cordial_binary128_fma PRIVATE -O2 -fno-strict-aliasing -fno-fast-math)
 add_library(cordial_guest_mutex STATIC ../runtime/unicode.cpp ../runtime/utf8.cpp ../third_party/bionic/utf8/wchar.cpp ../third_party/bionic/utf8/mbrtoc32.cpp ../third_party/bionic/utf8/c32rtomb.cpp ../runtime/heap.cpp ../third_party/dlmalloc/malloc.c ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/locale.cpp ../runtime/hostname.cpp ../runtime/uname.cpp ../runtime/properties.cpp ../runtime/numbers.cpp ../runtime/ctype.cpp ../runtime/clocks.cpp ../runtime/scheduler.cpp ../runtime/semaphores.cpp ../runtime/resolver.cpp ../runtime/addrinfo.cpp ../runtime/sockets.cpp ../runtime/messages.cpp ../runtime/ioctl.cpp ../runtime/poll.cpp ../runtime/wide_memory.cpp ../runtime/process_control.cpp ../runtime/random.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/directories.cpp ../runtime/auxiliary.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
-target_link_libraries(cordial_guest_mutex PUBLIC cordial_binary128_parse)
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_binary128_parse cordial_binary128_fma)
 set_source_files_properties(../runtime/wide_memory.cpp PROPERTIES COMPILE_OPTIONS "-fno-builtin")
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_loader_io)
@@ -822,8 +826,9 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.
     -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/numbers_guest.c"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libm.so"
     -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so"
-  DEPENDS ../runtime/numbers_guest.c ../runtime/quad_parse_vectors.inc VERBATIM)
+  DEPENDS ../runtime/numbers_guest.c ../runtime/quad_parse_vectors.inc ../runtime/quad_fma_vectors.inc VERBATIM)
 add_custom_target(numbers_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so")
 add_executable(numbers_probe ../runtime/numbers_probe.cpp)
 target_link_options(numbers_probe PRIVATE -Wl,--wrap=malloc)

@@ -213,3 +213,31 @@ int cordial_binary128_parse_test(void){
     CHECK(quad_case("1",0,0x3fff000000000000ULL,1,0));
     __asm__ volatile("ldmxcsr %0"::"m"(original_mx));__asm__ volatile("fldcw %0"::"m"(original_cw));return 0;
 }
+
+extern long double imported_fmal(long double,long double,long double) __asm__("fmal");
+#include "quad_fma_vectors.inc"
+static int fma_bits(const uint64_t* words,uint64_t low,uint64_t high){
+    long double a,b,c;memcpy(&a,words,16);memcpy(&b,words+2,16);memcpy(&c,words+4,16);
+    long double value=imported_fmal(a,b,c);uint64_t bits[2];memcpy(bits,&value,16);return bits[0]==low&&bits[1]==high;
+}
+static void* fma_worker(void* argument){
+    unsigned mode=(uintptr_t)argument;quad_mode(mode);const uint64_t cancellation[]={0,0x3fff000000000000ULL,0,0x3fff000000000000ULL,0,0xbfff000000000000ULL};
+    for(int i=0;i<128;++i){errno=77;if(!fma_bits(cancellation,0,mode==1?0x8000000000000000ULL:0)||errno!=77)return (void*)1;}return 0;
+}
+int cordial_binary128_fma_test(void){
+    unsigned original=quad_mxcsr();unsigned short cw;__asm__ volatile("fnstcw %0":"=m"(cw));quad_mode(0);
+    const uint64_t fusion[]={1,0x3fff000000000000ULL,0xfffffffffffffffeULL,0x3ffeffffffffffffULL,0,0xbfff000000000000ULL};
+    errno=77;CHECK(fma_bits(fusion,0,0xbf1f000000000000ULL)&&errno==77&&!(quad_mxcsr()&63));
+    const uint64_t invalid[]={0,0,0,0x7fff000000000000ULL,0,0x3fff000000000000ULL};
+    long double a,b,c;memcpy(&a,invalid,16);memcpy(&b,invalid+2,16);memcpy(&c,invalid+4,16);long double v=imported_fmal(a,b,c);uint64_t raw[2];memcpy(raw,&v,16);
+    CHECK((raw[1]&0x7fff800000000000ULL)==0x7fff800000000000ULL&&(quad_mxcsr()&1));
+    for(unsigned i=0;i<sizeof(fma_vectors)/sizeof(*fma_vectors);++i){
+        const struct FmaVector* vector=&fma_vectors[i];quad_mode(vector->mode);unsigned preset=quad_mxcsr()|0x8041u;__asm__ volatile("ldmxcsr %0"::"m"(preset));errno=77;
+        if(!fma_bits(vector->words,vector->words[6],vector->words[7]))return 2000+i;
+        CHECK(errno==77&&(quad_mxcsr()&~63u)==(preset&~63u));
+        if((quad_mxcsr()&63u)!=(vector->flags|1u))return 3000+i;
+    }
+    pthread_t workers[4];for(unsigned i=0;i<4;++i)CHECK(!pthread_create(&workers[i],0,fma_worker,(void*)(uintptr_t)i));
+    for(unsigned i=0;i<4;++i){void* result;CHECK(!pthread_join(workers[i],&result)&&!result);}
+    __asm__ volatile("ldmxcsr %0"::"m"(original));__asm__ volatile("fldcw %0"::"m"(cw));return 0;
+}

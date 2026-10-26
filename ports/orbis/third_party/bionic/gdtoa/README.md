@@ -24,7 +24,7 @@ allocation failure maps to ENOMEM with the end pointer reset to input. Allocatio
 failure testing covers the initial bigint allocation, not every internal failure.
 
 The host-only generate-quad-parse.c uses GNU libquadmath as an independent oracle
-for 320 fixed decimal/rounding vectors. It is not a runtime dependency. NDK tests
+for 320 fixed decimal/rounding vectors (GCC 16.2.1). It is not a runtime dependency. NDK tests
 also cover exact low mantissa bits, subnormals, end pointers, invalid syntax,
 range errors, four threads and injected allocation failure. The negative control
 clears the lowest mantissa bit. See verification.json for executed evidence.

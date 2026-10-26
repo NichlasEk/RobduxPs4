@@ -31,8 +31,9 @@ Independent NDK fixtures and four deliberately broken controls are recorded unde
 text_locale in verification.json. All 69 host tests pass. See runtime/TEXT_LOCALE.md
 for exact semantics and limits, including stream orientation and Unicode version.
 The following parser increment also implements strtold_l with direct gdtoa
-binary128 output and MXCSR control. The actual client now reaches fmal; only
-fmal and powl remain unregistered. No constructors or JNI_OnLoad have run.
+binary128 output and MXCSR control. The subsequent SoftFloat increment implements fmal with 512 independent
+result/flag vectors, native NDK tests and a rejected return-addend control.
+The actual client now reaches powl, the only remaining strong-import gap. No constructors or JNI_OnLoad have run.
 
 Binary128 is a separate ABI/math task: Android long double is not native Orbis
 extended80. powl/fmal require real binary128 arithmetic and exception/rounding

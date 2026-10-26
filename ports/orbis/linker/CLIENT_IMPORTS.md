@@ -11,7 +11,7 @@ Run the native probe with the private client as usual, then audit its results:
 ```sh
 python3 ports/orbis/tools/audit-client-imports.py \
   --library build/roblox-input/libroblox.so \
-  --report build/orbis-loader/emulator-runs/run-2i97rat0/results.json \
+  --report build/orbis-loader/emulator-runs/run-ybnsb6ln/results.json \
   --output build/client-import-inventory.json
 ```
 
@@ -22,9 +22,9 @@ imports separately. Controls with a removed registration and a mismatched
 client hash are both rejected. Generated output and client data remain local.
 
 The measured client has 568 strong imports and eight weak imports. The final
-probe records 698 distinct symbols across all providers; two strong imports are
-not registered: fmal and powl. The six built-in libdl symbols are
-included. Exact hashes and optional weak imports are under binary128_parsing.inventory
+probe records 699 distinct symbols across all providers; one strong import is
+not registered: powl. The six built-in libdl symbols are
+included. Exact hashes and optional weak imports are under binary128_fma.inventory
 in verification.json. Native sysinfo still returns ENOSYS; registration does
 not mean working system statistics. Text/locale boundaries are in
 runtime/TEXT_LOCALE.md.
@@ -32,7 +32,7 @@ runtime/TEXT_LOCALE.md.
 This is a registration inventory, not proof of symbol versions, dependency
 scope, runtime dlsym requests or correct execution. Existing functions may still
 have unsupported paths; even an empty missing list would not demonstrate
-startup. Native loading still stops at fmal before constructors/JNI_OnLoad.
+startup. Native loading still stops at powl before constructors/JNI_OnLoad.
 The host diagnostic separately stops at its expected absent libGLESv2 library.
 Neither successful diagnostic is a running Roblox client. MCP cannot attach
 before relocation, which is why this metadata is captured by the native probe.

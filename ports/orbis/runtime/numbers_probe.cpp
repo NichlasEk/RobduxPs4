@@ -25,7 +25,7 @@ int main(int argc,char** argv){
     symbols["cordial_probe_foreign_alloc"]=reinterpret_cast<void*>(&foreign_alloc);
     if(std::getenv("CORDIAL_CTYPE_NEGATIVE_SPACE"))symbols["isspace"]=reinterpret_cast<void*>(&constant_space);
     if(std::getenv("CORDIAL_CTYPE_NEGATIVE_BYTE"))symbols["tolower"]=reinterpret_cast<void*>(&byte_lower);
-    linker::load_library("libc.so",symbols);
+    linker::load_library("libc.so",symbols);linker::load_library("libm.so",cordial::math_symbols());
     void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_numbers_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL numbers load %s\n",linker::dlerror());return 1;}
     auto test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_numbers_test"));
@@ -35,6 +35,9 @@ int main(int argc,char** argv){
     auto quad=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_binary128_parse_test"));errno=1234;result=quad?quad():-1;
     if(result||errno!=1234){std::fprintf(output,"FAIL binary128 parsing fixture=%d native_errno=%d\n",result,errno);return 1;}
     std::fprintf(output,"PASS Android binary128 parsing precision/range/rounding/errno/end pointers/four workers\n");
+    auto fma=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_binary128_fma_test"));errno=1234;result=fma?fma():-1;
+    if(result||errno!=1234){std::fprintf(output,"FAIL binary128 fused arithmetic fixture=%d\n",result);return 1;}
+    std::fprintf(output,"PASS Android binary128 fused arithmetic/512 independent vectors/flags/four worker rounding modes\n");
     if(linker::dlclose(guest))return 1;
     std::fprintf(output,"PASS guest heap/mallinfo live accounting/calloc/realloc failure/foreign ownership/four workers\n");
     std::fprintf(output,"PASS Android ldiv signed 64-bit quotient/remainder ABI\n");
