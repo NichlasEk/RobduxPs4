@@ -13,7 +13,31 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Compressed base subimages (current increment)
+## Polygon offset and complete GL import resolution (current increment)
+
+The ordinary provider/proc lookup now exports glPolygonOffset (147 entries).
+Factor/units and enable state are retained and queryable. The native helper emits
+front/back offset enable, D32 float depth format and GCN slope scaling before an
+offset draw, then disables bias afterwards so internal clear/copy draws do not
+inherit it. It uses the existing filled/unculled triangle pipeline convention;
+no SDK, donor or emulator sources changed. See graphics/POLYGON_OFFSET.md.
+
+NDK GPU depth tests cover positive/negative units, positive/negative slope with
+an opposing depth separation (detects incorrect 16x scale), both windings,
+disabled-state comparisons and retained state. The unscaled-slope control fails
+line 53 with red instead of green and GL_NO_ERROR. Existing renderbuffer,
+compressed-subimage/mip, GL and EGL regressions are retained. Exact reports and
+hashes: verification.json polygon_offset; build/polygon-offset-final-suite.log.
+
+The actual official client now refuses relocation at **erfcf**. All its currently
+imported GL names resolve, but this is not full GLES conformance or startup.
+Initial discovery: build/polygon-offset-client-discovery.log. Next inspect the
+libm provider and SDK implementation for erfcf, verify NDK ABI/numeric behaviour,
+then rerun the actual client. SDK math.h declares erfcf/erfc/erfcl; verify symbols
+rather than assuming the implementation is linked. No constructors/JNI_OnLoad,
+Roblox frame, gameplay or physical-console proof.
+
+## Compressed base subimages (previous increment)
 
 The ordinary provider/proc lookup now exports glCompressedTexSubImage2D
 (146 GLES entries). It reuses the BC1/BC2/BC3 decoder, stores the original

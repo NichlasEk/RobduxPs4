@@ -15,6 +15,8 @@
 #define GL_SHADING_LANGUAGE_VERSION 0x8B8C
 #define GL_TEXTURE_RECTANGLE 0x84f5
 #define GL_TEXTURE_BINDING_RECTANGLE 0x84f6
+#define GL_POLYGON_OFFSET_FACTOR 0x8038
+#define GL_POLYGON_OFFSET_UNITS 0x2A00
 #define GL_MAX_TEXTURE_SIZE 0x0D33
 #define GL_MAX_TEXTURE_IMAGE_UNITS 0x8872
 #define GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS 0x8B4D
@@ -462,6 +464,7 @@ typedef struct PS4GLContext {
   GLint width, height, scissor[4], viewport[4];
   GLfloat clear[4];
   GLenum error;
+  GLfloat polygon_offset_factor,polygon_offset_units;
   GLboolean scissor_enabled, depth_write_mask, default_depth_stencil, polygon_offset_fill;
   PS4GLRaster raster;
   GLfloat clear_depth;
@@ -656,6 +659,8 @@ void glStencilMaskSeparate(GLenum, GLuint);
 void glStencilFunc(GLenum,GLint,GLuint);
 void glStencilOp(GLenum,GLenum,GLenum);
 void glStencilMask(GLuint);
+void glPolygonOffset(GLfloat,GLfloat);
+int ps4glNativePolygonOffset(PS4GLContext*,int);
 void glDepthMask(GLboolean);
 void glGetBooleanv(GLenum, GLboolean *);
 GLenum glGetError(void);

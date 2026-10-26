@@ -26,7 +26,7 @@ int main(){
  if(FILE* flag=std::fopen("/app0/mipmap-stale-capture","r")){std::fclose(flag);ps4glCurrentContext()->sync_texture=stale_capture;}
  linker::init();auto symbols=cordial::gl_symbols();
  // Exercise the same provider and proc lookup used by the real client.
- const char* required[]={"glCompressedTexSubImage2D","glGenerateMipmap","glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
+ const char* required[]={"glPolygonOffset","glCompressedTexSubImage2D","glGenerateMipmap","glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
  for(auto name:required)if(!symbols.count(name) || !symbols.at(name) || !ps4glGetProcAddress(name)){
    std::fprintf(out,"FAIL shared renderbuffer export %s\n",name);return 1;
  }

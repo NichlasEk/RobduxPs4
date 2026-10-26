@@ -31,7 +31,7 @@ int cordial_renderbuffer_depth_test(void){
  glCopyTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,0,0,1,1,0);CHECK(glGetError()==GL_INVALID_FRAMEBUFFER_OPERATION);
  glDeleteTextures(1,&copy_texture);
  glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT16,16,16);
- const char* vertex="#version 100\nattribute vec2 position;uniform float depth;void main(){gl_Position=vec4(position,depth,1.0);}";
+ const char* vertex="#version 100\nattribute vec2 position;uniform float depth;uniform float slope;void main(){gl_Position=vec4(position,depth+position.x*slope,1.0);}";
  const char* fragment="#version 100\nprecision mediump float;uniform vec4 tint;void main(){gl_FragColor=tint;}";
  GLuint vs=glCreateShader(GL_VERTEX_SHADER),fs=glCreateShader(GL_FRAGMENT_SHADER);GLint ok;
  glShaderSource(vs,1,&vertex,0);glCompileShader(vs);glGetShaderiv(vs,GL_COMPILE_STATUS,&ok);CHECK(ok);
@@ -40,6 +40,22 @@ int cordial_renderbuffer_depth_test(void){
  zloc=glGetUniformLocation(program,"depth");tintloc=glGetUniformLocation(program,"tint");CHECK(zloc>=0 && tintloc>=0);
  const GLfloat vertices[]={-1,-1,3,-1,-1,3};GLuint vbo;glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,0);glEnableVertexAttribArray(0);glViewport(0,0,16,16);
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);
+ GLint slope=glGetUniformLocation(program,"slope");CHECK(slope>=0);
+ GLfloat factor=99,units=99;glGetFloatv(GL_POLYGON_OFFSET_FACTOR,&factor);glGetFloatv(GL_POLYGON_OFFSET_UNITS,&units);CHECK(factor==0 && units==0 && !glIsEnabled(GL_POLYGON_OFFSET_FILL));
+ for(unsigned winding=0;winding<2;++winding)for(unsigned tilted=0;tilted<2;++tilted)for(unsigned positive=0;positive<2;++positive){
+  const GLfloat reverse[]={-1,-1,-1,3,3,-1};
+  glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),winding?reverse:vertices,GL_STATIC_DRAW);
+  glUniform1f(slope,tilted?.125f:0);
+  glDisable(GL_POLYGON_OFFSET_FILL);glDepthFunc(positive?GL_GREATER:GL_LESS);glClearDepthf(positive?0:1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+  draw(.5f,1,0,0);draw(.5f,0,1,0);CHECK(pixel(255,0,0));
+  glPolygonOffset(tilted?(positive?1:-1):0,tilted?0:(positive?8:-8));
+  glGetFloatv(GL_POLYGON_OFFSET_FACTOR,&factor);glGetFloatv(GL_POLYGON_OFFSET_UNITS,&units);CHECK(factor==(tilted?(positive?1:-1):0) && units==(tilted?0:(positive?8:-8)));
+  glEnable(GL_POLYGON_OFFSET_FILL);CHECK(glIsEnabled(GL_POLYGON_OFFSET_FILL));draw(.5f+(tilted?(positive?-.008f:.008f):0),0,1,0);CHECK(pixel(0,255,0));
+  glDisable(GL_POLYGON_OFFSET_FILL);draw(.5f,0,0,1);CHECK(pixel(0,255,0));
+ }
+ glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);
+ glPolygonOffset(0,0);glUniform1f(slope,0);glDepthFunc(GL_LESS);
+
  // A depth-only attachment must not enable the physical image's hidden stencil.
  glEnable(GL_STENCIL_TEST);glStencilFunc(GL_NEVER,0,255);glStencilMask(255);
  glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glClearDepthf(1);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);

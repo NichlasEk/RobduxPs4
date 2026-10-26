@@ -32,7 +32,7 @@ endif()
 if(CORDIAL_ORBIS)
   set(_native "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
   add_library(cordial_gl STATIC gl_bridge.c egl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
-    ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c)
+    ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c ps4gl/ps4gl-offset-vulkan.c)
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
   target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include" "${_native}/opengnm/include"
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ps4gl" "${_native}/Vulkan-Headers/include")

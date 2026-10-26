@@ -174,6 +174,9 @@ void glGetBooleanv(GLenum pname, GLboolean *values) {
   if(!current) return;
   if(!values) { error(GL_INVALID_VALUE); return; }
   if(pname==GL_COLOR_WRITEMASK) { for(unsigned i=0;i<4;++i) values[i]=!!(current->raster.color_mask&(1u<<i)); }
+  else if(pname==GL_POLYGON_OFFSET_FILL)*values=current->polygon_offset_fill;
+  else if(pname==GL_POLYGON_OFFSET_FACTOR)*values=current->polygon_offset_factor!=0;
+  else if(pname==GL_POLYGON_OFFSET_UNITS)*values=current->polygon_offset_units!=0;
   else if(pname==GL_DEPTH_WRITEMASK) *values=current->depth_write_mask;
   else error(GL_INVALID_ENUM);
 }
@@ -182,6 +185,11 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   if (!values) { error(GL_INVALID_VALUE); return; }
   if (pname==GL_SCISSOR_BOX || pname==GL_VIEWPORT)
     memcpy(values,pname==GL_SCISSOR_BOX ? current->scissor : current->viewport,4*sizeof(GLint));
+  else if(pname==GL_POLYGON_OFFSET_FILL)*values=current->polygon_offset_fill;
+  else if(pname==GL_POLYGON_OFFSET_FACTOR || pname==GL_POLYGON_OFFSET_UNITS){
+    double v=pname==GL_POLYGON_OFFSET_FACTOR?current->polygon_offset_factor:current->polygon_offset_units;
+    *values=v!=v?0:v>=INT32_MAX?INT32_MAX:v<=INT32_MIN?INT32_MIN:(GLint)(v+(v<0?-.5:.5));
+  }
   else if(pname==GL_DEPTH_WRITEMASK) *values=current->depth_write_mask;
   else if(pname==GL_MATRIX_MODE) *values=current->fixed.matrix_mode ? GL_PROJECTION : GL_MODELVIEW;
   else if(pname==GL_RENDERBUFFER_BINDING) *values=current->renderbuffer;
@@ -233,12 +241,16 @@ const unsigned char *glGetString(GLenum name) {
     default:error(GL_INVALID_ENUM);return NULL;
   }
 }
+void glPolygonOffset(GLfloat factor,GLfloat units){if(current){current->polygon_offset_factor=factor;current->polygon_offset_units=units;}}
 void glGetFloatv(GLenum pname, GLfloat *values) {
   if (!current) return;
   if (!values) { error(GL_INVALID_VALUE); return; }
   if(pname==GL_MODELVIEW_MATRIX || pname==GL_PROJECTION_MATRIX) {
     unsigned mode=pname==GL_PROJECTION_MATRIX; memcpy(values,current->fixed.matrix[mode][current->fixed.top[mode]],16*sizeof(*values));
   }
+  else if(pname==GL_POLYGON_OFFSET_FILL)*values=current->polygon_offset_fill;
+  else if(pname==GL_POLYGON_OFFSET_FACTOR)*values=current->polygon_offset_factor;
+  else if(pname==GL_POLYGON_OFFSET_UNITS)*values=current->polygon_offset_units;
   else if (pname==GL_COLOR_CLEAR_VALUE) memcpy(values,current->clear,sizeof(current->clear));
   else error(GL_INVALID_ENUM);
 }
@@ -666,8 +678,10 @@ static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const voi
   vkCmdBindPipeline(current->command,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);
   vkCmdSetViewport(current->command,0,1,&vp);
   vkCmdSetScissor(current->command,0,1,&sc);
+  if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,1)){error(GL_OUT_OF_MEMORY);return;}
   if(draw_type) vkCmdDrawIndexed(current->command,draw_count,1,0,0,0);
   else vkCmdDraw(current->command,draw_count,1,(uint32_t)first,0);
+  if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,0))error(GL_OUT_OF_MEMORY);
 }
 static void client_draw(GLenum, GLint, GLsizei, GLenum, const void *);
 static int client_uses_arrays(void);
@@ -706,7 +720,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glClearColor); PROC(glClear); PROC(glScissor); PROC(glViewport);
   PROC(glBlendFunc); PROC(glBlendFuncSeparate); PROC(glBlendEquation); PROC(glBlendEquationSeparate);
   PROC(glEnable); PROC(glDisable); PROC(glIsEnabled); PROC(glGetError);
-  PROC(glDepthMask); PROC(glGetBooleanv); PROC(glGetIntegerv); PROC(glGetString); PROC(glGetFloatv);
+  PROC(glPolygonOffset); PROC(glDepthMask); PROC(glGetBooleanv); PROC(glGetIntegerv); PROC(glGetString); PROC(glGetFloatv);
   PROC(glUseProgram); PROC(glDeleteProgram); PROC(glIsProgram);
   PROC(glGenFramebuffers); PROC(glBindFramebuffer); PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
   PROC(glGenerateMipmap);
