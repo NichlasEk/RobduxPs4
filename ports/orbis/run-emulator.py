@@ -145,7 +145,7 @@ def main():
         ("vm_probe", build / "vm_probe/eboot.bin", "cordial-vm-probe.log",
          "PASS allocate/write/RX/execute/release and invalid ranges"),
         ("jni_probe", build / "jni_probe/eboot.bin", "cordial-jni-probe.log",
-         "PASS libjnivm string/array/reference roundtrip"),
+         "PASS strict framework class loader/identity/errors/device fields/VM isolation"),
         ("loader_probe", build / "linker/loader_probe/eboot.bin", "cordial-loader-probe.log",
          "PASS Android ELF load/relocations/constructor/call/unload"),
         ("tls_probe", build / "linker/tls_probe/eboot.bin", "cordial-tls-probe.log",

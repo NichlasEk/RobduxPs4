@@ -1,4 +1,5 @@
 #include <jnivm.h>
+#include "runtime/framework.h"
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -38,6 +39,9 @@ int main() {
         env->DeleteLocalRef(string);
         env->DeleteLocalRef(array);
         std::fprintf(report, "PASS libjnivm string/array/reference roundtrip; Roblox not loaded\n");
+        int framework=cordial::test_bootstrap_framework();
+        if(framework){std::fprintf(report,"FAIL bootstrap framework fixture=%d\n",framework);return 1;}
+        std::fprintf(report,"PASS strict framework class loader/identity/errors/device fields/VM isolation\n");
         result = 0;
     } catch (const std::exception &error) {
         std::fprintf(report, "FAIL libjnivm: %s\n", error.what());

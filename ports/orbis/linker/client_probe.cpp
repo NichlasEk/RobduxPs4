@@ -4,6 +4,7 @@
 #include "../runtime/jump.h"
 #include "../runtime/signals.h"
 #include "../runtime/android.h"
+#include "../runtime/framework.h"
 #include "../runtime/log.h"
 #include "../runtime/media.h"
 #ifdef CORDIAL_NATIVE_GL
@@ -140,13 +141,17 @@ int main(int argc, char** argv) {
                 auto* vm=new jnivm::VM(true,true);
                 vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;});
                 vm->initialize();
+                auto properties=cordial::property_symbols();auto property=reinterpret_cast<int(*)(const char*,char*)>(properties.at("__system_property_get"));
+                char model[92]={},manufacturer[92]={},device[92]={};
+                property("ro.product.model",model);property("ro.product.manufacturer",manufacturer);property("ro.product.device",device);
+                cordial::register_bootstrap_framework(vm->GetEnv().get(),{model,manufacturer,device});
                 auto onload=reinterpret_cast<jint(*)(JavaVM*,void*)>(entry);
                 JavaVM* exposed=invocation_vm(vm);
                 JNIInvokeInterface copied=*exposed->functions;copied.reserved0=nullptr;
                 JavaVM copied_vm;copied_vm.functions=&copied;void* checked_env=nullptr;
                 if(copied_vm.GetEnv(&checked_env,JNI_VERSION_1_6)!=JNI_OK||checked_env!=vm->GetJNIEnv())throw std::runtime_error("JNI owner forwarding self-check failed");
                 std::fprintf(out,"PASS JNI invocation copy with cleared reserved owner delegates to owned VM\n");
-                std::fprintf(out,"BEGIN client JNI_OnLoad with base libjnivm; Android framework not registered\n");
+                std::fprintf(out,"BEGIN client JNI_OnLoad with strict bootstrap framework; Activity not created\n");
                 const jint version=onload(exposed,nullptr);
                 std::fprintf(out,"END client JNI_OnLoad version=0x%x pending_exception=%d\n",version,vm->GetJNIEnv()->ExceptionCheck());
                 if((version!=JNI_VERSION_1_6&&version!=JNI_VERSION_1_4&&version!=JNI_VERSION_1_2)||vm->GetJNIEnv()->ExceptionCheck())return 1;

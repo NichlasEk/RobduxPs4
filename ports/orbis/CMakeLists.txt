@@ -73,8 +73,10 @@ add_subdirectory(../../third_party/libjnivm libjnivm EXCLUDE_FROM_ALL)
 # including string. GCC 16's library rejects the incomplete hash specialisation;
 # make the header available without modifying the pinned submodule.
 target_compile_options(jnivm PRIVATE -include string)
+add_library(cordial_framework STATIC runtime/framework.cpp runtime/framework_test.cpp)
+target_link_libraries(cordial_framework PUBLIC jnivm)
 add_executable(jni_probe jni_probe.cpp)
-target_link_libraries(jni_probe PRIVATE jnivm)
+target_link_libraries(jni_probe PRIVATE jnivm cordial_framework)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_orbis_vm PUBLIC CORDIAL_ORBIS=1)
   orbis_executable(vm_probe)

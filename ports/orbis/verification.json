@@ -1003,16 +1003,16 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-blg4j1n7/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": true,
     "jni_onload_called": true,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-ybnsb6ln/results.json",
+    "previous_report": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
     "expected_missing_symbol": null,
     "constructors_completed": true,
     "jni_onload_returned": false,
-    "jni_report": "build/orbis-loader/emulator-runs/run-pg11n9rr/results.json"
+    "jni_report": "build/orbis-loader/emulator-runs/run-9tpq23ak/results.json"
   },
   "android_checks": {
     "exports": 15,
@@ -1316,7 +1316,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-blg4j1n7/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1329,7 +1329,7 @@
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
     "vm_probe": "build/orbis-loader/emulator-runs/run-2zglu62p/results.json",
-    "jni_probe": "build/orbis-loader/emulator-runs/run-t9hsjcp1/results.json",
+    "jni_probe": "build/orbis-loader/emulator-runs/run-752jrf54/results.json",
     "loader_probe": "build/orbis-loader/emulator-runs/run-x88b9eqd/results.json",
     "tls_probe": "build/orbis-loader/emulator-runs/run-gi63ple9/results.json",
     "android_probe": "build/orbis-loader/emulator-runs/run-xdhejcb4/results.json",
@@ -11876,6 +11876,79 @@
       "SSE exception flags tested; x87 untouched; hardware traps unverified",
       "Large flexible-memory attempts still fail before smaller allocations",
       "Native CPU topology/cpuset remains unverified"
+    ]
+  },
+  "bootstrap_framework": {
+    "reports": {
+      "jni_fixture": "build/orbis-loader/emulator-runs/run-752jrf54/results.json",
+      "load_only": "build/orbis-loader/emulator-runs/run-blg4j1n7/results.json",
+      "client_jni": "build/orbis-loader/emulator-runs/run-9tpq23ak/results.json"
+    },
+    "host_tests": {
+      "passed": 69,
+      "failed": 0,
+      "log": "build/framework-final-host-test.log"
+    },
+    "artifacts": {
+      "build/orbis-loader/jni_probe/eboot.bin": {
+        "sha256": "e77a5b2597ec3362ffcf76e6fe3fa7c55dfa544e7fc129bd72b3b29480319a81",
+        "bytes": 2061216
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "342dad00b7e527c9609cf897906b05dd46c168b39a94e60805e18418399b654a",
+        "bytes": 35779616
+      }
+    },
+    "implemented": [
+      "per-VM Class.getClassLoader",
+      "ClassLoader.loadClass/findClass strict registered-class lookup",
+      "ClassNotFoundException and NullPointerException identity",
+      "NativeGLJavaInterface.getDeviceStaticParams with native identity and empty unknown versions"
+    ],
+    "tests": [
+      "class identity and dotted/slash lookup",
+      "missing names do not create classes",
+      "typed pending exceptions",
+      "device string and boolean fields",
+      "duplicate registration rejected",
+      "VM isolation"
+    ],
+    "negative_control": {
+      "scope": "host",
+      "mutation": "auto-create missing class using ENV::GetClass",
+      "result": "jni_roundtrip fails at framework fixture=15",
+      "log": "build/framework-negative-test.log",
+      "production_restored_and_retested": true
+    },
+    "jni": {
+      "entry_called": true,
+      "entry_returned": false,
+      "class_loader_assertion_passed": true,
+      "missing_classes_observed": [
+        "Invalid",
+        "com/roblox/audio/AppRtcDeviceWrapper",
+        "com/roblox/engine/jni/locale/NativeLocaleJavaInterface",
+        "com/roblox/engine/jni/memstorage/Connection",
+        "com/roblox/engine/jni/model/NativeTextBoxInfo",
+        "com/roblox/engine/jni/reporter/SessionReporterJavaInterface",
+        "com/roblox/engine/jni/user/NativeUserJavaInterface",
+        "com/roblox/engine/jni/util/NetworkUtils",
+        "com/roblox/engine/jni/video/MediaCodecInfoUtils",
+        "com/roblox/universalapp/logging/LoggingProtocol",
+        "com/roblox/universalapp/messagebus/Connection",
+        "com/snapchat/djinni/NativeObjectManager",
+        "org/fmod/AudioDevice",
+        "org/webrtc/voiceengine/WebRtcAudioManager"
+      ],
+      "blocker": "WebRTC helpers_android.cc:75 Check failed: c, org/webrtc/voiceengine/WebRtcAudioManager",
+      "fake_missing_classes_enabled": false
+    },
+    "next_step": "Port native/audio_classes.cpp Manager/Record/Track callback and buffer lifecycle to a tested Orbis audio backend; Linux PipeWire capabilities cannot be assumed on Orbis.",
+    "limits": [
+      "Partial framework only",
+      "No completed JNI_OnLoad, Activity, login, frame, audio or gameplay",
+      "No physical PS4 execution",
+      "MCP unavailable before native framework startup; bounded probes used"
     ]
   }
 }

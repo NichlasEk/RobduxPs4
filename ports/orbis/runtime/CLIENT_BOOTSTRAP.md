@@ -6,8 +6,9 @@ All strong static imports are registered. The native probe now separates:
    not called. This is the default client_probe run.
 2. Explicit --client-jni-onload creates a process-lifetime libjnivm VM and calls
    JNI_OnLoad. ReturnNull=true prevents invented missing-class objects. FindClass
-   is logged before/after delegation. The Android framework is not registered.
-3. Framework registration, Activity/surface creation, login/network, actual
+   is logged before/after delegation. A strict bootstrap subset of the Android
+   framework is registered (ClassLoader and NativeGL device data).
+3. Remaining framework registration, Activity/surface creation, login/network, actual
    rendering/audio/input and physical PS4 execution remain separate later gates.
 
 The first all-imports run stayed inside dlopen and enumerated CPU frequency paths
@@ -39,10 +40,26 @@ from a successful dlopen.
 MCP is still unavailable: the native port has no control socket/window or
 framework startup. Explicit probes are therefore used at these boundaries.
 
-The owner-preserving run advances into real FindClass requests. NativeGLJavaInterface,
-NativeLocaleJavaInterface, NativeUserJavaInterface, LoggingProtocol, ClassLoader,
-SessionReporterJavaInterface, AudioDevice and other Android classes are absent.
-The client reports a HardAssert because NativeGLJavaInterface cannot supply a
-class loader. JNI_OnLoad has been entered but has not returned successfully.
-Do not add empty class objects merely to move this assertion: port the actual
-upstream class-loader/framework implementations and their dependencies next.
+The owner-preserving run initially failed because NativeGLJavaInterface could
+not supply a class loader. The bootstrap framework now registers ClassLoader,
+Class.getClassLoader and NativeGLJavaInterface.getDeviceStaticParams with the
+same JNI descriptors as native/game_activity.cpp and native/android_classes.cpp.
+Unlike the upstream loader, missing names never call ENV::GetClass (which would
+implicitly declare an empty class). They produce ClassNotFoundException;
+null names produce NullPointerException. The loader is owned separately per VM.
+Registration must finish before client threads enter JNI and is not repeatable.
+
+Native identity comes from the existing property provider. OS/app/SoC versions
+are intentionally empty rather than advertising Android API 33 or a phone SoC.
+Only getDeviceStaticParams is registered on NativeGLJavaInterface; other APIs
+are still missing. Host and native fixtures exercise identity, missing names,
+exception classes, all device fields, duplicate registration and VM isolation.
+The host negative control that auto-creates absent classes fails.
+
+The real client now passes that class-loader assertion, then aborts in WebRTC
+helpers_android.cc:75 because WebRtcAudioManager is absent. JNI_OnLoad still
+has not returned successfully. native/audio_classes.cpp has a Linux implementation
+of Manager/Record/Track with PipeWire capture/playback and RegisterNatives
+callbacks. Port those as a coherent audio path; registering empty classes or
+reporting successful init without usable buffers/devices is not a solution.
+See the current verification ledger for exact failed/passing runs and limits.

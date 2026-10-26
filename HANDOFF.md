@@ -13,7 +13,38 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## All static imports resolved; constructors return; JNI framework blocked (current increment)
+## Strict bootstrap class loader and device data (current increment)
+
+The real client's JNI_OnLoad now passes the NativeGLJavaInterface/class-loader
+assertion. `runtime/framework.cpp` registers a per-VM ClassLoader with real
+loadClass/findClass lookup and Class.getClassLoader; unknown names throw
+ClassNotFoundException without inserting classes, and null names throw
+NullPointerException. NativeGLJavaInterface.getDeviceStaticParams returns the
+native property provider's model/manufacturer/device and 64-bit architecture.
+Unknown OS/app/SoC versions remain empty. No Android API level is invented.
+
+**JNI_OnLoad still does not return.** Run `run-9tpq23ak` reaches WebRTC's
+helpers_android.cc:75 assertion for missing
+`org/webrtc/voiceengine/WebRtcAudioManager`. Several other framework classes
+are also absent; the ledger records the observed list. Class registration is
+partial and does not establish Activity, rendering, login, audio or gameplay.
+
+All 69 host tests pass. The standalone JNI probe also passes in shadPS4,
+including class identity, exception types, device fields, duplicate-registration
+rejection and VM isolation. A host negative control that creates unknown classes
+instead of rejecting them fails at fixture line 15; the production source was
+restored and rebuilt. Native client load-only and JNI failure remain separate.
+
+Next: port the WebRTC audio bridge from native/audio_classes.cpp against a real
+Orbis audio backend. Its Linux manager/record/track implementations depend on
+PipeWire streams and engine-registered native callbacks. Do not copy its 48-kHz
+capability claims or successful init into Orbis without implementing and testing
+the callback/buffer/device path. Manager, Record and Track must be reviewed
+together; test unavailable-device errors and resource cleanup as well as output.
+MCP still cannot attach before native framework startup; these are bounded
+standalone and real-client probes. No proprietary input is committed.
+
+## All static imports resolved; constructors return (previous increment)
 
 **Zero strong imports remain unregistered** (700 provider symbols, 568 strong
 imports in the private client). Binary128 powl uses the original Bionic/FreeBSD
@@ -39,8 +70,8 @@ upstream owner-preserving invocation pattern and a cleared-owner self-check
 now advance to real FindClass calls. The client clears the public invocation
 table's reserved owner; private delegation retains the real VM identity.
 
-**JNI_OnLoad has been called but has not returned successfully.** The client
-reports a HardAssert because com/roblox/engine/jni/NativeGLJavaInterface is absent
+**At this previous increment, JNI_OnLoad had not returned successfully.** The client
+reported a HardAssert because com/roblox/engine/jni/NativeGLJavaInterface is absent
 and cannot supply a Java class loader. Several locale/user/logging/audio/video
 classes are also requested and missing. No empty success classes are fabricated.
 See runtime/CLIENT_BOOTSTRAP.md, third_party/bionic/powl/README.md and the current
