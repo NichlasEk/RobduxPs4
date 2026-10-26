@@ -22,6 +22,7 @@ Symbols error_string_symbols();
 Symbols calendar_symbols();
 Symbols stack_symbols();
 Symbols descriptor_symbols();
+Symbols directory_symbols();
 Symbols stat_symbols();
 Symbols mapping_symbols();
 Symbols finalizer_symbols();

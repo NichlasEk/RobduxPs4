@@ -13,7 +13,50 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Memory locking (latest increment)
+## Directory streams (latest increment)
+
+opendir/readdir/closedir now own native directory descriptors and translate raw
+BSD records into Android x86-64 dirent records. Buffers/results/mutexes are per
+stream. Bounds, native errno translation, EINTR retry and unchanged guest errno
+at EOF are covered. Orbis d_off is an opaque ordinal; no directory seeking API
+is exported. See ports/orbis/runtime/DIRECTORIES.md for scope and limits.
+
+The NDK fixture enumerates 406 entries through multiple refills, checks every
+inode/type against lstat, includes valid/dangling symlinks and a 255-byte name,
+and interleaves independent streams. Separate threads enumerate concurrently.
+Host-only controls check descriptor ownership/CLOEXEC/closure, malformed backend
+records, overlarge read counts, EACCES and EINTR. A false-EOF provider fails.
+
+The independent Linux emulator had synthetic directory inode/type information,
+excluded dangling links and capped complete paths at 255 bytes. The patch uses
+real host lstat metadata, includes dangling links and admits paths below 4096
+bytes in common resolution/lstat. Other filesystem calls retain their old path
+limits. It also owns the stored path and guards empty record buffers. PFS,
+overlay edge cases and Windows remain unverified. Saved shadps4-before-directories
+fails the final fixture's inode assertion; the original SDK remains unchanged.
+
+Final verification: all 43 native probes and one directory repeat pass. The
+saved-emulator negative control fails the inode assertion using identical final
+eboot/guest artifacts. All 51 host tests, 20 directory repetitions, Cargo release
+and 1885 Rust tests pass (38 ignored). The descriptor regression retains all 20
+verified VmLck readbacks; GL/EGL/window probes retain GPU readback mode 2.
+build/directories-final-progress.log and build/update-directories-verification.py
+reconcile all final reports, executable/guest-library hashes and emulator/runner
+hashes in verification.json. Earlier per-feature sections describe historical
+milestones; current_probe_reports points to all 43 freshly executed probes.
+No emulator jobs remain; physical PS4 is untested.
+
+Actual client relocation now stops at getauxval before constructors/JNI_OnLoad.
+No client start, login/gameplay or physical PS4 result is established. Next audit:
+crates/cordial-runtime/src/guest_libc.rs has an ARM-translation-specific adapter;
+do not reuse its aarch64 platform, HWCAP masks or 4096-byte page size here.
+Bionic getauxval.cpp requires zero plus ENOENT for absent entries. The public
+SDK getauxval.lo scans the native __libc auxv pointer; its safe initialisation
+and compatibility with guest metadata have not been demonstrated. Exact object
+inspection is retained in build/sdk-getauxval.lo. Prefer owned guest metadata
+and measured native properties over forwarding host auxiliary-vector pointers.
+
+## Memory locking (previous increment)
 
 mlock/munlock now call real native APIs with checked 16 KiB rounding. Mapping
 metadata retains unlocked/locked/uncertain state. Actual host mlock over a hole
@@ -48,9 +91,8 @@ All 50 host tests, 20 descriptor repetitions, Cargo release and 1885 Rust tests
 pass (38 ignored). verification.json reconciles final artifacts, reports and
 emulator/runner hashes. No emulator jobs remain; physical PS4 is untested.
 
-Actual client relocation now stops at closedir before constructors/JNI_OnLoad.
-Next directory imports should be audited together (opendir/readdir/closedir),
-including Android dirent layout, owned stream lifetime and native errno/errors.
+At this milestone client relocation stopped at closedir before constructors/JNI_OnLoad.
+The later directory increment supersedes that missing import.
 No client start, login or gameplay is established. The original SDK is unchanged.
 
 ## Anonymous memory advice (previous increment)

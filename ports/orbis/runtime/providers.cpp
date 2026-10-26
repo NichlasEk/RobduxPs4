@@ -68,6 +68,7 @@ Symbols libc_symbols() {
     const auto scheduler=scheduler_symbols();symbols.insert(scheduler.begin(),scheduler.end());
     const auto clocks=clock_symbols();symbols.insert(clocks.begin(),clocks.end());
     const auto numbers=number_symbols();symbols.insert(numbers.begin(),numbers.end());
+    const auto directories=directory_symbols();symbols.insert(directories.begin(),directories.end());
     const auto descriptors=descriptor_symbols();symbols.insert(descriptors.begin(),descriptors.end());
     const auto stack=stack_symbols();symbols.insert(stack.begin(),stack.end());
     // Export the pointer slot itself: guest replacement must affect getenv,

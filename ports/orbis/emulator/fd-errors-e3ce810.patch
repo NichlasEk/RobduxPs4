@@ -3,6 +3,121 @@ Base: e3ce810f3a653f43ac64ebab63023de281a4103a
 Copyright 2025-2026 shadPS4 Emulator Project
 Purpose: independent Linux native-runtime validation; no emulator success stubs.
 
+diff --git a/src/core/file_sys/directories/normal_directory.cpp b/src/core/file_sys/directories/normal_directory.cpp
+index 3ed7c949..a5da4bb4 100644
+--- a/src/core/file_sys/directories/normal_directory.cpp
++++ b/src/core/file_sys/directories/normal_directory.cpp
+@@ -1,6 +1,9 @@
+ // SPDX-FileCopyrightText: Copyright 2025 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#ifndef _WIN32
++#include <sys/stat.h>
++#endif
+ #include "common/alignment.h"
+ #include "common/assert.h"
+ #include "common/logging/log.h"
+@@ -122,16 +125,29 @@ void NormalDirectory::RebuildDirents() {
+             std::string leaf(ent_path.filename().string());
+ 
+             // prepare dirent
+-            tmp.d_fileno = BaseDirectory::next_fileno();
++            if (leaf.empty() || leaf.size() > 255) return;
+             tmp.d_namlen = leaf.size();
+             strncpy(tmp.d_name, leaf.data(), tmp.d_namlen + 1);
+             tmp.d_type = (ent_is_file ? 0100000 : 0040000) >> 12;
++#ifndef _WIN32
++            // Host-backed directory records must identify the entry itself,
++            // including dangling symlinks, consistently with lstat.
++            struct stat metadata{};
++            if (::lstat(ent_path.c_str(), &metadata) == 0) {
++                tmp.d_fileno = static_cast<u32>(metadata.st_ino);
++                tmp.d_type = (metadata.st_mode >> 12) & 15;
++            } else
++#endif
++            {
++                tmp.d_fileno = BaseDirectory::next_fileno();
++            }
+             tmp.d_reclen = Common::AlignUp(dirent_meta_size + tmp.d_namlen + 1, 4);
+ 
+             // next element may break 512 byte alignment
+             if (tmp.d_reclen + dirent_offset > next_ceiling) {
+                 // align previous dirent's size to the current ceiling
+-                *reinterpret_cast<u16*>(static_cast<u8*>(dirent_cache_bin.data()) +
++                if (!dirent_cache_bin.empty())
++                    *reinterpret_cast<u16*>(static_cast<u8*>(dirent_cache_bin.data()) +
+                                         last_reclen_offset) += next_ceiling - dirent_offset;
+                 // set writing pointer to the aligned start position (current ceiling)
+                 dirent_offset = next_ceiling;
+@@ -149,7 +165,8 @@ void NormalDirectory::RebuildDirents() {
+         });
+ 
+     // last reclen, as before
+-    *reinterpret_cast<u16*>(static_cast<u8*>(dirent_cache_bin.data()) + last_reclen_offset) +=
++    if (!dirent_cache_bin.empty())
++        *reinterpret_cast<u16*>(static_cast<u8*>(dirent_cache_bin.data()) + last_reclen_offset) +=
+         next_ceiling - dirent_offset;
+ 
+     // i have no idea if this is the case, but lseek returns size aligned to 512
+diff --git a/src/core/file_sys/directories/normal_directory.h b/src/core/file_sys/directories/normal_directory.h
+index 4fc84cd2..0f557295 100644
+--- a/src/core/file_sys/directories/normal_directory.h
++++ b/src/core/file_sys/directories/normal_directory.h
+@@ -5,6 +5,7 @@
+ 
+ #include <memory>
+ #include <string_view>
++#include <string>
+ #include <vector>
+ #include "common/types.h"
+ #include "core/file_sys/directories/base_directory.h"
+@@ -33,7 +34,7 @@ private:
+     };
+ #pragma pack(pop)
+ 
+-    std::string_view guest_directory{};
++    std::string guest_directory{};
+     s64 previous_file_offset = -1;
+ 
+     void RebuildDirents(void);
+diff --git a/src/core/file_sys/fs.cpp b/src/core/file_sys/fs.cpp
+index 69f2f85d..5d089009 100644
+--- a/src/core/file_sys/fs.cpp
++++ b/src/core/file_sys/fs.cpp
+@@ -168,7 +168,7 @@ std::filesystem::path MntPoints::GetHostPath(std::string_view path, bool* is_rea
+         pos = corrected_path.find("//", pos + 1);
+     }
+ 
+-    if (path.length() > 255)
++    if (path.length() >= 4096)
+         return "";
+ 
+     const auto* mount = GetMount(corrected_path);
+@@ -310,7 +310,7 @@ std::filesystem::path MntPoints::GetHostPath(std::string_view path, bool* is_rea
+ 
+ // Normalize a guest path
+ std::optional<std::string> SanitizeGuestPath(std::string_view path) {
+-    if (path.length() > 255) {
++    if (path.length() >= 4096) {
+         return std::nullopt;
+     }
+     std::string corrected(path);
+@@ -360,7 +360,14 @@ void MntPoints::IterateDirectory(std::string_view guest_directory,
+         const std::string entry_rel = rel.empty() ? leaf : rel + "/" + leaf;
+         for (const auto& b : mount->backends) {
+             if (!b->Exists(entry_rel)) {
+-                continue;
++                // Exists follows symlinks; directory enumeration must also
++                // include dangling links from host-backed overlay layers.
++                auto root = b->RootHostPath();
++                std::error_code error;
++                if (!root || !std::filesystem::is_symlink(
++                                 std::filesystem::symlink_status(*root / entry_rel, error))) {
++                    continue;
++                }
+             }
+             const bool is_dir = b->IsDirectory(entry_rel);
+             std::filesystem::path host;
 diff --git a/src/core/file_sys/fs.h b/src/core/file_sys/fs.h
 index d05b00ed..78d5d377 100644
 --- a/src/core/file_sys/fs.h
@@ -16,7 +131,7 @@ index d05b00ed..78d5d377 100644
      std::filesystem::path m_host_name;
      std::string m_guest_name;
 diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
-index 540d0308..3008ab42 100644
+index 540d0308..42aed203 100644
 --- a/src/core/libraries/kernel/file_system.cpp
 +++ b/src/core/libraries/kernel/file_system.cpp
 @@ -34,8 +34,12 @@
@@ -55,7 +170,7 @@ index 540d0308..3008ab42 100644
          file->handle = mnt->Open(file->m_guest_name, access_mode);
          if (!file->handle || !file->handle->IsOpen()) {
              h->DeleteHandle(handle);
-@@ -247,12 +260,308 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+@@ -247,12 +260,309 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
                  host->SetSize(0);
              }
          }
@@ -348,7 +463,8 @@ index 540d0308..3008ab42 100644
 +}
 +#ifndef _WIN32
 +static void copy_host_file_metadata(OrbisKernelStat* out, const struct stat& value) {
-+    // Device/inode identities and link-count emulation remain separate.
++    // Orbis exposes a 32-bit inode; use the same narrowing as getdents.
++    out->st_ino = static_cast<u32>(value.st_ino);
 +    out->st_uid = value.st_uid;
 +    out->st_gid = value.st_gid;
 +    out->st_mode = value.st_mode;
@@ -364,7 +480,7 @@ index 540d0308..3008ab42 100644
  s32 PS4_SYSV_ABI posix_open(const char* filename, s32 flags, u16 mode) {
      return open(filename, flags, mode);
  }
-@@ -325,7 +634,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
+@@ -325,7 +635,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
          return -1;
      }
  
@@ -386,7 +502,7 @@ index 540d0308..3008ab42 100644
  }
  
  s64 PS4_SYSV_ABI posix_write(s32 fd, const void* buf, u64 nbytes) {
-@@ -619,6 +941,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
+@@ -619,6 +942,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
  }
  
  s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
@@ -395,7 +511,7 @@ index 540d0308..3008ab42 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -626,13 +950,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -626,13 +951,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      auto* mnt = Common::Singleton<Core::FileSys::MntPoints>::Instance();
      bool ro = false;
  
@@ -423,7 +539,7 @@ index 540d0308..3008ab42 100644
      if (dir_name.empty() || !fs::is_directory(dir_name)) {
          *__Error() = POSIX_ENOTDIR;
          return -1;
-@@ -644,13 +981,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -644,13 +982,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      }
  
      std::error_code ec;
@@ -440,7 +556,7 @@ index 540d0308..3008ab42 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
-@@ -663,13 +1001,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
+@@ -663,13 +1002,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
  }
  
  s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
@@ -476,7 +592,7 @@ index 540d0308..3008ab42 100644
      const bool is_dir = mnt->IsDirectory(path);
      const bool is_file = !is_dir && mnt->Exists(path);
      const bool is_root = strncmp(path, "/", 2) == 0;
-@@ -681,6 +1040,36 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
+@@ -681,6 +1041,36 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
          LOG_WARNING(Kernel_Fs, "Checking accessibility of filesystem root");
      }
      return ORBIS_OK;
@@ -486,7 +602,7 @@ index 540d0308..3008ab42 100644
 +s32 PS4_SYSV_ABI posix_lstat(const char* path, OrbisKernelStat* sb) {
 +    if (!path || !sb) { *__Error() = POSIX_EFAULT; return -1; }
 +    if (!*path) { *__Error() = POSIX_ENOENT; return -1; }
-+    if (strlen(path) > 255) { *__Error() = POSIX_ENAMETOOLONG; return -1; }
++    if (strlen(path) >= 4096) { *__Error() = POSIX_ENAMETOOLONG; return -1; }
 +#ifndef _WIN32
 +    auto* mounts = Common::Singleton<Core::FileSys::MntPoints>::Instance();
 +    if (!mounts->GetMount(path)) { *__Error() = POSIX_ENOENT; return -1; }
@@ -513,7 +629,7 @@ index 540d0308..3008ab42 100644
  }
  
  s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
-@@ -709,6 +1098,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
+@@ -709,6 +1099,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
          return ORBIS_OK;
      }
  
@@ -530,7 +646,7 @@ index 540d0308..3008ab42 100644
      // get the difference between file clock and system clock
      const auto now_sys = std::chrono::system_clock::now();
      const auto now_file = fs::file_time_type::clock::now();
-@@ -811,6 +1210,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+@@ -811,6 +1211,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
          return result;
      }
      case Core::FileSys::FileType::Regular: {
@@ -547,7 +663,7 @@ index 540d0308..3008ab42 100644
          sb->st_mode = 0000777u | 0100000u;
          sb->st_blksize = 512;
          Core::FileSys::FileStat fst{};
-@@ -1217,6 +1626,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
+@@ -1217,6 +1627,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
  }
  
  s32 PS4_SYSV_ABI posix_unlink(const char* path) {
@@ -556,7 +672,7 @@ index 540d0308..3008ab42 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -1226,11 +1637,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1226,11 +1638,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -574,7 +690,7 @@ index 540d0308..3008ab42 100644
      if (host_path.empty()) {
          *__Error() = POSIX_ENOENT;
          return -1;
-@@ -1241,6 +1656,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1241,6 +1657,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -594,7 +710,7 @@ index 540d0308..3008ab42 100644
      if (fs::is_directory(host_path)) {
          *__Error() = POSIX_EPERM;
          return -1;
-@@ -1257,6 +1685,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1257,6 +1686,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
  
      LOG_INFO(Kernel_Fs, "Unlinked {}", path);
      return ORBIS_OK;
@@ -602,7 +718,7 @@ index 540d0308..3008ab42 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelUnlink(const char* path) {
-@@ -1581,6 +2010,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1581,6 +2011,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("4wSze92BhLI", "libkernel", 1, "libkernel", sceKernelWrite);
      LIB_FUNCTION("+WRlkKjZvag", "libkernel", 1, "libkernel", readv);
      LIB_FUNCTION("YSHRBRLn2pI", "libkernel", 1, "libkernel", writev);
@@ -611,7 +727,7 @@ index 540d0308..3008ab42 100644
      LIB_FUNCTION("kAt6VDbHmro", "libkernel", 1, "libkernel", sceKernelWritev);
      LIB_FUNCTION("Oy6IpwgtYOk", "libScePosix", 1, "libkernel", posix_lseek);
      LIB_FUNCTION("Oy6IpwgtYOk", "libkernel", 1, "libkernel", posix_lseek);
-@@ -1596,6 +2027,16 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1596,6 +2028,16 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("c7ZnT7V1B98", "libkernel", 1, "libkernel", posix_rmdir);
      LIB_FUNCTION("naInUjYt3so", "libkernel", 1, "libkernel", sceKernelRmdir);
      LIB_FUNCTION("8vE6Z6VEYyk", "libkernel_psmkit", 1, "libkernel", posix_access);
@@ -628,7 +744,7 @@ index 540d0308..3008ab42 100644
      LIB_FUNCTION("E6ao34wPw+U", "libScePosix", 1, "libkernel", posix_stat);
      LIB_FUNCTION("E6ao34wPw+U", "libkernel", 1, "libkernel", posix_stat);
      LIB_FUNCTION("eV9wAD2riIA", "libkernel", 1, "libkernel", sceKernelStat);
-@@ -1630,6 +2071,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1630,6 +2072,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("AUXVxWeJU-A", "libkernel", 1, "libkernel", sceKernelUnlink);
      LIB_FUNCTION("T8fER+tIGgk", "libScePosix", 1, "libkernel", posix_select);
      LIB_FUNCTION("T8fER+tIGgk", "libkernel", 1, "libkernel", posix_select);

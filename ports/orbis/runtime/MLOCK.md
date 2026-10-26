@@ -59,7 +59,8 @@ Reports include the real PID and each observed counter. The fixture's native
 readback handshake is emulator-specific; physical PS4 requires a separate
 hardware observation mechanism. It is not part of the runtime provider.
 
-Client relocation now stops at closedir, before constructors/JNI_OnLoad. Actual
+At this milestone client relocation stopped at closedir, before constructors/JNI_OnLoad.
+The later [directory increment](DIRECTORIES.md) advances it to getauxval. Actual
 PS4 locking, memory-pressure behaviour on hardware, startup and gameplay remain
 unverified. The original SDK archive is unchanged.
 
