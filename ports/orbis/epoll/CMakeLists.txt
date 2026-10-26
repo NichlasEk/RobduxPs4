@@ -4,9 +4,21 @@ file(MAKE_DIRECTORY "${_include}/sys")
 set(POLLRDHUP_VALUE 0x2000)
 configure_file("${_shim}/include/sys/epoll.h" "${_include}/sys/epoll.h" @ONLY)
 file(WRITE "${_include}/epoll_shim_export.h" "#define EPOLL_SHIM_EXPORT\n")
+# Keep the pinned submodule pristine. Apply the narrow close callback extension
+# to a build-local copy, preserving upstream ownership locks around fclose.
+find_program(CORDIAL_PATCH patch REQUIRED)
+set(_context "${CMAKE_CURRENT_BINARY_DIR}/epoll_shim_ctx.c")
+configure_file("${_shim}/src/epoll_shim_ctx.c" "${_context}" COPYONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/close-callback.patch")
+execute_process(COMMAND "${CORDIAL_PATCH}" --silent --batch --fuzz=0 "${_context}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/close-callback.patch" RESULT_VARIABLE _patched)
+if(NOT _patched EQUAL 0)
+  message(FATAL_ERROR "Pinned epoll close callback patch failed")
+endif()
 add_library(cordial_epoll_native STATIC
   "${_shim}/src/epoll.c" "${_shim}/src/epollfd_ctx.c"
-  "${_shim}/src/epoll_shim_ctx.c" "${_shim}/src/kqueue_event.c"
+  "${_context}" "${_shim}/src/kqueue_event.c"
   "${_shim}/src/timespec_util.c" "${_shim}/src/compat_kqueue1.c"
   direct.c lock.c)
 target_compile_definitions(cordial_epoll_native PRIVATE

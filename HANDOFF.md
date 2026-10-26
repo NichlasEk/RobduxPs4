@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Isolated Android epoll bridge (current increment)
+## Watched stdio closure (current increment)
+
+The isolated epoll bridge now participates in the real stdio provider's fclose
+path, after legacy FILE identity translation. A narrow close-callback patch is
+applied to a build-local copy of pinned epoll-shim; the submodule stays pristine.
+The callback runs exactly once after registration removal, under the existing
+ownership locks. Ordinary close retains its eventfd backend and default path.
+
+The NDK fixture verifies buffered socket output reaches its peer, EOF, closed-fd
+errors, no stale readiness, exact fd-number reuse with a fresh registration, and
+EAGAIN on a saturated nonblocking stream while still closing/forgetting it.
+The test exposed the emulator's writev falling through to regular-file I/O for
+sockets. It now uses actual host socket writev with translated errno.
+
+Production epoll exports are still absent. Blocking fclose flushes currently
+hold the shim ownership locks: audit lock ordering/backpressure and arrange
+flush handling before production integration. Also remaining: queue-fd operation
+ownership, synthetic socket errors, concurrent wait/ctl/close and nested queues.
+No physical PS4 test, client startup or gameplay. See verification.json
+android_epoll_stream_close for final evidence; prior increments are historical.
+67 host tests, 20 repetitions and eight emulator reports meet expectations,
+including the bad-payload negative control and unchanged client refusal.
+
+## Isolated Android epoll bridge (previous increment)
 
 New runtime/epoll_android.cpp translates Android create flags, packed 12-byte
 records and native errors over the pinned kqueue adapter. epoll_probe loads an

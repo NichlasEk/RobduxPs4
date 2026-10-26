@@ -1,0 +1,59 @@
+--- epoll_shim_ctx.c
++++ epoll_shim_ctx.c
+@@ -382,7 +382,8 @@
+ 	epollfd_unlock(desc);
+ }
+ static errno_t
+-epoll_shim_ctx_remove_desc(EpollShimCtx *epoll_shim_ctx, int fd)
++epoll_shim_ctx_remove_desc(EpollShimCtx *epoll_shim_ctx, int fd,
++    int (*close_fn)(int, void *), void *context)
+ {
+ 	errno_t ec = 0;
+ 	FileDescription *desc;
+@@ -407,7 +408,7 @@
+ 			ec = ec != 0 ? ec : ec_local;
+ 		}
+ 		{
+-			errno_t ec_local = real_close(fd) < 0 ? errno : 0;
++			errno_t ec_local = close_fn(fd, context) < 0 ? errno : 0;
+ 			ec = ec != 0 ? ec : ec_local;
+ 		}
+ 		epoll_shim_ctx_for_each_unlocked(epoll_shim_ctx,
+@@ -573,18 +574,32 @@
+ 
+ EPOLL_SHIM_EXPORT
+ int
+-epoll_shim_close(int fd)
++cordial_epoll_close_with(int fd, int (*close_fn)(int, void *), void *context)
+ {
+ 	ERRNO_SAVE;
+ 
+ 	EpollShimCtx *epoll_shim_ctx;
+ 	if (fd < 0 || epoll_shim_ctx_global(&epoll_shim_ctx) != 0) {
+-		ERRNO_RETURN(0, -1, real_close(fd));
+-	}
+-
+-	errno_t ec = epoll_shim_ctx_remove_desc(epoll_shim_ctx, fd);
++		ERRNO_RETURN(0, -1, close_fn(fd, context));
++	}
++
++	errno_t ec = epoll_shim_ctx_remove_desc(epoll_shim_ctx, fd, close_fn, context);
+ 
+ 	ERRNO_RETURN(ec, -1, 0);
++}
++
++static int
++close_default(int fd, void *context)
++{
++    (void)context;
++    return real_close(fd);
++}
++
++EPOLL_SHIM_EXPORT
++int
++epoll_shim_close(int fd)
++{
++    return cordial_epoll_close_with(fd, close_default, NULL);
+ }
+ 
+ EPOLL_SHIM_EXPORT

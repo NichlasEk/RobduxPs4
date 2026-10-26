@@ -4,7 +4,9 @@ This target builds the MIT epoll-shim submodule at
 18159584bb3d17e601b9315a7398ace018251bdc against native kqueue. It is deliberately
 not linked into the shared Android libc provider yet. The four exports are
 prefixed cordial_shim_ to prevent accidental resolution through SDK Linux
-stubs. No upstream submodule files are modified.
+stubs. No upstream submodule files are modified. The narrow close-callback.patch is
+applied with zero fuzz to a build-local copy of epoll_shim_ctx.c. Configuration
+fails if the patch no longer applies.
 
 The selected upstream code includes epoll, its registration/context machinery,
 kqueue events and time helpers. Eventfd/signalfd/timerfd implementations and the
@@ -89,3 +91,25 @@ queues and resource failures. Combined-invalid-argument error precedence and
 non-null invalid pointers are not certified. Unsupported event flags fail
 ENOTSUP. No physical PS4 or gameplay proof. Cordial MCP cannot exercise the
 client before relocation succeeds.
+
+## Watched FILE closure
+
+The stdio provider has a weak native fclose hook, used only after translating
+legacy FILE identities. Linking the Android epoll bridge replaces it with
+cordial_epoll_close_with: upstream registration removal and ownership locks
+surround one supplied close callback. The default close path still invokes
+real_close and its managed eventfd hook. The extension is a local patch to the
+MIT source, with the pinned submodule kept pristine.
+
+The NDK probe now loads actual stdio symbols and checks a buffered socket
+stream's flush, peer EOF, EBADF after closure, exact descriptor-number reuse,
+and fresh registration. A saturated nonblocking socket checks failed flush
+(EAGAIN) still closes and removes the watch. The independent emulator needed
+real socket writev for native stdio; it previously fell through to file I/O.
+
+Evidence: verification.json android_epoll_stream_close. This remains isolated.
+In particular, a blocking stream flush still holds the shim ownership locks;
+lock ordering and backpressure must be resolved/audited before production
+integration. Queue fdopen/I/O semantics, simultaneous operations and synthetic
+socket errors also remain open. No claim of general thread-safe FILE ownership
+or physical-console behavior follows from these sequential tests.

@@ -8,10 +8,17 @@
 #include <cerrno>
 #include <climits>
 #include <cstddef>
+#include <cstdio>
 extern "C" int* cordial_guest_errno();
 extern "C" int cordial_epoll_backend_close(int fd) {
     int result;if(cordial::events::close_native(fd,result))return result;
     cordial::net::forget_message_error(fd);return ::close(fd);
+}
+namespace {
+int close_stream(int, void* stream){return ::fclose(static_cast<FILE*>(stream));}
+}
+extern "C" int cordial_native_fclose(FILE* stream) {
+    return cordial_epoll_close_with(::fileno(stream), close_stream, stream);
 }
 namespace {
 struct Error {int saved=errno;~Error(){errno=saved;}int finish(int rc){if(rc<0)*cordial_guest_errno()=cordial::guest_error(errno,false);return rc;}};

@@ -1401,7 +1401,7 @@ add_custom_target(epoll_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordia
 add_executable(epoll_probe ../runtime/epoll_probe.cpp)
 target_compile_definitions(epoll_probe PRIVATE _GNU_SOURCE)
 add_dependencies(epoll_probe epoll_guest)
-target_link_libraries(epoll_probe PRIVATE cordial_epoll_android linker cordial_guest_mutex)
+target_link_libraries(epoll_probe PRIVATE cordial_epoll_android cordial_stdio linker cordial_guest_mutex)
 if(CORDIAL_ORBIS)
   target_compile_definitions(epoll_probe PRIVATE CORDIAL_ORBIS=1)
   target_include_directories(epoll_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")

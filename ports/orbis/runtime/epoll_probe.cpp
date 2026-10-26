@@ -19,6 +19,7 @@ int main(int argc,char** argv){
 #endif
     if(!out || !cordial_native_network_ready())return 2;std::setvbuf(out,nullptr,_IONBF,0);
     linker::init();auto symbols=cordial::libc_symbols();
+    for(auto& entry:cordial::stdio_symbols())symbols[entry.first]=entry.second;
     for(auto& entry:cordial::epoll_symbols())symbols[entry.first]=entry.second;
     if(control){original_wait=reinterpret_cast<decltype(original_wait)>(symbols.at("epoll_wait"));symbols["epoll_wait"]=reinterpret_cast<void*>(&wrong_data);}
     linker::load_library("libc.so",symbols);
@@ -27,6 +28,11 @@ int main(int argc,char** argv){
     auto test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_epoll_test"));
     errno=1234;int result=test?test():-1;bool isolated=errno==1234;
     std::fprintf(out,"%s Android epoll result=%d native_errno_preserved=%d\n",result||!isolated?"FAIL":"PASS",result,isolated);
+    if(result) {
+        auto closed=static_cast<int*>(linker::dlsym(guest,"cordial_epoll_stream_close_result"));
+        auto error=static_cast<int*>(linker::dlsym(guest,"cordial_epoll_stream_close_errno"));
+        if(closed&&error)std::fprintf(out,"stream close result=%d guest_errno=%d\n",*closed,*error);
+    }
     if(result||!isolated||linker::dlclose(guest))return 1;
     std::fprintf(out,"PASS Android epoll packed events/flags/errno/edge/oneshot/eventfd/close; isolated provider\n");
     if(out!=stdout)std::fclose(out);return 0;

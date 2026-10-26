@@ -16,6 +16,8 @@
 #include <stdio_ext.h>
 #endif
 extern "C" int* cordial_guest_errno();
+// Overridden by the epoll bridge when linked; receives a native stream.
+extern "C" __attribute__((weak)) int cordial_native_fclose(FILE* f){return ::fclose(f);}
 namespace {
 // Old Android headers compute &__sF[index] with a 152-byte x86-64 stride.
 // These opaque identities are translated at every public FILE-taking boundary;
@@ -54,7 +56,7 @@ FILE* bridge_fdopen(int fd,const char* mode) {
     if(cordial::events::owns(fd)){errno=ENOTSUP;return nullptr;}
     return ::fdopen(fd,mode);
 }
-int bridge_fclose(FILE* f){ErrnoScope error;FILE* native=native_stream(f);cordial::net::forget_message_error(::fileno(native));return ::fclose(native);}
+int bridge_fclose(FILE* f){ErrnoScope error;FILE* native=native_stream(f);cordial::net::forget_message_error(::fileno(native));return cordial_native_fclose(native);}
 STDIO(int, fflush, (FILE* f), (native_stream(f)))
 bool block_overflow(size_t size,size_t count,FILE* stream) {
     if(!size||count<=SIZE_MAX/size)return false;

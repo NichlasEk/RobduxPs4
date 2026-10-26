@@ -10,10 +10,12 @@
 #include <stddef.h>
 #include <limits.h>
 #include <time.h>
+#include <stdio.h>
 _Static_assert(sizeof(struct epoll_event)==12 && offsetof(struct epoll_event,data)==4,"Android epoll ABI");
 _Static_assert(EPOLL_CLOEXEC==0x80000 && EPOLLET==0x80000000u && EPOLLONESHOT==0x40000000u,"Android event bits");
 #define CHECK(x) do {if(!(x))return __LINE__;}while(0)
 static void* delayed_event(void* p){struct timespec t={0,50000000};nanosleep(&t,0);uint64_t value=7;return write((int)(intptr_t)p,&value,8)==8?0:(void*)1;}
+int cordial_epoll_stream_close_result, cordial_epoll_stream_close_errno;
 int cordial_epoll_test(void) {
     errno=77;int eq=epoll_create1(EPOLL_CLOEXEC);CHECK(eq>=0 && errno==77 && fcntl(eq,F_GETFD)==FD_CLOEXEC);
     CHECK(epoll_create(0)==-1&&errno==EINVAL);
@@ -64,6 +66,37 @@ int cordial_epoll_test(void) {
     CHECK(write(again,&value,8)==8&&epoll_wait(eq,out.events,2,0)==0);
     CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,again,&event)==0 && epoll_wait(eq,out.events,2,0)==1);
     CHECK(read(again,&value,8)==8 && value==9 && close(again)==0);
+    // fclose must flush while removing the watched descriptor exactly once.
+    int streams[2];CHECK(socketpair(AF_UNIX,SOCK_STREAM,0,streams)==0);
+    FILE* stream=fdopen(streams[0],"w");CHECK(stream);
+    char buffer[4096];CHECK(setvbuf(stream,buffer,_IOFBF,sizeof(buffer))==0);
+    event.events=EPOLLOUT;event.data.u64=0xfeed1234abcdef00ULL;
+    CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,streams[0],&event)==0);
+    CHECK(epoll_wait(eq,out.events,2,0)==1 && out.events[0].data.u64==event.data.u64);
+    CHECK(fwrite("flush",1,5,stream)==5);
+    errno=77;cordial_epoll_stream_close_result=fclose(stream);cordial_epoll_stream_close_errno=errno;
+    CHECK(cordial_epoll_stream_close_result==0 && cordial_epoll_stream_close_errno==77);
+    char flushed[6]={0};CHECK(read(streams[1],flushed,5)==5);
+    CHECK(flushed[0]=='f' && flushed[4]=='h' && read(streams[1],flushed,1)==0);
+    CHECK(epoll_wait(eq,out.events,2,0)==0 && close(streams[1])==0);
+    CHECK(close(streams[0])==-1 && errno==EBADF);
+    int replacement[2];CHECK(socketpair(AF_UNIX,SOCK_STREAM,0,replacement)==0);
+    CHECK(replacement[0]==streams[0] && epoll_wait(eq,out.events,2,0)==0);
+    CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,replacement[0],&event)==0);
+    CHECK(epoll_wait(eq,out.events,2,0)==1 && out.events[0].data.u64==event.data.u64);
+    CHECK(close(replacement[0])==0 && close(replacement[1])==0);
+    // Even a failed buffered flush must close and forget the watched socket.
+    CHECK(socketpair(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK,0,streams)==0);
+    stream=fdopen(streams[0],"w");CHECK(stream);
+    CHECK(setvbuf(stream,buffer,_IOFBF,sizeof(buffer))==0);
+    event.events=EPOLLIN;CHECK(epoll_ctl(eq,EPOLL_CTL_ADD,streams[0],&event)==0);
+    CHECK(fputc('x',stream)=='x');
+    char fill[4096]={0};ssize_t sent=0;int fills=0;
+    do {sent=write(streams[0],fill,sizeof(fill));++fills;}while(sent>0 && fills<8192);
+    CHECK(sent==-1 && errno==EAGAIN && fills>1 && fills<8192);
+    CHECK(fclose(stream)==EOF && errno==EAGAIN);
+    CHECK(fcntl(streams[0],F_GETFD)==-1 && errno==EBADF);
+    CHECK(epoll_wait(eq,out.events,2,0)==0 && close(streams[1])==0);
     errno=77;CHECK(close(eq)==0&&errno==77);
     CHECK(epoll_wait(eq,out.events,2,0)==-1&&errno==EBADF);
     CHECK(out.before==123&&out.after==456);
