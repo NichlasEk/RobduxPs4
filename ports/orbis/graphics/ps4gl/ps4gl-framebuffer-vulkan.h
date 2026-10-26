@@ -161,6 +161,7 @@ static int prepare_render_target(PS4GLContext *c) {
   if(c->framebuffer) {
     PS4GLTexture *texture=ps4glFramebufferTextureObject(c);
     if(!texture || (!texture->render_target && !create_target(c,texture))) return 0;
+    if(!ps4glMarkTextureWritten(c,texture))return 0;
     c->active_target=texture->render_target;
     PS4GLRenderTarget *t=&c->targets[c->active_target-1];
     target_barrier(c,t,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);

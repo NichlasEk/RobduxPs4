@@ -8,6 +8,7 @@ extern "C" {
 extern "C" int cordial_mipmap_upload_test(FILE*);
 static unsigned clears;
 static void skip_mipmap(unsigned){}
+static int stale_capture(PS4GLContext*,PS4GLTexture* t){t->cpu_contents_defined=GL_TRUE;return 1;}
 static void break_alpha(unsigned mask){
  auto color=ps4glFramebufferTextureObject(ps4glCurrentContext());
  GLboolean rgb=color?color->rgb_storage:GL_FALSE;
@@ -22,6 +23,7 @@ int main(){
  FILE* out=std::fopen("/data/cordial-renderbuffer-probe.log","w");if(!out)return 1;
  std::setvbuf(out,nullptr,_IONBF,0);
  if(cordial_gl_start(out))return 1;
+ if(FILE* flag=std::fopen("/app0/mipmap-stale-capture","r")){std::fclose(flag);ps4glCurrentContext()->sync_texture=stale_capture;}
  linker::init();auto symbols=cordial::gl_symbols();
  // Exercise the same provider and proc lookup used by the real client.
  const char* required[]={"glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
@@ -82,6 +84,6 @@ int main(){
    std::fprintf(out,"FAIL renderbuffer context reset\n");return 1;
  }
  if(cordial_gl_stop())return 1;
- std::fprintf(out,"PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB/mip-upload/generation\n");
+ std::fprintf(out,"PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB/mip-upload/generation/GPU-base\n");
  std::fclose(out);return 0;
 }

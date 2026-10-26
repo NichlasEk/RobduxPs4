@@ -56,6 +56,31 @@ int cordial_mipmap_generation_test(void){
  const unsigned char single[4]={0,255,255,255};
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,single);
  glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(0,255,255));
+ // Generate from pending GPU work, retaining framebuffer and pack state.
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,base);
+ GLuint source_fb;glGenFramebuffers(1,&source_fb);glBindFramebuffer(GL_FRAMEBUFFER,source_fb);
+ glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[0],0);
+ glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ glEnable(GL_SCISSOR_TEST);glScissor(0,0,8,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDisable(GL_SCISSOR_TEST);
+ glPixelStorei(GL_PACK_ALIGNMENT,8);glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());
+ GLint state;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&state);CHECK(state==(GLint)source_fb);
+ glGetIntegerv(GL_PACK_ALIGNMENT,&state);CHECK(state==8);glPixelStorei(GL_PACK_ALIGNMENT,4);
+ glBindFramebuffer(GL_FRAMEBUFFER,fb);glUniform1f(scale,16);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(128,0,128));
+ // New GPU writes update level zero, while generated lower levels stay purple.
+ glBindFramebuffer(GL_FRAMEBUFFER,source_fb);glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ glBindFramebuffer(GL_FRAMEBUFFER,fb);glUniform1f(scale,1);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(0,255,0));
+ glUniform1f(scale,16);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(128,0,128));
+ // Capture the bound texture, not the currently bound output framebuffer.
+ glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(0,255,0));
+ // Shader-written base and GPU copy destinations need the same freshness tracking.
+ glClearColor(1,1,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ glBindTexture(GL_TEXTURE_2D,tex[1]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+ glBindFramebuffer(GL_FRAMEBUFFER,source_fb);glUniform1f(scale,1);glDrawArrays(GL_TRIANGLES,0,3);CHECK(!glGetError());
+ glBindTexture(GL_TEXTURE_2D,tex[0]);glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());
+ glBindFramebuffer(GL_FRAMEBUFFER,fb);glUniform1f(scale,16);glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(255,255,0));
+ glClearColor(1,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,16,16);
+ glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(255,0,255));
+ glDeleteFramebuffers(1,&source_fb);
  glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&vbo);glDeleteProgram(program);glDeleteShader(vs);glDeleteShader(fs);
  glDeleteFramebuffers(1,&fb);glDeleteTextures(2,tex);CHECK(!glGetError());return 0;
 }

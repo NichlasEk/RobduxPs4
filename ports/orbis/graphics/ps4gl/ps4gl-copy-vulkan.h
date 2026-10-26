@@ -14,6 +14,7 @@ static int copy_texture(PS4GLContext *c, PS4GLTexture *texture, GLint dx, GLint 
   c->discard_target_contents=dx==0 && dy==0 && width==texture->width && height==texture->height;
   int ready=texture->render_target || create_target(c,texture);c->discard_target_contents=0;
   if(!ready) {free(rows);return 0;}
+  if(!ps4glMarkTextureWritten(c,texture)){free(rows);return 0;}
   PS4GLRenderTarget *dest=&c->targets[texture->render_target-1];
   if(dest->image==source || !upload_vertices(c,texture->pixels,bytes,0,0)) {free(rows);return 0;}
   PS4GLSnapshot *staging=&c->snapshots[c->snapshot_count-1];

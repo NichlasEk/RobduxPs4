@@ -233,7 +233,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   if(ctx->offscreen_pass) vkDestroyRenderPass(device,ctx->offscreen_pass,NULL);
   if(ctx->offscreen_depth_pass) vkDestroyRenderPass(device,ctx->offscreen_depth_pass,NULL);
   ctx->offscreen_depth_pass=VK_NULL_HANDLE; ctx->offscreen_pass=VK_NULL_HANDLE; ctx->prepare_target=NULL; ctx->end_target=NULL;
-  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->read_pixels=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
+  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
   ctx->program=0; ctx->program_device=VK_NULL_HANDLE; ctx->program_pass=VK_NULL_HANDLE;
 }
 
@@ -326,14 +326,14 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
       sources[i]=unbound_texture_2d();
     if((sources[i] && ctx->framebuffer && sources[i]==ps4glFramebufferTextureObject(ctx)) || !sources[i] || !sources[i]->pixels || sources[i]->width<=0 || sources[i]->height<=0 ||
         (sources[i]->min_filter!=GL_NEAREST && sources[i]->min_filter!=GL_LINEAR &&
-         (!sources[i]->mip_count || sources[i]->compressed_storage || sources[i]->mip_internal_format!=sources[i]->internal_format || sources[i]->mip_width!=sources[i]->width || sources[i]->mip_height!=sources[i]->height || sources[i]->render_target))) {
+         (!sources[i]->mip_count || sources[i]->compressed_storage || sources[i]->mip_internal_format!=sources[i]->internal_format || sources[i]->mip_width!=sources[i]->width || sources[i]->mip_height!=sources[i]->height || (sources[i]->render_target && !sources[i]->cpu_contents_defined)))) {
       static unsigned failures[PS4GL_MAX_PROGRAMS]; if(ctx->program<PS4GL_MAX_PROGRAMS && failures[ctx->program]++<16) fprintf(stderr,"HPL sampler rejected program=%u slot=%u unit=%d tex=%u size=%dx%d filter=%x\n",ctx->program,i,p->sampler_units[i],sources[i]?sources[i]->name:0,sources[i]?sources[i]->width:0,sources[i]?sources[i]->height:0,sources[i]?sources[i]->min_filter:0);
       if(!ctx->error) ctx->error=GL_INVALID_OPERATION;
       return 0;
     }
     if((p->cube_sampler_mask&(1u<<i)) && sources[i]->cube_faces!=63) {if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;}
     int duplicate=0;for(unsigned j=0;j<i;++j) if(sources[j]==sources[i]) duplicate=1;
-    if(!sources[i]->render_target && !find_texture_snapshot(ctx,sources[i]) && !duplicate)
+    if((!sources[i]->render_target || (sources[i]->min_filter>=GL_NEAREST_MIPMAP_NEAREST && sources[i]->min_filter<=GL_LINEAR_MIPMAP_LINEAR)) && !find_texture_snapshot(ctx,sources[i]) && !duplicate)
       texture_bytes+=(size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes;
   }
   static unsigned trace_draws;
@@ -435,7 +435,7 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
     return;
   }
   ctx->prepare_target=prepare_render_target; ctx->end_target=end_render_target;
-  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->upload_vertices=upload_vertices; ctx->upload_uniforms=upload_uniforms; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
+  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->upload_uniforms=upload_uniforms; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
 }
 void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;

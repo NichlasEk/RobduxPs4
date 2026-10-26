@@ -13,7 +13,27 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Owned mip generation candidate (current increment)
+## GPU-authored mip bases (current increment)
+
+GPU base capture is now integrated with candidate generation and mip-filtered
+sampling. The frame owner submits pending work before direct texture readback;
+framebuffer and pack state are preserved. Offscreen pass/copy writes invalidate
+the shadow/revision. New base samples see those writes, but lower levels retain
+their generated contents until explicit regeneration. Captures happen before a
+new sampled draw starts its pass; non-mip borrowed render-target sampling remains.
+
+NDK GPU checks cover red/blue clear reduction, green base versus retained purple
+mips, generation while another FBO is bound, shader-written yellow and GPU-copied
+magenta bases. Stale-shadow control fails line 68 with wrong pixels and no GL
+error. See graphics/MIPMAPS.md and verification.json gpu_base_mip_generation_candidate.
+
+Production client remains at **glGenerateMipmap**: only the candidate harness
+registers it. Next finish cube chains, 2048 size coverage and fractional mip-filter
+pixel tests before shared export. Current 2D limit is 1024, capture is synchronous,
+and PSBC explicit LOD bias remains unsupported. No physical-console/client-start
+proof. SDK and donor checkouts were not modified.
+
+## Owned mip generation candidate (previous increment)
 
 Candidate glGenerateMipmap now owns and reduces CPU-authored 2D mip chains through
 Android GLES. NDK GPU tests cover checkerboard reduction, retained lower levels

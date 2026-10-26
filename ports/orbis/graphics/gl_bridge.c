@@ -15,6 +15,17 @@ static int begin_frame(PS4GLContext* ctx) {
     if (frames.state == 2 && ps4glFramePresent(&frames)) return 0;
     return ps4glFrameBegin(&frames) == 0;
 }
+static int sync_texture(PS4GLContext* ctx,PS4GLTexture* texture){
+    if(!texture->render_target || texture->cpu_contents_defined)return 1;
+    if(frames.state==1 && ps4glFrameSubmit(&frames))return 0;
+    if(ctx->command || !ctx->capture_texture)return 0;
+    size_t bytes=(size_t)texture->width*texture->height*4;
+    unsigned char* pixels=bytes?malloc(bytes):NULL;
+    if(!pixels)return 0;
+    if(!ctx->capture_texture(ctx,texture,pixels)){free(pixels);return 0;}
+    free(texture->pixels);texture->pixels=pixels;texture->cpu_contents_defined=GL_TRUE;
+    return 1;
+}
 static void read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, void* out) {
     // GLES readback is synchronous: complete queued draws before the inherited
     // backend's completed-frame readback path. Keep snapshots until presentation.
@@ -55,7 +66,7 @@ int cordial_gl_start(FILE* log) {
     context=calloc(1,sizeof(*context));
     if (!context || !ps4glInit(context,display.width,display.height) || !ps4glGLSLInitialize()) return 3;
     context->default_depth_stencil=1;
-    context->begin_frame=begin_frame;
+    context->begin_frame=begin_frame; context->sync_texture=sync_texture;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
@@ -74,7 +85,7 @@ int cordial_gl_reset(void) {
     ps4glDestroyFramebuffers(context); ps4glDestroyRenderbuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
     ps4glDestroyPrograms(display.device,context);
     if (!ps4glInit(context,display.width,display.height)) return 1;
-    context->default_depth_stencil=1; context->begin_frame=begin_frame;
+    context->default_depth_stencil=1; context->begin_frame=begin_frame; context->sync_texture=sync_texture;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);

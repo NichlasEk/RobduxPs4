@@ -520,6 +520,8 @@ typedef struct PS4GLContext {
   int (*upload_uniforms)(struct PS4GLContext *, const PS4GLProgram *);
   int (*begin_frame)(struct PS4GLContext *); /* optional lazy owner: 1 success */
   int (*copy_texture)(struct PS4GLContext *, PS4GLTexture *, GLint, GLint, GLint, GLint, GLsizei, GLsizei);
+  int (*capture_texture)(struct PS4GLContext *, PS4GLTexture *, void *);
+  int (*sync_texture)(struct PS4GLContext *, PS4GLTexture *);
   int (*read_pixels)(struct PS4GLContext *, GLint, GLint, GLsizei, GLsizei, void *);
   int (*upload_vertices)(struct PS4GLContext *, const void *, size_t, size_t, GLenum);
 } PS4GLContext;
@@ -609,6 +611,7 @@ void glTexParameteri(GLenum, GLenum, GLint);
 void glCopyTexImage2D(GLenum, GLint, GLenum, GLint, GLint, GLsizei, GLsizei, GLint);
 void glCopyTexSubImage2D(GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei);
 void glTexImage1D(GLenum, GLint, GLint, GLsizei, GLint, GLenum, GLenum, const void *);
+int ps4glMarkTextureWritten(PS4GLContext*,PS4GLTexture*);
 void glGenerateMipmap(GLenum target);
 void glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
 void glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *);

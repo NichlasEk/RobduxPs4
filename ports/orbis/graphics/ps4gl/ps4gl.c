@@ -547,11 +547,23 @@ static uint32_t element_index(const unsigned char *data, GLenum type, uint32_t i
   if(type==GL_UNSIGNED_SHORT) { uint16_t value; memcpy(&value,data+(size_t)i*2,2); return value; }
   uint32_t value; memcpy(&value,data+(size_t)i*4,4); return value;
 }
+int ps4glMarkTextureWritten(PS4GLContext* ctx,PS4GLTexture* texture){
+  if(ctx->next_texture_revision==UINT64_MAX){if(!ctx->error)ctx->error=GL_OUT_OF_MEMORY;return 0;}
+  texture->revision=++ctx->next_texture_revision;texture->cpu_contents_defined=GL_FALSE;return 1;
+}
 static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const void *indices) {
   if (!current) return;
   if (mode!=GL_TRIANGLES && mode!=GL_TRIANGLE_STRIP) { error(GL_INVALID_ENUM); return; }
   if (count<0 || first<0) { error(GL_INVALID_VALUE); return; }
   PS4GLProgram *p=program(current->program);
+  // Capture before beginning this draw's render pass: readback may submit the previous frame.
+  if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->sampler_mask&(1u<<i)) && !((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i))){
+    PS4GLTexture* source=ps4glTextureAtUnit(current,(unsigned)p->sampler_units[i]);
+    if(source && source->render_target && !source->cpu_contents_defined &&
+       source->min_filter>=GL_NEAREST_MIPMAP_NEAREST && source->min_filter<=GL_LINEAR_MIPMAP_LINEAR){
+      if(source==ps4glFramebufferTextureObject(current) || !current->sync_texture || !current->sync_texture(current,source)){error(GL_INVALID_OPERATION);return;}
+    }
+  }
   if(p && !current->command && current->begin_frame && !current->begin_frame(current)) { error(GL_INVALID_OPERATION); return; }
   if (!p || !current->command) { error(GL_INVALID_OPERATION); return; }
   if(!prepare_target()) return;

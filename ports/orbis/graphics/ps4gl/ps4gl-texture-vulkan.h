@@ -37,7 +37,9 @@ static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GL
     for(unsigned i=1;i<source->mip_count;++i){
       w=w>1?w/2:1;h=h>1?h/2:1;levels[i]=source->mip_pixels+offset;offset+=(size_t)w*h*4;
     }
-    int ok=ps4glCreateMipSnapshot(ctx,source,source->mip_count,levels,t);
+    PS4GLTexture captured=*source;captured.render_target=0;
+    int ok=ps4glCreateMipSnapshot(ctx,&captured,source->mip_count,levels,t);
+    if(ok)texture_snapshot_key(t,source);
     if(ok)++ctx->texture_snapshot_uploads;
     return ok;
   }

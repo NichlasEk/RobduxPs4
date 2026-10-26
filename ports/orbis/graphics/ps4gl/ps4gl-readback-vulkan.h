@@ -1,14 +1,13 @@
 /* Completed offscreen RGBA8 capture. The frame owner has already waited for
  * its fence; active recordings and the presentation-owned default target are
  * deliberately rejected by the public entrypoint. */
-static int read_pixels(PS4GLContext *c, GLint x, GLint y, GLsizei width, GLsizei height, void *out) {
-  PS4GLTexture *texture=ps4glFramebufferTextureObject(c);
+static int read_texture_pixels(PS4GLContext *c, PS4GLTexture *texture, GLint x, GLint y, GLsizei width, GLsizei height, size_t stride, void *out) {
   if(!texture || width>texture->width || height>texture->height ||
       x>texture->width-width || y>texture->height-height) {
     if(!c->error) c->error=GL_INVALID_VALUE;
     return 0;
   }
-  size_t row=(size_t)width*4, stride=(row+c->pack_alignment-1)&~(size_t)(c->pack_alignment-1);
+  size_t row=(size_t)width*4;
   if(!texture->render_target) {
     if(!texture->pixels) return 0;
     for(GLsizei j=0;j<height;++j) memcpy((char *)out+j*stride,texture->pixels+((size_t)(y+j)*texture->width+x)*4,row);
@@ -76,4 +75,13 @@ done:
   if(buffer) vkDestroyBuffer(device,buffer,NULL);
   if(memory) vkFreeMemory(device,memory,NULL);
   return ok;
+}
+
+static int read_pixels(PS4GLContext *c, GLint x, GLint y, GLsizei width, GLsizei height, void *out){
+  size_t row=(size_t)width*4,stride=(row+c->pack_alignment-1)&~(size_t)(c->pack_alignment-1);
+  return read_texture_pixels(c,ps4glFramebufferTextureObject(c),x,y,width,height,stride,out);
+}
+static int capture_texture(PS4GLContext* c,PS4GLTexture* texture,void* out){
+  if(c->command || !texture || !out)return 0;
+  return read_texture_pixels(c,texture,0,0,texture->width,texture->height,(size_t)texture->width*4,out);
 }

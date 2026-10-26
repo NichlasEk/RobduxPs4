@@ -1,6 +1,38 @@
 # Mipmap integration
 
-## Owned generation candidate
+## GPU-authored bases (current increment)
+
+Generation now synchronizes a GPU-authored 2D base before reduction. The frame
+owner submits/waits for pending commands, then captures the texture's actual
+render target into a replacement CPU shadow. The capture names the texture
+directly, leaving the user's framebuffer binding and GL_PACK_ALIGNMENT unchanged.
+The old CPU shadow is replaced only after readback succeeds.
+
+Beginning an offscreen render pass and writing a GPU copy destination mark the
+base shadow stale and advance its revision. Before a draw samples such a texture
+with a mip filter, it refreshes level zero before starting the new render pass.
+Previously generated lower levels remain unchanged. Re-running generation
+replaces them explicitly. The snapshot combines the current base with those
+owned lower levels, keeping immutable submitted snapshots alive until their frame
+fence. GPU-backed mip snapshots participate in the existing payload reservation;
+non-mip render-target sampling retains the existing borrowed-view path.
+The capture check is limited to actual 2D samplers, not unrelated unit bindings.
+
+The NDK GPU fixture generates purple from red/blue GPU clears, verifies preserved
+framebuffer/pack state, renders a new green base and sees green at level zero
+while old mip levels stay purple, then regenerates green while a different output
+FBO is bound. It also generates from a shader-written yellow base and a magenta
+GPU copy destination. A stale-shadow control marks the old shadow current without
+capturing and fails line 68: pixel 4,247,4 instead of 128,0,128, with GL_NO_ERROR.
+Exact reports are in verification.json gpu_base_mip_generation_candidate.
+
+The production client still stops at glGenerateMipmap; generation remains
+candidate-only. Cube chains, the full 2048 dimension limit, fractional trilinear
+pixel coverage and resource-failure injection remain. Capture is synchronous and
+conservative per render pass; throughput is not yet measured. Explicit shader LOD
+bias still fails PSBC import. No physical PS4 or client-start evidence exists.
+
+## Owned generation candidate (previous increment)
 
 The candidate now implements CPU-authored 2D glGenerateMipmap through the real
 Android loader/GLES calls, with texture-owned lower levels, budget accounting,
