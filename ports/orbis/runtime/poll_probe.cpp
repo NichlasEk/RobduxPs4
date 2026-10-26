@@ -17,6 +17,7 @@ static int native_shutdown(int fd){int saved=errno;int rc=::shutdown(fd,SHUT_WR)
 #include <sys/resource.h>
 #include <signal.h>
 static void ignored_set(int,void*,size_t){}
+static int zero_select(int,void*,void*,void*,void*){return 0;}
 static int zero_poll(void*,uint32_t,int){return 0;}
 #endif
 int main(int argc,char** argv){
@@ -42,6 +43,7 @@ int main(int argc,char** argv){
     ::close(listener);
     linker::init();auto symbols=cordial::libc_symbols();
 #ifndef CORDIAL_ORBIS
+    if(std::getenv("CORDIAL_SELECT_IGNORE"))symbols["select"]=reinterpret_cast<void*>(&zero_select);
     if(std::getenv("CORDIAL_FDSET_IGNORE"))symbols["__FD_SET_chk"]=reinterpret_cast<void*>(&ignored_set);
     if(std::getenv("CORDIAL_POLL_NEGATIVE_ZERO"))symbols["poll"]=reinterpret_cast<void*>(&zero_poll);
 #endif
@@ -61,6 +63,20 @@ int main(int argc,char** argv){
     }
     std::fprintf(output,"PASS Android fdset nine invalid ranges/capacities terminate with SIGABRT\n");
 #endif
+    auto selection=reinterpret_cast<int(*)(int,int,int,int,int)>(linker::dlsym(guest,"cordial_select_test"));
+#ifdef CORDIAL_ORBIS
+    FILE* ordinary=std::fopen("/data/cordial-select-file","w+b");
+#else
+    FILE* ordinary=std::tmpfile();
+#endif
+    if(!ordinary)return 1;
+    errno=1234;int selected=selection?selection(pipefd[0],pipefd[1],stream,peer,::fileno(ordinary)):-1;bool select_isolated=errno==1234;
+    std::fprintf(output,"%s Android select result=%d native_errno_preserved=%d\n",selected||!select_isolated?"FAIL":"PASS",selected,select_isolated);
+    std::fclose(ordinary);
+#ifdef CORDIAL_ORBIS
+    std::remove("/data/cordial-select-file");
+#endif
+    if(selected||!select_isolated)return 1;
     auto test=reinterpret_cast<int(*)(int,int,int,int)>(linker::dlsym(guest,"cordial_poll_test"));
     errno=1234;int result=test?test(pipefd[0],pipefd[1],stream,peer):-1;bool isolated=errno==1234;
     std::fprintf(output,"%s Android poll result=%d native_errno_preserved=%d\n",result||!isolated?"FAIL":"PASS",result,isolated);

@@ -123,9 +123,9 @@ int set_option(int fd,int level,int key,const void* value,uint32_t length){
 }
 int message_flags(int flags,int& native){
     // SDK sys/socket.h retains Linux MSG values; raw Orbis uses BSD values.
-    if(flags&~(0x2|0x40|0x100|0x4000))return 95;
+    if(flags&~(0x1|0x2|0x40|0x100|0x4000))return 95;
 #ifdef CORDIAL_ORBIS
-    native=(flags&2)|((flags&0x40)?0x80:0)|((flags&0x100)?0x40:0)|((flags&0x4000)?0x20000:0);
+    native=(flags&3)|((flags&0x40)?0x80:0)|((flags&0x100)?0x40:0)|((flags&0x4000)?0x20000:0);
 #else
     native=flags;
 #endif

@@ -131,7 +131,7 @@ index d05b00ed..78d5d377 100644
      std::filesystem::path m_host_name;
      std::string m_guest_name;
 diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
-index 540d0308..c387c3fe 100644
+index 540d0308..bbf79d38 100644
 --- a/src/core/libraries/kernel/file_system.cpp
 +++ b/src/core/libraries/kernel/file_system.cpp
 @@ -34,8 +34,14 @@
@@ -827,7 +827,168 @@ index 540d0308..c387c3fe 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelUnlink(const char* path) {
-@@ -1581,6 +2112,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1461,109 +1992,61 @@ s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set_posix* readfds, fd_set_posix* wri
+ #else
+ s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set* readfds, fd_set* writefds, fd_set* exceptfds,
+                               OrbisKernelTimeval* timeout) {
+-    LOG_DEBUG(Kernel_Fs, "nfds = {}, readfds = {}, writefds = {}, exceptfds = {}, timeout = {}",
+-              nfds, fmt::ptr(readfds), fmt::ptr(writefds), fmt::ptr(exceptfds), fmt::ptr(timeout));
+-
+-    auto* h = Common::Singleton<Core::FileSys::HandleTable>::Instance();
+-    fd_set read_host, write_host, except_host;
+-    FD_ZERO(&read_host);
+-    FD_ZERO(&write_host);
+-    FD_ZERO(&except_host);
+-
+-    std::map<s32, s32> host_to_guest;
+-    s32 max_fd = -1;
+-
+-    for (s32 i = 0; i < nfds; ++i) {
+-        auto read = readfds && FD_ISSET(i, readfds);
+-        auto write = writefds && FD_ISSET(i, writefds);
+-        auto except = exceptfds && FD_ISSET(i, exceptfds);
+-        if (read || write || except) {
+-            auto* file = h->GetFile(i);
+-            if (file == nullptr ||
+-                ((file->type == Core::FileSys::FileType::Regular && !file->IsBackendOpen()) ||
+-                 (file->type == Core::FileSys::FileType::Socket && !file->is_opened))) {
+-                LOG_ERROR(Kernel_Fs, "fd {} is null or not opened", i);
+-                *__Error() = POSIX_EBADF;
+-                return -1;
+-            }
+-
+-            s32 native_fd = [&] {
+-                switch (file->type) {
+-                case Core::FileSys::FileType::Regular:
+-                    if (auto* host = file->GetHostFile()) {
+-                        return static_cast<s32>(host->GetFileMapping());
+-                    }
+-                    return -1;
+-                case Core::FileSys::FileType::Device:
+-                    return -1;
+-                case Core::FileSys::FileType::Socket: {
+-                    auto sock = file->socket->Native();
+-                    // until P2P sockets contain a proper socket
+-                    return sock ? static_cast<s32>(*sock) : -1;
+-                }
+-                default:
+-                    UNREACHABLE();
+-                }
+-            }();
+-            if (native_fd == -1) {
+-                LOG_WARNING(Kernel_Fs, "Unsupported fd {}", i);
+-                continue;
++    if (nfds < 0 || nfds > 65536) { *__Error() = POSIX_EINVAL; return -1; }
++    if (timeout && (timeout->tv_sec < 0 || timeout->tv_usec < 0)) {
++        *__Error() = POSIX_EINVAL; return -1;
++    }
++    try {
++        auto* table = Common::Singleton<Core::FileSys::HandleTable>::Instance();
++        fd_set* sets[3] = {readfds,writefds,exceptfds};
++        auto bit = [](const void* set,int fd) {
++            if (!set) return false;
++            u64 word; std::memcpy(&word,static_cast<const u8*>(set)+(fd/64)*8,8);
++            return ((word>>(fd%64))&1) != 0;
++        };
++        struct Entry {int guest,host;bool wanted[3];};
++        std::vector<Entry> entries;
++        std::vector<std::shared_ptr<HostPipeDevice>> pipes;
++        int maximum = -1;
++        for (int fd=0;fd<nfds;++fd) {
++            bool wanted[3]={bit(readfds,fd),bit(writefds,fd),bit(exceptfds,fd)};
++            if (!wanted[0] && !wanted[1] && !wanted[2]) continue;
++            auto* file=table->GetFile(fd);
++            if (!file || !file->is_opened) { *__Error()=POSIX_EBADF; return -1; }
++            int native=-1;
++            if (auto pipe=std::dynamic_pointer_cast<HostPipeDevice>(file->device)) {
++                native=pipe->descriptor; pipes.push_back(std::move(pipe));
++            } else if (auto* host=file->GetHostFile();host && host->file) native=::fileno(host->file);
++            else if (file->type==Core::FileSys::FileType::Socket) {
++                auto socket=file->socket->Native();if(socket)native=static_cast<int>(*socket);
+             }
+-            host_to_guest.emplace(native_fd, i);
+-
+-            max_fd = std::max(max_fd, native_fd);
+-
+-            if (read) {
+-                FD_SET(native_fd, &read_host);
+-            }
+-            if (write) {
+-                FD_SET(native_fd, &write_host);
+-            }
+-            if (except) {
+-                FD_SET(native_fd, &except_host);
+-            }
+-        }
+-    }
+-
+-    if (max_fd == -1) {
+-        LOG_WARNING(Kernel_Fs, "all requested file descriptors are unsupported");
+-        return 0;
+-    }
+-
+-    s32 ret = select(max_fd + 1, &read_host, &write_host, &except_host, (timeval*)timeout);
+-
+-    if (ret > 0) {
+-        if (readfds) {
+-            FD_ZERO(readfds);
+-        }
+-        if (writefds) {
+-            FD_ZERO(writefds);
++            if (native<0) { *__Error()=POSIX_ENOTSUP; return -1; }
++            maximum=std::max(maximum,native);entries.push_back({fd,native,{wanted[0],wanted[1],wanted[2]}});
+         }
+-        if (exceptfds) {
+-            FD_ZERO(exceptfds);
++        std::vector<u64> native[3];
++        for (auto& set:native) set.resize((static_cast<size_t>(maximum+1)+63)/64);
++        for (const auto& entry:entries) for(int i=0;i<3;++i) if(entry.wanted[i])
++            native[i][entry.host/64]|=u64(1)<<(entry.host%64);
++        timeval duration{};if(timeout)duration={timeout->tv_sec,timeout->tv_usec};
++        int result=::select(maximum+1,
++            maximum>=0?reinterpret_cast<fd_set*>(native[0].data()):nullptr,
++            maximum>=0?reinterpret_cast<fd_set*>(native[1].data()):nullptr,
++            maximum>=0?reinterpret_cast<fd_set*>(native[2].data()):nullptr,
++            timeout?&duration:nullptr);
++        const int saved=errno;
++        if(timeout){timeout->tv_sec=duration.tv_sec;timeout->tv_usec=duration.tv_usec;}
++        if(result<0){SetPosixErrno(saved);return -1;}
++        const size_t bytes=((static_cast<size_t>(nfds)+63)/64)*8;
++        for(auto* set:sets)if(set && bytes)std::memset(set,0,bytes);
++        int ready=0;
++        for(const auto& entry:entries)for(int i=0;i<3;++i)if(entry.wanted[i] && bit(native[i].data(),entry.host)){
++            u64 word;auto* address=reinterpret_cast<u8*>(sets[i])+(entry.guest/64)*8;
++            std::memcpy(&word,address,8);word|=u64(1)<<(entry.guest%64);std::memcpy(address,&word,8);++ready;
+         }
+-
+-        for (s32 i = 0; i < max_fd + 1; ++i) {
+-            if (readfds && FD_ISSET(i, &read_host)) {
+-                FD_SET(host_to_guest[i], readfds);
+-            }
+-            if (writefds && FD_ISSET(i, &write_host)) {
+-                FD_SET(host_to_guest[i], writefds);
+-            }
+-            if (exceptfds && FD_ISSET(i, &except_host)) {
+-                FD_SET(host_to_guest[i], exceptfds);
+-            }
+-        }
+-    }
+-    if (ret < 0) {
+-        s32 error = errno;
+-        LOG_ERROR(Kernel_Fs, "native select call failed with {} ({})", error,
+-                  Common::NativeErrorToString(error));
+-        SetPosixErrno(error);
+-    }
+-
+-    return ret;
++        return ready;
++    } catch(const std::bad_alloc&) { *__Error()=POSIX_ENOMEM; return -1; }
+ }
++
+ #endif
+ 
+ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1581,6 +2064,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("4wSze92BhLI", "libkernel", 1, "libkernel", sceKernelWrite);
      LIB_FUNCTION("+WRlkKjZvag", "libkernel", 1, "libkernel", readv);
      LIB_FUNCTION("YSHRBRLn2pI", "libkernel", 1, "libkernel", writev);
@@ -836,7 +997,7 @@ index 540d0308..c387c3fe 100644
      LIB_FUNCTION("kAt6VDbHmro", "libkernel", 1, "libkernel", sceKernelWritev);
      LIB_FUNCTION("Oy6IpwgtYOk", "libScePosix", 1, "libkernel", posix_lseek);
      LIB_FUNCTION("Oy6IpwgtYOk", "libkernel", 1, "libkernel", posix_lseek);
-@@ -1596,6 +2129,17 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1596,6 +2081,17 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("c7ZnT7V1B98", "libkernel", 1, "libkernel", posix_rmdir);
      LIB_FUNCTION("naInUjYt3so", "libkernel", 1, "libkernel", sceKernelRmdir);
      LIB_FUNCTION("8vE6Z6VEYyk", "libkernel_psmkit", 1, "libkernel", posix_access);
@@ -854,7 +1015,7 @@ index 540d0308..c387c3fe 100644
      LIB_FUNCTION("E6ao34wPw+U", "libScePosix", 1, "libkernel", posix_stat);
      LIB_FUNCTION("E6ao34wPw+U", "libkernel", 1, "libkernel", posix_stat);
      LIB_FUNCTION("eV9wAD2riIA", "libkernel", 1, "libkernel", sceKernelStat);
-@@ -1630,6 +2174,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1630,6 +2126,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("AUXVxWeJU-A", "libkernel", 1, "libkernel", sceKernelUnlink);
      LIB_FUNCTION("T8fER+tIGgk", "libScePosix", 1, "libkernel", posix_select);
      LIB_FUNCTION("T8fER+tIGgk", "libkernel", 1, "libkernel", posix_select);
@@ -1870,7 +2031,7 @@ index d6eb6162..4a3322b1 100644
  constexpr int ORBIS_NET_EAFNOSUPPORT = 47;
  constexpr int ORBIS_NET_EADDRINUSE = 48;
 diff --git a/src/core/libraries/network/posix_sockets.cpp b/src/core/libraries/network/posix_sockets.cpp
-index 5341307e..d347c76f 100644
+index 5341307e..790efefe 100644
 --- a/src/core/libraries/network/posix_sockets.cpp
 +++ b/src/core/libraries/network/posix_sockets.cpp
 @@ -27,7 +27,7 @@ namespace Libraries::Net {
@@ -1942,7 +2103,7 @@ index 5341307e..d347c76f 100644
  bool PosixSocket::IsValid() const {
  #ifdef _WIN32
      return sock != INVALID_SOCKET;
-@@ -169,22 +201,22 @@ int PosixSocket::Close() {
+@@ -169,29 +201,32 @@ int PosixSocket::Close() {
  #else
      auto out = ::close(sock);
  #endif
@@ -1969,9 +2130,10 @@ index 5341307e..d347c76f 100644
 -static int convertOrbisFlagsToPosix(int sock_type, int sce_flags) {
 +int NativeSocketFlags(int sock_type, int sce_flags) {
      int posix_flags = 0;
++    if (sce_flags & 1) posix_flags |= MSG_OOB;
  
      if (sce_flags & ORBIS_NET_MSG_PEEK)
-@@ -192,6 +224,8 @@ static int convertOrbisFlagsToPosix(int sock_type, int sce_flags) {
+         posix_flags |= MSG_PEEK;
  #ifndef _WIN32
      if (sce_flags & ORBIS_NET_MSG_DONTWAIT)
          posix_flags |= MSG_DONTWAIT;
@@ -1980,7 +2142,7 @@ index 5341307e..d347c76f 100644
  #endif
      // MSG_WAITALL is only valid for stream sockets
      if ((sce_flags & ORBIS_NET_MSG_WAITALL) &&
-@@ -214,11 +248,80 @@ static int socket_is_ready(int sock, bool is_read = true) {
+@@ -214,11 +249,80 @@ static int socket_is_ready(int sock, bool is_read = true) {
          *Libraries::Kernel::__Error() = ORBIS_NET_EWOULDBLOCK;
          return -1;
      } else if (res < 0) {
@@ -2062,7 +2224,7 @@ index 5341307e..d347c76f 100644
  int PosixSocket::SendMessage(const OrbisNetMsghdr* msg, int flags) {
      std::scoped_lock lock{m_mutex};
  
-@@ -259,13 +362,13 @@ int PosixSocket::SendMessage(const OrbisNetMsghdr* msg, int flags) {
+@@ -259,13 +363,13 @@ int PosixSocket::SendMessage(const OrbisNetMsghdr* msg, int flags) {
                          sock, reinterpret_cast<LPWSAMSG>(const_cast<OrbisNetMsghdr*>(msg)), 0,
                          &bytesSent, nullptr, nullptr);
                      if (res == SOCKET_ERROR)
@@ -2078,7 +2240,7 @@ index 5341307e..d347c76f 100644
              }
  
              totalSent += sent;
-@@ -280,9 +383,8 @@ int PosixSocket::SendMessage(const OrbisNetMsghdr* msg, int flags) {
+@@ -280,9 +384,8 @@ int PosixSocket::SendMessage(const OrbisNetMsghdr* msg, int flags) {
      return totalSent;
  
  #else
@@ -2090,7 +2252,7 @@ index 5341307e..d347c76f 100644
  #endif
  }
  
-@@ -297,15 +399,16 @@ int PosixSocket::SendPacket(const void* msg, u32 len, int flags, const OrbisNetS
+@@ -297,15 +400,16 @@ int PosixSocket::SendPacket(const void* msg, u32 len, int flags, const OrbisNetS
              return res;
      }
  #endif
@@ -2112,7 +2274,7 @@ index 5341307e..d347c76f 100644
  }
  
  int PosixSocket::ReceiveMessage(OrbisNetMsghdr* msg, int flags) {
-@@ -344,20 +447,20 @@ int PosixSocket::ReceiveMessage(OrbisNetMsghdr* msg, int flags) {
+@@ -344,20 +448,20 @@ int PosixSocket::ReceiveMessage(OrbisNetMsghdr* msg, int flags) {
                      // fallback to recv()
                      received = ::recv(sock, buf, remaining, 0);
                      if (received == SOCKET_ERROR)
@@ -2136,7 +2298,7 @@ index 5341307e..d347c76f 100644
              }
  
              totalReceived += received;
-@@ -373,9 +476,8 @@ int PosixSocket::ReceiveMessage(OrbisNetMsghdr* msg, int flags) {
+@@ -373,9 +477,8 @@ int PosixSocket::ReceiveMessage(OrbisNetMsghdr* msg, int flags) {
      return totalReceived;
  
  #else
@@ -2148,7 +2310,7 @@ index 5341307e..d347c76f 100644
  #endif
  }
  
-@@ -390,46 +492,52 @@ int PosixSocket::ReceivePacket(void* buf, u32 len, int flags, OrbisNetSockaddr*
+@@ -390,46 +493,52 @@ int PosixSocket::ReceivePacket(void* buf, u32 len, int flags, OrbisNetSockaddr*
              return res;
      }
  #endif
@@ -2224,7 +2386,7 @@ index 5341307e..d347c76f 100644
  #ifdef _WIN32
      // Winsock returns EWOULDBLOCK where real hardware returns EINPROGRESS
      // Step in here on errors to address this.
-@@ -441,27 +549,21 @@ int PosixSocket::Connect(const OrbisNetSockaddr* addr, u32 namelen) {
+@@ -441,27 +550,21 @@ int PosixSocket::Connect(const OrbisNetSockaddr* addr, u32 namelen) {
  #endif
      LOG_DEBUG(Lib_Net, "raw connect result = {}, errno = {}", result,
                result == -1 ? Common::GetLastErrorMsg() : "none");
@@ -2259,7 +2421,7 @@ index 5341307e..d347c76f 100644
              setsockopt(sock, native_level, opt, (const char*)optval, optlen))
  
  #define CASE_SETSOCKOPT_VALUE(opt, value)                                                          \
-@@ -479,6 +581,10 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+@@ -479,6 +582,10 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
      ::linger native_linger;
      if (native_level == SOL_SOCKET) {
          switch (optname) {
@@ -2270,7 +2432,7 @@ index 5341307e..d347c76f 100644
              CASE_SETSOCKOPT(SO_REUSEADDR);
              CASE_SETSOCKOPT(SO_KEEPALIVE);
              CASE_SETSOCKOPT(SO_BROADCAST);
-@@ -504,7 +610,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+@@ -504,7 +611,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
  #endif
              val.insert(val.end(), (char*)&timeout, (char*)&timeout + sizeof(timeout));
              optlen = sizeof(timeout);
@@ -2279,7 +2441,7 @@ index 5341307e..d347c76f 100644
                  setsockopt(sock, native_level, optname_nat, val.data(), optlen));
          }
          case ORBIS_NET_SO_ONESBCAST: {
-@@ -514,7 +620,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+@@ -514,7 +621,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
                  return -1;
              }
              memcpy(&sockopt_so_onesbcast, optval, optlen);
@@ -2288,7 +2450,7 @@ index 5341307e..d347c76f 100644
                  setsockopt(sock, native_level, SO_BROADCAST, (const char*)optval, optlen));
          }
          case ORBIS_NET_SO_TYPE:
-@@ -538,7 +644,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+@@ -538,7 +645,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
              u32 native_len = sizeof(native_linger);
              native_linger.l_onoff = reinterpret_cast<const OrbisNetLinger*>(optval)->l_onoff;
              native_linger.l_linger = reinterpret_cast<const OrbisNetLinger*>(optval)->l_linger;
@@ -2297,7 +2459,7 @@ index 5341307e..d347c76f 100644
                  setsockopt(sock, native_level, SO_LINGER, (const char*)native_val, native_len));
          }
  
-@@ -555,9 +661,9 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+@@ -555,9 +662,9 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
  #ifdef _WIN32
              static_assert(sizeof(u_long) == sizeof(sockopt_so_nbio),
                            "type used for ioctlsocket value does not have the expected size");
@@ -2309,7 +2471,7 @@ index 5341307e..d347c76f 100644
  #endif
          }
          case ORBIS_NET_SO_ACCEPTTIMEO:
-@@ -581,7 +687,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+@@ -581,7 +688,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
                  *Libraries::Kernel::__Error() = ORBIS_NET_EPROCUNAVAIL;
                  return -1;
              }
@@ -2318,7 +2480,7 @@ index 5341307e..d347c76f 100644
                  setsockopt(sock, native_level, optname, (const char*)optval, optlen));
          }
          }
-@@ -600,7 +706,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+@@ -600,7 +707,7 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
  #define CASE_GETSOCKOPT(opt)                                                                       \
      case ORBIS_NET_##opt: {                                                                        \
          socklen_t optlen_temp = *optlen;                                                           \
@@ -2327,7 +2489,7 @@ index 5341307e..d347c76f 100644
              getsockopt(sock, native_level, opt, (char*)optval, &optlen_temp));                     \
          *optlen = optlen_temp;                                                                     \
          return retval;                                                                             \
-@@ -621,6 +727,10 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -621,6 +728,10 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
      s32 native_level = ConvertLevels(level);
      if (native_level == SOL_SOCKET) {
          switch (optname) {
@@ -2338,7 +2500,7 @@ index 5341307e..d347c76f 100644
              CASE_GETSOCKOPT(SO_REUSEADDR);
              CASE_GETSOCKOPT(SO_KEEPALIVE);
              CASE_GETSOCKOPT(SO_BROADCAST);
-@@ -629,7 +739,36 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -629,7 +740,36 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
              CASE_GETSOCKOPT(SO_RCVBUF);
              CASE_GETSOCKOPT(SO_SNDTIMEO);
              CASE_GETSOCKOPT(SO_RCVTIMEO);
@@ -2376,7 +2538,7 @@ index 5341307e..d347c76f 100644
              CASE_GETSOCKOPT(SO_TYPE);
              CASE_GETSOCKOPT_VALUE(ORBIS_NET_SO_NBIO, sockopt_so_nbio);
              CASE_GETSOCKOPT_VALUE(ORBIS_NET_SO_CONNECTTIMEO, sockopt_so_connecttimeo);
-@@ -641,7 +780,7 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -641,7 +781,7 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
                                    (char)0); // writes an empty string to the output buffer
          case ORBIS_NET_SO_ERROR_EX: {
              socklen_t optlen_temp = *optlen;
@@ -2385,7 +2547,7 @@ index 5341307e..d347c76f 100644
                  getsockopt(sock, level, SO_ERROR, (char*)optval, &optlen_temp));
              *optlen = optlen_temp;
              if (retval < 0) {
-@@ -678,18 +817,11 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -678,18 +818,11 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
  
  int PosixSocket::GetPeerName(OrbisNetSockaddr* name, u32* namelen) {
      std::scoped_lock lock{m_mutex};
@@ -2409,7 +2571,7 @@ index 5341307e..d347c76f 100644
  }
  
  int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
-@@ -705,8 +837,14 @@ int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
+@@ -705,8 +838,14 @@ int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
      sb->st_blocks = st.st_blocks;
      sb->st_blksize = st.st_blksize;
      // sb->st_flags = st.st_flags;

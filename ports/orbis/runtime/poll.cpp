@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <fcntl.h>
 #include <cstdlib>
+#include <sys/select.h>
+#include <array>
+#include <limits>
 extern "C" int* cordial_guest_errno();
 namespace {
 void check_set(int fd,size_t capacity){if(fd<0||fd>=1024||capacity<128)std::abort();}
@@ -105,7 +108,83 @@ int guest_poll(void* array,uint32_t count,int timeout){
         return ready;
     }catch(const std::bad_alloc&){return fail(12);}
 }
+struct GuestTimeval {int64_t seconds,microseconds;};
+int64_t now_micros(){timespec value{};
+#ifdef CORDIAL_ORBIS
+    constexpr int clock=4;
+#else
+    constexpr int clock=CLOCK_MONOTONIC;
+#endif
+    if(::clock_gettime(clock,&value))return -1;
+    return value.tv_sec*1000000+value.tv_nsec/1000;
+}
+int guest_select(int count,void* reads,void* writes,void* exceptions,GuestTimeval* timeout){
+    Error guard;if(count<0||count>65535)return fail(22);
+    GuestTimeval requested{};if(timeout)std::memcpy(&requested,timeout,16);
+    if(timeout&&(requested.seconds<0||requested.microseconds<0))return fail(22);
+    const int64_t start=now_micros();if(start<0)return fail(cordial::guest_error(errno,false));
+    constexpr int64_t limit=std::numeric_limits<int64_t>::max();
+    int64_t deadline=limit;
+    if(timeout){
+        int64_t duration=requested.seconds>(limit-requested.microseconds)/1000000?limit:requested.seconds*1000000+requested.microseconds;
+        deadline=duration>limit-start?limit:start+duration;
+    }
+    bool clock_failed=false;
+    auto remaining=[&](){int64_t now=now_micros();if(now<0){clock_failed=true;return int64_t(0);}return std::max<int64_t>(0,deadline-now);};
+    auto update_timeout=[&](){if(timeout){int64_t left=remaining();GuestTimeval value{left/1000000,left%1000000};std::memcpy(timeout,&value,16);}};
+    try{
+        const size_t words=(static_cast<size_t>(count)+63)/64;
+        std::array<void*,3> outputs{reads,writes,exceptions};
+        std::array<std::vector<uint64_t>,3> input;
+        for(int set=0;set<3;++set){input[set].resize(words);if(outputs[set]&&words)std::memcpy(input[set].data(),outputs[set],words*8);}
+        auto bit=[](const std::vector<uint64_t>& set,int fd){return (set[fd/64]>>(fd%64))&1;};
+        std::vector<pollfd> watched;
+        for(int fd=0;fd<count;++fd){
+            short events=(bit(input[0],fd)?1:0)|(bit(input[1],fd)?4:0)|(bit(input[2],fd)?2:0);
+            if(!events)continue;
+            if(::fcntl(fd,F_GETFD)<0){int e=cordial::guest_error(errno,false);update_timeout();return fail(e);}
+            watched.push_back({fd,events,0});
+        }
+        Wake wake;if(cordial::net::register_message_wake(wake.value,watched.data(),watched.size()))return fail(cordial::guest_error(errno,false));
+        const int native_count=std::max(count,wake.value.read_fd+1);
+        if(native_count>65536)return fail(24);
+        const size_t native_words=(static_cast<size_t>(native_count)+63)/64;
+        for(;;){
+            auto current=input;for(auto& set:current)set.resize(native_words);
+            // Bits above nfds in its last word are ignored, and cleared on success.
+            if(count%64)for(auto& set:current)set[words-1]&=(uint64_t(1)<<(count%64))-1;
+            if(wake.value.read_fd>=0)current[0][wake.value.read_fd/64]|=uint64_t(1)<<(wake.value.read_fd%64);
+            bool pending=false;
+            for(const auto& fd:watched)if((fd.events&5)&&cordial::net::has_message_error(fd.fd)){pending=true;break;}
+            int64_t left=timeout?remaining():0;timeval native_time{left/1000000,left%1000000};
+            if(clock_failed)return fail(5);
+            if(pending)native_time={0,0};
+            errno=0;int rc=::select(native_count,
+                native_words?reinterpret_cast<fd_set*>(current[0].data()):nullptr,
+                native_words?reinterpret_cast<fd_set*>(current[1].data()):nullptr,
+                native_words?reinterpret_cast<fd_set*>(current[2].data()):nullptr,
+                (timeout||pending)?&native_time:nullptr);
+            if(rc<0){int e=cordial::guest_error(errno?errno:EIO,false);update_timeout();return fail(e);}
+            int ready=0;
+            for(const auto& fd:watched){
+                const bool error=cordial::net::has_message_error(fd.fd);
+                for(int set=0;set<3;++set){
+                    bool found=bit(input[set],fd.fd)&&(bit(current[set],fd.fd)||(set<2&&error));
+                    const uint64_t mask=uint64_t(1)<<(fd.fd%64);
+                    if(found){current[set][fd.fd/64]|=mask;++ready;}else current[set][fd.fd/64]&=~mask;
+                }
+            }
+            if(ready||!rc||(timeout&&!remaining())){
+                if(wake.value.read_fd>=0)current[0][wake.value.read_fd/64]&=~(uint64_t(1)<<(wake.value.read_fd%64));
+                for(int set=0;set<3;++set)if(outputs[set]&&words)std::memcpy(outputs[set],current[set].data(),words*8);
+                update_timeout();return clock_failed?fail(5):ready;
+            }
+            if(wake.value.read_fd>=0){unsigned char bytes[64];while(::read(wake.value.read_fd,bytes,sizeof(bytes))>0){}}
+        }
+    }catch(const std::bad_alloc&){return fail(12);}
+}
+
 }
 namespace cordial {
-Symbols poll_symbols(){return {{"__FD_SET_chk",reinterpret_cast<void*>(&set_bit)},{"__FD_CLR_chk",reinterpret_cast<void*>(&clear_bit)},{"__FD_ISSET_chk",reinterpret_cast<void*>(&checked_bit)},{"poll",reinterpret_cast<void*>(&guest_poll)}};}
+Symbols poll_symbols(){return {{"select",reinterpret_cast<void*>(&guest_select)},{"__FD_SET_chk",reinterpret_cast<void*>(&set_bit)},{"__FD_CLR_chk",reinterpret_cast<void*>(&clear_bit)},{"__FD_ISSET_chk",reinterpret_cast<void*>(&checked_bit)},{"poll",reinterpret_cast<void*>(&guest_poll)}};}
 }

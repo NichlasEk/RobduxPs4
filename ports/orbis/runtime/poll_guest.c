@@ -54,6 +54,58 @@ static int datagram(int family){
     CHECK(recvfrom(right,data,4,0,0,0)==0);CHECK(!poll(&f,1,0)&&!f.revents);
     CHECK(!close(left)&&!close(right));return 0;
 }
+int cordial_select_test(int readfd,int writefd,int stream,int peer,int ordinary){
+    _Static_assert(sizeof(struct timeval)==16,"Android timeval ABI");
+    int maxfd=readfd; if(writefd>maxfd)maxfd=writefd;if(stream>maxfd)maxfd=stream;
+    struct {uint64_t before;fd_set r,w,e;uint64_t after;} sets;
+    memset(&sets,0,sizeof(sets));sets.before=0x123456789abcdef0ULL;sets.after=0xfedcba9876543210ULL;
+    FD_SET(readfd,&sets.r);FD_SET(writefd,&sets.w);FD_SET(stream,&sets.e);
+    struct timeval timeout={0,0};errno=77;
+    CHECK(select(maxfd+1,&sets.r,&sets.w,&sets.e,&timeout)==1&&errno==77);
+    CHECK(!FD_ISSET(readfd,&sets.r)&&FD_ISSET(writefd,&sets.w)&&!FD_ISSET(stream,&sets.e));
+    CHECK(!timeout.tv_sec&&!timeout.tv_usec);
+    CHECK(sendto(peer,"sel",3,0,0,0)==3);
+    FD_ZERO(&sets.r);FD_ZERO(&sets.w);FD_SET(stream,&sets.r);FD_SET(stream,&sets.w);FD_SET(writefd,&sets.w);
+    timeout=(struct timeval){1,0};errno=77;
+    CHECK(select(maxfd+1,&sets.r,&sets.w,0,&timeout)==3&&errno==77);
+    CHECK(FD_ISSET(stream,&sets.r)&&FD_ISSET(stream,&sets.w)&&FD_ISSET(writefd,&sets.w));
+    CHECK(timeout.tv_sec==0&&timeout.tv_usec>0&&timeout.tv_usec<=1000000);
+    char data[8];CHECK(read(stream,data,3)==3&&!memcmp(data,"sel",3));
+    FD_ZERO(&sets.r);FD_SET(readfd,&sets.r);timeout=(struct timeval){0,20000};double start=ms();
+    CHECK(!select(readfd+1,&sets.r,0,0,&timeout)&&!FD_ISSET(readfd,&sets.r));
+    CHECK(ms()-start>=10&&ms()-start<3000&&!timeout.tv_sec&&!timeout.tv_usec);
+    timeout=(struct timeval){0,20000};start=ms();CHECK(!select(0,0,0,0,&timeout)&&ms()-start>=10);
+    pthread_t thread;CHECK(!pthread_create(&thread,0,writer,(void*)(intptr_t)writefd));
+    FD_ZERO(&sets.r);FD_SET(readfd,&sets.r);errno=77;
+    CHECK(select(readfd+1,&sets.r,0,0,0)==1&&FD_ISSET(readfd,&sets.r)&&errno==77);
+    void* result=(void*)1;CHECK(!pthread_join(thread,&result)&&!result);
+    CHECK(read(readfd,data,4)==4&&!memcmp(data,"wake",4));
+    FD_ZERO(&sets.e);FD_SET(stream,&sets.e);timeout=(struct timeval){0,20000};start=ms();
+    CHECK(!select(stream+1,0,0,&sets.e,&timeout)&&!FD_ISSET(stream,&sets.e)&&ms()-start>=10);
+    CHECK(sendto(peer,"!",1,MSG_OOB,0,0)==1);FD_SET(stream,&sets.e);timeout=(struct timeval){1,0};
+    CHECK(select(stream+1,0,0,&sets.e,&timeout)==1&&FD_ISSET(stream,&sets.e));
+    CHECK(recvfrom(stream,data,1,MSG_OOB,0,0)==1&&data[0]=='!');
+    int dead=socket(AF_INET,SOCK_DGRAM,0);CHECK(dead>=0&&dead<1024&&!close(dead));
+    FD_ZERO(&sets.r);FD_SET(dead,&sets.r);fd_set original=sets.r;timeout=(struct timeval){1,0};errno=77;
+    CHECK(select(dead+1,&sets.r,0,0,&timeout)==-1&&errno==EBADF&&!memcmp(&sets.r,&original,sizeof(original)));
+    timeout=(struct timeval){0,0};errno=77;CHECK(select(-1,0,0,0,&timeout)==-1&&errno==EINVAL);
+    timeout=(struct timeval){-1,0};errno=77;CHECK(select(0,0,0,0,&timeout)==-1&&errno==EINVAL&&timeout.tv_sec==-1);
+    timeout=(struct timeval){0,-1};errno=77;CHECK(select(0,0,0,0,&timeout)==-1&&errno==EINVAL&&timeout.tv_usec==-1);
+    FD_ZERO(&sets.w);FD_SET(writefd,&sets.w);timeout=(struct timeval){0,1000001};errno=77;
+    CHECK(select(writefd+1,0,&sets.w,0,&timeout)==1&&errno==77&&timeout.tv_usec>=0&&timeout.tv_usec<1000000);
+    memset(&sets.r,0xa5,sizeof(sets.r));original=sets.r;timeout=(struct timeval){0,0};
+    CHECK(!select(0,&sets.r,0,0,&timeout)&&!memcmp(&sets.r,&original,sizeof(original)));
+    FD_ZERO(&sets.r);FD_ZERO(&sets.w);FD_SET(ordinary,&sets.r);FD_SET(ordinary,&sets.w);timeout=(struct timeval){0,0};errno=77;
+    CHECK(select(ordinary+1,&sets.r,&sets.w,0,&timeout)==2&&FD_ISSET(ordinary,&sets.r)&&FD_ISSET(ordinary,&sets.w)&&errno==77);
+    struct {uint64_t before,bits[1024],after;} large={0x1234,{0},0x5678};
+    large.bits[writefd/64]=1ULL<<(writefd%64);timeout=(struct timeval){0,0};
+    CHECK(select(65535,0,(fd_set*)large.bits,0,&timeout)==1);
+    for(unsigned i=0;i<1024;i++)CHECK(large.bits[i]==(i==(unsigned)writefd/64?(1ULL<<(writefd%64)):0));
+    CHECK(large.before==0x1234&&large.after==0x5678);
+    errno=77;CHECK(select(65536,0,(fd_set*)large.bits,0,&timeout)==-1&&errno==EINVAL);
+    CHECK(sets.before==0x123456789abcdef0ULL&&sets.after==0xfedcba9876543210ULL);
+    return 0;
+}
 int cordial_poll_test(int readfd,int writefd,int stream,int peer){
     _Static_assert(sizeof(nfds_t)==4&&sizeof(struct pollfd)==8,"NDK poll ABI");
     struct pollfd input[5]={{readfd,POLLRDNORM,99},{writefd,POLLWRNORM,99},{writefd,POLLOUT|POLLWRNORM,99},{-1,-1,99},{INT_MAX,0,99}};

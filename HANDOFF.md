@@ -13,6 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Select (verified increment)
+
+select now uses native readiness and explicit Android bitmaps/timeval records,
+with independent wake pipes for deferred message errors. The independent emulator
+maps actual pipes/files/sockets, waits with no descriptors, clears timeout results
+and counts guest bits across sets. OOB flag translation was added after the urgent
+TCP test exposed its absence. The SDK archive remains unchanged.
+
+All 62 host tests and 40 poll/message repetitions pass. A zero-select control
+fails writable readiness at line 64. Two native poll/select runs, two message
+runs, sockets and client all pass; exact artifact hashes and cleanup were checked
+under native_select in verification.json. Final driver completed; evidence:
+build/select-final-progress.log. This includes regular files, urgent data,
+remaining/no-fd timeouts, delayed wake, 65535-bit-range buffers and an already
+pending receive error with no packet left. Late deferred-error injection during
+blocked select, select EINTR timing and concurrent close/reuse remain unverified.
+
+The client now refuses eventfd before constructors/JNI_OnLoad. Physical PS4,
+startup and gameplay remain unverified. See ports/orbis/runtime/SELECT.md.
+Next: inspect eventfd requirements and native primitives; do not alias it to an
+ordinary pipe without implementing its counter, semaphore, flags and readiness.
+
 ## Checked descriptor sets (verified increment)
 
 __FD_SET_chk, __FD_CLR_chk and __FD_ISSET_chk explicitly handle Android's
@@ -23,7 +45,7 @@ a no-op SET control fails first readback. Two native fdset/poll runs and the cli
 diagnostic pass with exact artifact hashes and cleanup verified in verification.json
 under native_fdsets. Final runs completed; build/fdset-final-progress.log.
 
-The client now refuses select before constructors/JNI_OnLoad. These bit operations
+At this milestone the client refused select before constructors/JNI_OnLoad. These bit operations
 do not implement readiness/select. SDK/emulator unchanged; new fatal paths are
 host-tested only. Physical PS4 and startup/gameplay remain unverified.
 See ports/orbis/runtime/FDSETS.md. Next: select, checking timeout ABI, descriptor

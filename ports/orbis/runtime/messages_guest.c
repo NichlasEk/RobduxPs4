@@ -1,3 +1,4 @@
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/uio.h>
 #include <sys/time.h>
@@ -61,6 +62,7 @@ static long long tick(void){struct timespec value;if(clock_gettime(CLOCK_MONOTON
 extern unsigned cordial_probe_message_waiters(int) __attribute__((weak));
 struct Waiting {int fd,result;short events;long long elapsed;};
 static void* wait_error(void* argument){struct Waiting* w=argument;struct pollfd p={w->fd,0,0};long long start=tick();w->result=poll(&p,1,600);w->elapsed=tick()-start;w->events=p.revents;return 0;}
+static void* select_error(void* argument){struct Waiting* w=argument;fd_set set;FD_ZERO(&set);FD_SET(w->fd,&set);struct timeval timeout={0,600000};long long start=tick();w->result=select(w->fd+1,&set,0,0,&timeout);w->elapsed=tick()-start;w->events=FD_ISSET(w->fd,&set);return 0;}
 static int batches(int family){
     int sender=socket(family,SOCK_DGRAM,0),receiver=socket(family,SOCK_DGRAM,0);CHECK(sender>=0&&receiver>=0);
     union Address target={0};socklen_t length;
@@ -113,6 +115,13 @@ static int batches(int family){
     CHECK(!pthread_join(second,0)&&other.result==1&&(other.events&POLLERR)&&other.elapsed<300000000);
     int pending=0;n=4;CHECK(!getsockopt(receiver,SOL_SOCKET,SO_ERROR,&pending,&n)&&pending==EMSGSIZE);
     CHECK(recvmsg(receiver,&incoming[0].msg_hdr,MSG_DONTWAIT)==3);incoming[1].msg_hdr.msg_iovlen=1;
+    CHECK(sendmmsg(sender,outgoing,1,0)==1);CHECK(poll(&ready,1,1000)==1);
+    incoming[1].msg_hdr.msg_iovlen=1025;CHECK(recvmmsg(receiver,incoming,2,MSG_DONTWAIT,0)==1);incoming[1].msg_hdr.msg_iovlen=1;
+    // The sole real packet was consumed; only the deferred receive error remains.
+    struct Waiting selected={receiver,-1,0,0};CHECK(!pthread_create(&thread,0,select_error,&selected));
+    CHECK(!pthread_join(thread,0)&&selected.result==1&&selected.events&&selected.elapsed<300000000);
+    pending=0;n=4;CHECK(!getsockopt(receiver,SOL_SOCKET,SO_ERROR,&pending,&n)&&pending==EMSGSIZE);
+    CHECK(recvmsg(receiver,&incoming[0].msg_hdr,MSG_DONTWAIT)==-1&&errno==EAGAIN);
     CHECK(sendmmsg(sender,outgoing,2,0)==2);CHECK(poll(&ready,1,1000)==1);incoming[1].msg_hdr.msg_iovlen=1025;
     CHECK(recvmmsg(receiver,incoming,2,MSG_DONTWAIT,0)==1);CHECK(!close(receiver));
     receiver=socket(family,SOCK_DGRAM,0);CHECK(receiver>=0);errno=0;CHECK(recvmsg(receiver,&incoming[0].msg_hdr,MSG_DONTWAIT)==-1&&errno==EAGAIN);

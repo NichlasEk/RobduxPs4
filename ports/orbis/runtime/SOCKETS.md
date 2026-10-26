@@ -28,7 +28,8 @@ SOCK_STREAM/SOCK_DGRAM creation is supported. Android SOCK_NONBLOCK/CLOEXEC are
 removed from the type and applied through real fcntl operations, with close on
 setup failure. Datagram send/receive sizes above INT_MAX explicitly fail with
 EMSGSIZE, matching this backend's bounded transfer domain. PEEK, DONTWAIT,
-WAITALL and NOSIGNAL are mapped; other flags return ENOTSUP. The installed SDK's
+WAITALL, NOSIGNAL and OOB are mapped; other flags return ENOTSUP.
+OOB send/receive and exception readiness are exercised by the later [select](SELECT.md) fixture. The installed SDK's
 MSG macros are Linux values despite the raw Orbis interface using BSD values.
 DONTWAIT/PEEK are exercised on an otherwise blocking socket. WAITALL and SIGPIPE
 suppression on TCP traffic are not claimed tested by this UDP increment.
