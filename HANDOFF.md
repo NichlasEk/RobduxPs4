@@ -13,6 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Fortified descriptors (verified increment)
+
+__open_2, __read_chk, __write_chk and __readlink_chk are integrated with existing
+file adapters. The real NDK descriptor fixture verifies contents, read-only writes,
+CLOEXEC, directory opens, exact buffer capacities and bounded link text.
+All 62 host tests and 20 descriptor repetitions pass. Ten host fatal cases cover
+missing mode, buffer bounds and SSIZE_MAX. A writable-open negative control fails
+actual write readback at line 93. Native descriptor execution and its repeat pass,
+including 20 lock readbacks each, with exact executed hashes and cleanup verified.
+The client now stops at __sendto_chk before constructors/JNI_OnLoad.
+
+Evidence: verification.json native_fortified_descriptors and
+build/open2-final-progress.log. Final runs completed; SDK/emulator unchanged.
+Fatal termination for these new entries is host-tested only. Physical PS4 and
+Roblox startup/gameplay remain unverified. See ports/orbis/runtime/OPEN2.md.
+Next: __sendto_chk; AOSP fortify.cpp locally audited in build/aosp-fortify-reference.cpp.
+Its argument order is fd, buffer, count, capacity, flags, address, address length;
+it checks capacity before existing sendto (no separate SSIZE_MAX fatal check).
+
 ## File timestamps (verified increment)
 
 utime and utimes now apply real timestamps using sceKernelUtimes. The SDK libc
@@ -21,7 +40,7 @@ emulator implements the exported kernel operation on writable host-backed paths.
 The expanded NDK fixture passes host/native, including post-2038/negative seconds,
 microseconds, current time and readback through stat/fstat. All 62 host tests
 and 20 repetitions pass. Independent no-op controls fail both timestamp APIs.
-The actual client now stops at __open_2 before constructors/JNI_OnLoad.
+At this milestone the client stopped at __open_2 before constructors/JNI_OnLoad.
 
 Final serial driver completed: file times twice, client, stdio, directories and
 descriptors all pass, including 20 descriptor-lock readbacks. Exact executed

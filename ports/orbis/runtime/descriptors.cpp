@@ -51,6 +51,12 @@ int bridge_open(const char* path,int flags,...) {
     if(flags&00000100){va_list a;va_start(a,flags);mode=va_arg(a,unsigned int);va_end(a);}
     Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::open(p.c_str(),native,mode));
 }
+int bridge___open_2(const char* path,int flags) {
+    // Android O_TMPFILE includes O_DIRECTORY; a directory alone needs no mode.
+    constexpr int create=00000100,tmpfile=020000000|00200000;
+    if((flags&create)||(flags&tmpfile)==tmpfile)std::abort();
+    return bridge_open(path,flags);
+}
 int bridge_access(const char* path,int mode){
     static_assert(F_OK==0&&R_OK==4&&W_OK==2&&X_OK==1,"Android access modes");
     if(mode&~7)return reject(22);
@@ -140,6 +146,14 @@ int bridge_close(int fd){Error e;cordial::net::forget_message_error(fd);return e
 ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::write(fd,p,n));}
 off_t bridge_lseek(int fd,off_t offset,int whence){if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
+ssize_t bridge___read_chk(int fd,void* buffer,size_t count,size_t available){
+    if(count>SSIZE_MAX||count>available)std::abort();
+    return bridge_read(fd,buffer,count);
+}
+ssize_t bridge___write_chk(int fd,const void* buffer,size_t count,size_t available){
+    if(count>SSIZE_MAX||count>available)std::abort();
+    return bridge_write(fd,buffer,count);
+}
 ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);Error e;return e.finish(::pread(fd,p,n,at));}
 ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);Error e;return e.finish(::pwrite(fd,p,n,at));}
 int bridge_ftruncate(int fd,off_t length){if(length<0)return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
@@ -162,6 +176,10 @@ ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
     }
 #endif
     return error.finish(::readlink(absolute.c_str(),buffer,size));
+}
+ssize_t bridge___readlink_chk(const char* path,char* buffer,size_t count,size_t available){
+    if(count>SSIZE_MAX||count>available)std::abort();
+    return bridge_readlink(path,buffer,count);
 }
 int bridge_remove(const char* path){
     Error error;std::string absolute;
@@ -187,8 +205,8 @@ int bridge_rmdir(const char* path){Error e;std::string p;if(!cordial::guest_path
 namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
-    FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(access) FD(close) FD(read) FD(write) FD(lseek) FD(pread) FD(pwrite)
-    FD(remove) FD(readlink) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
+    FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(__open_2) FD(access) FD(close) FD(read) FD(write) FD(__read_chk) FD(__write_chk) FD(lseek) FD(pread) FD(pwrite)
+    FD(remove) FD(readlink) FD(__readlink_chk) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}
 }

@@ -48,6 +48,10 @@ static int writable_advice(void* address,size_t length,int advice){
     return rc;
 }
 #endif
+#ifndef CORDIAL_ORBIS
+static int (*checked_open)(const char*,int);
+static int writable_checked_open(const char* path,int flags){return checked_open(path,(flags&~3)|2);}
+#endif
 int main(int argc,char** argv) {
     FILE* out=stdout;
     std::string root;
@@ -61,6 +65,10 @@ int main(int argc,char** argv) {
     if(!cordial::set_initial_guest_directory(root.c_str())){std::fprintf(out,"FAIL initialise guest directory errno=%d\n",errno);return 1;}
     const auto dir=root+"/work",path=dir+"/payload",moved=dir+"/renamed";
     linker::init();auto symbols=cordial::libc_symbols();auto stdio=cordial::stdio_symbols();symbols.insert(stdio.begin(),stdio.end());
+#ifndef CORDIAL_ORBIS
+    checked_open=reinterpret_cast<int(*)(const char*,int)>(symbols.at("__open_2"));
+    if(std::getenv("CORDIAL_OPEN2_WRITABLE"))symbols["__open_2"]=reinterpret_cast<void*>(&writable_checked_open);
+#endif
     if(std::getenv("CORDIAL_ADVICE_NEGATIVE_NOOP"))symbols["madvise"]=reinterpret_cast<void*>(&ignored_advice);
 #ifndef CORDIAL_ORBIS
     if(std::getenv("CORDIAL_ADVICE_NEGATIVE_WRITABLE")){
@@ -156,6 +164,20 @@ int main(int argc,char** argv) {
         ::munmap(native,32768);
         if(!result)std::fprintf(out,"PASS madvise refuses native-owned mapping without mutation\n");
     }
+#ifndef CORDIAL_ORBIS
+    if(!result){
+        auto fatal=reinterpret_cast<int(*)(int)>(linker::dlsym(guest,"cordial_open2_fatal"));
+        for(int mode=0;mode<10&&!result;++mode){
+            pid_t child=fork();
+            if(child==0){struct rlimit limit{0,0};setrlimit(RLIMIT_CORE,&limit);if(fatal)fatal(mode);_exit(101);}
+            int status=0;
+            if(child<0||waitpid(child,&status,0)!=child||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGABRT)result=-30;
+        }
+        const std::string unexpected=root+"/fortify-unexpected";
+        if(::access(unexpected.c_str(),F_OK)==0)result=-31;
+        if(!result)std::fprintf(out,"PASS Android fortified descriptors terminate ten invalid cases with SIGABRT\n");
+    }
+#endif
 #ifndef CORDIAL_ORBIS
     if(!result){
         auto fault=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_advice_fault_test"));

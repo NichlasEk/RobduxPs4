@@ -9,6 +9,21 @@
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <pthread.h>
+extern int __open_2(const char*,int);
+extern ssize_t __read_chk(int,void*,size_t,size_t);
+extern ssize_t __write_chk(int,const void*,size_t,size_t);
+extern ssize_t __readlink_chk(const char*,char*,size_t,size_t);
+int cordial_open2_fatal(int which){
+    char buffer[8]={0};
+    if(which==4)return __read_chk(-1,buffer,5,4);
+    if(which==5)return __write_chk(-1,buffer,5,4);
+    if(which==6)return __read_chk(-1,buffer,(size_t)1<<63,(size_t)-1);
+    if(which==7)return __write_chk(-1,buffer,(size_t)1<<63,(size_t)-1);
+    if(which==8)return __readlink_chk("missing",buffer,5,4);
+    if(which==9)return __readlink_chk("missing",buffer,(size_t)1<<63,(size_t)-1);
+    const int modes[]={O_CREAT,O_CREAT|O_RDWR,O_TMPFILE,O_TMPFILE|O_RDWR};
+    return __open_2("fortify-unexpected",modes[which]);
+}
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 _Static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8,"NDK 64-bit file ABI");
 _Static_assert(sizeof(struct stat)==144&&_Alignof(struct stat)==8,"NDK stat ABI");
@@ -73,9 +88,27 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     CHECK(lseek(fd,0,SEEK_CUR)==5&&lseek(fd,0,SEEK_SET)==0);
     CHECK(read(fd,buf.data,16)==5&&!memcmp(buf.data,bytes,5)&&read(fd,buf.data,16)==0);
     CHECK(buf.a==0x5a&&buf.b==0xa5);
+    errno=77;int checked=__open_2("work/payload",O_RDONLY|O_CLOEXEC);CHECK(checked>=0&&errno==77);
+    CHECK((fcntl(checked,F_GETFD)&FD_CLOEXEC)&&read(checked,buf.data,5)==5&&!memcmp(buf.data,bytes,5));
+    errno=0;CHECK(write(checked,"!",1)==-1&&errno==EBADF);CHECK(!close(checked));
+    errno=77;checked=__open_2("work",O_RDONLY|O_DIRECTORY);CHECK(checked>=0&&errno==77);
+    CHECK(!fstat(checked,&metadata.value)&&S_ISDIR(metadata.value.st_mode)&&!close(checked));
+    errno=77;CHECK(__open_2("work/absent",O_RDONLY)==-1&&errno==ENOENT);
+    errno=77;CHECK(__open_2("work/payload",O_RDONLY|O_DIRECTORY)==-1&&errno==ENOTDIR);
+    errno=77;CHECK(__open_2("work/payload",3)==-1&&errno==EINVAL);
+    errno=77;CHECK(__open_2("work/payload",0x40000000)==-1&&errno==ENOTSUP);
+    errno=77;
+
     CHECK(pwrite(fd,"XYZ",3,1)==3&&lseek(fd,0,SEEK_CUR)==5);
     CHECK(pread(fd,buf.data,5,0)==5&&!memcmp(buf.data,"aXYZd",5)&&lseek(fd,0,SEEK_CUR)==5);
     CHECK(write(fd,"",0)==0&&read(fd,buf.data,0)==0);
+    errno=77;CHECK(lseek(fd,0,SEEK_SET)==0&&__write_chk(fd,"aXYZd",5,5)==5&&errno==77);
+    CHECK(lseek(fd,0,SEEK_SET)==0&&__read_chk(fd,buf.data,5,5)==5&&!memcmp(buf.data,"aXYZd",5));
+    CHECK(buf.a==0x5a&&buf.b==0xa5);
+    CHECK(__read_chk(fd,0,0,0)==0&&__write_chk(fd,0,0,0)==0&&errno==77);
+    errno=77;CHECK(__read_chk(-1,buf.data,1,sizeof(buf.data))==-1&&errno==EBADF);
+    errno=77;CHECK(__write_chk(-1,buf.data,1,sizeof(buf.data))==-1&&errno==EBADF);
+
     errno=0;CHECK(pread(fd,buf.data,1,-1)==-1&&errno==EINVAL);
     errno=0;CHECK(ftruncate(fd,-1)==-1&&errno==EINVAL);
     errno=0;CHECK(lseek(fd,0,99)==-1&&errno==EINVAL);
@@ -318,6 +351,11 @@ int cordial_readlink_test(const char* executable,const char* alias,int native_un
     errno=77;CHECK(readlink("/proc/self/exe",buffer.text,sizeof(buffer.text))==(ssize_t)length&&errno==77);
     CHECK(!memcmp(buffer.text,executable,length));
     for(size_t i=length;i<sizeof(buffer.text);i++)CHECK(buffer.text[i]==0x5a);
+    CHECK(buffer.before==0x5a&&buffer.after==0x5a);
+    memset(buffer.text,0x5a,sizeof(buffer.text));
+    errno=77;CHECK(__readlink_chk("/proc/self/exe",buffer.text,length,length)==(ssize_t)length&&errno==77);
+    CHECK(!memcmp(buffer.text,executable,length)&&buffer.text[length]==0x5a);
+    CHECK(__readlink_chk("/proc/self/exe",buffer.text,1,1)==1&&buffer.text[0]==executable[0]&&errno==77);
     CHECK(buffer.before==0x5a&&buffer.after==0x5a);
     struct stat file;CHECK(stat(executable,&file)==0&&S_ISREG(file.st_mode)&&file.st_size>0);
     memset(buffer.text,0x5a,sizeof(buffer.text));
