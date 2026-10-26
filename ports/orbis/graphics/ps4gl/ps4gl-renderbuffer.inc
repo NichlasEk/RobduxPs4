@@ -1,6 +1,6 @@
-/* Isolated renderbuffer candidate; not in the shared GLES export table.
+/* Renderbuffer objects shared by the ordinary GLES provider and GPU probes.
  * RGBA uses RGBA8, depth/stencil uses independent D32/S8 storage.
- * RGB-only storage remains unsupported. */
+ * RGB uses RGBA8 with a permanent physical alpha of one. */
 static PS4GLRenderbuffer* renderbuffer_name(PS4GLContext* ctx,GLuint name){
   if(!name)return NULL;
   for(unsigned i=0;i<PS4GL_MAX_RENDERBUFFERS;++i)
@@ -66,7 +66,7 @@ void glRenderbufferStorage(GLenum target,GLenum format,GLsizei width,GLsizei hei
   if(!current)return;
   if(target!=GL_RENDERBUFFER){error(GL_INVALID_ENUM);return;}
   if(width<0 || height<0 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT){error(GL_INVALID_VALUE);return;}
-  if(format!=GL_RGBA4 && format!=GL_RGB5_A1 && format!=GL_RGBA8 && format!=GL_DEPTH_COMPONENT16 && format!=GL_STENCIL_INDEX8 && format!=GL_DEPTH24_STENCIL8){error(GL_INVALID_ENUM);return;}
+  if(format!=GL_RGB565 && format!=GL_RGBA4 && format!=GL_RGB5_A1 && format!=GL_RGBA8 && format!=GL_DEPTH_COMPONENT16 && format!=GL_STENCIL_INDEX8 && format!=GL_DEPTH24_STENCIL8){error(GL_INVALID_ENUM);return;}
   PS4GLRenderbuffer* r=renderbuffer_name(current,current->renderbuffer);
   if(!r){error(GL_INVALID_OPERATION);return;}
   int depth=format==GL_DEPTH_COMPONENT16 || format==GL_STENCIL_INDEX8 || format==GL_DEPTH24_STENCIL8;
@@ -74,8 +74,10 @@ void glRenderbufferStorage(GLenum target,GLenum format,GLsizei width,GLsizei hei
   if(bytes>PS4GL_TEXTURE_BUDGET-(current->renderbuffer_bytes-old)){error(GL_OUT_OF_MEMORY);return;}
   unsigned char* data=bytes?calloc(1,bytes):NULL;
   if(bytes&&!data){error(GL_OUT_OF_MEMORY);return;}
+  int rgb=format==GL_RGB565;
+  if(rgb)for(size_t i=3;i<bytes;i+=4)data[i]=255;
   end_target();free(r->storage.pixels);
-  r->storage=(PS4GLTexture){.pixels=data,.width=width,.height=height,.internal_format=GL_RGBA8};
+  r->storage=(PS4GLTexture){.pixels=data,.width=width,.height=height,.internal_format=GL_RGBA8,.rgb_storage=rgb,.cpu_contents_defined=rgb};
   r->format=format;r->depth_storage=0;current->renderbuffer_bytes+=bytes;current->renderbuffer_bytes-=old;
 }
 void glGetRenderbufferParameteriv(GLenum target,GLenum pname,GLint* value){
@@ -87,7 +89,8 @@ void glGetRenderbufferParameteriv(GLenum target,GLenum pname,GLint* value){
     case 0x8d42:*value=r->storage.width;break;
     case 0x8d43:*value=r->storage.height;break;
     case 0x8d44:*value=r->format;break;
-    case 0x8d50:case 0x8d51:case 0x8d52:case 0x8d53:*value=r->storage.pixels?8:0;break;
+    case 0x8d50:case 0x8d51:case 0x8d52:*value=r->storage.pixels?8:0;break;
+    case 0x8d53:*value=r->storage.pixels && !r->storage.rgb_storage?8:0;break;
     case 0x8d54:*value=(ps4glRenderbufferAspects(r)&1) && r->storage.width && r->storage.height?32:0;break;
     case 0x8d55:*value=(ps4glRenderbufferAspects(r)&2) && r->storage.width && r->storage.height?8:0;break;
     default:error(GL_INVALID_ENUM);break;

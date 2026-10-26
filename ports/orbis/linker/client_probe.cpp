@@ -55,10 +55,10 @@ int main(int argc, char** argv) {
     if (!linker::load_library("libEGL.so",cordial::egl_symbols())) return 1;
     std::fprintf(out,"PASS bounded native EGL/native-window providers registered; client Surface not created\n");
     if (!gles || !linker::dlsym(gles,"glGetActiveUniform")) return 1;
-    if (linker::dlsym(gles,"glGenRenderbuffers") || !linker::dlerror() || linker::dlerror()) {
-        std::fprintf(out,"FAIL unsupported GLES renderbuffer lookup contract\n");return 1;
+    if (!linker::dlsym(gles,"glGenRenderbuffers") || linker::dlerror()) {
+        std::fprintf(out,"FAIL shared GLES renderbuffer lookup\n");return 1;
     }
-    std::fprintf(out,"PASS native GLES provider registered: %zu entries; renderbuffers unavailable\n",graphics.size());
+    std::fprintf(out,"PASS native GLES provider registered: %zu entries; renderbuffers registered\n",graphics.size());
 #endif
     std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media/codec providers registered; H264 byte buffers only\n");
     void* guest = linker::dlopen(path, 2);
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"cannot locate symbol \"glBindRenderbuffer\"")) return 1;
+    if (!std::strstr(error,"cannot locate symbol \"glGenerateMipmap\"")) return 1;
     if (cordial_egl_detach()) return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;

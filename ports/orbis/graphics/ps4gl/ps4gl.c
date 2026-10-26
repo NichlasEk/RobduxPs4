@@ -208,6 +208,7 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_MAX_TEXTURE_SIZE) *values=PS4GL_TEXTURE_LIMIT;
   else if(pname==GL_MAX_VERTEX_ATTRIBS) *values=PS4GL_MAX_ATTRIBS;
   else if(pname==GL_MAX_TEXTURE_IMAGE_UNITS || pname==GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) *values=PS4GL_MAX_SAMPLERS;
+  else if(pname==GL_ALPHA_BITS && ps4glFramebufferTextureObject(current) && ps4glFramebufferTextureObject(current)->rgb_storage) *values=0;
   else if(pname==GL_RED_BITS || pname==GL_GREEN_BITS || pname==GL_BLUE_BITS || pname==GL_ALPHA_BITS) *values=8;
   else if(pname==GL_DEPTH_BITS || pname==GL_STENCIL_BITS) *values=(ps4glHasDepthStencil(current)&(pname==GL_DEPTH_BITS?1:2)) ? (pname==GL_DEPTH_BITS ? 32 : 8) : 0;
   else if(pname==GL_STEREO || pname==GL_SAMPLE_BUFFERS || pname==GL_SAMPLES) *values=0;
@@ -249,8 +250,11 @@ void glClear(GLbitfield mask) {
   if(!(aspects&1) || !current->depth_write_mask)mask&=~GL_DEPTH_BUFFER_BIT;
   if(!(aspects&2) || !current->raster.stencil_write_mask)mask&=~GL_STENCIL_BUFFER_BIT;
   else if((mask&GL_STENCIL_BUFFER_BIT) && current->raster.stencil_write_mask!=255){error(GL_INVALID_OPERATION);return;}
-  if(!current->raster.color_mask) mask&=~GL_COLOR_BUFFER_BIT;
-  else if((mask&GL_COLOR_BUFFER_BIT) && current->raster.color_mask!=15) { error(GL_INVALID_OPERATION); return; }
+  PS4GLTexture* color=ps4glFramebufferTextureObject(current);
+  int rgb=color && color->rgb_storage;
+  unsigned color_mask=current->raster.color_mask & (rgb?7:15);
+  if(!color_mask) mask&=~GL_COLOR_BUFFER_BIT;
+  else if((mask&GL_COLOR_BUFFER_BIT) && color_mask!=(rgb?7:15)) { error(GL_INVALID_OPERATION); return; }
   if(!mask) return;
   if (!current->command && current->begin_frame && !current->begin_frame(current)) { error(GL_INVALID_OPERATION); return; }
   if (!current->command) { error(GL_INVALID_OPERATION); return; }
@@ -271,6 +275,7 @@ void glClear(GLbitfield mask) {
   if(x1<=x0 || y1<=y0) return;
   VkClearAttachment clear={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.colorAttachment=0};
   memcpy(clear.clearValue.color.float32,current->clear,sizeof(current->clear));
+  if(rgb)clear.clearValue.color.float32[3]=1;
   /* GL is bottom-left; the native attachment's rows are top-left. */
   VkClearRect rect={{{(int32_t)x0,(int32_t)(current->active_target ? y0 : current->height-y1)},
                     {(uint32_t)(x1-x0),(uint32_t)(y1-y0)}},0,1};
@@ -691,6 +696,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glDepthMask); PROC(glGetBooleanv); PROC(glGetIntegerv); PROC(glGetString); PROC(glGetFloatv);
   PROC(glUseProgram); PROC(glDeleteProgram); PROC(glIsProgram);
   PROC(glGenFramebuffers); PROC(glBindFramebuffer); PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
+  PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
   PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
   PROC(glGenTextures); PROC(glBindTexture); PROC(glDeleteTextures); PROC(glIsTexture);
   PROC(glTexEnvi); PROC(glTexEnvfv); PROC(glActiveTexture); PROC(glPixelStorei); PROC(glReadPixels); PROC(glTexParameteri); PROC(glCopyTexSubImage2D); PROC(glCopyTexImage2D); PROC(glTexImage1D); PROC(glTexImage2D); PROC(glTexSubImage2D);
@@ -1068,8 +1074,8 @@ GLenum glCheckFramebufferStatus(GLenum target) {
   }
   // The native Vulkan pass currently requires color and a single DS image.
   if(!t || (f->depth_slot && f->stencil_slot && f->depth_slot!=f->stencil_slot))return GL_FRAMEBUFFER_UNSUPPORTED;
-  /* RGB render targets need alpha swizzling; keep this upload-only for now. */
-  return t->rgb_storage ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE;
+  /* RGB textures still need attachment alpha handling. */
+  return t->rgb_storage && !f->renderbuffer_slot ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE;
 }
 void ps4glDestroyFramebuffers(PS4GLContext *ctx) {
   if(!ctx) return;

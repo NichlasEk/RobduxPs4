@@ -1,10 +1,35 @@
-# Renderbuffer integration candidate
+# Shared renderbuffer integration
 
-The isolated renderbuffer_probe registers eight candidate GL entry points into
-its own NDK guest table. They are deliberately absent from gl_exports.inc and
-ps4glGetProcAddress: the production client still stops at glBindRenderbuffer.
-Color and independently owned depth/stencil storage are now verified below.
-RGB absent-alpha behavior remains before ordinary GLES export and client loading.
+The ordinary GLES provider and ps4glGetProcAddress now expose all eight
+renderbuffer/attachment functions. The NDK GPU harness uses that same provider;
+there is no candidate-only registration. The client relocation stop moved from
+glBindRenderbuffer to glGenerateMipmap. Constructors and JNI_OnLoad remain unrun.
+
+## RGB storage and ordinary exports (current increment)
+
+RGB565 requests use higher-precision RGBA8 backing with logical RGB components
+of eight bits and zero alpha bits. The native driver only permits actual 565
+formats as textures. Allocation initializes hidden physical alpha to one;
+clears force it to one and draw pipelines suppress alpha writes without changing
+user color-mask state. Shader source alpha still participates in blending;
+destination-alpha factors see the physical value one. Readback and both texture
+copy paths consume the actual GPU contents. Ordinary RGBA targets retain alpha.
+Partial RGB-channel clear masks remain explicitly unsupported by the existing
+backend; alpha-only writes/clears on RGB targets correctly have no effect.
+
+The RGB NDK fixture tests first draw before clear, source/destination alpha blend
+factors, zero-alpha shader output, color mask state, scissored clear, both texture
+copy operations, and switching to RGBA. The negative alpha control disables RGB
+clear handling only inside the harness, so a low-alpha clear corrupts the GPU
+pixel and must fail. Existing color/depth/stencil controls remain independent.
+Exact final reports are recorded in verification.json shared_renderbuffers.
+All GPU evidence is shadPS4 execution, not physical PS4 or Roblox rendering.
+
+Next: implement actual mip chains and sampler LOD behavior for glGenerateMipmap.
+The current upload path allocates one image level, a one-level view and a sampler
+clamped to level zero. Generation alone cannot fix that. Reuse the already audited
+Doom3/Halo paths in REUSE.md, check real GPU samples at distinct levels, then add
+the export. Retain explicit errors for unsupported combinations.
 
 ## Color foundation (previous increment)
 
@@ -49,7 +74,7 @@ Evidence: verification.json color_renderbuffer_candidate. Host graphics tests do
 not exercise this native-only backend; all results here are isolated shadPS4
 execution, not physical PS4 or Roblox rendering.
 
-## Shared depth/stencil storage (current increment)
+## Shared depth/stencil storage (previous increment)
 
 DEPTH_COMPONENT16, STENCIL_INDEX8 and packed DEPTH24_STENCIL8 now select an
 independently owned D32_SFLOAT_S8_UINT Vulkan image. Queries report the chosen

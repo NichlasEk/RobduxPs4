@@ -96,6 +96,7 @@ def main():
     parser.add_argument("--exit-finalizers-control", action="store_true")
     parser.add_argument("--epoll-force-level", action="store_true", help="negative epoll_native_probe control")
     parser.add_argument("--epoll-bad-data", action="store_true", help="negative Android epoll payload control")
+    parser.add_argument("--renderbuffer-break-alpha", action="store_true")
     parser.add_argument("--renderbuffer-ignore-depth", action="store_true")
     parser.add_argument("--renderbuffer-ignore-stencil", action="store_true")
     parser.add_argument("--renderbuffer-skip-clear", action="store_true", help="negative candidate renderbuffer pixel control")
@@ -304,7 +305,7 @@ def main():
                   "PASS Android EGL window/context/deferred deletion/GPU; client NOT started")]
     if args.probe == "renderbuffer_probe":
         cases = [("renderbuffer_probe", build / "graphics/renderbuffer_probe/eboot.bin", "cordial-renderbuffer-probe.log",
-                  "PASS candidate renderbuffer color/depth/stencil GPU/sharing/lifetime; RGB pending")]
+                  "PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB")]
     if args.probe == "gl_probe":
         cases = [("gl_probe", build / "graphics/gl_probe/eboot.bin", "cordial-gl-probe.log",
                   "PASS Android GLES shader/triangle/two-frame GPU pixels/canaries; client NOT started")]
@@ -432,6 +433,8 @@ def main():
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "renderbuffer_probe":
             shutil.copy2(build / "graphics/libcordial_renderbuffer_guest.so", stage)
+            if args.renderbuffer_break_alpha:
+                (stage / "renderbuffer-break-alpha").write_text("1\n")
             if args.renderbuffer_ignore_depth:
                 (stage / "renderbuffer-ignore-depth").write_text("1\n")
             if args.renderbuffer_ignore_stencil:
@@ -573,7 +576,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

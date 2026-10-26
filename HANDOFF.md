@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Shared depth/stencil renderbuffers (current increment)
+## Shared renderbuffer exports and RGB alpha (current increment)
+
+RGB565 now uses RGBA8 backing with permanently one physical alpha, preserving
+source-alpha blending and correct destination-alpha factors. NDK GPU tests cover
+first draw before clear, masks, scissor, copies and RGBA switching. All eight
+renderbuffer functions are registered in the ordinary GLES table and proc lookup;
+the test harness no longer adds candidate functions. The native provider has
+143 exports. See graphics/RENDERBUFFERS.md and verification.json shared_renderbuffers
+for final reports, repetitions, pixel controls and GL/EGL regressions.
+
+The actual client now stops at **glGenerateMipmap**, before constructors/JNI_OnLoad.
+Discovery evidence: build/renderbuffer-rgb-client-discovery.log. No physical
+console deployment, client frame or gameplay has been demonstrated.
+
+Next: real texture mip chains. ps4gl-texture-vulkan.h currently allocates one
+level, uploads one level, creates a one-level view, and clamps sampler LOD to zero.
+PS4GLTexture owns only a base image, and nonzero glTexImage2D levels are rejected.
+Reuse reviewed Doom3 static mip tiling/upload and Halo multi-level images from
+REUSE.md; generation needs bounded storage, cache invalidation, sampler filters,
+GPU-authored base contents and pixel verification at different LODs before export.
+Renderbuffer limits: color attachment required; one shared DS image per FBO;
+separate simultaneous depth/stencil images and RGB texture attachments unsupported.
+
+## Shared depth/stencil renderbuffers (previous increment)
 
 The native candidate now owns depth/stencil images independently of color.
 D16, S8 and packed D24/S8 requests use real D32/S8 storage with actual bit queries;

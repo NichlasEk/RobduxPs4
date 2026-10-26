@@ -6,6 +6,13 @@ extern "C" {
 #include <mcpelauncher/linker.h>
 #include <cstdio>
 static unsigned clears;
+static void break_alpha(unsigned mask){
+ auto color=ps4glFramebufferTextureObject(ps4glCurrentContext());
+ GLboolean rgb=color?color->rgb_storage:GL_FALSE;
+ if(color)color->rgb_storage=GL_FALSE;
+ glClear(mask);
+ if(color)color->rgb_storage=rgb;
+}
 static void always_depth(GLenum){glDepthFunc(GL_ALWAYS);}
 static void always_stencil(GLenum,GLint ref,GLuint mask){glStencilFunc(GL_ALWAYS,ref,mask);}
 static void skip_second_clear(unsigned mask){if(++clears!=2)glClear(mask);}
@@ -14,11 +21,12 @@ int main(){
  std::setvbuf(out,nullptr,_IONBF,0);
  if(cordial_gl_start(out))return 1;
  linker::init();auto symbols=cordial::gl_symbols();
- // Candidate-only registration until depth/stencil and RGB storage are ready.
-#define ADD(name) symbols[#name]=reinterpret_cast<void*>(&name)
- ADD(glGenRenderbuffers);ADD(glBindRenderbuffer);ADD(glDeleteRenderbuffers);
- ADD(glIsRenderbuffer);ADD(glRenderbufferStorage);ADD(glGetRenderbufferParameteriv);ADD(glFramebufferRenderbuffer);ADD(glGetFramebufferAttachmentParameteriv);
-#undef ADD
+ // Exercise the same provider and proc lookup used by the real client.
+ const char* required[]={"glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
+ for(auto name:required)if(!symbols.count(name) || !symbols.at(name) || !ps4glGetProcAddress(name)){
+   std::fprintf(out,"FAIL shared renderbuffer export %s\n",name);return 1;
+ }
+ if(FILE* flag=std::fopen("/app0/renderbuffer-break-alpha","r")){std::fclose(flag);symbols["glClear"]=reinterpret_cast<void*>(&break_alpha);}
  if(FILE* flag=std::fopen("/app0/renderbuffer-skip-clear","r")){std::fclose(flag);symbols["glClear"]=reinterpret_cast<void*>(&skip_second_clear);}
  if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-depth","r")){std::fclose(flag);symbols["glDepthFunc"]=reinterpret_cast<void*>(&always_depth);}
  if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-stencil","r")){std::fclose(flag);symbols["glStencilFunc"]=reinterpret_cast<void*>(&always_stencil);}
@@ -38,6 +46,15 @@ int main(){
    if(pixels && error)std::fprintf(out,"PIXEL %u,%u,%u,%u GL_ERROR=%x\n",pixels[0],pixels[1],pixels[2],pixels[3],*error);
    return 1;
  }
+ auto rgb_test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_renderbuffer_rgb_test"));
+ result=rgb_test?rgb_test():-1;
+ std::fprintf(out,"%s NDK renderbuffer RGB result=%d\n",result?"FAIL":"PASS",result);
+ if(result){
+   auto pixels=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_rgb_observed"));
+   auto error=static_cast<unsigned*>(linker::dlsym(guest,"cordial_rgb_error"));
+   if(pixels && error)std::fprintf(out,"PIXEL %u,%u,%u,%u GL_ERROR=%x\n",pixels[0],pixels[1],pixels[2],pixels[3],*error);
+   return 1;
+ }
  auto ctx=ps4glCurrentContext();if(ctx->renderbuffer_bytes){std::fprintf(out,"FAIL renderbuffer storage leak\n");return 1;}
  if(linker::dlclose(guest)||cordial_gl_present())return 1;
  GLuint rb,fb;glGenRenderbuffers(1,&rb);glBindRenderbuffer(GL_RENDERBUFFER,rb);
@@ -50,6 +67,6 @@ int main(){
    std::fprintf(out,"FAIL renderbuffer context reset\n");return 1;
  }
  if(cordial_gl_stop())return 1;
- std::fprintf(out,"PASS candidate renderbuffer color/depth/stencil GPU/sharing/lifetime; RGB pending\n");
+ std::fprintf(out,"PASS shared renderbuffer color/depth/stencil GPU/sharing/lifetime/RGB\n");
  std::fclose(out);return 0;
 }

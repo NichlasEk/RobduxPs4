@@ -403,6 +403,8 @@ fail:
 static VkPipeline select_pipeline(PS4GLContext *ctx, PS4GLProgram *p) {
   VkRenderPass pass=ctx->active_pass ? ctx->active_pass : ctx->program_pass;
   PS4GLRaster raster=ctx->raster, defaults=PS4GL_RASTER_DEFAULT;
+  PS4GLTexture* color=ps4glFramebufferTextureObject(ctx);
+  if(color && color->rgb_storage)raster.color_mask&=7;
   unsigned aspects=ps4glHasDepthStencil(ctx);
   if(!(aspects&1))raster.depth_enabled=0;
   if(!(aspects&2))raster.stencil_enabled=0;

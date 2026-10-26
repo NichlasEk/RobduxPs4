@@ -224,3 +224,9 @@ depth and stencil contents across FBO switches and name reuse, with separate
 negative comparison controls. RGB565 remains the next gap: the pinned driver's
 format table permits it only for textures, so color-target alpha semantics need
 explicit integration rather than a format substitution. See RENDERBUFFERS.md.
+
+The RGB follow-up uses RGBA8 backing with persistent hidden alpha=1, verifies
+source/destination-alpha blending and both copy paths, and registers the eight
+renderbuffer functions in the shared provider/proc table. The real client now
+reaches glGenerateMipmap. The mipmap row above is the next implementation path;
+current one-level uploads/views/samplers must all change, not just GL generation.
