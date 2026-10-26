@@ -5547,5 +5547,54 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "android_signal_actions"
+  "current_increment": "terminal_host_foundation",
+  "terminal_host_foundation": {
+    "client_registered": false,
+    "android_ioctl_routed": false,
+    "host_tests": 59,
+    "host_repetitions": 20,
+    "host_controls": {
+      "zero_get_record": "fails NDK line 29",
+      "ignore_valid_set": "fails NDK line 29"
+    },
+    "host_logs": [
+      "build/terminals-host-tests.log",
+      "build/terminals-host-repeat.log",
+      "build/terminals-host-controls.log"
+    ],
+    "host_behaviour": [
+      "raw bidirectional CR/NL",
+      "canonical input withholding until newline",
+      "echo",
+      "9600/115200 speed readback",
+      "set now/drain/flush",
+      "queued input flushed",
+      "original record restored",
+      "invalid/file/pipe/socket errors and bounded output",
+      "native errno isolation"
+    ],
+    "bsd_scope": "conversion vectors only; candidate physical ABI inferred",
+    "native_compiled": true,
+    "native_executed": false,
+    "physical_ps4_tested": false,
+    "client_missing_symbol": "tcgetattr",
+    "artifacts": {
+      "build/orbis-loader-host/linker/terminals_probe": {
+        "sha256": "7923fc0e98e4753d4d887c98616897254bfa5e4642bc285556ed52549cda9016",
+        "bytes": 1499856
+      },
+      "build/orbis-loader-host/linker/libcordial_terminals_guest.so": {
+        "sha256": "390c3a6352cd229b9697a5facb32e1875ba6f89b5542ac93715a6d8e435bad7a",
+        "bytes": 6296
+      },
+      "build/orbis-loader/linker/libcordial_terminals_guest.so": {
+        "sha256": "390c3a6352cd229b9697a5facb32e1875ba6f89b5542ac93715a6d8e435bad7a",
+        "bytes": 6296
+      },
+      "build/orbis-loader/linker/libcordial_terminals.a": {
+        "sha256": "3faaa800f5ed3a916d8c1e9d468552e2cc820910f6cc274b7628e4764cf3fb55",
+        "bytes": 150464
+      }
+    }
+  }
 }

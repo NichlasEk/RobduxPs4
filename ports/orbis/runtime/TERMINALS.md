@@ -1,9 +1,49 @@
 # Terminal adapter prerequisite audit
 
 The current client relocation refusal is still `tcgetattr`. Its imports include
-`tcgetattr`, `tcsetattr` and `ioctl`; the first two are not registered yet. This
-increment inventories the actual installed ABI before implementing them. It does
-not claim terminal support, a new client milestone, or physical-console evidence.
+`tcgetattr`, `tcsetattr` and `ioctl`. The new standalone terminal provider is
+host-tested but not yet registered in client_probe. Neither terminal ioctl routing
+nor native PTY integration is enabled yet. No new client or physical-console
+milestone is claimed.
+
+## Implemented host foundation
+
+terminal_abi.h defines distinct 36-byte Android and candidate 44-byte BSD records.
+On Linux the provider uses kernel TCGETS/TCSETS directly with the 36-byte record,
+avoiding glibc's different public storage and baud constants. On Orbis the compiled
+adapter uses candidate BSD requests and explicit flag, character and numeric-speed
+translation. Native execution remains unverified. Conversion failures preserve
+the caller's record; unsupported flags, partial RTS/CTS modes, nonzero line
+discipline and unmapped active Android character slots are rejected. BSD-only
+character slots are retained on update. Disabled characters translate 0/255 except
+VMIN/VTIME. Separate input speed zero follows the output speed in this contract.
+The public BSD source remains a reference, not physical-console ABI proof.
+
+The API28 NDK guest really imports tcgetattr/tcsetattr and runs through Cordial's
+loader against a real host PTY. It verifies:
+
+- Bounded get storage, EBADF/ENOTTY on invalid/file/pipe/socket descriptors,
+  invalid set actions, guest errno and native errno isolation.
+- Raw bidirectional bytes including CR/NL without output translation.
+- Canonical input withheld until newline, and echo observed on the master.
+- B9600/B115200 changes and readback, TCSANOW/TCSADRAIN/TCSAFLUSH calls,
+  queued input actually removed by TCSAFLUSH, and original-record restoration.
+
+All 59 host tests pass; the final terminal fixture passes 20 repetitions. Controls
+retain real descriptor errors but either zero successful get results or ignore
+successful sets. Both fail at the real settings readback (guest line 29), rather
+than merely at invalid-descriptor handling. These controls do not establish every
+byte-flow assertion independently. Public BSD conversion vectors cover reordered
+fields, differing flags, control characters, disabled characters, separate input
+speed, preservation of a BSD-only character, and rejected conversions without
+partial output. Those vectors are not a native terminal test.
+
+Both OpenOrbis static adapter and NDK guest compile. No terminal emulator run has
+been performed; previously verified native artifacts remain unchanged. Evidence
+and hashes are under terminal_host_foundation in verification.json. Host logs are
+build/terminals-host-tests.log, build/terminals-host-repeat.log and
+build/terminals-host-controls.log. The separate provider is intentionally not
+registered in the client until native execution and ioctl routing are verified.
 
 ## Measured incompatible layouts
 
@@ -54,7 +94,7 @@ only installed headers. SDK and NDK paths are overridable. This is an ABI audit,
 not a replacement for behaviour tests. Cordial MCP cannot inspect this boundary
 because the client has not completed relocation.
 
-Implement separate 36-byte Android and candidate 44-byte Orbis records. Convert
+The separate records and initial converter are implemented. Continue validating
 flags, character indices, disabled characters and encoded versus numeric speeds
 explicitly. Preserve unsupported native fields during an update where possible;
 reject unsupported guest semantics rather than silently dropping them. Account
@@ -62,11 +102,10 @@ for all three set actions and the matching Android ioctl commands, including
 API26's inline termios wrappers. Use an API28+ NDK fixture for actual function
 imports. Do not cast Android storage to the SDK's larger struct.
 
-Before exporting either function, exercise a real host PTY: get/set and readback,
-raw/canonical mode, echo, control characters, speeds and all set actions. Check
-EBADF/ENOTTY/EINVAL with unchanged output and native errno isolation on real
-invalid/file/pipe/socket handles. An emulator PTY backend must expose its real
+The host PTY checks above pass. Before registering the provider in the client,
+an emulator PTY backend must expose its real
 state and verify actual byte flow; canned records or universal success are not
-acceptable. Repeat successful runs and use a translation-disabled control.
+acceptable. Repeat native runs and add a translation-disabled native control. The host controls
+above are insufficient to establish BSD-to-Linux emulator translation.
 The physical Orbis record, real terminal-device availability and console results
 remain separate gates. No relevant termios entry was found in docs/traces.

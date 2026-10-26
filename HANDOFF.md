@@ -13,18 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Terminal boundary audit (next increment)
+## Terminal host foundation (current increment)
 
-Signal commit 215c8ac is pushed. The client still stops at tcgetattr. The new
-ports/orbis/runtime/TERMINALS.md and terminal-abi-audit.json record measured
-Android36/SDK60/host60/BSD-reference44-byte layouts. The SDK's actual wrapper
-sends Linux ioctl commands; a direct passthrough is not a usable Orbis adapter.
-Host glibc2.44 also has numeric public baud constants, unlike Android's encoded
-values. The repeatable audit extracts target compiler constants without executing
-code and pins the optional public BSD header by hash. This changes the next step
-to explicit record/flag/character/speed translation plus real PTY behaviour tests.
-No terminal functions are exported yet. Existing signal/runtime test evidence is
-unchanged; no new emulator run or physical test is claimed for this audit.
+The terminal provider and API28 NDK fixture are implemented separately from the
+client. All 59 host tests pass, plus 20 final terminal repetitions. The real PTY
+checks raw bidirectional CR/NL data, canonical withholding, echo, baud changes,
+flush of queued input, restoration, invalid/file/pipe/socket errors and errno
+isolation. Two controls preserve descriptor errors but return zero get records
+or ignore valid sets; both fail at the settings readback (NDK line 29).
+
+Android and candidate BSD records are separate; BSD conversion has explicit
+flags, character indexes, disabled characters and numeric/encoded speeds. Host
+kernel ioctls avoid glibc's public ABI. BSD vectors pass; native static adapter
+and guest compile, but no native terminal execution occurred. The client still
+stops at tcgetattr. Existing native artifacts and SDK hashes are unchanged.
+See ports/orbis/runtime/TERMINALS.md and verification.json terminal_host_foundation.
+
+Next: real PTY support in the independent emulator's descriptor bridge and a
+native terminal probe using the same NDK guest. Translate the public candidate
+BSD ioctl records to actual Linux PTY state and prove byte flow; do not return
+canned settings. Add Android TCGETS/TCSETS/W/F routing alongside function exports,
+verify positive/repeated/negative native runs, then register terminal_symbols in
+client_probe and observe the next actual refusal. Physical BSD ABI remains inferred.
+No test job remains active. No physical PS4 test or deployment was made.
 
 ## Android signal actions (verified increment)
 

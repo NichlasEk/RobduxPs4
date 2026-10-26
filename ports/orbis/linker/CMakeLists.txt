@@ -1184,3 +1184,26 @@ else()
 endif()
 
 target_link_libraries(client_probe PRIVATE cordial_signals)
+
+# Kept separate until the native PTY/record translation has execution evidence.
+add_library(cordial_terminals STATIC ../runtime/terminals.cpp)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_terminals PRIVATE CORDIAL_ORBIS=1)
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android28 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/terminals_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/28/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_guest.so"
+  DEPENDS ../runtime/terminals_guest.c VERBATIM)
+add_custom_target(terminals_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_guest.so")
+if(NOT CORDIAL_ORBIS)
+  add_executable(terminals_probe ../runtime/terminals_probe.cpp)
+  target_compile_definitions(terminals_probe PRIVATE _GNU_SOURCE)
+  add_dependencies(terminals_probe terminals_guest)
+  target_link_libraries(terminals_probe PRIVATE cordial_terminals linker cordial_guest_mutex Threads::Threads m)
+  add_test(NAME android_terminals COMMAND terminals_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_guest.so")
+  set_tests_properties(android_terminals PROPERTIES TIMEOUT 20)
+endif()
