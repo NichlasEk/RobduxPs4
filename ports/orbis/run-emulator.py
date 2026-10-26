@@ -233,7 +233,7 @@ def main():
                   "PASS native DNS numeric/configuration/real name lookup")]
     if args.probe == "wide_memory_probe":
         cases = [("wide_memory_probe", build / "linker/wide_memory_probe/eboot.bin", "cordial-wide-memory-probe.log",
-                  "PASS Android 32-bit wide memory/search/length/signed comparisons/overlap/canaries; no locale conversion")]
+                  "PASS Android 32-bit wide memory/search/length/signed comparisons/overlap/canaries; UTF-8 conversion verified")]
     if args.probe == "semaphores_probe":
         cases = [("semaphores_probe", build / "linker/semaphores_probe/eboot.bin", "cordial-semaphores-probe.log",
                   "PASS Android semaphores native blocking/512 tokens/trywait/overflow/ABI canaries; process sharing unsupported")]

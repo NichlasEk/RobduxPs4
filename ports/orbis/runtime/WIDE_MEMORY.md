@@ -26,4 +26,5 @@ object imports are audited to contain no native wcs*/wmem* reference.
 
 Standalone NDK/Orbis probes are used because the real client cannot reach the
 Cordial MCP before relocation succeeds. See verification.json for exact reports.
-Physical PS4 execution and locale/multibyte APIs remain unverified/unimplemented.
+Physical PS4 execution remains unverified. The separate UTF-8, Unicode and locale
+adapters are described in TEXT_LOCALE.md.

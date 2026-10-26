@@ -8,7 +8,7 @@
 #endif
 
 namespace {
-struct State {int error;int host_error;char error_text[64];unsigned signal_depth;};
+struct State {int error;int host_error;char error_text[64];unsigned signal_depth;void* locale;};
 int32_t once;
 pthread_key_t key;
 void initialise() {
@@ -54,3 +54,5 @@ extern "C" int* cordial_guest_h_errno(){return &thread_state()->host_error;}
 
 // Callbacks use this non-allocating lookup after guest-thread preparation.
 extern "C" unsigned* cordial_signal_depth(){auto* s=prepared_state();return s?&s->signal_depth:nullptr;}
+
+extern "C" void** cordial_guest_locale_slot(){return &thread_state()->locale;}

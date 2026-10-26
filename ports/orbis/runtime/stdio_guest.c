@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <errno.h>
+#include <wchar.h>
+#include <string.h>
 #if __ANDROID_API__ < 23
 _Static_assert(sizeof(FILE)==152 && _Alignof(FILE)==8,"NDK legacy FILE stride/alignment");
 #endif
@@ -47,4 +49,27 @@ int cordial_stdio_test(const char* path,int descriptor,const char* absent) {
     if(fwrite(marker,1,3,stdout)!=3||fflush(stdout)||ferror(stdout))return 25;
     clearerr(stdout);if(ferror(stdout))return 26;
     return 0;
+}
+
+#define CHECK(x) do{if(!(x))return __LINE__;}while(0)
+int cordial_wide_stdio_test(const char* path){
+    FILE* f=fopen(path,"w+");CHECK(f);CHECK(!setvbuf(f,0,_IONBF,0));errno=77;
+    wchar_t values[]={L'A',0x20ac,0x1f642,0,0x10ffff};
+    for(unsigned i=0;i<5;++i)CHECK(fputwc(values[i],f)==(wint_t)values[i]&&errno==77);
+    CHECK(!fflush(f)&&!fseek(f,0,SEEK_SET));
+    const unsigned char expected[]={0x41,0xe2,0x82,0xac,0xf0,0x9f,0x99,0x82,0,0xf4,0x8f,0xbf,0xbf};
+    // Verify wide reads first, then reopen for independent byte-level readback.
+    for(unsigned i=0;i<5;++i)CHECK(getwc(f)==(wint_t)values[i]&&errno==77);
+    CHECK(getwc(f)==WEOF&&feof(f)&&!ferror(f)&&errno==77);
+    CHECK(ungetwc(0x1f642,f)==0x1f642&&!feof(f));CHECK(fgetwc(f)==0x1f642&&getwc(f)==WEOF&&feof(f));
+    errno=77;CHECK(ungetwc(WEOF,f)==WEOF&&feof(f)&&errno==77);
+    CHECK(!fseek(f,0,SEEK_SET));CHECK(ungetwc(0x20ac,f)==0x20ac&&getwc(f)==0x20ac&&getwc(f)=='A');
+    CHECK(!fclose(f));
+    f=fopen(path,"r");CHECK(f);unsigned char actual[sizeof(expected)];CHECK(fread(actual,1,sizeof(actual),f)==sizeof(actual)&&!memcmp(actual,expected,sizeof(actual)));CHECK(!fclose(f));
+    f=fopen(path,"r");CHECK(f);CHECK(!setvbuf(f,0,_IONBF,0));errno=0;CHECK(fputwc(0x20ac,f)==WEOF&&ferror(f)&&errno==EBADF);CHECK(!fclose(f));
+    const unsigned char malformed[]={0xe2,0x82};f=fopen(path,"w");CHECK(f);CHECK(fwrite(malformed,1,2,f)==2);CHECK(!fclose(f));
+    f=fopen(path,"r");CHECK(f);errno=77;CHECK(getwc(f)==WEOF&&ferror(f)&&errno==EILSEQ);clearerr(f);CHECK(!ferror(f)&&!feof(f));CHECK(!fclose(f));
+    f=fopen(path,"w+");CHECK(f);errno=77;CHECK(fputwc((wchar_t)0x200000,f)==WEOF&&ferror(f)&&errno==EILSEQ);clearerr(f);
+    errno=77;CHECK(ungetwc(0x200000,f)==WEOF&&errno==EILSEQ&&ftell(f)==0);CHECK(!fclose(f));
+    errno=77;CHECK(ungetwc(0x20ac,stdin)==0x20ac&&getwc(stdin)==0x20ac&&errno==77);return 0;
 }

@@ -43,3 +43,8 @@ STDIO_SYMBOL(fscanf)
 STDIO_SYMBOL(vfscanf)
 STDIO_SYMBOL(scanf)
 STDIO_SYMBOL(vscanf)
+
+STDIO_SYMBOL(getwc)
+STDIO_SYMBOL(fgetwc)
+STDIO_SYMBOL(fputwc)
+STDIO_SYMBOL(ungetwc)

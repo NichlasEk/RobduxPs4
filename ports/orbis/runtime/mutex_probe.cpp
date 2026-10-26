@@ -16,6 +16,11 @@
 #include "hostname.h"
 #include "uname.h"
 #include <sys/utsname.h>
+static bool locale_oom;
+static int locale_allocations;
+extern "C" void* __real_malloc(size_t);
+extern "C" void* __wrap_malloc(size_t size){if(locale_oom){++locale_allocations;errno=ENOMEM;return nullptr;}return __real_malloc(size);}
+static int locale_control(int active){int calls=locale_allocations;locale_oom=active;locale_allocations=0;return active?0:calls;}
 extern "C" int* cordial_guest_errno();
 #include <getopt.h>
 #include <xmmintrin.h>
@@ -299,6 +304,7 @@ int main(int argc, char** argv) {
     libc_symbols["uname"]=reinterpret_cast<void*>(&probe_uname);
     production_hostname=reinterpret_cast<int(*)(char*,size_t)>(libc_symbols.at("gethostname"));
     libc_symbols["gethostname"]=reinterpret_cast<void*>(&probe_hostname);
+    libc_symbols.emplace("cordial_probe_locale_oom",reinterpret_cast<void*>(&locale_control));
     linker::load_library("libc.so", libc_symbols);
     cordial::Symbols thread_symbols;
     thread_symbols.emplace("cordial_probe_clock", reinterpret_cast<void*>(&probe_clock));
@@ -361,6 +367,10 @@ int main(int argc, char** argv) {
     int locale_result=locale?locale():-1;
     if(locale_result){std::fprintf(out,"FAIL Android localeconv %d\n",locale_result);return 1;}
     std::fprintf(out,"PASS Android localeconv layout/C formatting/sentinels/stable pointers\n");
+    auto locale_handles=resolve(guest,"cordial_locale_handles_test");errno=1234;
+    locale_result=locale_handles?locale_handles():-1;
+    if(locale_result||errno!=1234){std::fprintf(out,"FAIL locale handles fixture=%d\n",locale_result);return 1;}
+    std::fprintf(out,"PASS locale handles/C-UTF8 widths/four thread selections/OOM/duplication/C collation/time\n");
     auto parse_options=resolve(guest,"cordial_getopt_test");
     const int native_optind=optind,native_opterr=opterr,native_optopt=optopt;
     char* native_optarg=optarg;

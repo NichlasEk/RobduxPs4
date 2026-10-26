@@ -24,20 +24,14 @@ increment adds openlog/syslog/closelog and verifies the related vsyslog and
 setlogmask APIs. See runtime/SYSLOG.md and the new reports in verification.json.
 It removes three strong-import gaps; this does not prove client startup.
 
-Next establish locale object ownership, thread-local selection and the supported
-C/UTF-8 semantics before adding the locale-sensitive wrappers. locale.cpp currently
-only provides localeconv; it is not a locale-handle implementation. Classification
-must match the chosen Android Unicode/C contract, not silently inherit host locale.
-
-The multibyte group needs an explicitly pinned Android mbstate_t representation,
-resumable UTF-8 decoding, invalid/incomplete sequences, output capacity rules and
-source-pointer updates. wide_memory.cpp already has 32-bit wide memory primitives,
-which are reusable but do not implement decoding. Wide stream I/O additionally
-needs the existing guest FILE ownership, buffering and pushback model.
-
-Collation and time can reuse verified byte/wide string and calendar routines only
-after their locale behaviour is explicit. Test size-only, truncation, terminators,
-locale independence and malformed inputs; do not merely ignore locale handles.
+The next five groups are now implemented with shared Bionic UTF-8 conversion,
+Android state/layout translation, byte-backed wide streams, owned locale handles,
+C-only collation/time and pinned Unicode 17.0 classification/case tables.
+Independent NDK fixtures and four deliberately broken controls are recorded under
+text_locale in verification.json. All 69 host tests pass. See runtime/TEXT_LOCALE.md
+for exact semantics and limits, including stream orientation and Unicode version.
+The actual client now reaches strtold_l; its inventory contains only the three
+binary128 strong-import gaps below. No constructors or JNI_OnLoad have run.
 
 Binary128 is a separate ABI/math task: Android long double is not native Orbis
 extended80. powl/fmal require real binary128 arithmetic and exception/rounding

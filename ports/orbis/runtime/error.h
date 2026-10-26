@@ -39,6 +39,7 @@ inline int guest_error(int value, bool kernel = true) {
         case ENOMEM: return 12;
         case EBUSY: return 16;
         case EINVAL: return 22;
+        case EILSEQ: return 84;
         case EDEADLK: return 35;
         case EAGAIN: return 11;
         case ETIMEDOUT: return 110;

@@ -39,6 +39,8 @@ double bridge_difftime(time_t a,time_t b){NativeError e;return ::difftime(a,b);}
 size_t bridge_strftime(char* out,size_t n,const char* fmt,const tm* value) {
     NativeError e;return ::strftime(out,n,fmt,value);
 }
+size_t bridge_strftime_l(char* out,size_t n,const char* fmt,const tm* value,void*){return bridge_strftime(out,n,fmt,value);}
+
 void bridge_tzset(){NativeError e;::tzset();}
 }
 namespace cordial {
@@ -51,7 +53,7 @@ Symbols calendar_symbols() {
 #define CALENDAR(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
             CALENDAR(tzset) CALENDAR(gmtime) CALENDAR(gmtime_r)
             CALENDAR(localtime) CALENDAR(localtime_r) CALENDAR(mktime)
-            CALENDAR(time) CALENDAR(difftime) CALENDAR(strftime)
+            CALENDAR(time) CALENDAR(difftime) CALENDAR(strftime) CALENDAR(strftime_l)
 #undef CALENDAR
     };
 }

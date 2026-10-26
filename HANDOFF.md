@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Shared syslog sink and grouped import plan (current increment)
+## UTF-8, wide streams, locale and Unicode (current increment)
+
+Shared Bionic UTF-8 conversion, Android state layout, byte-backed wide stream
+operations, locale ownership/thread selection, C collation/time and twelve
+Unicode classification/case exports now pass independent NDK fixtures in shadPS4.
+All 69 host tests pass. Four negative controls reject corrupted encoding,
+constant locale width and disabled alphabetic classification. Exact reports,
+controls and inventory are in verification.json under text_locale.
+
+The real client registers 697 distinct symbols. Only **three strong imports**
+remain unregistered: **strtold_l, fmal, powl**. Loading stops at strtold_l before
+constructors/JNI_OnLoad. This removes 33 import gaps, not the later startup,
+rendering, input, network or audio requirements. No gameplay/physical PS4 proof.
+
+See runtime/TEXT_LOCALE.md for boundaries: byte-oriented backing streams,
+explicit states for concurrent conversion, legacy Bionic encoder behaviour,
+C-only formatting/collation and pinned ICU 78.3 / Unicode 17.0 properties.
+Next implement actual Android binary128 parsing/arithmetic; native Orbis long
+double is extended80 and cannot be forwarded or narrowed safely. Reference
+gdtoa sources are being examined under ignored build/gdtoa-reference.
+
+## Shared syslog sink and grouped import plan (previous increment)
 
 openlog/syslog/closelog now route through the real Android log sink. Related
 vsyslog/setlogmask exports are tested too. The adapter preserves errno, maps all

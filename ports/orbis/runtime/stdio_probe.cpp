@@ -55,6 +55,10 @@ int main(int argc,char** argv) {
     FILE* check=std::fopen(descriptor_path,"r");char data[16]={};
     if(!check||std::fread(data,1,16,check)!=10||std::memcmp(data,"descriptor",10))return 1;
     std::fclose(check);
+    auto wide=reinterpret_cast<int(*)(const char*)>(linker::dlsym(guest,"cordial_wide_stdio_test"));
+    errno=ERANGE;int wide_result=wide?wide(path):-1;
+    if(wide_result||errno!=ERANGE){std::fprintf(out,"FAIL API%d wide stream fixture=%d native_errno=%d\n",abi?21:26,wide_result,errno);return 1;}
+    std::fprintf(out,"PASS API%d UTF-8 wide streams/pushback/EOF/invalid input/read-only output/legacy stdin\n",abi?21:26);
     if(linker::dlclose(guest))return 1;
     }
     if(std::fflush(stdout))return 1;

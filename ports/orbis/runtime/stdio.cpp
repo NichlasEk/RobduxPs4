@@ -5,6 +5,7 @@
 #include "error.h"
 #include "paths.h"
 #include "format.h"
+#include "utf8.h"
 #include <cstdarg>
 #include <cstdlib>
 #include <climits>
@@ -104,6 +105,48 @@ int bridge_puts(const char* s){
     ErrnoScope error;FILE* stream=native_stream(guest_output);
     int result=::fputs(s,stream)<0?-1: ::fputc('\n',stream);
     cordial::complete_stream_error(stream,result<0);return result;
+}
+struct StreamLock {FILE* f;explicit StreamLock(FILE* stream):f(stream){::flockfile(f);}~StreamLock(){::funlockfile(f);}};
+void wide_error(FILE* f,int code){
+#ifdef CORDIAL_ORBIS
+    ::__fseterr(f);
+#elif defined(__GLIBC__)
+    f->_flags|=_IO_ERR_SEEN;
+#endif
+    errno=code;
+}
+uint32_t bridge_getwc(FILE* f){
+    ErrnoScope error;f=native_stream(f);StreamLock lock(f);
+    cordial::utf8::mbstate_t state{};wchar_t value=0;bool partial=false;
+    for(;;){
+        int byte=::fgetc(f);
+        if(byte==EOF){if(partial)wide_error(f,EILSEQ);return UINT32_MAX;}
+        char input=static_cast<char>(byte);
+        size_t result=cordial::utf8::mbrtowc(&value,&input,1,&state);
+        if(result==static_cast<size_t>(-1)){wide_error(f,EILSEQ);return UINT32_MAX;}
+        if(result!=static_cast<size_t>(-2))return static_cast<uint32_t>(value);
+        partial=true;
+    }
+}
+uint32_t bridge_fgetwc(FILE* f){return bridge_getwc(f);}
+uint32_t bridge_fputwc(wchar_t value,FILE* f){
+    ErrnoScope error;f=native_stream(f);StreamLock lock(f);
+    char bytes[4];cordial::utf8::mbstate_t state{};
+    size_t count=cordial::utf8::wcrtomb(bytes,value,&state);
+    if(count==static_cast<size_t>(-1)){wide_error(f,EILSEQ);return UINT32_MAX;}
+    size_t written=::fwrite(bytes,1,count,f);cordial::complete_stream_error(f,written!=count);
+    return written==count?static_cast<uint32_t>(value):UINT32_MAX;
+}
+uint32_t bridge_ungetwc(uint32_t value,FILE* f){
+    if(value==UINT32_MAX)return UINT32_MAX;
+    ErrnoScope error;f=native_stream(f);StreamLock lock(f);
+    char bytes[4];cordial::utf8::mbstate_t state{};
+    size_t count=cordial::utf8::wcrtomb(bytes,static_cast<wchar_t>(value),&state);
+    if(count==static_cast<size_t>(-1)){errno=EILSEQ;return UINT32_MAX;}
+    // The byte backend owns buffering/EOF/pushback. Hold the stream lock over
+    // the entire multibyte operation so concurrent wide readers cannot split it.
+    for(size_t i=count;i;--i)if(::ungetc(static_cast<unsigned char>(bytes[i-1]),f)==EOF)return UINT32_MAX;
+    return value;
 }
 STDIO(int, feof, (FILE* f), (native_stream(f)))
 STDIO(int, ferror, (FILE* f), (native_stream(f)))
