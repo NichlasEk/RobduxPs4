@@ -68,8 +68,18 @@ int main(){
  CHECK(cordial_shim_epoll_ctl(queue,1,timer,&event)==0);
 #endif
  CHECK(wait_timer(queue,timer,1000)==1);
+ CHECK(wait_timer(queue,timer,0)==1); // Level readiness survives until count read.
  CHECK(epoll_shim_read(timer,&count,8)==8 && count==1);
  CHECK(wait_timer(queue,timer,0)==0);
+#ifdef TIMER_EPOLL_TEST
+ event.events=1|0x40000000u;
+ CHECK(cordial_shim_epoll_ctl(queue,3,timer,&event)==0);
+ CHECK(cordial_shim_timerfd_settime(timer,0,&value,nullptr)==0);
+ CHECK(wait_timer(queue,timer,1000)==1 && wait_timer(queue,timer,0)==0);
+ CHECK(cordial_shim_epoll_ctl(queue,3,timer,&event)==0 && wait_timer(queue,timer,0)==1);
+ CHECK(epoll_shim_read(timer,&count,8)==8 && count==1);
+ event.events=1;CHECK(cordial_shim_epoll_ctl(queue,3,timer,&event)==0);
+#endif
  value.it_interval.tv_nsec=10000000;value.it_value.tv_nsec=10000000;
  CHECK(cordial_shim_timerfd_settime(timer,0,&value,nullptr)==0);
  pause_ms(75);
@@ -81,13 +91,28 @@ int main(){
  CHECK(cordial_shim_timerfd_settime(timer,1,&value,nullptr)==0);
  CHECK(wait_timer(queue,timer,1000)==1);
  CHECK(epoll_shim_read(timer,&count,8)==8 && count==1);
+ value={};value.it_value.tv_nsec=10000000;
+ CHECK(cordial_shim_timerfd_settime(timer,0,&value,nullptr)==0 && wait_timer(queue,timer,1000)==1);
  CHECK(epoll_shim_close(timer)==0 && cordial_shim_epoll_wait(queue,&ready,1,0)==0);
+#ifdef TIMER_EPOLL_TEST
+ for(int cycle=0;cycle<16;++cycle){
+  timer=cordial_shim_timerfd_create(CLOCK_MONOTONIC,O_NONBLOCK);CHECK(timer>=0);
+  CHECK(cordial_shim_epoll_ctl(queue,1,timer,&event)==0);
+  value={};value.it_value.tv_nsec=2000000;
+  CHECK(cordial_shim_timerfd_settime(timer,0,&value,nullptr)==0 && wait_timer(queue,timer,1000)==1);
+  CHECK(epoll_shim_close(timer)==0 && cordial_shim_epoll_wait(queue,&ready,1,0)==0);
+ }
+#endif
  CHECK(epoll_shim_close(queue)==0);
  // A blocking read must wait for a real timer, without epoll involvement.
  timer=cordial_shim_timerfd_create(CLOCK_MONOTONIC,0);CHECK(timer>=0);
  value={};value.it_value.tv_nsec=20000000;
  CHECK(cordial_shim_timerfd_settime(timer,0,&value,nullptr)==0);
  CHECK(epoll_shim_read(timer,&count,8)==8 && count==1 && epoll_shim_close(timer)==0);
+#ifdef TIMER_EPOLL_TEST
+ fprintf(out,"PASS native timer epoll level/oneshot/rearm/count/disarm/pending-close; no Android timerfd exports\n");
+#else
  fprintf(out,"PASS native monotonic timer create/relative/absolute/periodic/count/read/poll/disarm/close; no Android timerfd exports\n");
+#endif
  if(out!=stdout)fclose(out);return 0;
 }

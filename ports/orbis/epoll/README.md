@@ -173,8 +173,26 @@ include the pinned source and compare its private vtable; no duplicate fd regist
 is introduced. CORDIAL_TIMER_DROP_INTERVAL (host) or --timer-drop-interval (native
 runner) removes the period and must fail the accumulated-count check.
 
-The separately built timer_epoll_probe intentionally remains a failing integration
-diagnostic, outside default CTest: it watches the timer through epoll. Nested queue
-readiness and metadata still need host/emulator support. Keep this failure visible;
-standalone timer success is not evidence that Android client timer waits work.
+The separately built timer_epoll_probe originally failed at nested queue
+readiness/metadata. The follow-up below fixes that observed failure and enables
+the test in CTest; historical failure reports are retained. Standalone timer
+success alone was not treated as evidence that Android client timer waits work.
 Evidence and limitations: verification.json native_monotonic_timer.
+
+## Nested queue verifier support
+
+Host-only host_nested.cpp translates native queue metadata/ioctl behavior and
+nested read-filter registrations for libkqueue. Each nested watch owns a duplicate
+of the child's real readiness fd, retains caller identity/udata, and releases the
+duplicate when removed or closed. Blocking kevent runs outside its watch mutex.
+Direct close first removes affected watch records. The console path continues to
+use native kqueue/kevent; the emulator has equivalent translation in HostKqueue.
+The private libkqueue lookup also validates pipe inode identity before returning
+a duplicate, because its close monitor removes old map entries asynchronously.
+
+The formerly failing timer_epoll_probe now tests level readiness until read,
+one-shot/rearm, periodic count reads, disarm, pending close and sixteen repeated
+lifecycles; it is enabled as native_timer_epoll in CTest. Evidence is recorded in
+verification.json native_timer_epoll_integration. This does not certify arbitrary
+cyclic/deep nesting, simultaneous close/reuse, allocation failures or exact pending
+child-event counts. Android timerfd exports remain a separate next step.

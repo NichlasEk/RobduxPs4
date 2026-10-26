@@ -13,7 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native monotonic timer implementation (current increment)
+## Timer-to-epoll integration (current increment)
+
+The retained timer_epoll_probe now passes on host and native Orbis emulator.
+The emulator supplies FreeBSD 9 kqueue_stat metadata (zeroed, S_IFIFO) and maps
+watched child queues to owned duplicates of their actual pollable descriptor.
+The duplicate lives in the watch record and is released on removal/close.
+
+Host-only host_nested.cpp performs equivalent queue metadata/ioctl translation
+and retains duplicate readiness descriptors for nested watches. It never holds
+its watch mutex over a blocking kevent. The libkqueue lookup now validates the
+live public pipe inode against its read end, preventing asynchronous stale map
+entries from identifying a reused fd as a queue. SDK and submodule unchanged.
+
+The integration probe is now a normal host test. It covers repeated level
+readiness, one-shot/rearm, count reads, disarm, pending-close and sixteen further
+create/register/expire/close cycles. Dropping the period still fails the count
+control. See verification.json native_timer_epoll_integration for final reports.
+
+The integration also exposed a libkqueue EV_ENABLE|EV_RECEIPT bug: after
+enabling, it fell through into a filter modify that can fail without setting
+errno. A seeded-errno upstream regression fails before the narrow fix and passes
+after it. This is a host-verifier fix, not a console SDK change.
+
+Next: Android timerfd ABI, errno and shared descriptor read/flags/close routing,
+then production exports and the real client. CLOCK_REALTIME remains ENOTSUP;
+Android exports are still absent, client remains at timerfd_create. Simultaneous
+queue destruction/reuse, arbitrary cyclic/deep nesting, resource exhaustion and
+exact child-queue event counts remain unverified. No physical PS4/gameplay proof.
+
+## Native monotonic timer implementation (previous increment)
 
 Pinned epoll-shim timerfd.c/timerfd_ctx.c now build as internal prefixed symbols,
 with a narrow build-local patch: monotonic clock only (REALTIME returns ENOTSUP),
@@ -29,12 +58,9 @@ provider still needs timer-aware read/flags/metadata wiring before export.
 The standalone timer_native_probe covers errors, kind discrimination, errno,
 CLOEXEC, nonblocking and blocking reads, gettime, relative/past-absolute timers,
 periodic accumulated counts, disarm and close. A dropped-period control must fail.
-The separate timer_epoll_probe retains the integration failure: nested queue
-readiness/metadata is not yet implemented in the host verifier/emulator. Do not
-remove that diagnostic or export timerfd before resolving it. Host libkqueue's
-public fd is a close-notification pipe; native emulator queue fstat currently
-uses BaseDevice behavior. These affect upstream kqueue type detection and watch
-registration. Next fix nested queue translation and metadata, then NDK bridge.
+At this earlier increment timer_epoll_probe retained the nested queue
+readiness/metadata failure. The integration above resolves it; the original
+failure reports remain in the historical ledger.
 
 Evidence: verification.json native_monotonic_timer. Client remains at
 timerfd_create; no constructors/JNI_OnLoad, physical PS4 or gameplay proof.

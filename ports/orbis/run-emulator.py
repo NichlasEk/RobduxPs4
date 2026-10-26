@@ -262,6 +262,7 @@ def main():
                   "PASS Android epoll packed events/flags/errno/edge/oneshot/eventfd/close; shared provider")]
     if args.probe in ("timer_native_probe", "timer_epoll_probe"):
         cases = [(args.probe, build / f"linker/epoll/{args.probe}/eboot.bin", "cordial-timer-native.log",
+                  "PASS native timer epoll level/oneshot/rearm/count/disarm/pending-close; no Android timerfd exports" if args.probe == "timer_epoll_probe" else
                   "PASS native monotonic timer create/relative/absolute/periodic/count/read/poll/disarm/close; no Android timerfd exports")]
     if args.probe == "epoll_native_probe":
         cases = [("epoll_native_probe", build / "linker/epoll/epoll_native_probe/eboot.bin", "cordial-epoll-native.log",

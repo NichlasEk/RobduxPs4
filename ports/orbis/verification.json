@@ -507,12 +507,36 @@
       "bytes": 13592
     },
     "build/orbis-loader/linker/epoll/timer_native_probe/eboot.bin": {
-      "sha256": "00fa5fc1d12accc1ccf3b6750c2645855c49edbdecf5c8e5c79d9a94a720abda",
+      "sha256": "ab10a630ed626d08c0db3f30316c1f25eb2f11e9683208a68ffc491509390e40",
       "bytes": 137952
     },
     "build/orbis-loader/linker/epoll/timer_epoll_probe/eboot.bin": {
-      "sha256": "2e6b81804d2c7b5bc2e35e53238cf2f2be80cd705ee0e0b09e51a2eaba2b3177",
+      "sha256": "3414e75766d393c9263f721eb43e0ea7ecc1fb5b907795814643da93c4f535a0",
       "bytes": 137952
+    },
+    "build/emulator-fd-build/shadps4": {
+      "sha256": "c985c9dc4bc4826fcd0a4c619499fbf8c92d388c8fdaef592005fed8f1760349",
+      "bytes": 108469048
+    },
+    "build/libkqueue-build/libkqueue.a": {
+      "sha256": "d1645c78810ac0b99ec6a6e58562a1ab33c7ac59583764d581c07dfbfe19fd75",
+      "bytes": 123268
+    },
+    "ports/orbis/emulator/fd-errors-e3ce810.patch": {
+      "sha256": "dae50ded88d2da8de9f6575816414e4c6bb99dfc847e26a8073d20b3a24dbdf7",
+      "bytes": 163460
+    },
+    "ports/orbis/emulator/libkqueue-poll-46a3e130.patch": {
+      "sha256": "5a950f267e5d5350a0f045fa45c96514dfc4c7108db2834ba4b94429f9661238",
+      "bytes": 2855
+    },
+    "ports/orbis/run-emulator.py": {
+      "sha256": "405aed39cd263ddab55bb42d300405c164b3724f7f6ac9cea4ff4c16b686ad62",
+      "bytes": 38623
+    },
+    "ports/orbis/epoll/host_nested.cpp": {
+      "sha256": "cfdc4c4bd1d12e5d74d22ea5a05a0798e81f695905233a75b3eb5629acf38a3f",
+      "bytes": 4240
     }
   },
   "emulator_reports": [
@@ -1100,7 +1124,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-1z8f3lqr/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-18eqx5b0/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-i6n92dok/results.json",
@@ -1154,10 +1178,11 @@
     "file_times_probe": "build/orbis-loader/emulator-runs/run-4c7ay7v_/results.json",
     "event_counter_probe": "build/orbis-loader/emulator-runs/run-aivu1arc/results.json",
     "realpath_probe": "build/orbis-loader/emulator-runs/run-lzuz0a2x/results.json",
-    "kqueue_backend_probe": "build/orbis-loader/emulator-runs/run-wteh1bu7/results.json",
+    "kqueue_backend_probe": "build/orbis-loader/emulator-runs/run-ph1ykp6b/results.json",
     "epoll_native_probe": "build/orbis-loader/emulator-runs/run-hwaancj1/results.json",
-    "epoll_probe": "build/orbis-loader/emulator-runs/run-ecb349v9/results.json",
-    "timer_native_probe": "build/orbis-loader/emulator-runs/run-dbbaatz8/results.json"
+    "epoll_probe": "build/orbis-loader/emulator-runs/run-4ougy1n4/results.json",
+    "timer_native_probe": "build/orbis-loader/emulator-runs/run-hgoq97re/results.json",
+    "timer_epoll_probe": "build/orbis-loader/emulator-runs/run-3nwnigqr/results.json"
   },
   "native_stdio": {
     "reports": [
@@ -5629,7 +5654,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_monotonic_timer",
+  "current_increment": "native_timer_epoll_integration",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -7346,5 +7371,95 @@
     ],
     "physical_ps4_tested": false,
     "client_missing_symbol": "timerfd_create"
+  },
+  "native_timer_epoll_integration": {
+    "scope": "Host/emulator nested queue readiness and metadata; internal native monotonic timer through epoll; no Android timerfd exports",
+    "reports": {
+      "nested": "build/orbis-loader/emulator-runs/run-nrko1151/results.json",
+      "nested-repeat": "build/orbis-loader/emulator-runs/run-8oik5gmi/results.json",
+      "nested-third": "build/orbis-loader/emulator-runs/run-3nwnigqr/results.json",
+      "timer": "build/orbis-loader/emulator-runs/run-hgoq97re/results.json",
+      "timer-control": "build/orbis-loader/emulator-runs/run-q_jwcb2_/results.json",
+      "epoll_probe": "build/orbis-loader/emulator-runs/run-4ougy1n4/results.json",
+      "kqueue_backend_probe": "build/orbis-loader/emulator-runs/run-ph1ykp6b/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-18eqx5b0/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/epoll/timer_epoll_probe/eboot.bin": {
+        "sha256": "3414e75766d393c9263f721eb43e0ea7ecc1fb5b907795814643da93c4f535a0",
+        "bytes": 137952
+      },
+      "build/orbis-loader/linker/epoll/timer_native_probe/eboot.bin": {
+        "sha256": "ab10a630ed626d08c0db3f30316c1f25eb2f11e9683208a68ffc491509390e40",
+        "bytes": 137952
+      },
+      "build/orbis-loader/linker/epoll_probe/eboot.bin": {
+        "sha256": "2a77cca6c1c382d8d4553f52ae56fb63029d6b44fd7ad925fc6f6b4aef46b61a",
+        "bytes": 2392512
+      },
+      "build/orbis-loader/linker/kqueue_backend_probe/eboot.bin": {
+        "sha256": "d2021cfd2c782a82ce62998192927cc738bcb1ee6766f371b473c2d8232beaa0",
+        "bytes": 86832
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "063ea9aa111f350852147248ee8ca1a7479c1c7f5d4b8645fa81cfc3a751e524",
+        "bytes": 34760208
+      },
+      "build/emulator-fd-build/shadps4": {
+        "sha256": "c985c9dc4bc4826fcd0a4c619499fbf8c92d388c8fdaef592005fed8f1760349",
+        "bytes": 108469048
+      },
+      "build/libkqueue-build/libkqueue.a": {
+        "sha256": "d1645c78810ac0b99ec6a6e58562a1ab33c7ac59583764d581c07dfbfe19fd75",
+        "bytes": 123268
+      },
+      "ports/orbis/emulator/fd-errors-e3ce810.patch": {
+        "sha256": "dae50ded88d2da8de9f6575816414e4c6bb99dfc847e26a8073d20b3a24dbdf7",
+        "bytes": 163460
+      },
+      "ports/orbis/emulator/libkqueue-poll-46a3e130.patch": {
+        "sha256": "5a950f267e5d5350a0f045fa45c96514dfc4c7108db2834ba4b94429f9661238",
+        "bytes": 2855
+      },
+      "ports/orbis/run-emulator.py": {
+        "sha256": "405aed39cd263ddab55bb42d300405c164b3724f7f6ac9cea4ff4c16b686ad62",
+        "bytes": 38623
+      },
+      "ports/orbis/epoll/host_nested.cpp": {
+        "sha256": "cfdc4c4bd1d12e5d74d22ea5a05a0798e81f695905233a75b3eb5629acf38a3f",
+        "bytes": 4240
+      }
+    },
+    "native_integration_repetitions": 3,
+    "host_tests": 69,
+    "host_integration_repetitions": 20,
+    "host_logs": [
+      "build/timer-nested-host-final-tests.log",
+      "build/timer-nested-host-final-repeat.log",
+      "build/timer-nested-host-final-negative.log"
+    ],
+    "libkqueue_upstream_suite": "build/timer-nested-libkqueue-final.log",
+    "libkqueue_regression_control": "build/timer-nested-receipt-control.log: seeded errno ENOENT, EV_ENABLE|EV_RECEIPT returns data=2 before fix; full suite passes after fix",
+    "negative_control": "Dropped timer interval fails accumulated count at line 86 on host and emulator",
+    "coverage": [
+      "level readiness until count read",
+      "one-shot and explicit rearm",
+      "periodic counts and disarm",
+      "close with unread expiration",
+      "16 repeated create/register/expire/close cycles",
+      "native pipe disable/enable, receipts and close/reuse regression"
+    ],
+    "client_missing_symbol": "timerfd_create",
+    "client_started": false,
+    "constructors_executed": false,
+    "jni_onload_called": false,
+    "physical_ps4_tested": false,
+    "limits": [
+      "Android timerfd ABI and shared descriptor routing remain",
+      "REALTIME timers explicitly ENOTSUP",
+      "Simultaneous queue destruction/reuse, arbitrary cyclic/deep nesting and resource exhaustion unverified",
+      "Exact child queue event counts not certified"
+    ],
+    "sdk_unchanged": true
   }
 }

@@ -90,3 +90,31 @@ CORDIAL_KQUEUE_ZERO_TIMER_COUNT=1 intentionally replaces returned timer counts
 with zero; the timer assertion must fail. Final reports and hashes live under
 verification.json native_kqueue_timer. Client still stops at timerfd_create.
 No Android timerfd implementation is enabled by this filter change alone.
+
+## Nested queue readiness
+
+A child queue can now be watched with READ. HostKqueue retains an owned duplicate
+of the child's internal pollable descriptor in its registration record; removal,
+one-shot delivery and queue closure release that duplicate. Closing a watched
+child removes its parent registrations through the existing descriptor hook.
+Self-read registration and child WRITE registration are rejected. The host-only
+shim verifier mirrors this translation in epoll/host_nested.cpp.
+
+Native kqueue fstat now returns the zeroed S_IFIFO shape implemented by FreeBSD 9:
+https://github.com/freebsd/freebsd-src/blob/releng/9.0/sys/kern/kern_event.c#L1526
+This is explicit emulation of that metadata contract, not host close-pipe data.
+The pinned libkqueue private lookup checks public/read-end pipe inode equality
+under its global lock before duplicating readiness, rejecting stale fd map entries.
+The exact maintained patch and upstream suite are verified by build-libkqueue.sh.
+
+The timer-to-epoll fixture that previously failed now passes, including one-shot
+rearm and pending-close cycles. This remains host/emulator evidence; general
+concurrent queue destruction, deep/cyclic nesting and exact ready-event counts
+are not certified. See verification.json native_timer_epoll_integration.
+
+The same pinned patch fixes EV_ENABLE|EV_RECEIPT falling through into kn_modify
+after enabling. A receipt requests acknowledgement, not another filter change.
+The upstream socket disable/enable test now repeats enable with a receipt and
+pre-seeded ENOENT: it fails with receipt.data=2 before the fix and passes after.
+The independent native pipe disable/enable probe covers the emulator wrapper,
+which always requests receipts internally. Earlier errno=0 could mask this error.
