@@ -75,7 +75,7 @@
       "bytes": 67064
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "557b02dc207610074a7fb4e73a7c7255ef9453b925704d15511df8e259eb5d1f",
+      "sha256": "15f6825b8181aec714fd76abad1be6faf935ba03a388f9fd8f1cc78a894c7f6e",
       "bytes": 34710560
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -435,12 +435,12 @@
       "bytes": 86544
     },
     "build/orbis-loader/linker/signals_probe/eboot.bin": {
-      "sha256": "69b4568490e7119bd227fb76b72a268cb58a9ca2c0ca16d498b3986da56314f9",
+      "sha256": "f3919c10c1b2b1d2915465de1ef14756899ee4b5f7490bc053bde5108bbc903d",
       "bytes": 2325744
     },
     "build/orbis-loader/linker/libcordial_signals_guest.so": {
-      "sha256": "046102695c4d66007da6dc5afc9b3e49de3e105707b1c9089cc0c41628041c0b",
-      "bytes": 14008
+      "sha256": "7f29171a09bbbd019c99eb6904ad6ce334c3542ecf4c7ad94198c798f353ce6c",
+      "bytes": 15936
     },
     "build/orbis-loader/linker/terminals_probe/eboot.bin": {
       "sha256": "2d9fe391a90efe679432674274f195b4e236ea67fcd7d562f4a0d100c7ac95e5",
@@ -766,13 +766,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-npmdeyc7/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-u53mbwso/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-70ynl138/results.json",
-    "expected_missing_symbol": "pthread_sigmask"
+    "previous_report": "build/orbis-loader/emulator-runs/run-npmdeyc7/results.json",
+    "expected_missing_symbol": "prctl"
   },
   "android_checks": {
     "exports": 15,
@@ -1076,14 +1076,14 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-npmdeyc7/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-u53mbwso/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-i6n92dok/results.json",
     "poll_probe": "build/orbis-loader/emulator-runs/run-luk8dq0d/results.json",
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
-    "signals_probe": "build/orbis-loader/emulator-runs/run-6lfrha8a/results.json",
-    "jump_probe": "build/orbis-loader/emulator-runs/run-_ur_gfl0/results.json",
+    "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
+    "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
     "mutex_probe": "build/orbis-loader/emulator-runs/run-iacclkzj/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
@@ -5601,7 +5601,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_realpath",
+  "current_increment": "native_thread_masks",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -6629,5 +6629,35 @@
     "native_symlinks": "Explicit ENOSYS from pinned SDK readlink",
     "physical_ps4_tested": false,
     "client_missing_symbol": "pthread_sigmask"
+  },
+  "native_thread_masks": {
+    "reports": {
+      "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
+      "signals_probe-repeat": "build/orbis-loader/emulator-runs/run-u1aowfxt/results.json",
+      "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-u53mbwso/results.json",
+      "client_probe-repeat": "build/orbis-loader/emulator-runs/run-t7jqtdi1/results.json"
+    },
+    "host_tests": 64,
+    "host_repetitions": 20,
+    "host_logs": [
+      "build/thread-mask-host-tests.log",
+      "build/thread-mask-host-repeat.log",
+      "build/thread-mask-host-positive.log",
+      "build/thread-mask-host-negative.log"
+    ],
+    "negative_control": "No-op mask fails at guest line 145",
+    "emulator_sha256": "2f969c99f48fc0d4da692796be2abfdce3a6f38b66ab7072445dd4436186090e",
+    "patch_sha256": "5756026596ea8f3d537ac0cf811a798fd1c4a204d471bb4225c9da41a8e8528d",
+    "runner_sha256": "c0b03cba78927058141ace9751175fd40754406705c2cf631b5cd984b552adf9",
+    "rebuilt_artifacts": [
+      "build/orbis-loader/linker/client_probe/eboot.bin",
+      "build/orbis-loader/linker/signals_probe/eboot.bin",
+      "build/orbis-loader/linker/libcordial_signals_guest.so"
+    ],
+    "artifact_note": "Current hashes refreshed; earlier reports describe historical binaries. Only listed native reports rerun.",
+    "unsupported_signals": "Realtime/reserved and excluded common signals return ENOTSUP",
+    "physical_ps4_tested": false,
+    "client_missing_symbol": "prctl"
   }
 }

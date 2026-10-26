@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Guest realpath (current increment)
+## Thread signal masks (current increment)
+
+pthread_sigmask now translates Android operations and the existing common-signal
+map to actual native thread masks. Positive pthread error codes do not set guest
+errno. Null-input queries, aliased input/old output and uncatchable bits are tested.
+Reserved/RT/excluded signals remain explicitly ENOTSUP. Preflight old-mask
+representability is checked, but asynchronous native mask changes between query
+and update remain unverified; see runtime/ANDROID_SIGNALS.md.
+
+64 host tests and 20 signal repetitions pass. Five final native emulator runs
+pass: signals twice, jump-mask restoration, actual client twice. The expanded
+NDK fixture verifies inherited masks, child-only changes, pending parent delivery
+and three callbacks, alongside all eight existing fault/context callbacks. No-op
+mask control fails line 145. Reports/hashes: verification.json native_thread_masks;
+logs: build/thread-mask-*. SDK/emulator unchanged. No running test jobs or console
+deployment; no physical PS4 proof.
+
+Both actual-client runs now stop at missing prctl before constructors/JNI_OnLoad.
+Next: audit required prctl operations and implement real platform equivalents;
+keep unsupported process controls explicit. Native realpath symlinks and counter
+stdio/metadata still return unsupported errors. Roblox startup/gameplay remains
+unverified and the overall port is incomplete.
+
+## Guest realpath (previous increment)
 
 Production realpath visits actual path components before dot folding, uses the
 established guest working directory, supports caller/allocated output, and keeps

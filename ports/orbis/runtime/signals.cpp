@@ -1,4 +1,5 @@
 #include "signals.h"
+#include "native_signals.h"
 #include "signal_abi.h"
 #include "error.h"
 #include <signal.h>
@@ -191,6 +192,28 @@ int add(uint64_t* s,int n){if(!s||n<1||n>64)return fail(22);*s|=uint64_t(1)<<(n-
 int del(uint64_t* s,int n){if(!s||n<1||n>64)return fail(22);*s&=~(uint64_t(1)<<(n-1));return 0;}
 int member(const uint64_t* s,int n){if(!s||n<1||n>64)return fail(22);return (*s>>(n-1))&1;}
 int raise_guest(int signal){NativeError preserve;int n=signal?native_number(signal):0;if(signal<0||signal>64)return fail(22);if(n<0)return fail(95);int e=pthread_kill(pthread_self(),n);return e?fail(cordial::guest_error(e,false)):0;}
+int thread_mask(int how,const uint64_t* input,uint64_t* previous){
+    NativeError preserve;
+    int operation=cordial::native_signal::replace;sigset_t requested{},before{};
+    if(input){
+        if(how<0||how>2)return 22;
+        uint64_t bits=*input;
+        // Linux ignores attempts to block SIGKILL/SIGSTOP.
+        bits&=~((uint64_t(1)<<8)|(uint64_t(1)<<18));
+        if(!native_mask(bits,requested))return 95;
+        operation=how==0?cordial::native_signal::block:how==1?cordial::native_signal::unblock:cordial::native_signal::replace;
+    }
+    // Refuse an unrepresentable existing mask before changing the thread.
+    if(previous){
+        int error=::pthread_sigmask(cordial::native_signal::replace,nullptr,&before);
+        if(error)return cordial::guest_error(error,false);
+        uint64_t check;if(!guest_mask(before,check))return 95;
+    }
+    int error=::pthread_sigmask(operation,input?&requested:nullptr,previous?&before:nullptr);
+    if(error)return cordial::guest_error(error,false);
+    if(previous){uint64_t result;if(!guest_mask(before,result))return 95;*previous=result;}
+    return 0;
+}
 int stack_guest(const Stack* input,Stack* previous){
     NativeError preserve;Stack requested{};NativeStack n{},old{};
     if(input){requested=*input;if(requested.flags&~3)return fail(95);
@@ -212,7 +235,7 @@ int stack_guest(const Stack* input,Stack* previous){
 }
 }
 namespace cordial {
-Symbols signal_symbols(){return {{"sigaction",reinterpret_cast<void*>(&sigaction_guest)},{"signal",reinterpret_cast<void*>(&signal_guest)},
+Symbols signal_symbols(){return {{"pthread_sigmask",reinterpret_cast<void*>(&thread_mask)},{"sigaction",reinterpret_cast<void*>(&sigaction_guest)},{"signal",reinterpret_cast<void*>(&signal_guest)},
  {"sigemptyset",reinterpret_cast<void*>(&empty)},{"sigfillset",reinterpret_cast<void*>(&fill)},{"sigaddset",reinterpret_cast<void*>(&add)},
  {"sigdelset",reinterpret_cast<void*>(&del)},{"sigismember",reinterpret_cast<void*>(&member)},{"raise",reinterpret_cast<void*>(&raise_guest)},
  {"sigaltstack",reinterpret_cast<void*>(&stack_guest)}};}

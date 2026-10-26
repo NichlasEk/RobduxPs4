@@ -72,6 +72,7 @@ static void fault(int signal,siginfo_t* info,void* raw){
     c->uc_mcontext.fpregs->mxcsr=(c->uc_mcontext.fpregs->mxcsr&~0x6000)|0x2000;
     c->uc_mcontext.gregs[REG_RAX]=0x1234;c->uc_mcontext.gregs[REG_RIP]=resume_pc;
 }
+static int mask_test(void);
 int cordial_signals_test(void){
     struct {uint64_t left;sigset_t mask;uint64_t right;} set={0xa5,0,0x5a};
     CHECK(!sigfillset(&set.mask)&&set.mask==UINT64_MAX&&set.left==0xa5&&set.right==0x5a);
@@ -120,5 +121,40 @@ int cordial_signals_test(void){
     }
     CHECK(!sigaltstack(&old_stack,0));
     for(int i=0;i<5;++i)CHECK(!sigaction(numbers[i],&original[i],0));
+    return mask_test();
+}
+
+static volatile sig_atomic_t mask_calls;
+static void mask_handler(int signal){if(signal==SIGUSR1)mask_calls++;}
+static void* mask_worker(void* unused){
+    sigset_t current=0,one=0;sigaddset(&one,SIGUSR1);
+    if(pthread_sigmask(999,0,&current)||!sigismember(&current,SIGUSR1))return (void*)1;
+    if(pthread_sigmask(SIG_UNBLOCK,&one,0)||raise(SIGUSR1)||mask_calls!=1)return (void*)2;
+    if(pthread_sigmask(SIG_BLOCK,&one,0)||raise(SIGUSR1)||mask_calls!=1)return (void*)3;
+    if(pthread_sigmask(SIG_UNBLOCK,&one,0)||mask_calls!=2)return (void*)4;
     return 0;
+}
+static int mask_test(void){
+    sigset_t saved=0,one=0,current=0,old=0;
+    struct sigaction action={.sa_handler=mask_handler},previous={0};
+    CHECK(!sigaction(SIGUSR1,&action,&previous));
+    errno=77;CHECK(!pthread_sigmask(999,0,&saved)&&errno==77);
+    CHECK(!sigemptyset(&one)&&!sigaddset(&one,SIGUSR1));
+    CHECK(!pthread_sigmask(SIG_UNBLOCK,&one,0));mask_calls=0;
+    CHECK(!pthread_sigmask(SIG_BLOCK,&one,&old)&&!sigismember(&old,SIGUSR1));
+    CHECK(!raise(SIGUSR1)&&!mask_calls);
+    pthread_t thread;void* result=0;CHECK(!pthread_create(&thread,0,mask_worker,0));
+    CHECK(!pthread_join(thread,&result)&&!result&&mask_calls==2);
+    CHECK(!pthread_sigmask(SIG_SETMASK,0,&current)&&sigismember(&current,SIGUSR1));
+    errno=77;old=0x1234;CHECK(pthread_sigmask(99,&one,&old)==EINVAL&&errno==77&&old==0x1234);
+    sigset_t unsupported=(sigset_t)1<<63;
+    CHECK(pthread_sigmask(SIG_BLOCK,&unsupported,&old)==ENOTSUP&&errno==77&&old==0x1234);
+    CHECK(!pthread_sigmask(SIG_SETMASK,0,&current)&&sigismember(&current,SIGUSR1)&&mask_calls==2);
+    CHECK(!pthread_sigmask(SIG_UNBLOCK,&one,&old)&&sigismember(&old,SIGUSR1)&&mask_calls==3);
+    sigset_t uncatchable=0;sigaddset(&uncatchable,SIGKILL);sigaddset(&uncatchable,SIGSTOP);
+    CHECK(!pthread_sigmask(SIG_BLOCK,&uncatchable,0));
+    CHECK(!pthread_sigmask(SIG_SETMASK,0,&current)&&!sigismember(&current,SIGKILL)&&!sigismember(&current,SIGSTOP));
+    // Input and old-mask output may alias: capture the input before copyout.
+    current=one;CHECK(!pthread_sigmask(SIG_BLOCK,&current,&current)&&!sigismember(&current,SIGUSR1));
+    CHECK(!pthread_sigmask(SIG_SETMASK,&saved,0));CHECK(!sigaction(SIGUSR1,&previous,0));cordial_signals_state[2]=mask_calls;return 0;
 }

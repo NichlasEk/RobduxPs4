@@ -135,6 +135,32 @@ implementation code was not copied. Its [signal wrappers](https://github.com/aos
 and [raise](https://github.com/aosp-mirror/platform_bionic/blob/731631f300090436d7f5df80d50b6275c8c60a93/libc/bionic/raise.cpp)
 are the audit sources. Local licensed snapshots are under build/android-signal-audit-*.
 
-The terminal and local-pair increments advanced to inet_pton. Implement the complete signal
-mask/reserved-RT bridge before claiming the remaining pthread_sigmask import.
-Keep unsupported semantics explicit; never return success merely to pass loading.
+## Thread signal masks
+
+pthread_sigmask is now exported with the established common-signal map. Android
+BLOCK/UNBLOCK/SETMASK (0/1/2) translate to the native operations, including raw
+Orbis numbers 1/2/3. Real pthread_sigmask changes only the calling thread. Null
+input queries ignore how. SIGKILL/SIGSTOP bits are ignored, and the input is
+captured before an aliased old-mask output can be written. Errors are positive
+Android pthread error numbers; this provider does not set guest errno. Native
+errno is preserved. Signal callbacks can still change guest errno legitimately.
+
+Reserved/realtime and other signals excluded by the existing map remain explicitly
+ENOTSUP. This is a bounded implementation, not complete Android signal-mask
+compatibility. An old-mask query first checks representability before mutation;
+actual old bits are returned from the modifying native call. Asynchronous native
+mask changes between preflight and update are not proven: a later conversion
+failure can report ENOTSUP after the native change. Invalid how/unsupported input
+are rejected before changing the mask or old-mask output.
+
+The NDK test blocks SIGUSR1, raises it while blocked, verifies that a child inherits
+the mask, and lets the child unblock/reblock/deliver its own signals. The parent
+keeps its pending signal until its own unblock. Three callbacks are checked, as
+are mask queries, replacement, aliasing, uncatchable bits, errors and errno.
+All existing fault/context/alternate-stack tests remain in the same fixture.
+A no-op mask control fails guest line 145. Host tests and repeated native runs
+validate delivery; no physical PS4 proof or complete RT bridge is claimed.
+
+The official client now advances to missing prctl before constructors/JNI_OnLoad.
+No actual Roblox invocation of pthread_sigmask has been observed; runtime behavior
+is established by the NDK fixture.
