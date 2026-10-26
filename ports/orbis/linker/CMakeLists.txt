@@ -1338,3 +1338,33 @@ endif()
 
 # Managed counters use the same descriptor entry points as ordinary guest I/O.
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_event_counter)
+
+add_library(cordial_realpath STATIC ../runtime/realpath.cpp)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_realpath PRIVATE CORDIAL_ORBIS=1)
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_realpath_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/realpath_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_realpath_guest.so"
+  DEPENDS ../runtime/realpath_guest.c VERBATIM)
+add_custom_target(realpath_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_realpath_guest.so")
+add_executable(realpath_probe ../runtime/realpath_probe.cpp)
+target_compile_definitions(realpath_probe PRIVATE _GNU_SOURCE)
+add_dependencies(realpath_probe realpath_guest)
+target_link_libraries(realpath_probe PRIVATE cordial_realpath linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(realpath_probe PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(realpath_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(realpath_probe PRIVATE c++ c++abi m)
+  orbis_executable(realpath_probe)
+else()
+  target_link_libraries(realpath_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_realpath COMMAND realpath_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_realpath_guest.so")
+  set_tests_properties(android_realpath PROPERTIES TIMEOUT 20)
+endif()
+
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_realpath)

@@ -183,3 +183,8 @@ Only the two-byte ifreq index field is changed. It neither configures interfaces
 nor maps PS4 names to fabricated host identities. The native probe compares the
 result against an independent host list staged by the runner. Physical PS4
 acceptance of this request is not established by the emulator implementation.
+
+The realpath increment makes lstat on /, /. and /.. reuse the existing virtual
+root stat metadata. This is the emulator's mount-namespace root, not a host
+mount. Host-backed lstat behavior is otherwise unchanged. The NDK realpath
+fixture exposed this mismatch between the emulator's stat and lstat paths.

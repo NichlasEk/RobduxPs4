@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Interface name lookup (current increment)
+## Guest realpath (current increment)
+
+Production realpath visits actual path components before dot folding, uses the
+established guest working directory, supports caller/allocated output, and keeps
+native errno isolated. Missing/non-directory traversal errors are preserved.
+Host builds resolve symbolic links. Native SDK readlink returns ENOSYS, so Orbis
+realpath explicitly refuses symbolic-link components; that remains a limitation.
+See runtime/REALPATH.md for the precise tested scope and race/pointer limitations.
+
+All 64 host tests and 20 realpath repetitions pass. Five final native emulator
+runs pass: realpath twice, descriptors, client twice. Wrong-path control fails
+line 11. Initial native runs exposed missing lstat virtual-root dot entries;
+the independent emulator now reuses existing root stat metadata for those entries.
+The cumulative GPL patch reverse-checks and its hash/binary hash are recorded.
+SDK unchanged. Reports/hashes: verification.json native_realpath; logs:
+build/realpath-*. No probe jobs remain running and no console deployment occurred.
+
+Both official-client runs advance from realpath to missing pthread_sigmask before
+constructors/JNI_OnLoad. Next: implement thread signal-mask translation with real
+pending/delivery/thread isolation evidence, reusing the established signal map.
+Counter stdio/metadata and native realpath symlinks remain explicitly unsupported.
+Physical PS4 execution and Roblox gameplay remain unverified.
+
+## Interface name lookup (previous increment)
 
 Production if_nametoindex uses the actual host lookup or a native Orbis BSD
 SIOCGIFINDEX request (0xc0206920, 32-byte record, 16-bit index at offset 16).
