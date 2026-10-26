@@ -1306,3 +1306,31 @@ else()
 endif()
 
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_file_times)
+
+add_library(cordial_event_counter STATIC ../runtime/event_counter.cpp)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_event_counter PRIVATE CORDIAL_ORBIS=1)
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_event_counter_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/event_counter_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_event_counter_guest.so"
+  DEPENDS ../runtime/event_counter_guest.c VERBATIM)
+add_custom_target(event_counter_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_event_counter_guest.so")
+add_executable(event_counter_probe ../runtime/event_counter_probe.cpp)
+target_compile_definitions(event_counter_probe PRIVATE _GNU_SOURCE)
+add_dependencies(event_counter_probe event_counter_guest)
+target_link_libraries(event_counter_probe PRIVATE cordial_event_counter linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(event_counter_probe PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(event_counter_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(event_counter_probe PRIVATE c++ c++abi m)
+  orbis_executable(event_counter_probe)
+else()
+  target_link_libraries(event_counter_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_event_counter COMMAND event_counter_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_event_counter_guest.so")
+  set_tests_properties(android_event_counter PROPERTIES TIMEOUT 20)
+endif()

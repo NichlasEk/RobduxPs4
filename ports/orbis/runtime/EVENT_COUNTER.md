@@ -1,0 +1,65 @@
+# Event counter foundation
+
+This module is experimental and is registered only inside event_counter_probe.
+The production client still refuses eventfd. The probe routes eventfd plus
+read/write/close/fcntl through the managed-counter API; other descriptors retain
+the existing adapters. Global descriptor integration is a separate next step.
+
+The counter holds values 0..UINT64_MAX-1. Normal reads return and clear its value;
+semaphore reads return one and decrement. Writes add a 64-bit value, with
+UINT64_MAX refused. Nonblocking empty reads and overflowing writes return EAGAIN.
+Blocking operations subscribe to private wake pipes while holding the state lock,
+then wait with native poll outside that lock. This also handles a large blocked
+write while the counter remains writable for a smaller write. Waiters retry after
+state changes; native poll failures are translated to Android errors.
+
+A real nonblocking local socket pair represents native readiness. One persistent
+byte makes the public endpoint readable exactly when the counter is nonzero.
+Only at the maximum counter value, the public send buffer is filled until EAGAIN;
+draining the private endpoint restores native write readiness when space returns.
+Guest I/O is intercepted and never returns these transport bytes. Both native
+poll/select and the counter values are checked by the fixture. This design needs
+physical PS4 backpressure validation before any hardware claim.
+
+The public FD_CLOEXEC flag is real; its guest O_NONBLOCK/O_APPEND status is stored
+separately while the backing sockets remain nonblocking. Private endpoints and
+wait pipes always use CLOEXEC. The tested F_SETFL subset matches local Linux
+measurements: NONBLOCK/APPEND are retained, ASYNC ignored and DIRECT refused.
+Other unsupported commands/flags fail explicitly. Duplicates are not implemented.
+
+Counter operations retain shared state across close. Close removes the public
+registry entry and closes that descriptor immediately; already-held state can
+outlive it without accessing a subsequently reused descriptor number. The private
+endpoint is released with the last reference. Blocked-operation close races,
+signal interruption, async-signal safety and resource-exhaustion failure paths
+remain unverified. Mutex-backed operations are not claimed async-signal-safe.
+
+Linux reference measurements are retained in build/eventfd-linux-reference.json
+and build/eventfd-null-reference.json. Read buffers may exceed eight bytes but
+writes must be exactly eight. An empty nonblocking null read returns EAGAIN;
+when a value exists it is consumed before EFAULT. Other inaccessible non-null
+pointers are not safely copied by this userspace foundation.
+
+The API26 NDK fixture covers eight flag combinations, aggregation, semaphore
+reads, real flag readback, zero writes, oversized/undersized buffers, invalid
+values/flags, null-pointer ordering, full and partially full counters, delayed
+blocking reads, overflowing blocking writes, and poll/select readiness. It
+checks canaries, errno and closure of published handles. The harness compares
+native open-descriptor counts in range 0..1023 before and after successful tests.
+This bounded scan is not a general process-wide leak guarantee.
+
+A host control clears only EFD_SEMAPHORE; the same fixture fails at line 36 after
+one normal-counter case, with native errno preserved. SDK/emulator are unchanged.
+Final reports and hashes are stored under event_counter_foundation in
+verification.json.
+
+Before production registration: integrate descriptor ownership into central
+read/write/close/fcntl handling and fortified aliases; audit fstat/ioctl, socket-only and stdio
+operations so the socket backing is not misreported as an ordinary socket;
+verify Android looper use and failure/close behavior. Native emulator success is
+not physical PS4 or Roblox startup/gameplay proof.
+
+Final evidence: 63 host tests, 20 counter repetitions, semaphore control, two
+native counter executions and matching bounded descriptor counts. All existing
+native artifacts retain their previous hashes. The client diagnostic is unchanged:
+eventfd is still unavailable outside the isolated probe.

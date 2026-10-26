@@ -1,0 +1,62 @@
+#include <sys/eventfd.h>
+#include <sys/select.h>
+#include <poll.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <stdint.h>
+#include <string.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
+#define CHECK(x) do{if(!(x))return __LINE__;}while(0)
+int cordial_event_counter_cases;
+static int readiness(int fd,int expected){
+    struct pollfd p={fd,POLLIN|POLLOUT,0};errno=77;
+    CHECK(poll(&p,1,0)==!!expected&&p.revents==expected&&errno==77);
+    CHECK(fd<1024);fd_set r,w;FD_ZERO(&r);FD_ZERO(&w);FD_SET(fd,&r);FD_SET(fd,&w);struct timeval t={0,0};
+    CHECK(select(fd+1,&r,&w,0,&t)==!!(expected&POLLIN)+!!(expected&POLLOUT));
+    CHECK(!!FD_ISSET(fd,&r)==!!(expected&POLLIN)&&!!FD_ISSET(fd,&w)==!!(expected&POLLOUT));return 0;
+}
+struct Writer {int fd,delay;uint64_t value;ssize_t result;atomic_int started,done;};
+static void* writer(void* pointer){struct Writer* w=pointer;atomic_store(&w->started,1);if(w->delay){struct timespec t={0,30000000};nanosleep(&t,0);}w->result=write(w->fd,&w->value,8);atomic_store(&w->done,1);return 0;}
+int cordial_event_counter_test(void){
+    for(int mode=0;mode<8;mode++){
+        int flags=(mode&1?EFD_SEMAPHORE:0)|(mode&2?EFD_NONBLOCK:0)|(mode&4?EFD_CLOEXEC:0);
+        errno=77;int fd=eventfd(2,flags);CHECK(fd>=0&&errno==77);
+        CHECK(fcntl(fd,F_GETFL)==(O_RDWR|(flags&EFD_NONBLOCK)));
+        CHECK(!!(fcntl(fd,F_GETFD)&FD_CLOEXEC)==!!(flags&EFD_CLOEXEC));
+        CHECK(!fcntl(fd,F_SETFL,O_NONBLOCK)&&fcntl(fd,F_GETFL)==(O_RDWR|O_NONBLOCK));
+        CHECK(!fcntl(fd,F_SETFD,0)&&fcntl(fd,F_GETFD)==0);CHECK(!fcntl(fd,F_SETFD,FD_CLOEXEC)&&fcntl(fd,F_GETFD)==FD_CLOEXEC);
+        CHECK(!fcntl(fd,F_SETFL,O_NONBLOCK|O_APPEND|O_ASYNC)&&fcntl(fd,F_GETFL)==(O_RDWR|O_NONBLOCK|O_APPEND));
+        errno=77;CHECK(fcntl(fd,F_SETFL,O_DIRECT)==-1&&errno==EINVAL&&fcntl(fd,F_GETFL)==(O_RDWR|O_NONBLOCK|O_APPEND));
+        CHECK(!fcntl(fd,F_SETFL,O_NONBLOCK));
+        int rc=readiness(fd,POLLIN|POLLOUT);if(rc)return rc;
+        struct {uint64_t value,tail;} out={0,0x123456789abcdef0ULL};errno=77;
+        CHECK(read(fd,&out,16)==8&&out.value==(mode&1?1:2)&&out.tail==0x123456789abcdef0ULL&&errno==77);
+        if(mode&1){rc=readiness(fd,POLLIN|POLLOUT);if(rc)return rc;CHECK(read(fd,&out.value,8)==8&&out.value==1);}
+        rc=readiness(fd,POLLOUT);if(rc)return rc;errno=77;CHECK(read(fd,&out.value,8)==-1&&errno==EAGAIN);
+        uint64_t value=5;CHECK(write(fd,&value,8)==8);value=7;CHECK(write(fd,&value,8)==8);
+        for(int i=0;i<(mode&1?12:1);i++)CHECK(read(fd,&out.value,8)==8&&out.value==(mode&1?1:12));
+        value=0;CHECK(write(fd,&value,8)==8);rc=readiness(fd,POLLOUT);if(rc)return rc;
+        errno=77;CHECK(write(fd,&value,7)==-1&&errno==EINVAL);CHECK(write(fd,&out,16)==-1&&errno==EINVAL);
+        CHECK(read(fd,&out,7)==-1&&errno==EINVAL);value=UINT64_MAX;CHECK(write(fd,&value,8)==-1&&errno==EINVAL);
+        CHECK(!close(fd));errno=77;CHECK(read(fd,&value,8)==-1&&errno==EBADF);cordial_event_counter_cases++;
+    }
+    int fd=eventfd(0,EFD_NONBLOCK);CHECK(fd>=0);uint64_t value=UINT64_MAX-1,out;
+    CHECK(write(fd,&value,8)==8);int rc=readiness(fd,POLLIN);if(rc)return rc;
+    value=1;errno=77;CHECK(write(fd,&value,8)==-1&&errno==EAGAIN);
+    CHECK(read(fd,&out,8)==8&&out==UINT64_MAX-1);rc=readiness(fd,POLLOUT);if(rc)return rc;
+    errno=77;CHECK(read(fd,0,8)==-1&&errno==EAGAIN);value=2;CHECK(write(fd,&value,8)==8);
+    errno=77;CHECK(read(fd,0,8)==-1&&errno==EFAULT);CHECK(read(fd,&out,8)==-1&&errno==EAGAIN);
+    errno=77;CHECK(write(fd,0,8)==-1&&errno==EFAULT);
+    CHECK(!fcntl(fd,F_SETFL,0));struct Writer delayed={fd,1,3,-1,0,0};pthread_t thread;CHECK(!pthread_create(&thread,0,writer,&delayed));
+    CHECK(read(fd,&out,8)==8&&out==3);CHECK(!pthread_join(thread,0)&&delayed.result==8);
+    value=UINT64_MAX-2;CHECK(write(fd,&value,8)==8);rc=readiness(fd,POLLIN|POLLOUT);if(rc)return rc;
+    struct Writer blocked={fd,0,2,-1,0,0};CHECK(!pthread_create(&thread,0,writer,&blocked));
+    while(!atomic_load(&blocked.started)){struct timespec pause={0,1000000};nanosleep(&pause,0);}
+    struct timespec pause={0,30000000};nanosleep(&pause,0);CHECK(!atomic_load(&blocked.done));
+    CHECK(read(fd,&out,8)==8&&out==UINT64_MAX-2);CHECK(!pthread_join(thread,0)&&blocked.result==8);
+    CHECK(read(fd,&out,8)==8&&out==2);CHECK(!close(fd));
+    errno=77;CHECK(eventfd(0,0x40000000)==-1&&errno==EINVAL);return 0;
+}

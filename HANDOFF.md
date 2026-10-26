@@ -13,6 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Event counter foundation (verified isolated increment)
+
+An isolated event_counter module implements a real 64-bit counter, semaphore,
+nonblocking/blocked I/O and actual poll/select readiness using a local socket
+pair. Only event_counter_probe installs its I/O hooks; production libc does not
+export eventfd yet and the actual client remains blocked there.
+
+All 63 host tests and 20 repetitions pass. Two final native runs pass eight flag
+combinations, aggregation, saturation, blocked reads/writes, status/descriptor
+flags, null-read ordering and native poll/select readiness. A semaphore-ignored
+control fails at line 36 after one normal case. Positive host/native descriptor
+counts in range 0..1023 match before/after. Exact hashes and cleanup were checked
+under event_counter_foundation in verification.json; final runs completed.
+Logs: build/event-counter-native-final.log and build/event-counter-native-repeat.log.
+SDK/emulator and all pre-existing native artifact hashes remain unchanged.
+
+Next: integrate central descriptor ownership and fortified aliases; audit metadata,
+ioctl, socket-only and stdio operations to avoid exposing transport bytes or socket
+metadata; verify Android looper use and failure/close behavior. Async-signal safety,
+close/reuse races and allocation/exhaustion injection remain outstanding. See
+ports/orbis/runtime/EVENT_COUNTER.md. Physical PS4 and gameplay remain unverified.
+
 ## Select (verified increment)
 
 select now uses native readiness and explicit Android bitmaps/timeval records,

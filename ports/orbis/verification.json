@@ -473,6 +473,14 @@
     "build/orbis-loader/linker/libcordial_file_times_guest.so": {
       "sha256": "800297a2e22f1af384a88410216cfa0c7baddb23d89b434868f6b8d6782f3190",
       "bytes": 7768
+    },
+    "build/orbis-loader/linker/event_counter_probe/eboot.bin": {
+      "sha256": "1b8f5f1702f37c9279d5fe917b8210b8e79aeda43ca909d861eed743140aaa65",
+      "bytes": 2309120
+    },
+    "build/orbis-loader/linker/libcordial_event_counter_guest.so": {
+      "sha256": "6b75d9c6e8b285150bd5ac4bc9705a70cde37cd416b079e90b21a0f60ebf6b95",
+      "bytes": 8864
     }
   },
   "emulator_reports": [
@@ -1111,7 +1119,8 @@
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
     "directories_probe": "build/orbis-loader/emulator-runs/run-vl1me57o/results.json",
     "inet_probe": "build/orbis-loader/emulator-runs/run-5a5eflef/results.json",
-    "file_times_probe": "build/orbis-loader/emulator-runs/run-4c7ay7v_/results.json"
+    "file_times_probe": "build/orbis-loader/emulator-runs/run-4c7ay7v_/results.json",
+    "event_counter_probe": "build/orbis-loader/emulator-runs/run-ihvckmeh/results.json"
   },
   "native_stdio": {
     "reports": [
@@ -5583,7 +5592,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_select",
+  "current_increment": "event_counter_foundation",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -6146,5 +6155,39 @@
     "constructors_executed": false,
     "jni_onload_called": false,
     "regression_scope": "Targeted native poll/select twice, messages twice, sockets and client on updated emulator; earlier reports retained for other unchanged executables. Host full suite rerun."
+  },
+  "event_counter_foundation": {
+    "reports": [
+      "build/orbis-loader/emulator-runs/run-ihvckmeh/results.json",
+      "build/orbis-loader/emulator-runs/run-cgrdytb4/results.json"
+    ],
+    "registered_in_production": false,
+    "probe_only_io_hooks": true,
+    "host_tests": 63,
+    "host_repetitions": 20,
+    "host_logs": [
+      "build/event-counter-host-tests.log",
+      "build/event-counter-host-repeat.log",
+      "build/event-counter-host-positive.log",
+      "build/event-counter-host-negative.log"
+    ],
+    "negative_control": "Ignored semaphore fails line 36 after one normal counter case",
+    "descriptor_scan": "0..1023 counts match before/after positive host and both native runs",
+    "host_artifacts": {
+      "build/orbis-loader-host/linker/event_counter_probe": "37d142ae7c3fa82b2597daf82ef215fe036317342742065e83002cd6bc630631",
+      "build/orbis-loader-host/linker/libcordial_event_counter_guest.so": "6b75d9c6e8b285150bd5ac4bc9705a70cde37cd416b079e90b21a0f60ebf6b95"
+    },
+    "emulator_sha256": "157265622f3541e893a0803f64f6caba2a977906126d436b6f0f2039ac70149d",
+    "runner_sha256": "1b4e2bee7f0f3e87c5b3f4245d82e36cfad41351ab9c786f018834821fda9ff9",
+    "client_missing_symbol": "eventfd",
+    "physical_ps4_tested": false,
+    "outstanding": [
+      "central descriptor hooks and fortified aliases",
+      "metadata/ioctl/backing-socket audit",
+      "Android looper integration",
+      "close/reuse races and signal interruption",
+      "async-signal safety",
+      "allocation and descriptor-exhaustion failure injection"
+    ]
   }
 }
