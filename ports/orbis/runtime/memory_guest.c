@@ -1,5 +1,6 @@
 #define _GNU_SOURCE 1
 #include <string.h>
+#include <strings.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <errno.h>
@@ -57,6 +58,20 @@ int cordial_memory_test(void) {
     if (bsearch(&key, items, 4, sizeof(items[0]), compare) != items + 2) return 16;
     key.key = 9;
     if (bsearch(&key, items, 4, sizeof(items[0]), compare) || bsearch(&key, items, 0, sizeof(items[0]), compare)) return 17;
+    // Exhaust byte signedness, ASCII folding and both argument orders.
+    for (unsigned a=0; a<256; ++a) for (unsigned b=0; b<256; ++b) {
+        char left[2]={(char)a,0}, right[2]={(char)b,0};
+        int x=(a>=65 && a<=90)?a+32:a;
+        int y=(b>=65 && b<=90)?b+32:b;
+        if (strcasecmp(left,right)!=x-y || strncasecmp(left,right,1)!=x-y) return 510;
+    }
+    if (strcasecmp("RoBlOx/path", "roblox/PATH") ||
+        strcasecmp("prefix", "PREFIX!")>=0 ||
+        strcasecmp("PREFIX!", "prefix")<=0) return 511;
+    char left[2]={'A','x'},right[2]={'a','y'};
+    if (strncasecmp(left,right,1) || strncasecmp(left,right,2)>=0 ||
+        strncasecmp(left,right,0) || strncasecmp("", "", SIZE_MAX) ||
+        strncasecmp("A", "a", SIZE_MAX)) return 512;
     if (errno != 789 || cordial_probe_native_errno(-1) != 987) return 18;
     cordial_probe_native_errno(native_saved);
     return 0;

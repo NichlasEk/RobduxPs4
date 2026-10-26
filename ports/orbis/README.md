@@ -608,7 +608,7 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at strcasecmp before constructors, after NaN payload construction and bounded scheduler-attribute queries
+now stops at _exit before constructors, after ASCII case-insensitive comparisons, NaN payload construction and bounded scheduler-attribute queries
 and prctl task names,
 thread signal-mask support and
 [guest realpath](runtime/REALPATH.md), interface name lookup and the

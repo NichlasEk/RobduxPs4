@@ -209,7 +209,12 @@ int main(int argc, char** argv) {
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     linker::init();
-    linker::load_library("libc.so", cordial::libc_symbols());
+    auto libc_symbols = cordial::libc_symbols();
+    if (std::getenv("CORDIAL_CASE_SENSITIVE")) {
+        libc_symbols["strcasecmp"] = reinterpret_cast<void*>(&std::strcmp);
+        libc_symbols["strncasecmp"] = reinterpret_cast<void*>(&std::strncmp);
+    }
+    linker::load_library("libc.so", libc_symbols);
     cordial::Symbols thread_symbols;
     thread_symbols.emplace("cordial_probe_clock", reinterpret_cast<void*>(&probe_clock));
     thread_symbols.emplace("cordial_probe_long_name", reinterpret_cast<void*>(&probe_long_name));

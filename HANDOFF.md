@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## nan payload constructor (current increment)
+## Case-insensitive byte strings (current increment)
+
+strcasecmp and strncasecmp now use Android's locale-independent ASCII folding
+and unsigned-byte ordering. Both are imported by the official client. No host
+locale or native errno is consulted. This is byte comparison, not Unicode case
+folding; locale-suffixed functions are not newly provided.
+
+64 host tests, 20 mutex repetitions and four native emulator reports pass
+(mutex twice/client twice). The NDK fixture compares every pair of byte values,
+prefixes, NULs, zero/limited/SIZE_MAX bounds and existing errno sentinels.
+Case-sensitive substitution fails memory result 510. Exact reports/hashes:
+verification.json native_casecmp and build/case-*. SDK/emulator unchanged.
+
+The official client now refuses _exit before constructors/JNI_OnLoad. Next:
+implement actual immediate process termination, with an isolated exit-status
+probe that distinguishes it from exit/atexit processing. No physical PS4 or
+Roblox startup/gameplay proof yet.
+
+## nan payload constructor (previous increment)
 
 The math provider now constructs Android-compatible binary64 quiet NaNs,
 including hexadecimal payload truncation and sign, without native musl's
