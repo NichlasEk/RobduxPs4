@@ -28,12 +28,13 @@ int main(int argc,char** argv){
     real_poll=reinterpret_cast<decltype(real_poll)>(android.at("ALooper_pollOnce"));
     if(std::getenv("CORDIAL_EVENT_HIDE_LOOPER_OUTPUT"))android["ALooper_pollOnce"]=reinterpret_cast<void*>(&hide_output);
     linker::load_library("libandroid.so",android);auto symbols=cordial::libc_symbols();
-    auto events=cordial::events::symbols();real_event=reinterpret_cast<decltype(real_event)>(events.at("eventfd"));
-    if(std::getenv("CORDIAL_EVENT_IGNORE_SEMAPHORE"))events["eventfd"]=reinterpret_cast<void*>(&wrong_semaphore);
-    for(const auto& item:events)symbols[item.first]=item.second;
+    auto stdio=cordial::stdio_symbols();symbols.insert(stdio.begin(),stdio.end());
+    real_event=reinterpret_cast<decltype(real_event)>(symbols.at("eventfd"));
+    if(std::getenv("CORDIAL_EVENT_IGNORE_SEMAPHORE"))symbols["eventfd"]=reinterpret_cast<void*>(&wrong_semaphore);
     if(std::getenv("CORDIAL_EVENT_RAW_CHECKED_READ"))symbols["__read_chk"]=reinterpret_cast<void*>(&raw_checked_read);
     if(std::getenv("CORDIAL_EVENT_RAW_SOCKET_OPTION"))symbols["getsockopt"]=reinterpret_cast<void*>(&::getsockopt);
     if(std::getenv("CORDIAL_EVENT_RAW_SEEK"))symbols["lseek"]=reinterpret_cast<void*>(&::lseek);
+    if(std::getenv("CORDIAL_EVENT_RAW_FDOPEN"))symbols["fdopen"]=reinterpret_cast<void*>(&::fdopen);
     linker::load_library("libc.so",symbols);void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_event_counter_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL event counter load %s\n",linker::dlerror());return 2;}
     auto test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_event_counter_test"));auto* cases=static_cast<int*>(linker::dlsym(guest,"cordial_event_counter_cases"));

@@ -18,6 +18,7 @@ extern ssize_t __write_chk(int,const void*,size_t,size_t);
 int cordial_event_counter_cases;
 static int ownership_test(void);
 static int file_looper_test(void);
+static int unsupported_test(void);
 static int readiness(int fd,int expected){
     struct pollfd p={fd,POLLIN|POLLOUT,0};errno=77;
     CHECK(poll(&p,1,0)==!!expected&&p.revents==expected&&errno==77);
@@ -76,7 +77,7 @@ int cordial_event_counter_test(void){
     CHECK(__write_chk(pipefd[1],&sent,1,1)==1);
     CHECK(__read_chk(pipefd[0],&received,1,1)==1&&received==sent);
     CHECK(!close(pipefd[0])&&!close(pipefd[1]));
-    errno=77;CHECK(eventfd(0,0x40000000)==-1&&errno==EINVAL);rc=ownership_test();if(rc)return rc;return file_looper_test();
+    errno=77;CHECK(eventfd(0,0x40000000)==-1&&errno==EINVAL);rc=ownership_test();if(rc)return rc;rc=file_looper_test();if(rc)return rc;return unsupported_test();
 }
 
 static int ownership_test(void){
@@ -174,4 +175,19 @@ static int file_looper_test(void){
     pthread_t thread;void* result=0;
     CHECK(!pthread_create(&thread,0,looper_counter_worker,0));CHECK(!pthread_join(thread,&result));
     return (int)(intptr_t)result;
+}
+
+#include <stdio.h>
+#include <sys/stat.h>
+static int unsupported_test(void){
+    int fd=eventfd(23,EFD_NONBLOCK);CHECK(fd>=0);
+    struct stat metadata,before;memset(&metadata,0x5a,sizeof(metadata));before=metadata;
+    errno=77;CHECK(fstat(fd,&metadata)==-1&&errno==ENOTSUP);
+    CHECK(!memcmp(&metadata,&before,sizeof(metadata)));
+    errno=77;CHECK(fchmod(fd,0600)==-1&&errno==ENOTSUP);
+    errno=77;CHECK(fchown(fd,(uid_t)-1,(gid_t)-1)==-1&&errno==ENOTSUP);
+    errno=77;CHECK(!fdopen(fd,"r+")&&errno==ENOTSUP);
+    // Failed conversion must neither close the descriptor nor consume data.
+    uint64_t value=0;CHECK(read(fd,&value,8)==8&&value==23);
+    CHECK(!close(fd));return 0;
 }

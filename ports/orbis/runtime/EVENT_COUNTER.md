@@ -1,11 +1,24 @@
-# Event counter foundation
+# Event counter adapter
 
-This module is experimental and is registered only inside event_counter_probe.
-The production client still refuses eventfd. The probe installs only eventfd. Central read/write/close/fcntl now route managed
-counters through the counter API; fortified __read_chk/__write_chk share that
-path. Other descriptors retain the existing adapters. Socket-only operations now reject counters, and ioctl preserves virtual counter
-flags. Metadata and stdio ownership handling remains a prerequisite for production
-export.
+The shared libc provider now exports eventfd. The probe obtains it from that
+provider and no longer adds a test-only creation symbol. The official client
+advances past eventfd and currently stops at if_nametoindex before constructors.
+This is a loader milestone, not client startup or gameplay.
+
+Central read/write/close/fcntl and fortified read/write route managed counters
+through the counter API. Socket-only operations reject counters, ioctl preserves
+virtual flags, and poll/select/Android looper observe real native readiness.
+Other descriptors keep their existing adapters.
+
+**Explicit unsupported operations:** fdopen, fstat, fchmod and fchown on a counter
+return ENOTSUP. Failed fdopen does not own/close the descriptor; failed fstat does
+not write metadata. These are deliberate compatibility limits, not Linux parity.
+Native stdio would bypass managed I/O and its cookie buffering can split an eight-
+byte request. Until that contract and counter inode metadata are implemented,
+refusing these operations prevents exposing or modifying the transport socket.
+General file-backed mmap is already refused by the mapping provider. The runtime
+does not forward arbitrary Linux syscalls. Close/reuse races, signal safety and
+resource-exhaustion behavior remain unverified.
 
 The counter holds values 0..UINT64_MAX-1. Normal reads return and clear its value;
 semaphore reads return one and decrement. Writes add a 64-bit value, with
@@ -125,5 +138,16 @@ runs exercise this lifecycle. Ordinary descriptor and looper probes also run.
 Two controls fail: replacing lseek with raw native socket lseek fails at line 163
 (and changes host errno); hiding ALooper output events fails at line 147. Both
 controls are probe-only and deliberately exit before the final counter cleanup.
-Production eventfd is still unregistered. Metadata and stdio ownership remain
-before export; async-signal safety, close/reuse and exhaustion still need work.
+At that stage, production eventfd was unregistered pending metadata/stdio
+ownership. The export increment above establishes explicit unsupported boundaries; async-signal safety, close/reuse and exhaustion still need work.
+
+## Production export verification
+
+The NDK fixture now includes the production stdio provider and checks ENOTSUP for
+counter metadata/permission/ownership and fdopen requests. It verifies metadata
+output is untouched and reads the original count after failed stream conversion.
+Replacing only fdopen with the raw native function makes the test fail at line
+189. The real client is checked twice at the newly observed if_nametoindex refusal.
+No counter creation/use by Roblox has been observed: relocation still fails first.
+The counter's runtime behavior is proved by the NDK fixture, not by that client
+load diagnostic. Full counter stdio and inode metadata remain outstanding work.

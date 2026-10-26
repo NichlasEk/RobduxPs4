@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "event_counter.h"
 #include "terminals.h"
 #include "socketpairs.h"
 #include "inet.h"
@@ -55,6 +56,7 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+    const auto counters=events::symbols();symbols.insert(counters.begin(),counters.end());
     const auto finalizers=finalizer_symbols();symbols.insert(finalizers.begin(),finalizers.end());
     const auto mappings=mapping_symbols();symbols.insert(mappings.begin(),mappings.end());
     const auto metadata=stat_symbols();symbols.insert(metadata.begin(),metadata.end());

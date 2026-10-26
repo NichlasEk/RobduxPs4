@@ -118,12 +118,14 @@ int bridge_fcntl(int fd,int command,...) {
     return flags;
 }
 int bridge_fchown(int fd,uid_t owner,gid_t group) {
+    if(cordial::events::owns(fd))return reject(95);
     static_assert(sizeof(uid_t)==4&&sizeof(gid_t)==4,"Android ownership argument ABI");
     // The pinned Orbis SDK returns ENOSYS. Keep that real failure observable;
     // do not claim success or maintain ownership disconnected from the filesystem.
     Error error;return error.finish(::fchown(fd,owner,group));
 }
 int bridge_fchmod(int fd,mode_t mode) {
+    if(cordial::events::owns(fd))return reject(95);
     static_assert(sizeof(mode_t)==4&&S_IRWXU==0700&&S_IRWXG==070&&S_IRWXO==07&&S_ISUID==04000&&S_ISGID==02000&&S_ISVTX==01000,"permission mode ABI");
     Error error;
 #ifdef CORDIAL_ORBIS

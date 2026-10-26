@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "event_counter.h"
 #include "message_errors.h"
 #include "error.h"
 #include "paths.h"
@@ -46,7 +47,13 @@ FILE* bridge_fopen(const char* path,const char* mode) {
     if(!cordial::guest_path(path,absolute))return nullptr;
     return ::fopen(absolute.c_str(),mode);
 }
-STDIO(FILE*, fdopen, (int fd,const char* mode), (fd,mode))
+FILE* bridge_fdopen(int fd,const char* mode) {
+    ErrnoScope error;
+    // Native stdio bypasses the managed I/O providers. Refuse until its
+    // buffering/ownership contract is implemented for counter descriptors.
+    if(cordial::events::owns(fd)){errno=ENOTSUP;return nullptr;}
+    return ::fdopen(fd,mode);
+}
 int bridge_fclose(FILE* f){ErrnoScope error;FILE* native=native_stream(f);cordial::net::forget_message_error(::fileno(native));return ::fclose(native);}
 STDIO(int, fflush, (FILE* f), (native_stream(f)))
 bool block_overflow(size_t size,size_t count,FILE* stream) {

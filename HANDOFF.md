@@ -13,7 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Event counter file operations and Android looper (current increment)
+## Production eventfd export (current increment)
+
+The shared libc provider now exports eventfd. Both final native actual-client
+runs advance past it and refuse if_nametoindex before constructors/JNI_OnLoad.
+This is not startup/gameplay; Roblox has not executed the counter implementation.
+The NDK fixture obtains eventfd from production libc and proves its runtime path.
+
+Counter fdopen/fstat/fchmod/fchown explicitly return ENOTSUP until full stream and
+inode semantics are implemented. This replaces the earlier prerequisite of full
+metadata/stdio support with a tested unsupported boundary; those capabilities
+remain outstanding, not completed. Failed fdopen retains the caller's descriptor
+and value; failed fstat leaves output untouched. Ordinary files keep existing
+behavior. The SDK cookie stdio read path can split reads at len-1, so a raw
+fopencookie wrapper is not sufficient for eight-byte counter semantics.
+
+Verified: 63 host tests, 20 counter repetitions, six native emulator runs (counter
+twice, descriptors, stdio, client twice). Raw-fdopen negative control fails at
+line 189. Positive counter descriptor counts match. Exact current hashes and
+reports: verification.json event_counter_export; logs: build/event-export-*.log.
+The discovery run run-94ejnrjp intentionally failed the old eventfd diagnostic
+expectation and established the new if_nametoindex blocker. SDK/emulator unchanged.
+No running probe jobs, no console delivery, no physical PS4 proof.
+
+Next: implement native if_nametoindex from real network interface evidence. SDK
+net/if.h declares it; audit its libc implementation before assuming Orbis support.
+Net.h also declares sceNetGetIfList; verify ABI/backend behavior rather than invent
+interface indices. Counter stdio/metadata, signal safety, close/reuse races and
+resource-exhaustion remain tracked limitations.
+
+## Event counter file operations and Android looper (previous increment)
 
 Managed lseek returns zero for whence 0..4, as measured on Linux eventfd.
 Valid-offset pread/pwrite return ESPIPE; fsync/ftruncate return EINVAL. They no
