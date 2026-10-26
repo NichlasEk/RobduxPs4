@@ -11,7 +11,7 @@ Run the native probe with the private client as usual, then audit its results:
 ```sh
 python3 ports/orbis/tools/audit-client-imports.py \
   --library build/roblox-input/libroblox.so \
-  --report build/orbis-loader/emulator-runs/run-ybnsb6ln/results.json \
+  --report build/orbis-loader/emulator-runs/run-emr1tlqp/results.json \
   --output build/client-import-inventory.json
 ```
 
@@ -21,20 +21,20 @@ cleanup and the guest's inventory count. It reports strong and optional weak
 imports separately. Controls with a removed registration and a mismatched
 client hash are both rejected. Generated output and client data remain local.
 
-The measured client has 568 strong imports and eight weak imports. The final
-probe records 699 distinct symbols across all providers; one strong import is
-not registered: powl. The six built-in libdl symbols are
-included. Exact hashes and optional weak imports are under binary128_fma.inventory
-in verification.json. Native sysinfo still returns ENOSYS; registration does
-not mean working system statistics. Text/locale boundaries are in
-runtime/TEXT_LOCALE.md.
+The measured client has 568 strong imports and eight weak imports. The current
+probe records 700 distinct symbols and **zero strong imports without registration**.
+The six built-in libdl symbols are included. Exact report paths, hashes and weak
+imports are in verification.json under client_constructor_bringup.inventory.
+Registration alone is not proof of execution; existing sysinfo/media/file-mapping
+paths can still be unsupported.
 
-This is a registration inventory, not proof of symbol versions, dependency
-scope, runtime dlsym requests or correct execution. Existing functions may still
-have unsupported paths; even an empty missing list would not demonstrate
-startup. Native loading still stops at powl before constructors/JNI_OnLoad.
-The host diagnostic separately stops at its expected absent libGLESv2 library.
-Neither successful diagnostic is a running Roblox client. MCP cannot attach
-before relocation, which is why this metadata is captured by the native probe.
+The real client's dlopen now returns after relocation and constructors, and the
+probe finds JNI_OnLoad. Explicit --client-jni-onload is a separate diagnostic:
+it enters JNI_OnLoad but stops at a missing NativeGLJavaInterface/class-loader
+HardAssert. No Android framework is registered by the probe and missing classes
+return null. See runtime/CLIENT_BOOTSTRAP.md for observed CPU/VM obstacles and
+limits. Host diagnostics still expect absent libGLESv2. Neither successful native
+loading nor symbol registration establishes gameplay or physical-console proof.
+MCP is unavailable until the native framework/control surface exists.
 
-The remaining work is grouped with dependencies in [IMPORT_PLAN.md](IMPORT_PLAN.md).
+The original import work is grouped with dependencies in [IMPORT_PLAN.md](IMPORT_PLAN.md).

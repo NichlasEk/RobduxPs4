@@ -11,10 +11,44 @@
 #include "egl_abi.h"
 #endif
 #include <cstdio>
+#include <jnivm.h>
+#include <exception>
 #include <cstring>
 #include <map>
 #include <set>
 #include <string>
+
+namespace {
+FILE* jni_report;
+JavaVM* owned_vm;
+const JNIInvokeInterface* owned_invocation;
+JNIInvokeInterface public_invocation;
+JavaVM public_vm;
+jint invoke_destroy(JavaVM*){return owned_invocation->DestroyJavaVM(owned_vm);}
+jint invoke_attach(JavaVM*,JNIEnv** env,void* args){return owned_invocation->AttachCurrentThread(owned_vm,env,args);}
+jint invoke_daemon(JavaVM*,JNIEnv** env,void* args){return owned_invocation->AttachCurrentThreadAsDaemon(owned_vm,env,args);}
+jint invoke_detach(JavaVM*){return owned_invocation->DetachCurrentThread(owned_vm);}
+jint invoke_getenv(JavaVM* supplied,void** env,jint version){
+    std::fprintf(jni_report,"JNI GetEnv version=0x%x public_vm=%d reserved_owner=%d\n",version,supplied==&public_vm,supplied&&supplied->functions&&supplied->functions->reserved0!=nullptr);
+    return owned_invocation->GetEnv(owned_vm,env,version);
+}
+JavaVM* invocation_vm(jnivm::VM* vm){
+    owned_vm=vm->GetJavaVM();owned_invocation=owned_vm->functions;
+    if(owned_invocation->reserved0!=vm)throw std::runtime_error("JNI owner missing before guest call");
+    // Same owner-preserving invocation boundary as native/jni_shim.cpp.
+    // Guest-created invocation-table copies need not preserve reserved fields.
+    public_invocation=*owned_invocation;public_invocation.DestroyJavaVM=invoke_destroy;
+    public_invocation.AttachCurrentThread=invoke_attach;public_invocation.AttachCurrentThreadAsDaemon=invoke_daemon;
+    public_invocation.DetachCurrentThread=invoke_detach;public_invocation.GetEnv=invoke_getenv;
+    public_vm.functions=&public_invocation;return &public_vm;
+}
+auto real_find_class=jnivm::VM::GetNativeInterfaceTemplate<true>().FindClass;
+jclass traced_find_class(JNIEnv* env,const char* name){
+    std::fprintf(jni_report,"BEGIN JNI FindClass %s\n",name?name:"<null>");
+    jclass value=real_find_class(env,name);
+    std::fprintf(jni_report,"END JNI FindClass %s: %s\n",name?name:"<null>",value?"found":"missing");return value;
+}
+}
 
 int main(int argc, char** argv) {
     FILE* out = stdout;
@@ -93,17 +127,41 @@ int main(int argc, char** argv) {
     std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media/codec providers registered; H264 byte buffers only\n");
     void* guest = linker::dlopen(path, 2);
     if (guest) {
-        // Reaching this changes the prerequisite: constructors may have run.
-        // Do not call JNI_OnLoad or treat a newly loadable client as verified.
-        std::fprintf(out, "FAIL unexpected client load; bootstrap is not implemented\n");
-        return 2;
+        void* entry=linker::dlsym(guest,"JNI_OnLoad");
+        if(!entry){std::fprintf(out,"FAIL client loaded without JNI_OnLoad: %s\n",linker::dlerror());return 1;}
+        std::fprintf(out,"PASS client relocation and constructors returned; JNI_OnLoad NOT called\n");
+#ifdef CORDIAL_ORBIS
+        FILE* flag=std::fopen("/app0/client-jni-onload","r");
+        if(flag){
+            std::fclose(flag);jni_report=out;
+            try {
+                // Process lifetime: client worker threads may retain the VM.
+                // ReturnNull=true prevents fabricated missing class objects.
+                auto* vm=new jnivm::VM(true,true);
+                vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;});
+                vm->initialize();
+                auto onload=reinterpret_cast<jint(*)(JavaVM*,void*)>(entry);
+                JavaVM* exposed=invocation_vm(vm);
+                JNIInvokeInterface copied=*exposed->functions;copied.reserved0=nullptr;
+                JavaVM copied_vm;copied_vm.functions=&copied;void* checked_env=nullptr;
+                if(copied_vm.GetEnv(&checked_env,JNI_VERSION_1_6)!=JNI_OK||checked_env!=vm->GetJNIEnv())throw std::runtime_error("JNI owner forwarding self-check failed");
+                std::fprintf(out,"PASS JNI invocation copy with cleared reserved owner delegates to owned VM\n");
+                std::fprintf(out,"BEGIN client JNI_OnLoad with base libjnivm; Android framework not registered\n");
+                const jint version=onload(exposed,nullptr);
+                std::fprintf(out,"END client JNI_OnLoad version=0x%x pending_exception=%d\n",version,vm->GetJNIEnv()->ExceptionCheck());
+                if((version!=JNI_VERSION_1_6&&version!=JNI_VERSION_1_4&&version!=JNI_VERSION_1_2)||vm->GetJNIEnv()->ExceptionCheck())return 1;
+                std::fprintf(out,"PASS client JNI_OnLoad returned; framework/gameplay unverified\n");
+            } catch(const std::exception& error){std::fprintf(out,"FAIL client JNI_OnLoad exception: %s\n",error.what());return 1;}
+            catch(...){std::fprintf(out,"FAIL client JNI_OnLoad unknown exception\n");return 1;}
+        }
+#endif
+        if(out!=stdout)std::fclose(out);return 0;
     }
     const char* error = linker::dlerror();
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"cannot locate symbol \"powl\"")) return 1;
-    if (cordial_egl_detach()) return 1;
+    return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;
 #endif

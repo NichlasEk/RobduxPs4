@@ -1,4 +1,3 @@
-
 /*============================================================================
 
 This C source file is part of the SoftFloat IEEE Floating-Point Arithmetic
@@ -62,4 +61,3 @@ struct exp32_sig128
     return z;
 
 }
-

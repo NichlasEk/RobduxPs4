@@ -164,9 +164,19 @@ foreach(name strtorQ strtodg misc gethex hexnan sum gmisc smisc ulp hd_init)
 endforeach()
 add_library(cordial_binary128_parse STATIC ${_gdtoa_sources} ../runtime/binary128_parse.cpp)
 target_compile_options(cordial_binary128_parse PRIVATE -fno-strict-aliasing -fno-fast-math)
-add_library(cordial_binary128_fma STATIC ../third_party/softfloat/f128_mulAdd.c ../third_party/softfloat/s_add256M.c ../third_party/softfloat/s_mulAddF128.c ../third_party/softfloat/s_normSubnormalF128Sig.c ../third_party/softfloat/s_propagateNaNF128UI.c ../third_party/softfloat/s_roundPackToF128.c ../third_party/softfloat/s_shiftRightJam128.c ../third_party/softfloat/s_shiftRightJam128Extra.c ../third_party/softfloat/s_shiftRightJam256M.c ../third_party/softfloat/s_sub256M.c ../third_party/softfloat/softfloat_raiseFlags.c ../third_party/softfloat/softfloat_state.c ../runtime/binary128_fma.cpp)
+add_library(cordial_powl_object OBJECT ../third_party/bionic/powl/e_powl.c)
+target_compile_options(cordial_powl_object PRIVATE -mlong-double-128 -O2 -fno-builtin -fno-fast-math -fno-strict-aliasing)
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+find_program(CORDIAL_OBJCOPY NAMES llvm-objcopy objcopy REQUIRED)
+set(_powl_object "${CMAKE_CURRENT_BINARY_DIR}/cordial_powl.o")
+add_custom_command(OUTPUT "${_powl_object}"
+  COMMAND "${CORDIAL_OBJCOPY}" "--redefine-syms=${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/powl/rename-symbols.txt" $<TARGET_OBJECTS:cordial_powl_object> "${_powl_object}"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check-pow-object.py" "${_powl_object}" "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/powl/rename-symbols.txt"
+  DEPENDS ../tools/check-pow-object.py cordial_powl_object $<TARGET_OBJECTS:cordial_powl_object> ../third_party/bionic/powl/rename-symbols.txt VERBATIM)
+set_source_files_properties("${_powl_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+add_library(cordial_binary128_fma STATIC "${_powl_object}" ../third_party/softfloat/f128_add.c ../third_party/softfloat/f128_div.c ../third_party/softfloat/f128_eq.c ../third_party/softfloat/f128_lt_quiet.c ../third_party/softfloat/f128_mul.c ../third_party/softfloat/f128_mulAdd.c ../third_party/softfloat/f128_roundToInt.c ../third_party/softfloat/f128_sqrt.c ../third_party/softfloat/f128_sub.c ../third_party/softfloat/f128_to_i32_r_minMag.c ../third_party/softfloat/i32_to_f128.c ../third_party/softfloat/s_add256M.c ../third_party/softfloat/s_addMagsF128.c ../third_party/softfloat/s_approxRecipSqrt32_1.c ../third_party/softfloat/s_approxRecipSqrt_1Ks.c ../third_party/softfloat/s_mulAddF128.c ../third_party/softfloat/s_normRoundPackToF128.c ../third_party/softfloat/s_normSubnormalF128Sig.c ../third_party/softfloat/s_propagateNaNF128UI.c ../third_party/softfloat/s_roundPackToF128.c ../third_party/softfloat/s_shiftRightJam128.c ../third_party/softfloat/s_shiftRightJam128Extra.c ../third_party/softfloat/s_shiftRightJam256M.c ../third_party/softfloat/s_sub256M.c ../third_party/softfloat/s_subMagsF128.c ../third_party/softfloat/softfloat_raiseFlags.c ../third_party/softfloat/softfloat_state.c ../runtime/binary128_fma.cpp ../runtime/binary128_power.cpp)
 target_include_directories(cordial_binary128_fma PRIVATE ../third_party/softfloat)
-target_compile_definitions(cordial_binary128_fma PRIVATE SOFTFLOAT_FAST_INT64 INLINE_LEVEL=5 SOFTFLOAT_ROUND_ODD)
+target_compile_definitions(cordial_binary128_fma PRIVATE SOFTFLOAT_FAST_INT64 INLINE_LEVEL=5 SOFTFLOAT_ROUND_ODD SOFTFLOAT_FAST_DIV32TO16 SOFTFLOAT_FAST_DIV64TO32)
 target_compile_options(cordial_binary128_fma PRIVATE -O2 -fno-strict-aliasing -fno-fast-math)
 add_library(cordial_guest_mutex STATIC ../runtime/unicode.cpp ../runtime/utf8.cpp ../third_party/bionic/utf8/wchar.cpp ../third_party/bionic/utf8/mbrtoc32.cpp ../third_party/bionic/utf8/c32rtomb.cpp ../runtime/heap.cpp ../third_party/dlmalloc/malloc.c ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/locale.cpp ../runtime/hostname.cpp ../runtime/uname.cpp ../runtime/properties.cpp ../runtime/numbers.cpp ../runtime/ctype.cpp ../runtime/clocks.cpp ../runtime/scheduler.cpp ../runtime/semaphores.cpp ../runtime/resolver.cpp ../runtime/addrinfo.cpp ../runtime/sockets.cpp ../runtime/messages.cpp ../runtime/ioctl.cpp ../runtime/poll.cpp ../runtime/wide_memory.cpp ../runtime/process_control.cpp ../runtime/random.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/directories.cpp ../runtime/auxiliary.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_binary128_parse cordial_binary128_fma)
@@ -226,7 +236,7 @@ endif()
 # Optional real-client diagnostic. No proprietary input is built or staged by default.
 add_executable(client_probe client_probe.cpp)
 target_compile_definitions(client_probe PRIVATE _GNU_SOURCE)
-target_link_libraries(client_probe PRIVATE linker cordial_guest_mutex)
+target_link_libraries(client_probe PRIVATE linker cordial_guest_mutex jnivm)
 if(CORDIAL_ORBIS)
   target_include_directories(client_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
   target_link_libraries(client_probe PRIVATE c++ c++abi m)
@@ -563,6 +573,7 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_descriptors_gu
   DEPENDS ../runtime/descriptors_guest.c VERBATIM)
 add_custom_target(descriptors_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_descriptors_guest.so")
 add_executable(descriptors_probe ../runtime/descriptors_probe.cpp)
+target_link_options(descriptors_probe PRIVATE -Wl,--wrap=sysconf)
 target_compile_definitions(descriptors_probe PRIVATE _GNU_SOURCE)
 add_dependencies(descriptors_probe descriptors_guest)
 target_link_libraries(descriptors_probe PRIVATE linker cordial_guest_mutex cordial_stdio)
@@ -828,7 +839,7 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libm.so"
     -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so"
-  DEPENDS ../runtime/numbers_guest.c ../runtime/quad_parse_vectors.inc ../runtime/quad_fma_vectors.inc VERBATIM)
+  DEPENDS ../runtime/numbers_guest.c ../runtime/quad_parse_vectors.inc ../runtime/quad_fma_vectors.inc ../runtime/quad_pow_vectors.inc VERBATIM)
 add_custom_target(numbers_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so")
 add_executable(numbers_probe ../runtime/numbers_probe.cpp)
 target_link_options(numbers_probe PRIVATE -Wl,--wrap=malloc)

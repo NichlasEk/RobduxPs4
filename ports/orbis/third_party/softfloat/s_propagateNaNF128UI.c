@@ -1,4 +1,3 @@
-
 /*============================================================================
 
 This C source file is part of the SoftFloat IEEE Floating-Point Arithmetic
@@ -78,4 +77,3 @@ struct uint128
     return uiZ;
 
 }
-

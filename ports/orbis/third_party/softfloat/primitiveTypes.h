@@ -1,4 +1,3 @@
-
 /*============================================================================
 
 This C header file is part of the SoftFloat IEEE Floating-Point Arithmetic
@@ -82,4 +81,3 @@ struct uint128_extra { struct uint128 v; uint64_t extra; };
 #endif
 
 #endif
-

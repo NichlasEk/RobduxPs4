@@ -1,5 +1,6 @@
 #pragma once
 extern "C" {
+__float128 cordial_guest_powl(__float128,__float128);
 __float128 cordial_guest_fmal(__float128,__float128,__float128);
 long cordial_guest_lround(double);
 long cordial_guest_lroundf(float);

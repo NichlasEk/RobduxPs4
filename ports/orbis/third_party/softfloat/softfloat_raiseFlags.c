@@ -1,4 +1,3 @@
-
 /*============================================================================
 
 This C source file is part of the SoftFloat IEEE Floating-Point Arithmetic
@@ -49,4 +48,3 @@ void softfloat_raiseFlags( uint_fast8_t flags )
     softfloat_exceptionFlags |= flags;
 
 }
-

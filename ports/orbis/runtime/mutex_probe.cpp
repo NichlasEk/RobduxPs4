@@ -411,8 +411,8 @@ int main(int argc, char** argv) {
     std::fprintf(out,"PASS integer rounding four exports/ties/signs/64-bit limits/four rounding modes/invalid exceptions/errno\n");
     (void)linker::dlerror();
     void* libm = linker::dlopen("libm.so", 2);
-    if (!libm || linker::dlsym(libm, "powl") || !linker::dlerror()) {
-        std::fprintf(out, "FAIL unsupported long double symbol accepted\n"); return 1;
+    if (!libm || linker::dlsym(libm, "sqrtl") || !linker::dlerror()) {
+        std::fprintf(out, "FAIL unsupported native long double forwarding accepted: sqrtl\n"); return 1;
     }
     linker::dlclose(libm);
     std::fprintf(out, "PASS shared math provider/rounding/split values/signed zero/NaN/infinity\n");

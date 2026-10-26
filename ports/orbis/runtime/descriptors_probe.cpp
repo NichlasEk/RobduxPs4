@@ -15,6 +15,17 @@
 #include <cstdint>
 #include <time.h>
 #include <filesystem>
+static int cpu_mode,cpu_calls;
+extern "C" long __real_sysconf(int);
+extern "C" long __wrap_sysconf(int name){
+    if(!cpu_mode)return __real_sysconf(name);
+    ++cpu_calls;
+    if(cpu_mode==1){errno=0;return 0;}
+    if(cpu_mode==2){errno=ENOSYS;return -1;}
+    errno=EACCES;return name==_SC_NPROCESSORS_CONF?7:name==_SC_NPROCESSORS_ONLN?5:-1;
+}
+static int cpu_control(int mode){int calls=cpu_calls;cpu_calls=0;cpu_mode=mode;return mode?0:calls;}
+static long cpu_count(int online){int saved=errno;long value=::sysconf(online?_SC_NPROCESSORS_ONLN:_SC_NPROCESSORS_CONF);errno=saved;return value;}
 static int vector_fd=-1,vector_mode=0,vector_calls=0;
 #ifdef CORDIAL_ORBIS
 extern "C" int* vector_probe_errno() __asm__("__error");
@@ -116,6 +127,8 @@ int main(int argc,char** argv) {
         symbols["madvise"]=reinterpret_cast<void*>(&writable_advice);
     }
 #endif
+    symbols["cordial_probe_cpu_mode"]=reinterpret_cast<void*>(&cpu_control);
+    symbols["cordial_probe_cpu_count"]=reinterpret_cast<void*>(&cpu_count);
     symbols["cordial_probe_pipe_error"]=reinterpret_cast<void*>(&pipe_control);
     symbols["cordial_probe_vector_mode"]=reinterpret_cast<void*>(&vector_control);
     symbols["cordial_probe_lock_check"]=reinterpret_cast<void*>(&lock_check);
@@ -222,9 +235,10 @@ int main(int argc,char** argv) {
     }
     if(!result){
         auto pages=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_page_size_test"));
+        std::fprintf(out,"INFO native sysconf CPU counts configured=%ld online=%ld\n",cpu_count(0),cpu_count(1));
         errno=1234;result=pages?pages():-6;
         if(errno!=1234)result=-2;
-        if(!result)std::fprintf(out,"PASS Android getpagesize/sysconf aliases report 16384; unsupported selectors EINVAL\n");
+        if(!result)std::fprintf(out,"PASS Android page-size aliases and native CPU selector mapping/errors/errno isolation\n");
     }
     if(!result){
         auto mapping=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_mapping_test"));

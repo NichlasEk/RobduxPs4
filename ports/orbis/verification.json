@@ -3,7 +3,7 @@
   "base_commit": "cf8aa92fe0055e652ff0aa8dc01d146979d20d6b",
   "working_tree": "Orbis bring-up milestone; see Git history",
   "physical_ps4_tested": false,
-  "roblox_client_loaded": false,
+  "roblox_client_loaded": true,
   "cargo_tests": {
     "passed": 1885,
     "failed": 0,
@@ -1003,13 +1003,16 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-ybnsb6ln/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
-    "constructors_executed": false,
-    "jni_onload_called": false,
+    "constructors_executed": true,
+    "jni_onload_called": true,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-2i97rat0/results.json",
-    "expected_missing_symbol": "powl"
+    "previous_report": "build/orbis-loader/emulator-runs/run-ybnsb6ln/results.json",
+    "expected_missing_symbol": null,
+    "constructors_completed": true,
+    "jni_onload_returned": false,
+    "jni_report": "build/orbis-loader/emulator-runs/run-pg11n9rr/results.json"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1316,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-ybnsb6ln/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1321,7 +1324,7 @@
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
     "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
     "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-jeitxjcw/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-0frnr6z2/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
@@ -1344,7 +1347,7 @@
     "looper_backend_probe": "build/orbis-loader/emulator-runs/run-d_gknkhm/results.json",
     "looper_probe": "build/orbis-loader/emulator-runs/run-2928fnco/results.json",
     "window_probe": "build/orbis-loader/emulator-runs/run-faolbdi_/results.json",
-    "numbers_probe": "build/orbis-loader/emulator-runs/run-w6l5yuqj/results.json",
+    "numbers_probe": "build/orbis-loader/emulator-runs/run-bn5c9_sm/results.json",
     "clocks_probe": "build/orbis-loader/emulator-runs/run-stl6wpn8/results.json",
     "error_strings_probe": "build/orbis-loader/emulator-runs/run-5uqa01_8/results.json",
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
@@ -1359,7 +1362,7 @@
     "auxiliary_probe": "build/orbis-loader/emulator-runs/run-1cw0y0nj/results.json",
     "scan_probe": "build/orbis-loader/emulator-runs/run-r_rmvgy3/results.json",
     "stdio_probe": "build/orbis-loader/emulator-runs/run-av_smmui/results.json",
-    "descriptors_probe": "build/orbis-loader/emulator-runs/run-q7wwbyle/results.json",
+    "descriptors_probe": "build/orbis-loader/emulator-runs/run-k0tm0hdv/results.json",
     "format_probe": "build/orbis-loader/emulator-runs/run-0n8pq4c_/results.json",
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
     "directories_probe": "build/orbis-loader/emulator-runs/run-vl1me57o/results.json",
@@ -5844,7 +5847,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "Binary128 fused multiply-add with Berkeley SoftFloat",
+  "current_increment": "Complete static imports, return from constructors and enter JNI_OnLoad",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -11733,6 +11736,146 @@
       "SSE exception flags tested; hardware trapping not established; x87 untouched",
       "Upstream state serialised by a native mutex",
       "powl remains unregistered"
+    ]
+  },
+  "roblox_gameplay_verified": false,
+  "client_constructor_bringup": {
+    "reports": {
+      "numbers": "build/orbis-loader/emulator-runs/run-bn5c9_sm/results.json",
+      "cpu_configuration": "build/orbis-loader/emulator-runs/run-k0tm0hdv/results.json",
+      "mutex": "build/orbis-loader/emulator-runs/run-0frnr6z2/results.json",
+      "load_only": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
+      "jni_onload": "build/orbis-loader/emulator-runs/run-pg11n9rr/results.json"
+    },
+    "inventory": {
+      "library_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
+      "report": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
+      "probe_eboot_sha256": "18ffaef8d2a313750222c597929643e91167bba9500ca0a7745b029c64989ac5",
+      "provider_inventory_sha256": "f2c14ce7579b9f10c86b54cf7862b7143d2432a445c8e7e93e0d257b222030de",
+      "registered_symbols": 700,
+      "strong_imports": 568,
+      "weak_imports": 8,
+      "strong_without_registration_count": 0,
+      "strong_without_registration": [],
+      "weak_without_registration": [
+        "ZSTD_trace_compress_begin",
+        "ZSTD_trace_compress_end",
+        "ZSTD_trace_decompress_begin",
+        "ZSTD_trace_decompress_end",
+        "__cxa_thread_atexit_impl",
+        "__gcov_dump",
+        "__gcov_flush",
+        "getentropy"
+      ],
+      "limits": "Registration inventory only: not symbol-version/dependency resolution, execution, dynamic lookups, constructors, JNI or gameplay proof. Linker builtins can be absent from this list."
+    },
+    "host_tests": {
+      "passed": 69,
+      "failed": 0,
+      "log": "build/bringup-final2-host-test.log"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/numbers_probe.elf": {
+        "sha256": "2b144371954c7b86de4c5c527b407fb7d1a599d482cfbeb007ba1e8030610865",
+        "bytes": 4174640
+      },
+      "build/orbis-loader/linker/numbers_probe/eboot.bin": {
+        "sha256": "4ecf5f0adad2860502b45f6c0730a8ff565d54f3ad32a228883b9b882e7595b1",
+        "bytes": 2606800
+      },
+      "build/orbis-loader/linker/client_probe.elf": {
+        "sha256": "b37a2bdb8cee636a5472152abb269d2ab9edac4b37cdd7852003e3b4d2d1a74a",
+        "bytes": 85188968
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "18ffaef8d2a313750222c597929643e91167bba9500ca0a7745b029c64989ac5",
+        "bytes": 35538144
+      },
+      "build/orbis-loader/linker/descriptors_probe.elf": {
+        "sha256": "e06567f6c356d2486ac5e1fa647f9bbe2c53c56956ee2da18247e19bd214846f",
+        "bytes": 4531088
+      },
+      "build/orbis-loader/linker/descriptors_probe/eboot.bin": {
+        "sha256": "12a1bf8f9e0ac4678fa1d09c44d8a1aca752f238725813d6c6c4bc56b2e5752b",
+        "bytes": 2807216
+      },
+      "build/orbis-loader/linker/mutex_probe.elf": {
+        "sha256": "9f9988a0ad362a70f98d166e8f334ec22f7d0fd6f797955adf73cfaab56e1c4f",
+        "bytes": 4206968
+      },
+      "build/orbis-loader/linker/mutex_probe/eboot.bin": {
+        "sha256": "06223750277a91ed18df265405416e48dbdfde3277bbec9b55a5957eeced2927",
+        "bytes": 2623536
+      },
+      "build/orbis-loader/linker/cordial_powl.o": {
+        "sha256": "b1affad2f2092e9e8d0ac27b856737d8462ff7d3d394677ca8203c32cbc3069e",
+        "bytes": 11944
+      },
+      "ports/orbis/runtime/quad_pow_vectors.inc": {
+        "sha256": "f8bbeab3e7733e14eb98f746a11e568a113314a97140042c6f808c47083e72ee",
+        "bytes": 71316
+      }
+    },
+    "power_oracle": {
+      "implementation": "GNU libquadmath GCC 16.2.1",
+      "vectors": 512,
+      "finite_ulp_bound": 4,
+      "native_max_observed_ulp": 1,
+      "infinity_classification": "exact"
+    },
+    "power_control": {
+      "report": "build/orbis-loader/emulator-runs/run-0vvoba7p/results.json",
+      "mutation": "return base instead of power",
+      "diagnostic": "FAIL binary128 power fixture=261"
+    },
+    "prior_failures": {
+      "all_imports_cpu_enumeration": "build/orbis-loader/emulator-runs/run-91zcg_u2/results.json",
+      "unsupported_cpu_selector_trace": "build/orbis-loader/emulator-runs/run-bp5vnnbi/results.json",
+      "direct_vm_owner_lost": "build/orbis-loader/emulator-runs/run-crv04syu/results.json"
+    },
+    "cpu_configuration": {
+      "ndk_selectors": [
+        "0x60",
+        "0x61"
+      ],
+      "native_sdk_reported_configured": 1,
+      "native_sdk_reported_online": 1,
+      "controls": [
+        "zero -> EIO",
+        "negative ENOSYS -> Android ENOSYS",
+        "distinct native selector values 7/5 and errno preservation"
+      ],
+      "limitation": "shadPS4 cpuset_getaffinity is still a returning-zero stub; counts are SDK fallback, not verified CPU topology"
+    },
+    "jni": {
+      "load_completed": true,
+      "entry_called": true,
+      "entry_returned": false,
+      "owner_copy_self_check_passed": true,
+      "missing_classes_observed": [
+        "Invalid",
+        "com/roblox/audio/AppRtcDeviceWrapper",
+        "com/roblox/engine/jni/NativeGLJavaInterface",
+        "com/roblox/engine/jni/locale/NativeLocaleJavaInterface",
+        "com/roblox/engine/jni/reporter/SessionReporterJavaInterface",
+        "com/roblox/engine/jni/user/NativeUserJavaInterface",
+        "com/roblox/engine/jni/video/MediaCodecInfoUtils",
+        "com/roblox/universalapp/logging/LoggingProtocol",
+        "com/snapchat/djinni/NativeObjectManager",
+        "java/lang/ClassLoader",
+        "org/fmod/AudioDevice"
+      ],
+      "blocker": "HardAssert: NativeGLJavaInterface is missing and cannot provide a Java class loader",
+      "framework_registered": false,
+      "fake_missing_classes_enabled": false
+    },
+    "limits": [
+      "No completed JNI_OnLoad, Activity, login, frame, audio or gameplay",
+      "No physical PS4 execution",
+      "Power accuracy sampled, not exhaustive/correct-rounding proof",
+      "SSE exception flags tested; x87 untouched; hardware traps unverified",
+      "Large flexible-memory attempts still fail before smaller allocations",
+      "Native CPU topology/cpuset remains unverified"
     ]
   }
 }

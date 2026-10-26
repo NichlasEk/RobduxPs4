@@ -2,8 +2,8 @@
 
 ## Current state
 
-Native Orbis port started in `ports/orbis/`. This is **not yet a Roblox client or
-an installable game PKG**. The port has multiple standalone PS4 probes,
+Native Orbis bring-up lives in `ports/orbis/`. The real client ELF now loads in
+shadPS4, but this is **not a playable Roblox app or an installable game PKG**. The port has multiple standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.
@@ -13,7 +13,56 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Binary128 fused multiply-add (current increment)
+## All static imports resolved; constructors return; JNI framework blocked (current increment)
+
+**Zero strong imports remain unregistered** (700 provider symbols, 568 strong
+imports in the private client). Binary128 powl uses the original Bionic/FreeBSD
+algorithm with isolated SoftFloat helpers; 512 independent power references
+show max 1 ULP in shadPS4 (fixture bound 4 ULP). A return-base control fails.
+Numbers probes retain the prior parser/fused-math tests and controls.
+The old mutex test rejected powl by name; it now retains the unsupported-native
+forwarding guard using sqrtl, which is still not exported.
+
+Client dlopen initially hung while enumerating CPU frequency paths beyond CPU
+550000. A diagnostic confirms sysconf selector 0x60. Android CPU selectors now
+map to native sysconf selectors, with explicit zero/failure errors and errno
+isolation. Independent NDK selector/error controls pass. The SDK reports 1/1
+in shadPS4; its cpuset_getaffinity backend is an emulator stub, so these are
+conservative SDK fallback counts, not verified physical/emulated CPU topology.
+No fake procfs frequency data or hardcoded adapter CPU count was added.
+
+**Actual client relocation and constructors now return.** The ordinary
+client_probe checks that JNI_OnLoad exists but does not invoke it. The explicit
+--client-jni-onload mode creates libjnivm with ReturnNull=true. Direct invocation
+first exposed a lost VM reserved owner on real worker threads. The existing
+upstream owner-preserving invocation pattern and a cleared-owner self-check
+now advance to real FindClass calls. The client clears the public invocation
+table's reserved owner; private delegation retains the real VM identity.
+
+**JNI_OnLoad has been called but has not returned successfully.** The client
+reports a HardAssert because com/roblox/engine/jni/NativeGLJavaInterface is absent
+and cannot supply a Java class loader. Several locale/user/logging/audio/video
+classes are also requested and missing. No empty success classes are fabricated.
+See runtime/CLIENT_BOOTSTRAP.md, third_party/bionic/powl/README.md and the current
+verification ledger for exact evidence and limits. All 69 host tests pass;
+load-only native PASS and JNI native FAIL are deliberately separate gates.
+
+Next port the actual class-loader and Android framework implementations from
+native/android_classes.cpp, native/init_params.cpp and native/game_activity.cpp,
+reusing existing Orbis graphics/window/media adapters where applicable. Audit
+the Java invocation callbacks as a reusable component rather than equating this
+diagnostic with complete JNI support. Memory logs still show failed 1 GiB flexible
+mappings followed by smaller allocations; CPU affinity emulation and physical
+PS4 remain unverified. No window, login, frame, audio or gameplay is established.
+
+Commands (private client stays ignored):
+
+```sh
+python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe client_probe --client-library build/roblox-input/libroblox.so
+python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe client_probe --client-library build/roblox-input/libroblox.so --client-jni-onload
+```
+
+## Binary128 fused multiply-add (previous increment)
 
 fmal now uses Berkeley SoftFloat 3e's real binary128 fused operation. NDK tests
 pass in shadPS4, including fused cancellation, signed zeros, invalid input,

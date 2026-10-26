@@ -2,9 +2,9 @@
 
 Source: https://www.jhauser.us/arithmetic/SoftFloat-3e.zip
 Archive SHA-256: 21130ce885d35c1fe73fc1e1bf2244178167e05c6747cad5f450cc991714c746
-Retrieved 2026-10-26. COPYING.txt contains the upstream BSD licence. Original
-files, including CRLF line endings, are retained; source-hashes.json identifies
-all copied files. Only the f128_mulAdd dependency closure is compiled, with the
+Retrieved 2026-10-26. COPYING.txt contains the upstream BSD licence. Original source algorithms are retained; line endings/trailing whitespace are
+normalised. source-hashes.json identifies upstream bytes. The required binary128
+arithmetic dependency closure is compiled, with the
 upstream 8086-SSE NaN specialisation and Linux-x86_64-GCC platform header.
 No Linux binary, system call or host floating-point runtime is linked into Orbis.
 

@@ -38,6 +38,10 @@ int main(int argc,char** argv){
     auto fma=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_binary128_fma_test"));errno=1234;result=fma?fma():-1;
     if(result||errno!=1234){std::fprintf(output,"FAIL binary128 fused arithmetic fixture=%d\n",result);return 1;}
     std::fprintf(output,"PASS Android binary128 fused arithmetic/512 independent vectors/flags/four worker rounding modes\n");
+    auto pow=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_binary128_pow_test"));errno=1234;result=pow?pow():-1;
+    if(result||errno!=1234){std::fprintf(output,"FAIL binary128 power fixture=%d\n",result);return 1;}
+    auto max_ulp=reinterpret_cast<unsigned long long(*)()>(linker::dlsym(guest,"cordial_pow_max_ulp"));
+    std::fprintf(output,"PASS binary128 power reference vectors max_ulp=%llu\n",max_ulp?max_ulp():~0ULL);
     if(linker::dlclose(guest))return 1;
     std::fprintf(output,"PASS guest heap/mallinfo live accounting/calloc/realloc failure/foreign ownership/four workers\n");
     std::fprintf(output,"PASS Android ldiv signed 64-bit quotient/remainder ABI\n");

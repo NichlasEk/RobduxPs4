@@ -1,4 +1,3 @@
-
 /*============================================================================
 
 This C source file is part of the SoftFloat IEEE Floating-Point Arithmetic
@@ -106,7 +105,7 @@ float128_t
         } else if (
                (0x7FFD < exp)
             || ((exp == 0x7FFD)
-                    && softfloat_eq128( 
+                    && softfloat_eq128(
                            sig64,
                            sig0,
                            UINT64_C( 0x0001FFFFFFFFFFFF ),
@@ -168,4 +167,3 @@ float128_t
     return uZ.f;
 
 }
-

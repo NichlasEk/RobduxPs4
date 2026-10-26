@@ -241,3 +241,39 @@ int cordial_binary128_fma_test(void){
     for(unsigned i=0;i<4;++i){void* result;CHECK(!pthread_join(workers[i],&result)&&!result);}
     __asm__ volatile("ldmxcsr %0"::"m"(original));__asm__ volatile("fldcw %0"::"m"(cw));return 0;
 }
+
+extern long double imported_powl(long double,long double) __asm__("powl");
+#include "quad_pow_vectors.inc"
+static uint64_t pow_max_ulp;
+unsigned long long cordial_pow_max_ulp(void){return pow_max_ulp;}
+static int pow_bits(const uint64_t* words,uint64_t low,uint64_t high){
+    long double a,b;memcpy(&a,words,16);memcpy(&b,words+2,16);long double value=imported_powl(a,b);uint64_t raw[2];memcpy(raw,&value,16);
+    return raw[0]==low&&raw[1]==high;
+}
+static void* pow_worker(void* argument){
+    quad_mode((uintptr_t)argument);const uint64_t cube[]={0,0x4000000000000000ULL,0,0x4000800000000000ULL};
+    const uint64_t fusion[]={1,0x3fff000000000000ULL,0xfffffffffffffffeULL,0x3ffeffffffffffffULL,0,0xbfff000000000000ULL};
+    for(int i=0;i<128;++i){errno=77;if(!pow_bits(cube,0,0x4002000000000000ULL)||!fma_bits(fusion,0,0xbf1f000000000000ULL)||errno!=77)return (void*)1;}return 0;
+}
+int cordial_binary128_pow_test(void){
+    unsigned original=quad_mxcsr();unsigned short cw;__asm__ volatile("fnstcw %0":"=m"(cw));quad_mode(0);pow_max_ulp=0;
+    const uint64_t cube[]={0,0x4000000000000000ULL,0,0x4000800000000000ULL};
+    CHECK(pow_bits(cube,0,0x4002000000000000ULL));
+    const uint64_t negcube[]={0,0xc000000000000000ULL,0,0x4000800000000000ULL};CHECK(pow_bits(negcube,0,0xc002000000000000ULL));
+    const uint64_t zero[]={0,0x8000000000000000ULL,0,0xc000800000000000ULL};quad_mode(0);CHECK(pow_bits(zero,0,0xffff000000000000ULL)&&(quad_mxcsr()&4));
+    const uint64_t root[]={0,0x4001000000000000ULL,0,0x3ffe000000000000ULL};CHECK(pow_bits(root,0,0x4000000000000000ULL));
+    const uint64_t bad[]={0,0xbfff000000000000ULL,0,0x3ffe000000000000ULL};long double x,y;memcpy(&x,bad,16);memcpy(&y,bad+2,16);quad_mode(0);long double z=imported_powl(x,y);uint64_t bits[2];memcpy(bits,&z,16);CHECK((bits[1]&0x7fff800000000000ULL)==0x7fff800000000000ULL&&(quad_mxcsr()&1));
+    for(unsigned i=0;i<sizeof(pow_vectors)/sizeof(*pow_vectors);++i){
+        const struct PowVector* v=&pow_vectors[i];quad_mode(v->mode);unsigned preset=quad_mxcsr()|0x8041u;__asm__ volatile("ldmxcsr %0"::"m"(preset));
+        memcpy(&x,v->words,16);memcpy(&y,v->words+2,16);errno=77;z=imported_powl(x,y);uint64_t raw[2];memcpy(raw,&z,16);
+        unsigned __int128 actual=((unsigned __int128)raw[1]<<64)|raw[0],expected=((unsigned __int128)v->words[5]<<64)|v->words[4];
+        unsigned __int128 delta=actual>expected?actual-expected:expected-actual;
+        if((v->words[5]&0x7fff000000000000ULL)==0x7fff000000000000ULL&&delta)return 6000+i;
+        if(delta>4)return 4000+i;if(delta>pow_max_ulp)pow_max_ulp=(uint64_t)delta;
+        CHECK(errno==77&&(quad_mxcsr()&~63u)==(preset&~63u)&&(quad_mxcsr()&1));
+    }
+    quad_mode(0);x=imported_strtold_l("2",0,0);y=imported_strtold_l("-16494",0,0);z=imported_powl(x,y);memcpy(bits,&z,16);CHECK(bits[0]==1&&bits[1]==0);
+    pthread_t workers[4];for(unsigned i=0;i<4;++i)CHECK(!pthread_create(&workers[i],0,pow_worker,(void*)(uintptr_t)i));
+    for(unsigned i=0;i<4;++i){void* result;CHECK(!pthread_join(workers[i],&result)&&!result);}
+    __asm__ volatile("ldmxcsr %0"::"m"(original));__asm__ volatile("fldcw %0"::"m"(cw));return 0;
+}

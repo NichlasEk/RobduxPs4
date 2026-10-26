@@ -213,6 +213,8 @@ int cordial_identity_test(uint32_t real,uint32_t effective,int32_t process,int32
     return 0;
 }
 
+extern int cordial_probe_cpu_mode(int) __attribute__((weak));
+extern long cordial_probe_cpu_count(int) __attribute__((weak));
 int cordial_page_size_test(void) {
     // Independent NDK declarations/selectors, not the adapter's constants.
     errno=77;
@@ -220,7 +222,14 @@ int cordial_page_size_test(void) {
     CHECK(sysconf(_SC_PAGESIZE)==16384 && errno==77);
     CHECK(sysconf(_SC_PAGE_SIZE)==16384 && errno==77);
     errno=0;CHECK(sysconf(-1)==-1 && errno==EINVAL);
-    errno=0;CHECK(sysconf(_SC_NPROCESSORS_ONLN)==-1 && errno==EINVAL);
+    CHECK(cordial_probe_cpu_count);long configured=cordial_probe_cpu_count(0),online=cordial_probe_cpu_count(1);
+    CHECK(configured>0&&online>0);errno=77;
+    CHECK(sysconf(_SC_NPROCESSORS_CONF)==configured&&errno==77);
+    CHECK(sysconf(_SC_NPROCESSORS_ONLN)==online&&errno==77);
+    CHECK(cordial_probe_cpu_mode&&!cordial_probe_cpu_mode(1));errno=77;
+    CHECK(sysconf(_SC_NPROCESSORS_CONF)==-1&&errno==EIO);CHECK(cordial_probe_cpu_mode(0)==1);
+    CHECK(!cordial_probe_cpu_mode(2));errno=77;CHECK(sysconf(_SC_NPROCESSORS_ONLN)==-1&&errno==ENOSYS);CHECK(cordial_probe_cpu_mode(0)==1);
+    CHECK(!cordial_probe_cpu_mode(3));errno=77;CHECK(sysconf(_SC_NPROCESSORS_CONF)==7&&sysconf(_SC_NPROCESSORS_ONLN)==5&&errno==77);CHECK(cordial_probe_cpu_mode(0)==2);
     errno=77;CHECK(getpagesize()==sysconf(_SC_PAGESIZE) && errno==77);
     return 0;
 }

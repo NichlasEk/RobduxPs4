@@ -1,4 +1,3 @@
-
 /*============================================================================
 
 This C source file is part of the SoftFloat IEEE Floating-Point Arithmetic
@@ -60,4 +59,3 @@ float128_t f128_mulAdd( float128_t a, float128_t b, float128_t c )
     return softfloat_mulAddF128( uiA64, uiA0, uiB64, uiB0, uiC64, uiC0, 0 );
 
 }
-

@@ -88,6 +88,7 @@ def main():
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
     parser.add_argument("--client-library", type=Path,
                         help="local client ELF, only with explicit --probe client_probe")
+    parser.add_argument("--client-jni-onload", action="store_true", help="explicit bounded JNI_OnLoad diagnostic; no Android framework or gameplay claim")
     parser.add_argument("--client-apk", type=Path, help="local APK, only with explicit --probe asset_audit")
     parser.add_argument("--gl-guest", type=Path, help="own GLES guest override for explicit gl_probe controls")
     parser.add_argument("--stack-corrupt", action="store_true", help="negative stack_probe run; never counted as normal PASS")
@@ -127,6 +128,8 @@ def main():
         parser.error("--stack-corrupt requires --probe stack_probe")
     if (args.probe == "client_probe") != bool(args.client_library):
         parser.error("client_probe requires --client-library; client inputs are never staged by default")
+    if args.client_jni_onload and args.probe != "client_probe":
+        parser.error("--client-jni-onload requires --probe client_probe")
     if (args.probe == "asset_audit") != bool(args.client_apk):
         parser.error("asset_audit requires --client-apk; APK inputs are never staged by default")
     if args.gl_guest and args.probe != "gl_probe":
@@ -160,7 +163,7 @@ def main():
                   "PASS media format types/copies/replacement/output canaries; codecs unavailable"))
     if args.probe == "client_probe":
         cases = [("client_probe", build / "linker/client_probe/eboot.bin", "cordial-client-probe.log",
-                  "PASS client missing platform prerequisite reported; client NOT started")]
+                  "PASS client JNI_OnLoad returned; framework/gameplay unverified" if args.client_jni_onload else "PASS client relocation and constructors returned; JNI_OnLoad NOT called")]
     if args.probe == "asset_audit":
         cases = [("asset_audit", build / "linker/asset_audit/eboot.bin", "cordial-asset-audit.log",
                   "PASS APK asset guest readback:")]
@@ -470,6 +473,7 @@ def main():
             shutil.copy2(build / "linker/cordial-assets.apk", stage)
         if name == "client_probe":
             shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
+            if args.client_jni_onload:(stage / "client-jni-onload").write_text("1\n")
         if name == "mutex_probe":
             shutil.copy2(build / "linker/libcordial_mutex_guest.so", stage)
         if name == "tls_probe":
@@ -583,12 +587,18 @@ def main():
             passed=passed and identity_verified
             if guest_log.exists() and 'LOCK_CHECK' in guest_log.read_text():
                 passed=passed and len(lock_readbacks)==20 and all(x['verified'] for x in lock_readbacks)
+        guest_text=guest_log.read_text() if guest_log.exists() else ""
         results.append(dict(probe=name, guest_pass=passed,
                             immediate_exit_status=args.immediate_exit, exit_finalizers_control=args.exit_finalizers_control,
                             host_process_identity=host_identity, identity_matches_host=identity_verified,
                             lock_readbacks=lock_readbacks or None,
                             gpu_readbacks_mode=2 if name in ("gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") else None,
-                            client_started=False if name in ("client_probe", "asset_audit") and passed else None,
+                            client_started=False if name=="asset_audit" and passed else None,
+                            client_jni_requested=args.client_jni_onload if name=="client_probe" else None,
+                            client_load_completed=("PASS client relocation and constructors returned" in guest_text) if name=="client_probe" else None,
+                            jni_onload_entered=("BEGIN client JNI_OnLoad" in guest_text) if name=="client_probe" else None,
+                            jni_onload_returned=("END client JNI_OnLoad version=" in guest_text) if name=="client_probe" else None,
+                            gameplay_verified=False if name=="client_probe" else None,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,
                             cleanup_forced=cleanup_forced, cleanup_complete=cleanup_complete,
@@ -597,7 +607,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

@@ -1,0 +1,15 @@
+powl cordial_binary128_power
+__addtf3 cordial_quad_add
+__subtf3 cordial_quad_sub
+__multf3 cordial_quad_mul
+__divtf3 cordial_quad_div
+__eqtf2 cordial_quad_cmp_le
+__netf2 cordial_quad_cmp_le
+__letf2 cordial_quad_cmp_le
+__gttf2 cordial_quad_cmp_gt
+__floatsitf cordial_quad_from_int
+__fixtfsi cordial_quad_to_int
+fabsl cordial_quad_abs
+floorl cordial_quad_floor
+sqrtl cordial_quad_sqrt
+scalbnl cordial_quad_scale

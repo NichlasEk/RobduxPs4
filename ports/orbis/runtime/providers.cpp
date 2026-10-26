@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "error.h"
 #include "epoll_android.h"
 #include "event_counter.h"
 #include "terminals.h"
@@ -33,6 +34,13 @@ long guest_sysconf(int name) {
     // Bionic uses two distinct numbers for these aliases. Never forward an
     // Android selector to the host libc's unrelated sysconf enumeration.
     if(name==0x27 || name==0x28) return CORDIAL_ORBIS_PAGE_SIZE;
+    if(name==0x60 || name==0x61){
+        const int saved=errno;errno=0;
+        const long count=::sysconf(name==0x60?_SC_NPROCESSORS_CONF:_SC_NPROCESSORS_ONLN);
+        const int failure=errno;errno=saved;
+        if(count>0)return count;
+        *cordial_guest_errno()=cordial::guest_error(failure?failure:EIO,false);return -1;
+    }
     *cordial_guest_errno()=22; // Android EINVAL: unsupported configuration name.
     return -1;
 }
@@ -127,6 +135,7 @@ Symbols math_symbols() {
     // double is binary128 and must never be forwarded to Orbis extended80.
     return {
         {"fmal",reinterpret_cast<void*>(&cordial_guest_fmal)},
+        {"powl",reinterpret_cast<void*>(&cordial_guest_powl)},
         {"lround",reinterpret_cast<void*>(&cordial_guest_lround)},
         {"lroundf",reinterpret_cast<void*>(&cordial_guest_lroundf)},
         {"llround",reinterpret_cast<void*>(&cordial_guest_llround)},

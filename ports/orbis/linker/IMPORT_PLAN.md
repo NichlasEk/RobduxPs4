@@ -33,7 +33,15 @@ for exact semantics and limits, including stream orientation and Unicode version
 The following parser increment also implements strtold_l with direct gdtoa
 binary128 output and MXCSR control. The subsequent SoftFloat increment implements fmal with 512 independent
 result/flag vectors, native NDK tests and a rejected return-addend control.
-The actual client now reaches powl, the only remaining strong-import gap. No constructors or JNI_OnLoad have run.
+The final powl adapter uses isolated SoftFloat arithmetic and the Bionic/FreeBSD
+polynomial implementation; 512 independent references show max 1 ULP in shadPS4,
+with a 4-ULP finite test bound. All seven baseline groups are now registered.
+
+The current inventory has zero strong-import gaps. Relocation and constructors
+return after translating Android CPU sysconf selectors to the native API.
+JNI_OnLoad is now entered in an explicit diagnostic, but cannot complete because
+NativeGLJavaInterface and its Java class-loader/framework are absent. See
+runtime/CLIENT_BOOTSTRAP.md; no rendering/login/gameplay is established.
 
 Binary128 is a separate ABI/math task: Android long double is not native Orbis
 extended80. powl/fmal require real binary128 arithmetic and exception/rounding
