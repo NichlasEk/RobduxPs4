@@ -1,6 +1,8 @@
 #include "providers.h"
 #include "error.h"
 #include "socket_address.h"
+#include "message_abi.h"
+#include "message_errors.h"
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -18,11 +20,6 @@ struct Error {int saved=errno;Error(){errno=0;}~Error(){errno=saved;}
     template<class T>T finish(T r){if(r<0)*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);return r;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
 using namespace cordial::net;
-struct GuestMessage {
-    void* name;uint32_t name_length,padding;void* vectors;size_t vector_count;
-    void* control;size_t control_size;int flags;uint32_t tail;
-};
-static_assert(sizeof(GuestMessage)==56&&offsetof(GuestMessage,control)==32&&offsetof(GuestMessage,control_size)==40,"Android msghdr ABI");
 void* next_control(const GuestMessage* message,const void* current){
     // Use Android layout and 8-byte alignment, never native BSD CMSG macros.
     // A next header need only fit; its own length is examined on the next call.
@@ -50,7 +47,7 @@ int socket_open(int domain,int type,int protocol){
     int rc=0;
     if(type&0x80000)rc=::fcntl(fd,F_SETFD,FD_CLOEXEC);
     if(rc==0&&(type&0x800)){int current=::fcntl(fd,F_GETFL,0);rc=current<0? -1 : ::fcntl(fd,F_SETFL,current|O_NONBLOCK);}
-    if(rc<0){error.finish(rc);::close(fd);return -1;}return fd;
+    if(rc<0){error.finish(rc);::close(fd);return -1;}forget_message_error(fd);return fd;
 }
 int bind_address(int fd,const void* p,uint32_t length){
     Error error;Address address{};socklen_t size;int e=input(p,length,address,size);if(e)return fail(e);
@@ -81,7 +78,7 @@ int accept_socket(int fd,void* address,uint32_t* length){
         error.finish(-1);::close(accepted);return -1;
     }
     if(address){int e=output(native,size,address,length);if(e){::close(accepted);return fail(e);}}
-    return accepted;
+    forget_message_error(accepted);return accepted;
 }
 int local_name(int fd,void* p,uint32_t* length){return name(fd,p,length,false);}
 int peer_name(int fd,void* p,uint32_t* length){return name(fd,p,length,true);}
@@ -96,12 +93,21 @@ int option(int level,int guest,int& native_level,int& native,bool writing){
         case 7:native=SO_SNDBUF;break;
         case 8:native=SO_RCVBUF;break;
         case 9:native=SO_KEEPALIVE;break;
+        case 29:
+#ifdef CORDIAL_ORBIS
+            native=0x400; // BSD SO_TIMESTAMP, not the SDK Linux leftover.
+#else
+            native=SO_TIMESTAMP;
+#endif
+            break;
         default:return 92;
     }return 0;
 }
 int get_option(int fd,int level,int key,void* value,uint32_t* length){
     Error error;int native_level,native,e=option(level,key,native_level,native,false);if(e)return fail(e);
     if(!length||(!value&&*length))return fail(14);
+    int pending=level==1&&key==4?take_message_error(fd):0;
+    if(pending){uint32_t copied=*length<4?*length:4;if(copied)std::memcpy(value,&pending,copied);*length=copied;return 0;}
     int data=0;socklen_t size=sizeof(data);
     int rc=error.finish(::getsockopt(fd,native_level,native,&data,&size));if(rc<0)return rc;
     if(size!=sizeof(data))return fail(5);
@@ -133,6 +139,7 @@ ssize_t send_packet(int fd,const void* data,size_t size,int flags,const void* to
 ssize_t receive_packet(int fd,void* data,size_t size,int flags,void* from,uint32_t* length){
     Error error;int native,e=message_flags(flags,native);if(e)return fail(e);
     if(size>INT_MAX)return fail(90);if(from&&!length)return fail(14);
+    if(int pending=take_message_error(fd))return fail(pending);
     Address address{};socklen_t n=sizeof(address);
     ssize_t rc=error.finish(::recvfrom(fd,data,size,native,from?&address.base:nullptr,from?&n:nullptr));
     if(rc<0)return rc;if(from){e=output(address,n,from,length);if(e)return fail(e);}return rc;

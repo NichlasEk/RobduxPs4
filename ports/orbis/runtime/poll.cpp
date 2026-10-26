@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "message_errors.h"
 #include "error.h"
 #include <poll.h>
 #include <cstdint>
@@ -7,19 +8,33 @@
 #include <vector>
 #include <new>
 #include <cerrno>
+#include <ctime>
+#include <unistd.h>
+#include <algorithm>
+#include <fcntl.h>
 extern "C" int* cordial_guest_errno();
 namespace {
 struct GuestPoll {int32_t fd;int16_t events,revents;};
 static_assert(sizeof(GuestPoll)==8&&offsetof(GuestPoll,revents)==6,"Android pollfd ABI");
 struct Error {int saved=errno;~Error(){errno=saved;}};
+struct Wake {cordial::net::MessageWake value;~Wake(){cordial::net::unregister_message_wake(value);}};
+int64_t now_millis(){timespec value{};
+#ifdef CORDIAL_ORBIS
+    constexpr int clock=4;
+#else
+    constexpr int clock=CLOCK_MONOTONIC;
+#endif
+    if(::clock_gettime(clock,&value))return -1;return value.tv_sec*1000+value.tv_nsec/1000000;
+}
 int fail(int e){*cordial_guest_errno()=e;return -1;}
 int guest_poll(void* array,uint32_t count,int timeout){
     Error error;
-    if(count>65536)return fail(22);
+    if(count>65535)return fail(22);
     if(count&&!array)return fail(14);
     try {
-        std::vector<pollfd> native(count);
+        std::vector<pollfd> native(count+1);
         std::vector<uint16_t> wanted(count);
+        std::vector<bool> invalid(count);bool any_invalid=false;
         auto* bytes=static_cast<unsigned char*>(array);
         for(uint32_t i=0;i<count;++i){
             GuestPoll guest;std::memcpy(&guest,bytes+i*8,8);
@@ -36,10 +51,22 @@ int guest_poll(void* array,uint32_t count,int timeout){
             out.events=flags;
 #endif
         }
-        errno=0;int rc=::poll(native.data(),static_cast<nfds_t>(count),timeout);
-        if(rc<0)return fail(cordial::guest_error(errno?errno:EIO,false));
-        if(static_cast<uint32_t>(rc)>count)return fail(5);
+        // Snapshot invalid descriptors before allocating the wake pipe: otherwise
+        // its endpoints can reuse a closed guest number and hide POLLNVAL.
+        for(uint32_t i=0;i<count;++i)if(native[i].fd>=0&&::fcntl(native[i].fd,F_GETFD)<0&&errno==EBADF){invalid[i]=true;any_invalid=true;native[i].fd=-1;}
+        Wake wake;if(cordial::net::register_message_wake(wake.value,native.data(),count))return fail(cordial::guest_error(errno?errno:EIO,false));
+        native[count]={wake.value.read_fd,1,0};
+        int64_t deadline=0;if(timeout>0){int64_t now=now_millis();if(now<0)return fail(cordial::guest_error(errno?errno:EIO,false));deadline=now+timeout;}
         int ready=0;
+        for(;;){
+        int wait=timeout;
+        if(timeout>0){int64_t now=now_millis();if(now<0)return fail(cordial::guest_error(errno?errno:EIO,false));wait=static_cast<int>(std::max<int64_t>(0,deadline-now));}
+        for(uint32_t i=0;i<count;++i)if(cordial::net::has_message_error(native[i].fd)){wait=0;break;}
+        if(any_invalid)wait=0;
+        errno=0;int rc=::poll(native.data(),static_cast<nfds_t>(count+1),wait);
+        if(rc<0)return fail(cordial::guest_error(errno?errno:EIO,false));
+        if(static_cast<uint32_t>(rc)>count+1)return fail(5);
+        ready=0;
         for(uint32_t i=0;i<count;++i){
             auto& out=native[i];uint16_t bits=out.revents,result;
 #ifdef CORDIAL_ORBIS
@@ -51,9 +78,14 @@ int guest_poll(void* array,uint32_t count,int timeout){
             if(bits&~0x3ffu)return fail(95);
             result=bits;
 #endif
+            if(cordial::net::has_message_error(out.fd))result|=8;
             result&=wanted[i]|0x38; // ERR/HUP/NVAL are returned without a request.
-            out.revents=out.fd<0?0:result;
+            out.revents=invalid[i]?0x20:(out.fd<0?0:result);
             if(out.revents)++ready;
+        }
+        if(ready||!rc||timeout==0)break;
+        if(native[count].revents){unsigned char bytes[64];while(::read(wake.value.read_fd,bytes,sizeof(bytes))>0){}}
+        if(timeout>0){int64_t now=now_millis();if(now<0)return fail(cordial::guest_error(errno?errno:EIO,false));if(now>=deadline)break;}
         }
         for(uint32_t i=0;i<count;++i)std::memcpy(bytes+i*8+6,&native[i].revents,2);
         return ready;

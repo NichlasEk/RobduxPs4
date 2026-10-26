@@ -769,7 +769,7 @@ index d8989828..d4e4b6e5 100644
  
  struct OrbisKernelIovec {
 diff --git a/src/core/libraries/kernel/kernel.cpp b/src/core/libraries/kernel/kernel.cpp
-index 4c08856c..83ce92f0 100644
+index 4c08856c..556c2c77 100644
 --- a/src/core/libraries/kernel/kernel.cpp
 +++ b/src/core/libraries/kernel/kernel.cpp
 @@ -111,6 +111,12 @@ void SetPosixErrno(s32 e) {
@@ -807,6 +807,15 @@ index 4c08856c..83ce92f0 100644
      LIB_FUNCTION("XVL8So3QJUk", "libkernel", 1, "libkernel", Libraries::Net::sys_connect);
      LIB_FUNCTION("pG70GT5yRo4", "libkernel", 1, "libkernel", Libraries::Net::sys_socketex);
      LIB_FUNCTION("KuOmgKoqCdY", "libkernel", 1, "libkernel", Libraries::Net::sys_bind);
+@@ -495,6 +509,8 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
+     LIB_FUNCTION("K1S8oc61xiM", "libkernel", 1, "libkernel", Libraries::Net::sys_htonl);
+     LIB_FUNCTION("jogUIsOV3-U", "libkernel", 1, "libkernel", Libraries::Net::sys_htons);
+     LIB_FUNCTION("fZOeZIOEmLw", "libkernel", 1, "libkernel", Libraries::Net::sys_send);
++    LIB_FUNCTION("aNeavPDNKzA", "libkernel", 1, "libkernel", Libraries::Net::sys_sendmsg);
++    LIB_FUNCTION("hI7oVeOluPM", "libkernel", 1, "libkernel", Libraries::Net::sys_recvmsg);
+     LIB_FUNCTION("oBr313PppNE", "libkernel", 1, "libkernel", Libraries::Net::sys_sendto);
+     LIB_FUNCTION("Ez8xjo9UF4E", "libkernel", 1, "libkernel", Libraries::Net::sys_recv);
+     LIB_FUNCTION("lUk6wrGXyMw", "libkernel", 1, "libkernel", Libraries::Net::sys_recvfrom);
 diff --git a/src/core/libraries/kernel/memory.cpp b/src/core/libraries/kernel/memory.cpp
 index ef4d39cc..b17978f8 100644
 --- a/src/core/libraries/kernel/memory.cpp
@@ -1107,10 +1116,27 @@ index baf45b64..715e8274 100644
  
  int PS4_SYSV_ABI sceNetGetIfList() {
 diff --git a/src/core/libraries/network/net.h b/src/core/libraries/network/net.h
-index 4cb7afdd..ca584d10 100644
+index 4cb7afdd..7c3b817a 100644
 --- a/src/core/libraries/network/net.h
 +++ b/src/core/libraries/network/net.h
-@@ -384,7 +384,7 @@ int PS4_SYSV_ABI sceNetEventCallbackWaitCB();
+@@ -89,6 +89,7 @@ enum OrbisNetSocketTcpOption : u32 {
+ enum OrbisNetSocketSoOption : u32 {
+     ORBIS_NET_SO_REUSEADDR = 0x00000004,
+     ORBIS_NET_SO_KEEPALIVE = 0x00000008,
++    ORBIS_NET_SO_TIMESTAMP = 0x00000400,
+     ORBIS_NET_SO_BROADCAST = 0x00000020,
+     ORBIS_NET_SO_LINGER = 0x00000080,
+     ORBIS_NET_SO_REUSEPORT = 0x00000200,
+@@ -123,6 +124,8 @@ constexpr std::string_view NameOf(OrbisNetSocketSoOption o) {
+     switch (o) {
+     case ORBIS_NET_SO_REUSEADDR:
+         return "ORBIS_NET_SO_REUSEADDR";
++    case ORBIS_NET_SO_TIMESTAMP:
++        return "ORBIS_NET_SO_TIMESTAMP";
+     case ORBIS_NET_SO_KEEPALIVE:
+         return "ORBIS_NET_SO_KEEPALIVE";
+     case ORBIS_NET_SO_BROADCAST:
+@@ -384,7 +387,7 @@ int PS4_SYSV_ABI sceNetEventCallbackWaitCB();
  int PS4_SYSV_ABI sceNetFreeAllRouteInfo();
  int PS4_SYSV_ABI sceNetGetArpInfo();
  int PS4_SYSV_ABI sceNetGetDns6Info();
@@ -1120,7 +1146,7 @@ index 4cb7afdd..ca584d10 100644
  int PS4_SYSV_ABI sceNetGetIfListOnce();
  int PS4_SYSV_ABI sceNetGetIfName();
 diff --git a/src/core/libraries/network/posix_sockets.cpp b/src/core/libraries/network/posix_sockets.cpp
-index 5341307e..bb84cdb1 100644
+index 5341307e..3896ac8f 100644
 --- a/src/core/libraries/network/posix_sockets.cpp
 +++ b/src/core/libraries/network/posix_sockets.cpp
 @@ -154,6 +154,39 @@ static void convertPosixSockaddrToOrbis(sockaddr* src, OrbisNetSockaddr* dst) {
@@ -1185,7 +1211,93 @@ index 5341307e..bb84cdb1 100644
  #endif
      // MSG_WAITALL is only valid for stream sockets
      if ((sce_flags & ORBIS_NET_MSG_WAITALL) &&
-@@ -301,9 +336,10 @@ int PosixSocket::SendPacket(const void* msg, u32 len, int flags, const OrbisNetS
+@@ -219,6 +254,75 @@ static int socket_is_ready(int sock, bool is_read = true) {
+     return res;
+ }
+ 
++#ifndef _WIN32
++static int HostMessage(net_socket socket, OrbisNetMsghdr* message, int flags, bool receive) {
++    if (!message || (message->msg_iovlen && !message->msg_iov) ||
++        (message->msg_controllen && !message->msg_control)) {
++        *Libraries::Kernel::__Error() = ORBIS_NET_EFAULT; return -1;
++    }
++    if (message->msg_iovlen < 0 || message->msg_iovlen > 1024) {
++        *Libraries::Kernel::__Error() = ORBIS_NET_EMSGSIZE; return -1;
++    }
++    if (message->msg_controllen > 65536) {
++        *Libraries::Kernel::__Error() = ORBIS_NET_ENOBUFS; return -1;
++    }
++    if (!receive && message->msg_controllen) {
++        *Libraries::Kernel::__Error() = ORBIS_NET_EOPNOTSUPP; return -1;
++    }
++    std::vector<iovec> vectors(message->msg_iovlen);
++    size_t total = 0;
++    for (size_t i = 0; i < vectors.size(); ++i) {
++        const auto& in = message->msg_iov[i];
++        if (in.iov_len > INT_MAX - total) {
++            *Libraries::Kernel::__Error() = ORBIS_NET_EMSGSIZE; return -1;
++        }
++        total += in.iov_len; vectors[i] = {in.iov_base, in.iov_len};
++    }
++    sockaddr_storage address{}; socklen_t address_size = sizeof(address);
++    if (!receive && message->msg_name &&
++        !ToHostAddress(static_cast<OrbisNetSockaddr*>(message->msg_name),
++                       message->msg_namelen, address, address_size)) return -1;
++    std::vector<unsigned char> control(receive && message->msg_controllen ? 65536 : 0);
++    msghdr host{};
++    host.msg_name = message->msg_name ? &address : nullptr;
++    host.msg_namelen = message->msg_name ? address_size : 0;
++    host.msg_iov = vectors.data(); host.msg_iovlen = vectors.size();
++    host.msg_control = control.data(); host.msg_controllen = control.size();
++    const auto result = receive ? ::recvmsg(socket, &host, flags) : ::sendmsg(socket, &host, flags);
++    if (result < 0) return ConvertReturnErrorCode(-1);
++    if (!receive) return static_cast<int>(result);
++    int output_flags = (host.msg_flags & MSG_OOB ? 1 : 0) |
++                       (host.msg_flags & MSG_EOR ? 8 : 0) |
++                       (host.msg_flags & MSG_TRUNC ? 0x10 : 0) |
++                       (host.msg_flags & MSG_CTRUNC ? 0x20 : 0);
++    size_t used = 0;
++    for (auto* item = CMSG_FIRSTHDR(&host); item; item = CMSG_NXTHDR(&host, item)) {
++        if (item->cmsg_level != SOL_SOCKET || item->cmsg_type != SCM_TIMESTAMP ||
++            item->cmsg_len != CMSG_LEN(sizeof(timeval))) {
++            *Libraries::Kernel::__Error() = ORBIS_NET_EOPNOTSUPP; return -1;
++        }
++        const size_t available = message->msg_controllen - used;
++        if (available < 32) output_flags |= 0x20;
++        if (available >= 16) {
++            const u32 length = static_cast<u32>(std::min<size_t>(available, 32));
++            const int level = 0xffff, type = 2;
++            auto* out = static_cast<unsigned char*>(message->msg_control) + used;
++            std::memset(out, 0, length);
++            std::memcpy(out, &length, 4); std::memcpy(out + 4, &level, 4);
++            std::memcpy(out + 8, &type, 4);
++            std::memcpy(out + 16, CMSG_DATA(item), length - 16); used += length;
++        }
++    }
++    if (message->msg_name && host.msg_namelen) {
++        if (!FromHostAddress(address, host.msg_namelen,
++                             static_cast<OrbisNetSockaddr*>(message->msg_name),
++                             &message->msg_namelen)) return -1;
++    } else message->msg_namelen = 0;
++    message->msg_controllen = static_cast<u32>(used); message->msg_flags = output_flags;
++    return static_cast<int>(result);
++}
++#endif
++
+ int PosixSocket::SendMessage(const OrbisNetMsghdr* msg, int flags) {
+     std::scoped_lock lock{m_mutex};
+ 
+@@ -281,8 +385,7 @@ int PosixSocket::SendMessage(const OrbisNetMsghdr* msg, int flags) {
+ 
+ #else
+     int native_flags = convertOrbisFlagsToPosix(socket_type, flags);
+-    int res = sendmsg(sock, reinterpret_cast<const msghdr*>(msg), native_flags);
+-    return ConvertReturnErrorCode(res);
++    return HostMessage(sock, const_cast<OrbisNetMsghdr*>(msg), native_flags, false);
+ #endif
+ }
+ 
+@@ -301,9 +404,10 @@ int PosixSocket::SendPacket(const void* msg, u32 len, int flags, const OrbisNetS
      if (to == nullptr) {
          res = send(sock, (const char*)msg, len, posix_flags);
      } else {
@@ -1199,7 +1311,17 @@ index 5341307e..bb84cdb1 100644
      }
      return ConvertReturnErrorCode(res);
  }
-@@ -394,12 +430,12 @@ int PosixSocket::ReceivePacket(void* buf, u32 len, int flags, OrbisNetSockaddr*
+@@ -374,8 +478,7 @@ int PosixSocket::ReceiveMessage(OrbisNetMsghdr* msg, int flags) {
+ 
+ #else
+     int native_flags = convertOrbisFlagsToPosix(socket_type, flags);
+-    int res = recvmsg(sock, reinterpret_cast<msghdr*>(msg), native_flags);
+-    return ConvertReturnErrorCode(res);
++    return HostMessage(sock, msg, native_flags, true);
+ #endif
+ }
+ 
+@@ -394,12 +497,12 @@ int PosixSocket::ReceivePacket(void* buf, u32 len, int flags, OrbisNetSockaddr*
      if (from == nullptr) {
          res = recv(sock, (char*)buf, len, posix_flags);
      } else {
@@ -1218,7 +1340,7 @@ index 5341307e..bb84cdb1 100644
      }
  
      return ConvertReturnErrorCode(res);
-@@ -407,29 +443,35 @@ int PosixSocket::ReceivePacket(void* buf, u32 len, int flags, OrbisNetSockaddr*
+@@ -407,29 +510,35 @@ int PosixSocket::ReceivePacket(void* buf, u32 len, int flags, OrbisNetSockaddr*
  
  SocketPtr PosixSocket::Accept(OrbisNetSockaddr* addr, u32* addrlen) {
      std::scoped_lock lock{m_mutex};
@@ -1269,7 +1391,7 @@ index 5341307e..bb84cdb1 100644
  #ifdef _WIN32
      // Winsock returns EWOULDBLOCK where real hardware returns EINPROGRESS
      // Step in here on errors to address this.
-@@ -446,17 +488,11 @@ int PosixSocket::Connect(const OrbisNetSockaddr* addr, u32 namelen) {
+@@ -446,17 +555,11 @@ int PosixSocket::Connect(const OrbisNetSockaddr* addr, u32 namelen) {
  
  int PosixSocket::GetSocketAddress(OrbisNetSockaddr* name, u32* namelen) {
      std::scoped_lock lock{m_mutex};
@@ -1292,7 +1414,29 @@ index 5341307e..bb84cdb1 100644
  }
  
  #define CASE_SETSOCKOPT(opt)                                                                       \
-@@ -629,7 +665,36 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -479,6 +582,10 @@ int PosixSocket::SetSocketOptions(int level, int optname, const void* optval, u3
+     ::linger native_linger;
+     if (native_level == SOL_SOCKET) {
+         switch (optname) {
++#ifndef _WIN32
++            case 0x400:
++                return ConvertReturnErrorCode(::setsockopt(sock, SOL_SOCKET, SO_TIMESTAMP, optval, optlen));
++#endif
+             CASE_SETSOCKOPT(SO_REUSEADDR);
+             CASE_SETSOCKOPT(SO_KEEPALIVE);
+             CASE_SETSOCKOPT(SO_BROADCAST);
+@@ -621,6 +728,10 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+     s32 native_level = ConvertLevels(level);
+     if (native_level == SOL_SOCKET) {
+         switch (optname) {
++#ifndef _WIN32
++            case 0x400:
++                return ConvertReturnErrorCode(::getsockopt(sock, SOL_SOCKET, SO_TIMESTAMP, optval, optlen));
++#endif
+             CASE_GETSOCKOPT(SO_REUSEADDR);
+             CASE_GETSOCKOPT(SO_KEEPALIVE);
+             CASE_GETSOCKOPT(SO_BROADCAST);
+@@ -629,7 +740,36 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
              CASE_GETSOCKOPT(SO_RCVBUF);
              CASE_GETSOCKOPT(SO_SNDTIMEO);
              CASE_GETSOCKOPT(SO_RCVTIMEO);
@@ -1330,7 +1474,7 @@ index 5341307e..bb84cdb1 100644
              CASE_GETSOCKOPT(SO_TYPE);
              CASE_GETSOCKOPT_VALUE(ORBIS_NET_SO_NBIO, sockopt_so_nbio);
              CASE_GETSOCKOPT_VALUE(ORBIS_NET_SO_CONNECTTIMEO, sockopt_so_connecttimeo);
-@@ -678,18 +743,11 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -678,18 +818,11 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
  
  int PosixSocket::GetPeerName(OrbisNetSockaddr* name, u32* namelen) {
      std::scoped_lock lock{m_mutex};
@@ -1354,7 +1498,7 @@ index 5341307e..bb84cdb1 100644
  }
  
  int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
-@@ -709,4 +767,10 @@ int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
+@@ -709,4 +842,10 @@ int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
  #endif
  }
  
@@ -1392,7 +1536,7 @@ index 5c8b083d..e56b630e 100644
      int Close() override;
      int SetSocketOptions(int level, int optname, const void* optval, u32 optlen) override;
 diff --git a/src/core/libraries/network/sys_net.cpp b/src/core/libraries/network/sys_net.cpp
-index a0fae3a5..943de3ca 100644
+index a0fae3a5..283a7d15 100644
 --- a/src/core/libraries/network/sys_net.cpp
 +++ b/src/core/libraries/network/sys_net.cpp
 @@ -114,7 +114,7 @@ int PS4_SYSV_ABI sys_getsockname(OrbisNetId s, OrbisNetSockaddr* addr, u32* padd
@@ -1446,11 +1590,37 @@ index a0fae3a5..943de3ca 100644
                              const OrbisNetSockaddr* addr, u32 addrlen) {
      auto file = FDTable::Instance()->GetSocket(s);
      if (!file) {
+@@ -371,10 +381,12 @@ int PS4_SYSV_ABI sys_sendto(OrbisNetId s, const void* buf, u64 len, int flags,
+     return -1;
+ }
+ 
+-int PS4_SYSV_ABI sys_sendmsg(OrbisNetId s, const OrbisNetMsghdr* msg, int flags) {
++s64 PS4_SYSV_ABI sys_sendmsg(OrbisNetId s, const OrbisNetMsghdr* msg, int flags) {
+     auto file = FDTable::Instance()->GetSocket(s);
+     if (!file) {
+-        *Libraries::Kernel::__Error() = ORBIS_NET_EBADF;
++        auto* descriptor = FDTable::Instance()->GetFile(s);
++        *Libraries::Kernel::__Error() = descriptor && descriptor->is_opened.load()
++            ? ORBIS_NET_ENOTSOCK : ORBIS_NET_EBADF;
+         LOG_ERROR(Lib_Net, "socket id is invalid = {}", s);
+         return -1;
+     }
+@@ -415,7 +427,9 @@ s64 PS4_SYSV_ABI sys_recvfrom(OrbisNetId s, void* buf, u64 len, int flags, Orbis
+ s64 PS4_SYSV_ABI sys_recvmsg(OrbisNetId s, OrbisNetMsghdr* msg, int flags) {
+     auto file = FDTable::Instance()->GetSocket(s);
+     if (!file) {
+-        *Libraries::Kernel::__Error() = ORBIS_NET_EBADF;
++        auto* descriptor = FDTable::Instance()->GetFile(s);
++        *Libraries::Kernel::__Error() = descriptor && descriptor->is_opened.load()
++            ? ORBIS_NET_ENOTSOCK : ORBIS_NET_EBADF;
+         LOG_ERROR(Lib_Net, "socket id is invalid = {}", s);
+         return -1;
+     }
 diff --git a/src/core/libraries/network/sys_net.h b/src/core/libraries/network/sys_net.h
-index 5749803b..4c4f165a 100644
+index 5749803b..75dc0e7c 100644
 --- a/src/core/libraries/network/sys_net.h
 +++ b/src/core/libraries/network/sys_net.h
-@@ -23,8 +23,8 @@ int PS4_SYSV_ABI sys_socket(int family, int type, int protocol);
+@@ -23,10 +23,10 @@ int PS4_SYSV_ABI sys_socket(int family, int type, int protocol);
  int PS4_SYSV_ABI sys_socketpair(int family, int type, int protocol, int sv[2]);
  int PS4_SYSV_ABI sys_netabort(OrbisNetId s, int flags);
  int PS4_SYSV_ABI sys_socketclose(OrbisNetId s);
@@ -1459,8 +1629,11 @@ index 5749803b..4c4f165a 100644
 +s64 PS4_SYSV_ABI sys_send(OrbisNetId s, const void* buf, u64 len, int flags);
 +s64 PS4_SYSV_ABI sys_sendto(OrbisNetId s, const void* buf, u64 len, int flags,
                              const OrbisNetSockaddr* addr, u32 addrlen);
- int PS4_SYSV_ABI sys_sendmsg(OrbisNetId s, const OrbisNetMsghdr* msg, int flags);
+-int PS4_SYSV_ABI sys_sendmsg(OrbisNetId s, const OrbisNetMsghdr* msg, int flags);
++s64 PS4_SYSV_ABI sys_sendmsg(OrbisNetId s, const OrbisNetMsghdr* msg, int flags);
  s64 PS4_SYSV_ABI sys_recv(OrbisNetId s, void* buf, u64 len, int flags);
+ s64 PS4_SYSV_ABI sys_recvfrom(OrbisNetId s, void* buf, u64 len, int flags, OrbisNetSockaddr* addr,
+                               u32* paddrlen);
 diff --git a/src/core/libraries/random/random.cpp b/src/core/libraries/random/random.cpp
 index 8549a9b0..47442a47 100644
 --- a/src/core/libraries/random/random.cpp

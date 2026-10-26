@@ -130,6 +130,6 @@ header, matching Bionic; callers must use CMSG_OK when validating received data.
 
 The NDK socket fixture covers alignment, offsets, exact/truncated tails, zero
 lengths, overflowing lengths and unchanged buffers/errno. An always-null helper
-fails at line 140. This pointer helper does not implement sendmsg/recvmsg or
-batched message I/O; the client now stops at recvmmsg after auxiliary values
-and this helper have been registered.
+fails at line 140. Message I/O was added in the subsequent
+[message adapter](MESSAGES.md); its current scope and limitations are documented
+separately. The earlier ancillary-only client diagnostic stopped at recvmmsg.

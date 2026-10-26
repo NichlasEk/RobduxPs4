@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "message_errors.h"
 #include "error.h"
 #include "paths.h"
 #include "../linker/io.h"
@@ -135,8 +136,8 @@ int bridge_chmod(const char* path,mode_t mode) {
     return error.finish(::chmod(absolute.c_str(),mode&07777));
 #endif
 }
-int bridge_close(int fd){Error e;return e.finish(::close(fd));}
-ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::read(fd,p,n));}
+int bridge_close(int fd){Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::write(fd,p,n));}
 off_t bridge_lseek(int fd,off_t offset,int whence){if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
 ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);Error e;return e.finish(::pread(fd,p,n,at));}

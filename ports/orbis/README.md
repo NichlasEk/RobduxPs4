@@ -608,7 +608,8 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at recvmmsg before constructors, after the
+now stops at sscanf before constructors, after the
+[message and batch socket adapters](runtime/MESSAGES.md),
 [address-list/name/service adapters](runtime/ADDRINFO.md),
 [poll adapter](runtime/POLL.md),
 [bounded descriptor ioctl adapter](runtime/IOCTL.md),

@@ -13,7 +13,40 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Auxiliary values and ancillary traversal (latest increment)
+## Socket messages (latest increment)
+
+sendmsg/recvmsg/sendmmsg/recvmmsg now translate Android and raw Orbis records,
+including real IPv4/IPv6 scatter/gather, timestamp controls, partial batches,
+bounded monotonic timeouts and WAITFORONE. Deferred errors are consumed through
+receive/read/SO_ERROR and wake every matching poll waiter using per-waiter pipes.
+An initial regression exposed pipe descriptor reuse hiding POLLNVAL; the adapter
+now snapshots invalid descriptors before allocating its pipe.
+See [MESSAGES.md](ports/orbis/runtime/MESSAGES.md) for explicit limits.
+
+All 54 host tests pass; 20 message and 20 poll repetitions pass. Disabling wake
+notifications fails the waiting-thread assertion; fake sends fail the bounded
+readability assertion. The two-waiter final fixture is included in these checks.
+All 45 final native probes and message/poll/auxiliary repeats pass. The saved
+pre-message emulator fails at guest line 123 with identical final artifacts.
+build/update-messages-verification.py verifies every report and executed hash,
+20/20 locked-memory readbacks, mode-2 GL/EGL/window readbacks, distinct auxiliary
+fingerprints and the unchanged SDK. Cargo release and 1885 Rust tests pass
+(38 ignored). No emulator jobs remain. The final runner originally asserted a
+positive observation for the intentional negative; its bookkeeping is corrected
+and the separate verifier accepts only the recorded guest failure and cleanup.
+Native client discovery observed missing sscanf; the final client probe expects
+that exact refusal. No constructors, JNI_OnLoad or gameplay has run.
+
+The independent emulator includes raw libkernel bindings, signed sendmsg returns,
+real Orbis/Linux message and timestamp conversion, and ENOTSOCK distinction.
+The cumulative GPL patch reverse-applies cleanly; SDK libc.a remains unchanged.
+Current physical ancillary layout is INFERRED from FreeBSD 9, not console-tested.
+Next: see build/scanf-audit.md and
+build/android-vfscanf.cpp (public AOSP source), then implement bounded scanf-family
+format parsing with explicit rejection of Android binary128 and unimplemented
+wide/locale conversions, preserving assignment counts and untouched outputs.
+
+## Auxiliary values and ancillary traversal (previous increment)
 
 getauxval now returns owned x86-64 metadata: the 16 KiB guest page contract,
 native UID/EUID, a stable platform string, an explicitly supported CPUID
@@ -56,7 +89,8 @@ readbacks remain mode 2. No old reports are substituted for the 44 current probe
 No emulator jobs remain; physical PS4 is untested.
 No client start, constructors, JNI_OnLoad or physical PS4 result is established.
 
-Next: audit recvmsg/sendmsg and batched recvmmsg/sendmmsg together. All four are
+Historical next step, now implemented by the message increment above:
+audit recvmsg/sendmsg and batched recvmmsg/sendmmsg together. All four are
 actual client imports, alongside socketpair/select/epoll. No relevant runtime
 trace was found. Public emulator network sources include sys_net.cpp,
 posix_sockets.cpp and unix_sockets.cpp; kernel.cpp registers sys_sendmsg under
@@ -65,7 +99,7 @@ libScePosix, and existing casts/32-bit lengths need auditing. Preserve Android
 partial batch counts, timeout and MSG_WAITFORONE semantics. Do not forward BSD
 control headers or silently discard requested controls.
 
-Important next-step ABI finding: SDK sys/socket.h uses a 56-byte padded musl
+ABI finding recorded before the message increment: SDK sys/socket.h uses a 56-byte padded musl
 msghdr (flags at 48), but the public OrbisNetMsghdr in orbis/_types/net.h and
 shadPS4 is 48 bytes (flags at 44). SDK recvmsg.lo/sendmsg.lo contain no code;
 libkernel exports the raw functions, so no SDK translation is established.

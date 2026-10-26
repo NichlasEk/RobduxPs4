@@ -46,7 +46,10 @@ int cordial_poll_test(int readfd,int writefd,int stream,int peer){
     start=ms();CHECK(!poll(0,0,40)&&ms()-start>=20);
     f.events=POLLRDHUP;f.revents=1234;CHECK(poll(&f,1,0)==-1&&errno==ENOTSUP&&f.revents==1234);
     CHECK(poll((struct pollfd*)0,1,0)==-1&&errno==EFAULT);
-    CHECK(poll(&f,65537,0)==-1&&errno==EINVAL&&f.revents==1234);
+    CHECK(poll(&f,65536,0)==-1&&errno==EINVAL&&f.revents==1234);
+    static struct pollfd boundary[65535];
+    for(unsigned i=0;i<65535;++i)boundary[i]=(struct pollfd){-1,0,1234};
+    CHECK(!poll(boundary,65535,0));for(unsigned i=0;i<65535;++i)CHECK(!boundary[i].revents);
     f.fd=-1;f.events=-1;CHECK(!poll(&f,1,0)&&!f.revents);
     f.fd=stream;f.events=POLLIN|POLLRDNORM;CHECK(!poll(&f,1,0));
     CHECK(sendto(peer,"tcp",3,0,0,0)==3);CHECK(poll(&f,1,1000)==1&&f.revents==(POLLIN|POLLRDNORM));

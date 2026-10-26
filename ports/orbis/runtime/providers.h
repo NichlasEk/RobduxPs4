@@ -13,6 +13,7 @@ Symbols semaphore_symbols();
 Symbols resolver_symbols();
 Symbols addrinfo_symbols();
 Symbols socket_symbols();
+Symbols message_symbols();
 Symbols ioctl_symbols();
 Symbols poll_symbols();
 Symbols wide_memory_symbols();

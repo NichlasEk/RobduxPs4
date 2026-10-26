@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "message_errors.h"
 #include "error.h"
 #include "paths.h"
 #include "format.h"
@@ -46,7 +47,7 @@ FILE* bridge_fopen(const char* path,const char* mode) {
     return ::fopen(absolute.c_str(),mode);
 }
 STDIO(FILE*, fdopen, (int fd,const char* mode), (fd,mode))
-STDIO(int, fclose, (FILE* f), (native_stream(f)))
+int bridge_fclose(FILE* f){ErrnoScope error;FILE* native=native_stream(f);cordial::net::forget_message_error(::fileno(native));return ::fclose(native);}
 STDIO(int, fflush, (FILE* f), (native_stream(f)))
 bool block_overflow(size_t size,size_t count,FILE* stream) {
     if(!size||count<=SIZE_MAX/size)return false;

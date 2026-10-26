@@ -20,7 +20,8 @@ produces normal readable EOF; no RDHUP emulation is claimed. The native event
 contract follows [FreeBSD 9 poll.h](https://github.com/freebsd/freebsd-src/blob/releng/9.0/sys/sys/poll.h).
 **INFERRED:** this is the physical Orbis contract; console testing is pending.
 
-The explicit count ceiling is 65536, matching this emulator/backend boundary.
+The explicit guest count ceiling is 65535, reserving one of the backend's
+65536 entries for deferred-message-error wakeups.
 Larger counts fail with EINVAL before accessing memory. A null array with a
 nonzero count fails with EFAULT. Counts of zero really wait for the requested
 time; negative timeouts retain the native indefinite wait. Allocations can fail
@@ -60,3 +61,13 @@ former sys_shutdown always returned -1; it now shuts down the underlying socket
 and reuses the existing socket error translator. The original emulator and SDK
 archives remain unchanged. Physical PS4, client initialisation/login/gameplay,
 full RDHUP support and complete Android socket APIs remain unfinished.
+
+
+The subsequent [message adapter](MESSAGES.md) adds per-waiter pipe subscriptions
+for deferred receive errors. They wake poll with POLLERR even with no requested
+events. Invalid descriptors are recorded before allocating the pipe, preventing
+internal descriptor reuse from hiding POLLNVAL. The fixture checks the 65535
+entry boundary and rejects 65536 without touching the array. The message fixture
+checks two waiting threads and detects disabled notifications. Historical test
+counts above belong to the original poll milestone; current reports are in
+verification.json's current_probe_reports and socket_messages sections.
