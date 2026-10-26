@@ -38,7 +38,9 @@ int main(int argc, char** argv) {
         if(handle)for(const auto& symbol:symbols)providers[symbol.first].insert(name);
         return handle;
     };
+    cordial::syslog_default_tag(argc?argv[0]:nullptr);
     auto libc=cordial::libc_symbols();
+    auto syslogs=cordial::syslog_symbols();libc.insert(syslogs.begin(),syslogs.end());
     auto jumps=cordial::jump_symbols();libc.insert(jumps.begin(),jumps.end());
     auto signals=cordial::signal_symbols();libc.insert(signals.begin(),signals.end());
     auto stdio=cordial::stdio_symbols();libc.insert(stdio.begin(),stdio.end());
@@ -100,7 +102,7 @@ int main(int argc, char** argv) {
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
-    if (!std::strstr(error,"cannot locate symbol \"openlog\"")) return 1;
+    if (!std::strstr(error,"cannot locate symbol \"ungetwc\"")) return 1;
     if (cordial_egl_detach()) return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;

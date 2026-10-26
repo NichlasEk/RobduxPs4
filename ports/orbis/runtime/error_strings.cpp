@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "error_strings.h"
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -35,6 +36,7 @@ char* bridge_strerror(int number){
 char* bridge_strerror_l(int number,void*){return bridge_strerror(number);}
 }
 namespace cordial {
+const char* android_error_text(int number){return bridge_strerror(number);}
 Symbols error_string_symbols(){return {
 #define ERROR_STRING(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
     ERROR_STRING(strerror) ERROR_STRING(strerror_r) ERROR_STRING(__gnu_strerror_r) ERROR_STRING(strerror_l)

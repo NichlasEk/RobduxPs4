@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android abort-message diagnostics (current increment)
+## Shared syslog sink and grouped import plan (current increment)
+
+openlog/syslog/closelog now route through the real Android log sink. Related
+vsyslog/setlogmask exports are tested too. The adapter preserves errno, maps all
+priorities, handles borrowed tags/default reset, priority masks, bare %m and
+1023-byte message truncation. Unsupported formatting and backend failures are
+counted as dropped records; they are never reported as written messages.
+
+Independent NDK tests check actual records and four concurrent workers. A
+wrong-priority control is rejected. All 69 host tests pass; final native reports
+are in verification.json. API-26 options remain ignored, including pre-API-34
+LOG_PERROR. See runtime/SYSLOG.md for limits and linker/IMPORT_PLAN.md for the
+exact seven-group partition of the initial 39 missing imports.
+
+The updated inventory has 36 strong imports without registration (previously 39).
+The actual client now stops at **ungetwc**, before constructors/JNI_OnLoad.
+Next establish shared wide-stream/UTF-8 and locale semantics rather than forwarding
+incompatible Android state structures to SDK functions. Native sysinfo and other
+previously documented unsupported paths remain unavailable. No gameplay or
+physical-console result is established.
+
+## Android abort-message diagnostics (previous increment)
 
 android_set_abort_message now copies the first explanation into immutable
 process-lifetime storage. Native allocation failure leaves it unset for retry;

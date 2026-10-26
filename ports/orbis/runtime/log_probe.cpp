@@ -38,7 +38,9 @@ int main(int argc, char** argv) {
     if (fd < 0) return 1;
     cordial::android_log_descriptor(fd);
     linker::init();
-    linker::load_library("libc.so", cordial::libc_symbols());
+    cordial::syslog_default_tag("/probe/cordial-log-probe");
+    auto libc=cordial::libc_symbols();auto syslogs=cordial::syslog_symbols();libc.insert(syslogs.begin(),syslogs.end());
+    linker::load_library("libc.so",libc);
     linker::load_library("liblog.so", cordial::log_symbols());
     void* guest = linker::dlopen(argc > 1 ? argv[1] : "/app0/libcordial_log_guest.so", 2);
     if (!guest) { std::fprintf(out, "FAIL log guest load: %s\n", linker::dlerror()); return 1; }
@@ -82,13 +84,38 @@ int main(int argc, char** argv) {
     if (std::strncmp(data, prefix, std::strlen(prefix))) passed = false;
     int lines = 0;
     for (const char* p = data; *p; ++p) if (*p == '\n') ++lines;
-    if (lines != 132) passed = false;
+    if (lines != 260) passed = false;
     for (int id = 0; id < 4; ++id) for (int round = 0; round < 32; ++round) {
         char expected[64];
         std::snprintf(expected, sizeof(expected), "[0:4] worker: %d:%d\n", id, round);
         const char* found = std::strstr(data, expected);
         if (!found || std::strstr(found + 1, expected)) passed = false;
+        std::snprintf(expected,sizeof(expected),"[0:4] cordial-log-probe: worker=%d:%d\n",id,round);
+        found=std::strstr(data,expected);
+        if(!found||std::strstr(found+1,expected))passed=false;
     }
+    auto syslog_test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_syslog_test"));
+    off_t begin=lseek(fd,0,SEEK_END);errno=1234;
+    int result=syslog_test?syslog_test():-1;
+    if(result||errno!=1234){std::fprintf(out,"FAIL syslog fixture=%d native_errno=%d\n",result,errno);return 1;}
+    char sysdata[8192]{};ssize_t sysbytes=pread(fd,sysdata,sizeof(sysdata)-1,begin);
+    const char* sysprefix="[0:6] changed: value -17 1.25 123456789abcdef0\n"
+        "[0:5] changed: Permission denied literal=%m number=42\n"
+        "[0:4] changed: va-list 3.5 42\n";
+    if(sysbytes<=0||std::strncmp(sysdata,sysprefix,std::strlen(sysprefix)))passed=false;
+    for(int priority=0;priority<8;++priority){char expected[96];int native=priority<=3?6:priority==4?5:priority<=6?4:3;
+        std::snprintf(expected,sizeof(expected),"[0:%d] changed: priority=%d\n",native,priority);
+        const char* found=std::strstr(sysdata,expected);if(!found||std::strstr(found+1,expected))passed=false;}
+    if(!std::strstr(sysdata,"[0:6] changed: enabled\n")||std::strstr(sysdata,"filtered")||!std::strstr(sysdata,"[0:4] cordial-log-probe: after close\n"))passed=false;
+    const char* longline=std::strstr(sysdata,"[0:4] cordial-log-probe: ");
+    if(longline)longline=std::strstr(longline+1,"[0:4] cordial-log-probe: ");
+    if(!longline)passed=false;
+    else{longline+=std::strlen("[0:4] cordial-log-probe: ");for(int i=0;i<1023;++i)if(longline[i]!='z')passed=false;if(longline[1023]!='\n')passed=false;}
+    if(cordial::syslog_dropped_messages()!=1)passed=false; // Unsupported binary128 format.
+    uint64_t dropped=cordial::syslog_dropped_messages();
+    cordial::android_log_descriptor(-1);
+    if(!syslog_test||syslog_test()||cordial::syslog_dropped_messages()!=dropped+15)passed=false;
+    std::fprintf(out,"%s syslog tags/priorities/mask/variadic ABI/Android %%m/truncation/errno/write-failure accounting\n",passed?"PASS":"FAIL");
     cordial::android_log_descriptor(-1);
     if (!test || test() == 0) passed = false; // A failed write must not claim success.
     close(fd);
