@@ -1,12 +1,22 @@
-# Isolated native epoll candidate
+# Native epoll backend and Android provider
 
 This target builds the MIT epoll-shim submodule at
-18159584bb3d17e601b9315a7398ace018251bdc against native kqueue. It is deliberately
-not linked into the shared Android libc provider yet. The four exports are
+18159584bb3d17e601b9315a7398ace018251bdc against native kqueue. It now backs the
+shared Android libc provider. The four internal native exports are
 prefixed cordial_shim_ to prevent accidental resolution through SDK Linux
 stubs. No upstream submodule files are modified. The narrow close-callback.patch is
 applied with zero fuzz to a build-local copy of epoll_shim_ctx.c. Configuration
 fails if the patch no longer applies.
+
+Current integration: libc registers the four Android epoll entry points and
+shim-aware close, and links the ownership/stdio bridge for all callers. The NDK
+fixture uses those shared exports. F_GETFL/F_SETFL records O_APPEND/O_NONBLOCK
+under the descriptor mutex with O_RDWR access; FD_CLOEXEC remains native state.
+O_DIRECT fails EINVAL. Unsupported status flags fail ENOTSUP. The official client
+now stops at timerfd_create, still before constructors/JNI_OnLoad. Evidence:
+verification.json android_epoll_shared_export. The increment notes below retain
+historical isolated-stage scope; current integration does not imply physical PS4
+proof or complete concurrent close/reuse, nested-queue or synthetic-error support.
 
 The selected upstream code includes epoll, its registration/context machinery,
 kqueue events and time helpers. Eventfd/signalfd/timerfd implementations and the

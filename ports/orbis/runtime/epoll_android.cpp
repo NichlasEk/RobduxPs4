@@ -12,6 +12,12 @@
 #include <stdio_ext.h>
 extern "C" int* cordial_guest_errno();
 extern "C" int cordial_epoll_native_owned(int);
+extern "C" int cordial_epoll_native_status(int,int,int,int*);
+extern "C" int cordial_epoll_status(int fd,int command,int argument,int* result) {
+    int owned=cordial_epoll_native_status(fd,command,argument,result);
+    if(owned && *result<0){*cordial_guest_errno()=-*result;*result=-1;}
+    return owned;
+}
 extern "C" int cordial_epoll_owned(int fd){return cordial_epoll_native_owned(fd);}
 extern "C" int cordial_epoll_backend_close(int fd) {
     int result;if(cordial::events::close_native(fd,result))return result;

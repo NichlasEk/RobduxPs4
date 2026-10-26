@@ -256,7 +256,7 @@ def main():
                   "PASS native looper pipe/poll bytes/timeouts/thread wake/HUP/EOF/NVAL; no Android looper yet")]
     if args.probe == "epoll_probe":
         cases = [("epoll_probe", build / "linker/epoll_probe/eboot.bin", "cordial-epoll-probe.log",
-                  "PASS Android epoll packed events/flags/errno/edge/oneshot/eventfd/close; isolated provider")]
+                  "PASS Android epoll packed events/flags/errno/edge/oneshot/eventfd/close; shared provider")]
     if args.probe == "epoll_native_probe":
         cases = [("epoll_native_probe", build / "linker/epoll/epoll_native_probe/eboot.bin", "cordial-epoll-native.log",
                   "PASS isolated native epoll levels/edges/oneshot/token/wake/timeout/close; no Android provider yet")]

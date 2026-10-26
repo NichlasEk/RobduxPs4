@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Epoll descriptor I/O boundaries (current increment)
+## Shared epoll exports and status flags (current increment)
+
+The shared Android libc provider now exports epoll_create/epoll_create1/epoll_ctl/
+epoll_wait and routes guest close through the native shim plus managed eventfd
+backend. All libc users link the bridge; the NDK epoll fixture no longer installs
+private overrides (only its negative control replaces epoll_wait).
+
+fcntl F_GETFL/F_SETFL uses refcounted, mutex-protected queue state: O_RDWR plus
+O_APPEND/O_NONBLOCK, preserving FD_CLOEXEC as native descriptor state. O_DIRECT
+fails EINVAL; supported ignored flags do not alter state. Other status flags
+remain explicitly unsupported. Ordinary descriptor/stdio/metadata guards and
+flush-before-lock handling apply through the shared providers.
+
+The official private client now advances from epoll_create1 to timerfd_create,
+observed in build/epoll-export-client-discovery.log before updating the diagnostic.
+It still refuses relocation before constructors/JNI_OnLoad; no startup/gameplay.
+Next implement timerfd against a real native timer/wakeup mechanism, with NDK
+ABI/error/lifetime probes before export. epoll's concurrent close/reuse, multiple
+waiters, nested queues, synthetic socket errors and resource failures remain
+unverified limits, not guarantees inferred from relocation progress.
+Evidence: verification.json android_epoll_shared_export. No physical PS4 proof.
+
+## Epoll descriptor I/O boundaries (previous increment)
 
 The bridge now queries the native shim's refcounted descriptor registry instead
 of exposing the backing kqueue as an ordinary file. Only epoll descriptors are

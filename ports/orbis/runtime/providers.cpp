@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "epoll_android.h"
 #include "event_counter.h"
 #include "terminals.h"
 #include "socketpairs.h"
@@ -82,6 +83,7 @@ Symbols libc_symbols() {
     const auto messages=message_symbols();symbols.insert(messages.begin(),messages.end());
     const auto directories=directory_symbols();symbols.insert(directories.begin(),directories.end());
     const auto canonical=realpath_symbols();symbols.insert(canonical.begin(),canonical.end());
+    const auto queues=epoll_symbols();symbols.insert(queues.begin(),queues.end());
     const auto descriptors=descriptor_symbols();symbols.insert(descriptors.begin(),descriptors.end());
     const auto stack=stack_symbols();symbols.insert(stack.begin(),stack.end());
     // Export the pointer slot itself: guest replacement must affect getenv,

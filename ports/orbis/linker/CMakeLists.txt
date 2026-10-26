@@ -1381,7 +1381,7 @@ if(CORDIAL_ORBIS)
   orbis_executable(kqueue_backend_probe)
 endif()
 
-# Isolated native epoll candidate; not registered in the Android libc provider.
+# Native epoll backend, shared by libc and the standalone regression probe.
 add_subdirectory(../epoll epoll)
 
 add_library(cordial_epoll_android STATIC ../runtime/epoll_android.cpp)
@@ -1412,3 +1412,6 @@ else()
   add_test(NAME android_epoll_candidate COMMAND epoll_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so")
   set_tests_properties(android_epoll_candidate PROPERTIES TIMEOUT 15)
 endif()
+
+# Shared libc now owns epoll and all guest close operations.
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_epoll_android)

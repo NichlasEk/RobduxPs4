@@ -20,6 +20,7 @@
 #endif
 extern "C" int* cordial_guest_errno();
 extern "C" __attribute__((weak)) int cordial_epoll_owned(int){return 0;}
+extern "C" __attribute__((weak)) int cordial_epoll_status(int,int,int,int*){return 0;}
 namespace {
 static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8&&sizeof(size_t)==8,"Android descriptor scalar ABI");
 struct Error {
@@ -81,6 +82,7 @@ int bridge_fcntl(int fd,int command,...) {
     if(command==2||command==4){va_list args;va_start(args,command);argument=va_arg(args,int);va_end(args);}
     else if(command!=1&&command!=3)return reject(95);
     int managed_result;
+    if(cordial_epoll_status(fd,command,argument,&managed_result))return managed_result;
     if(cordial::events::fcntl(fd,command,argument,managed_result))return managed_result;
     static_assert(F_GETFD==1&&F_SETFD==2&&F_GETFL==3&&F_SETFL==4&&FD_CLOEXEC==1,"fcntl command ABI");
     if(command==2&&(argument&~1))return reject(22);

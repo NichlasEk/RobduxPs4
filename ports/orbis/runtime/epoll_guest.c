@@ -33,6 +33,15 @@ static void* drain_after_queue(void* arg) {
 int cordial_epoll_stream_close_result, cordial_epoll_stream_close_errno;
 int cordial_epoll_test(void) {
     errno=77;int eq=epoll_create1(EPOLL_CLOEXEC);CHECK(eq>=0 && errno==77 && fcntl(eq,F_GETFD)==FD_CLOEXEC);
+    CHECK(fcntl(eq,F_GETFL)==O_RDWR);
+    CHECK(fcntl(eq,F_SETFL,O_NONBLOCK|O_APPEND)==0);
+    CHECK(fcntl(eq,F_GETFL)==(O_RDWR|O_NONBLOCK|O_APPEND));
+    CHECK(fcntl(eq,F_GETFD)==FD_CLOEXEC);
+    CHECK(fcntl(eq,F_SETFL,O_DIRECT)==-1 && errno==EINVAL);
+    CHECK(fcntl(eq,F_GETFL)==(O_RDWR|O_NONBLOCK|O_APPEND));
+    CHECK(fcntl(eq,F_SETFL,O_CREAT|O_TRUNC|O_ASYNC)==0 && fcntl(eq,F_GETFL)==O_RDWR);
+    CHECK(fcntl(eq,F_SETFD,0)==0 && fcntl(eq,F_GETFD)==0);
+    CHECK(fcntl(eq,F_SETFD,FD_CLOEXEC)==0);
     char queue_byte=0;struct stat queue_stat;
     CHECK(read(eq,&queue_byte,1)==-1 && errno==EINVAL);
     CHECK(write(eq,&queue_byte,1)==-1 && errno==EINVAL);
