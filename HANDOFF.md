@@ -13,7 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android uname identity adapter (current increment)
+## Vectored writes and pread64 (current increment)
+
+writev now forwards ordinary descriptors once, preserves short counts and
+translates native kernel errno independently of SDK errno. Virtual counters
+handle vectors separately with successful-prefix semantics. pread64 uses the
+existing 64-bit pread implementation; the NDK fixture reads above 8 GiB.
+
+Host descriptor suites and native emulator probes pass. The short-write
+negative control fails at fixture 587 and was removed. See runtime/WRITEV.md
+and verification.json for evidence and limitations. The real client now stops
+at **ptrace**, before constructors/JNI_OnLoad. Audit Android tracing requests
+and the native process model before adding that provider; no tracing behaviour
+or client startup is established. Physical PS4 and gameplay remain untested.
+
+## Android uname identity adapter (previous increment)
 
 The shared libc provider exports uname with an independent 390-byte Android
 six-field layout. Host builds use real uname; native builds query six read-only

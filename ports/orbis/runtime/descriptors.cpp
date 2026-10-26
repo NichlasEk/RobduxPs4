@@ -10,6 +10,9 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
+#include <vector>
+#include <new>
 #include <cstdarg>
 #include <cerrno>
 #include <cstdint>
@@ -17,6 +20,7 @@
 #include <cstdio>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
+extern "C" int* vector_kernel_errno() __asm__("__error");
 #endif
 extern "C" int* cordial_guest_errno();
 extern "C" __attribute__((weak)) int cordial_epoll_owned(int){return 0;}
@@ -156,6 +160,44 @@ int bridge_chmod(const char* path,mode_t mode) {
 int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
 ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
+ssize_t bridge_writev(int fd,const void* vectors,int count){
+    Error preserve;
+    static_assert(sizeof(iovec)==16 && offsetof(iovec,iov_len)==8,"Android/native iovec layout");
+    if(count<0 || count>1024)return reject(22);
+    if(count && !vectors)return reject(14);
+    try{
+        std::vector<iovec> native(count);size_t total=0;
+        for(int i=0;i<count;++i){
+            std::memcpy(&native[i],static_cast<const unsigned char*>(vectors)+16*i,16);
+            if(native[i].iov_len>size_t(SSIZE_MAX)-total)return reject(22);
+            if(native[i].iov_len && !native[i].iov_base)return reject(14);
+            total+=native[i].iov_len;
+        }
+        if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return count?reject(22):0;
+        if(cordial::events::owns(fd)){
+            // Linux's legacy eventfd write callback receives each vector, not a
+            // concatenated record. Preserve a successful prefix on later error.
+            ssize_t completed=0;int saved_guest=*cordial_guest_errno();
+            for(const auto& entry:native){
+                ssize_t result=0;
+                if(!cordial::events::write(fd,entry.iov_base,entry.iov_len,result))result=reject(9);
+                if(result<0){if(completed){*cordial_guest_errno()=saved_guest;return completed;}return -1;}
+                completed+=result;if(size_t(result)<entry.iov_len)break;
+            }
+            return completed;
+        }
+#ifdef CORDIAL_ORBIS
+        int* cell=vector_kernel_errno();if(!cell)return reject(38);
+        int saved=*cell;*cell=0;
+        ssize_t result=::writev(fd,native.data(),count);
+        int error=*cell;*cell=saved;
+        if(result<0)return reject(cordial::guest_error(error?error:EIO,false));
+        return result;
+#else
+        return preserve.finish(::writev(fd,native.data(),count));
+#endif
+    }catch(const std::bad_alloc&){return reject(12);}
+}
 off_t bridge_lseek(int fd,off_t offset,int whence){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return whence>=0&&whence<=4?0:reject(22);if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
 ssize_t bridge___read_chk(int fd,void* buffer,size_t count,size_t available){
     if(count>SSIZE_MAX||count>available)std::abort();
@@ -228,6 +270,8 @@ namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
     FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(__open_2) FD(access) FD(close) FD(read) FD(write) FD(__read_chk) FD(__write_chk) FD(lseek) FD(pread) FD(pwrite)
+    {"pread64",reinterpret_cast<void*>(&bridge_pread)},
+    FD(writev)
     FD(posix_fallocate)
     {"posix_fallocate64",reinterpret_cast<void*>(&bridge_posix_fallocate)},
     FD(remove) FD(readlink) FD(__readlink_chk) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)

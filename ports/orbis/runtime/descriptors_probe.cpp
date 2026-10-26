@@ -9,9 +9,34 @@
 #include <fcntl.h>
 #include <cerrno>
 #include <sys/mman.h>
+#include <sys/uio.h>
+#include <vector>
 #include <cstdint>
 #include <time.h>
 #include <filesystem>
+static int vector_fd=-1,vector_mode=0,vector_calls=0;
+#ifdef CORDIAL_ORBIS
+extern "C" int* vector_probe_errno() __asm__("__error");
+#endif
+extern "C" ssize_t __real_writev(int,const struct iovec*,int);
+extern "C" ssize_t __wrap_writev(int fd,const struct iovec* vectors,int count){
+    if(fd==vector_fd && vector_mode){
+        ++vector_calls;
+        if(vector_mode==2){
+#ifdef CORDIAL_ORBIS
+            *vector_probe_errno()=EAGAIN;
+#else
+            errno=EAGAIN;
+#endif
+            return -1;
+        }
+        std::vector<iovec> prefix;size_t remaining=3;
+        for(int i=0;i<count && remaining;++i){iovec entry=vectors[i];if(entry.iov_len>remaining)entry.iov_len=remaining;prefix.push_back(entry);remaining-=entry.iov_len;}
+        return __real_writev(fd,prefix.data(),static_cast<int>(prefix.size()));
+    }
+    return __real_writev(fd,vectors,count);
+}
+static int vector_control(int fd,int mode){int observed=vector_calls;vector_fd=mode?fd:-1;vector_mode=mode;vector_calls=0;return mode?0:observed;}
 #ifndef CORDIAL_ORBIS
 #include <sys/wait.h>
 #include <sys/resource.h>
@@ -76,6 +101,7 @@ int main(int argc,char** argv) {
         symbols["madvise"]=reinterpret_cast<void*>(&writable_advice);
     }
 #endif
+    symbols["cordial_probe_vector_mode"]=reinterpret_cast<void*>(&vector_control);
     symbols["cordial_probe_lock_check"]=reinterpret_cast<void*>(&lock_check);
     if(std::getenv("CORDIAL_LOCK_NEGATIVE_NOOP"))symbols["mlock"]=reinterpret_cast<void*>(&ignored_lock);
     linker::load_library("libc.so",symbols);
@@ -118,6 +144,12 @@ int main(int argc,char** argv) {
         errno=1234;result=allocation?allocation((root+"/allocation").c_str(),allocation_error):-40;
         if(errno!=1234)result=-2;
         if(!result)std::fprintf(out,"PASS posix_fallocate Android result/errno/range/content/offset; backend result=%d\n",allocation_error);
+    }
+    if(!result){
+        auto vectors=reinterpret_cast<int(*)(const char*)>(linker::dlsym(guest,"cordial_writev_test"));
+        errno=1234;result=vectors?vectors((root+"/vectors").c_str()):-41;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS writev file bytes/one-call short write/errors/errno/event-counter vectors\n");
     }
     auto ownership=reinterpret_cast<int(*)(const char*,int)>(linker::dlsym(guest,"cordial_ownership_test"));
 #ifdef CORDIAL_ORBIS

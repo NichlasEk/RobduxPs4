@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <sys/mman.h>
 #include <pthread.h>
 extern int __open_2(const char*,int);
@@ -116,6 +117,9 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     errno=77;const off_t big=((off_t)1<<33)+123;
     CHECK(ftruncate(fd,big+1)==0&&lseek(fd,0,SEEK_END)==big+1);
     CHECK(pwrite(fd,"Q",1,big)==1&&pread(fd,buf.data,1,big)==1&&buf.data[0]=='Q');
+    buf.data[0]=0;errno=77;CHECK(pread64(fd,buf.data,1,(off64_t)big)==1&&buf.data[0]=='Q'&&errno==77);
+    CHECK(pread64(fd,buf.data,1,-1)==-1&&errno==EINVAL);
+    errno=77;
     CHECK(lseek(fd,0,SEEK_CUR)==big+1);
     errno=77;CHECK(fstat(fd,&metadata.value)==0&&S_ISREG(metadata.value.st_mode)&&metadata.value.st_size==big+1&&errno==77);
     CHECK(lseek(fd,0,SEEK_CUR)==big+1);
@@ -558,4 +562,46 @@ int cordial_fallocate_test(const char* path, int expected) {
     }else{errno=77;CHECK(posix_fallocate64(fd,0,4)==expected && errno==77);}
     CHECK(close(fd)==0 && unlink(path)==0);
     return 0;
+}
+
+extern int cordial_probe_vector_mode(int,int) __attribute__((weak));
+int cordial_writev_test(const char* path){
+    _Static_assert(sizeof(struct iovec)==16 && offsetof(struct iovec,iov_len)==8,"Android iovec ABI");
+    CHECK(cordial_probe_vector_mode);
+    char a[]="ab",b[]={'c',0,'d'};struct iovec vectors[]={{a,2},{0,0},{b,3}};
+    int fd=open(path,O_CREAT|O_EXCL|O_RDWR,0600);CHECK(fd>=0);
+    errno=77;CHECK(writev(fd,vectors,3)==5 && errno==77);
+    char output[8]={0};CHECK(pread(fd,output,5,0)==5 && !memcmp(output,"abc\0d",5));
+    CHECK(lseek(fd,0,SEEK_CUR)==5);
+    errno=77;CHECK(writev(fd,0,0)==0 && errno==77);
+    CHECK(writev(fd,vectors,-1)==-1 && errno==EINVAL);
+    CHECK(writev(fd,vectors,1025)==-1 && errno==EINVAL);
+    CHECK(writev(fd,0,1)==-1 && errno==EFAULT);
+    struct iovec invalid[]={{a,(size_t)INT64_MAX},{b,1}};
+    CHECK(writev(fd,invalid,2)==-1 && errno==EINVAL);
+    invalid[0].iov_base=0;invalid[0].iov_len=1;
+    CHECK(writev(fd,invalid,1)==-1 && errno==EFAULT);
+    CHECK(writev(-1,vectors,3)==-1 && errno==EBADF);
+    CHECK(ftruncate(fd,0)==0 && lseek(fd,0,SEEK_SET)==0);
+    CHECK(cordial_probe_vector_mode(fd,1)==0);errno=77;
+    CHECK(writev(fd,vectors,3)==3 && errno==77);
+    CHECK(cordial_probe_vector_mode(fd,0)==1);
+    CHECK(lseek(fd,0,SEEK_CUR)==3 && pread(fd,output,8,0)==3 && !memcmp(output,"abc",3));
+    CHECK(vectors[0].iov_base==a && vectors[0].iov_len==2 && vectors[1].iov_len==0 && vectors[2].iov_base==b && vectors[2].iov_len==3);
+    CHECK(cordial_probe_vector_mode(fd,2)==0);errno=77;
+    CHECK(writev(fd,vectors,3)==-1 && errno==EAGAIN);
+    CHECK(cordial_probe_vector_mode(fd,0)==1);
+    CHECK(lseek(fd,0,SEEK_CUR)==3);
+    CHECK(close(fd)==0 && unlink(path)==0);
+    int event=eventfd(0,EFD_NONBLOCK);CHECK(event>=0);
+    uint64_t one=1,two=2,bad=UINT64_MAX,value=0;
+    struct iovec entries[]={{&one,8},{&two,8}};
+    errno=77;CHECK(writev(event,entries,2)==16 && errno==77);
+    CHECK(read(event,&value,8)==8 && value==3);
+    entries[1].iov_base=&bad;errno=77;CHECK(writev(event,entries,2)==8 && errno==77);
+    CHECK(read(event,&value,8)==8 && value==1);
+    entries[0].iov_len=4;entries[1].iov_len=4;
+    CHECK(writev(event,entries,2)==-1 && errno==EINVAL);
+    CHECK(read(event,&value,8)==-1 && errno==EAGAIN);
+    CHECK(close(event)==0);return 0;
 }

@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-zbgpy9mv/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-svy0nt0k/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-8yhv81k5/results.json",
-    "expected_missing_symbol": "writev"
+    "previous_report": "build/orbis-loader/emulator-runs/run-zbgpy9mv/results.json",
+    "expected_missing_symbol": "ptrace"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-zbgpy9mv/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-svy0nt0k/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1359,7 +1359,7 @@
     "auxiliary_probe": "build/orbis-loader/emulator-runs/run-1cw0y0nj/results.json",
     "scan_probe": "build/orbis-loader/emulator-runs/run-r_rmvgy3/results.json",
     "stdio_probe": "build/orbis-loader/emulator-runs/run-8iezqxro/results.json",
-    "descriptors_probe": "build/orbis-loader/emulator-runs/run-q_fa8enl/results.json",
+    "descriptors_probe": "build/orbis-loader/emulator-runs/run-z80up1_0/results.json",
     "format_probe": "build/orbis-loader/emulator-runs/run-0n8pq4c_/results.json",
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
     "directories_probe": "build/orbis-loader/emulator-runs/run-vl1me57o/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "uname",
+  "current_increment": "writev_pread64",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10144,6 +10144,76 @@
       "1024-byte private limit per source field",
       "No invented kernel or architecture identity",
       "Prior process/native allocation and thread-name gaps remain"
+    ]
+  },
+  "writev_pread64": {
+    "reports": {
+      "descriptors": "build/orbis-loader/emulator-runs/run-z80up1_0/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-svy0nt0k/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-xce4i2xl/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-9x57l7v3/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/descriptors_probe/eboot.bin": {
+        "sha256": "70e49908d60dfae65f93d1530361c4e5f2de92ff67b039cf865ca16a130d8046",
+        "bytes": 2609920
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "387f1c4adea766a6678a502abc2e2cbbeadf2c50ba800731c7f329f111a39789",
+        "bytes": 34827024
+      },
+      "build/orbis-loader/linker/libcordial_descriptors_guest.so": {
+        "sha256": "74d93d45c279bbc8ed61129c007d494b0df058a30b77760bc28b06dc7734e728",
+        "bytes": 43064
+      },
+      "build/orbis-loader-host/linker/descriptors_probe": {
+        "sha256": "81f4f48d8c9cb76d0bc2f4bea49eda342557b0d3e81a0479d56ebd85bc785ea2",
+        "bytes": 1896168
+      },
+      "build/orbis-loader-host/linker/libcordial_descriptors_guest.so": {
+        "sha256": "74d93d45c279bbc8ed61129c007d494b0df058a30b77760bc28b06dc7734e728",
+        "bytes": 43064
+      },
+      "ports/orbis/runtime/descriptors.cpp": {
+        "sha256": "e3a53cd37b927a68fdb9a33cef42896370f93d0fda2d75af367a55bad17b84ce",
+        "bytes": 15338
+      },
+      "ports/orbis/runtime/descriptors_guest.c": {
+        "sha256": "df07f513c211d433a0018061b6301b78f8b23ec211d4c5a90561bc881f05b02c",
+        "bytes": 36150
+      },
+      "ports/orbis/runtime/descriptors_probe.cpp": {
+        "sha256": "9e3db70255509e249f729f1e682616f40e8176ee2e0d84673fccdb86f80f8d42",
+        "bytes": 20072
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "d8f3c38bde56d28bf7570b9e2b338b2ba9362fa5f41308b3aff3a2defd45bb62",
+        "bytes": 4209
+      },
+      "ports/orbis/linker/CMakeLists.txt": {
+        "sha256": "ab2124a3b1dd979bfdc79531601b5536dddc61932a102369cdffd8fd44fb6b2b",
+        "bytes": 88207
+      }
+    },
+    "host_test": "build/writev-pread64-host-test.log",
+    "host_tests_passed": 2,
+    "negative_control": "Native writev returns total requested instead of actual short count: fixture 587 fails; control removed",
+    "client_missing_symbol": "ptrace",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "One native writev call, actual persisted three-byte prefix and unchanged vectors",
+      "Native EAGAIN injection and guest/native errno isolation",
+      "Invalid count/null vectors/total overflow/invalid fd",
+      "Event counters separate vectors and successful prefix on later failure",
+      "pread64 byte read above 8 GiB, negative offsets and unchanged stream offset"
+    ],
+    "limits": [
+      "No physical PS4 evidence",
+      "No socket backpressure or concurrent pipe atomicity test",
+      "Emulator regular-file writev loops vectors under file mutex",
+      "No async-signal safety or arbitrary invalid pointer containment",
+      "Earlier process/allocation/identity/thread-name limitations remain"
     ]
   }
 }
