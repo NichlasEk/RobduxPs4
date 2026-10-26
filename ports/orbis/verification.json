@@ -1003,12 +1003,12 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-9z_azh_v/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-hn2a42lu/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-02ktqmdc/results.json",
+    "previous_report": "build/orbis-loader/emulator-runs/run-9z_azh_v/results.json",
     "expected_missing_symbol": "sysinfo"
   },
   "android_checks": {
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-9z_azh_v/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-hn2a42lu/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "arc4random_buf",
+  "current_increment": "client_import_inventory",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -11020,6 +11020,107 @@
       "Real entropy samples detect constant output only, not cryptographic quality",
       "64-byte native limit and typed signature inferred from pinned emulator",
       "No physical PS4 or gameplay verification"
+    ]
+  },
+  "client_import_inventory": {
+    "report": "build/orbis-loader/emulator-runs/run-hn2a42lu/results.json",
+    "inventory": {
+      "library_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
+      "report": "build/orbis-loader/emulator-runs/run-hn2a42lu/results.json",
+      "probe_eboot_sha256": "c977fff7002a4260372c25f8da4ead002dfaa1aa3549e56cb41d64011e1b60d2",
+      "provider_inventory_sha256": "ff784f3170e84c4a09978c7896df3fffff367671b9fb5520a5512acf536c7a20",
+      "registered_symbols": 648,
+      "strong_imports": 568,
+      "weak_imports": 8,
+      "strong_without_registration_count": 45,
+      "strong_without_registration": [
+        "__ctype_get_mb_cur_max",
+        "android_set_abort_message",
+        "btowc",
+        "closelog",
+        "fmal",
+        "fputwc",
+        "freelocale",
+        "getwc",
+        "iswalpha_l",
+        "iswblank_l",
+        "iswcntrl_l",
+        "iswdigit_l",
+        "iswlower_l",
+        "iswprint_l",
+        "iswpunct_l",
+        "iswspace_l",
+        "iswupper_l",
+        "iswxdigit_l",
+        "llround",
+        "llroundf",
+        "lround",
+        "lroundf",
+        "mbrlen",
+        "mbrtowc",
+        "mbsnrtowcs",
+        "mbsrtowcs",
+        "mbtowc",
+        "newlocale",
+        "openlog",
+        "powl",
+        "strcoll_l",
+        "strftime_l",
+        "strtold_l",
+        "strxfrm_l",
+        "sysinfo",
+        "syslog",
+        "towlower_l",
+        "towupper_l",
+        "ungetwc",
+        "uselocale",
+        "wcrtomb",
+        "wcscoll_l",
+        "wcsnrtombs",
+        "wcsxfrm_l",
+        "wctob"
+      ],
+      "weak_without_registration": [
+        "ZSTD_trace_compress_begin",
+        "ZSTD_trace_compress_end",
+        "ZSTD_trace_decompress_begin",
+        "ZSTD_trace_decompress_end",
+        "__cxa_thread_atexit_impl",
+        "__gcov_dump",
+        "__gcov_flush",
+        "getentropy"
+      ],
+      "limits": "Registration inventory only: not symbol-version/dependency resolution, execution, dynamic lookups, constructors, JNI or gameplay proof. Linker builtins can be absent from this list."
+    },
+    "artifacts": {
+      "ports/orbis/tools/audit-client-imports.py": {
+        "sha256": "72b20a4b2eef327e56ef8c945008b09119464cffbd71af6a7c10b719349d7204",
+        "bytes": 3038
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "c977fff7002a4260372c25f8da4ead002dfaa1aa3549e56cb41d64011e1b60d2",
+        "bytes": 34909440
+      },
+      "build/client-import-inventory.json": {
+        "sha256": "68c7d7023c59841227d78a709e74024a4176f0b458e0b4585527151a84f80607",
+        "bytes": 1726
+      },
+      "/run/media/nichlas/Kingston1TB/RobduxPs4/cordial/build/orbis-loader/emulator-runs/run-hn2a42lu/client_probe/profile/shadPS4/data/cordial-client-providers.tsv": {
+        "sha256": "ff784f3170e84c4a09978c7896df3fffff367671b9fb5520a5512acf536c7a20",
+        "bytes": 14755
+      }
+    },
+    "host_diagnostic": "build/import-inventory-host-test.log",
+    "controls": "build/import-inventory-controls.log",
+    "controls_verified": [
+      "missing registration rejected against guest count",
+      "mismatched client input hash rejected"
+    ],
+    "limits": [
+      "Provider registration inventory is not execution/JNI/gameplay proof",
+      "No symbol version or dependency-scope analysis",
+      "Optional weak imports reported separately",
+      "Actual native client still stops at sysinfo"
     ]
   }
 }

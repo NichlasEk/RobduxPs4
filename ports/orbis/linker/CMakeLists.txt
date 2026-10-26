@@ -309,6 +309,7 @@ endif()
 target_link_libraries(client_probe PRIVATE cordial_log)
 
 add_library(cordial_dl STATIC ../runtime/dl.cpp)
+target_link_libraries(client_probe PRIVATE cordial_dl)
 target_compile_definitions(cordial_dl PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_dl PRIVATE linker)
 if(CORDIAL_ORBIS)

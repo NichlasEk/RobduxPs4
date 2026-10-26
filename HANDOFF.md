@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## arc4random_buf from system entropy (current increment)
+## Complete client import registration inventory (current increment)
+
+The native client probe records its actual provider registrations, including the
+six loader-owned libdl entries verified by dlsym. The audit binds this inventory
+to the executed ELF hash and compares all dynamic imports, without running client
+code or copying client data. There are 648 registered symbols and 568 strong
+client imports; **45 strong imports have no registration**. Eight optional weak
+imports are listed separately. This is availability metadata, not implementation
+or execution proof. The earlier 51-name count excluded the six built-in libdl
+entries; the final count includes them.
+
+See linker/CLIENT_IMPORTS.md and verification.json. Remaining names primarily
+cover system statistics, locale/wide characters, logging and numeric conversions.
+The actual native load still stops at **sysinfo**, before constructors/JNI_OnLoad.
+Next implement system information with a real data source, then work through
+the complete inventory. All 69 host tests passed after the entropy change;
+subsequent client-probe-only host/native diagnostics also passed their expected
+missing-prerequisite checks. No client startup or gameplay is established.
+
+## arc4random_buf from system entropy (previous increment)
 
 The buffer API now uses native random bytes in <=64-byte chunks, with errno
 preservation and abort on entropy failure. NDK tests verify exact controlled
