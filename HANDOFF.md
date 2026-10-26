@@ -13,7 +13,47 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Anonymous memory advice (latest increment)
+## Memory locking (latest increment)
+
+mlock/munlock now call real native APIs with checked 16 KiB rounding. Mapping
+metadata retains unlocked/locked/uncertain state. Actual host mlock over a hole
+can return ENOMEM after locking a prefix; uncertain state prevents unsafe
+madvise and growing remap until a successful lock/unlock resolves it. Protections
+preserve locks; unmap/fixed replacement drop them. Moving/growing remap locks
+new pages before dropping the old mapping and reports EAGAIN on lock-capacity
+failure. Temporary old+new locks can exceed Linux atomic-move requirements.
+
+The independent Linux emulator validates committed guest VMAs under its shared
+memory mutex before host mlock/munlock. Initial direct host forwarding pinned a
+PROT_NONE placeholder for a guest hole. Saved shadps4-before-mlock fails counter
+2; shadps4-before-lock-range fails counter 16. Both final-artifact controls are
+retained. The descriptor fixture uses 20 staged /proc/PID/status VmLck readbacks
+with runner acknowledgement and actual emulator PID identity. It returns to
+baseline after overlap/unlock/replace/unmap/locked move/shrink/error cases and
+native-owned buffers. This observation protocol is emulator-specific; physical
+PS4 remains untested. See runtime/MLOCK.md.
+
+Host controls detect a no-op provider (line 446), a 16 KiB lock limit (line 454,
+ENOMEM) and a 48 KiB moving-remap limit (line 466, EAGAIN). The last proves old
+contents and the old 16 KiB lock survive. An initial regression was intentionally
+interrupted to correct mremap's resource-limit errno; run-8efa4_pc is incomplete
+and is not evidence. Its processes exited. The final regression supersedes it.
+
+Final verification: 33 native probes and one descriptor repeat pass; nine
+byte-identical earlier reports are retained (42 total). A final in-place locked
+growth check changed only the descriptor guest fixture, so that probe/repeat and
+both emulator controls were refreshed; all other reports match unchanged final
+binaries. Each final descriptor run verifies 20 actual VmLck readbacks.
+All 50 host tests, 20 descriptor repetitions, Cargo release and 1885 Rust tests
+pass (38 ignored). verification.json reconciles final artifacts, reports and
+emulator/runner hashes. No emulator jobs remain; physical PS4 is untested.
+
+Actual client relocation now stops at closedir before constructors/JNI_OnLoad.
+Next directory imports should be audited together (opendir/readdir/closedir),
+including Android dirent layout, owned stream lifetime and native errno/errors.
+No client start, login or gameplay is established. The original SDK is unchanged.
+
+## Anonymous memory advice (previous increment)
 
 madvise now handles DONTNEED/FREE through real native fixed anonymous replacement
 of tracked guest-owned mappings. The complete rounded interval is checked before

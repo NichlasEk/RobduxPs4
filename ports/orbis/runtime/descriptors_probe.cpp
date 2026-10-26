@@ -10,12 +10,35 @@
 #include <cerrno>
 #include <sys/mman.h>
 #include <cstdint>
+#include <time.h>
 #include <filesystem>
 #ifndef CORDIAL_ORBIS
 #include <sys/wait.h>
 #include <sys/resource.h>
 #include <signal.h>
 #endif
+static FILE* lock_output;
+static int lock_check(int delta){
+    int saved=errno;static unsigned sequence=0;int result=-1;
+#ifdef CORDIAL_ORBIS
+    unsigned current=++sequence;
+    std::fprintf(lock_output,"LOCK_CHECK seq=%u delta_kib=%d\n",current,delta);
+    for(int i=0;i<500;++i){
+        FILE* ack=std::fopen("/data/cordial-lock-ack","r");
+        if(ack){unsigned n=0;int status=-1;int fields=std::fscanf(ack,"%u %d",&n,&status);std::fclose(ack);
+            if(fields==2&&n==current){result=status;break;}}
+        struct timespec pause{0,10000000};::nanosleep(&pause,nullptr);
+    }
+#else
+    FILE* status=std::fopen("/proc/self/status","r");size_t locked=0;bool found=false;
+    if(status){char line[256];while(std::fgets(line,sizeof(line),status))if(std::sscanf(line,"VmLck: %zu kB",&locked)==1){found=true;break;}std::fclose(status);}
+    static size_t baseline=0;if(!sequence++)baseline=locked;
+    result=found&&locked==baseline+delta?0:-1;
+    std::fprintf(lock_output,"LOCK_READBACK delta_kib=%d actual_kib=%zu baseline_kib=%zu result=%d\n",delta,locked,baseline,result);
+#endif
+    errno=saved;return result;
+}
+static int ignored_lock(const void*,size_t){return 0;}
 static int ignored_advice(void*,size_t,int){return 0;}
 #ifndef CORDIAL_ORBIS
 static int (*real_advice)(void*,size_t,int);
@@ -34,7 +57,7 @@ int main(int argc,char** argv) {
 #else
     char temp[]="/tmp/cordial-fd-XXXXXX";char* base=mkdtemp(temp);if(!base)return 1;root=base;
 #endif
-    std::setvbuf(out,nullptr,_IONBF,0);
+    std::setvbuf(out,nullptr,_IONBF,0);lock_output=out;
     if(!cordial::set_initial_guest_directory(root.c_str())){std::fprintf(out,"FAIL initialise guest directory errno=%d\n",errno);return 1;}
     const auto dir=root+"/work",path=dir+"/payload",moved=dir+"/renamed";
     linker::init();auto symbols=cordial::libc_symbols();auto stdio=cordial::stdio_symbols();symbols.insert(stdio.begin(),stdio.end());
@@ -45,6 +68,8 @@ int main(int argc,char** argv) {
         symbols["madvise"]=reinterpret_cast<void*>(&writable_advice);
     }
 #endif
+    symbols["cordial_probe_lock_check"]=reinterpret_cast<void*>(&lock_check);
+    if(std::getenv("CORDIAL_LOCK_NEGATIVE_NOOP"))symbols["mlock"]=reinterpret_cast<void*>(&ignored_lock);
     linker::load_library("libc.so",symbols);
     void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_descriptors_guest.so",2);
     if(!guest){std::fprintf(out,"FAIL descriptors load %s\n",linker::dlerror());return 1;}
@@ -106,6 +131,11 @@ int main(int argc,char** argv) {
         if(!result)std::fprintf(out,"PASS Android anonymous mmap alignment/zero-fill/fixed replacement/protection/munmap/errors\n");
     }
     if(!result){
+        auto locks=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_lock_test"));
+        errno=1234;result=locks?locks():-23;if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS Android memory locks/readback/rounding/discard refusal/remap/unmap/errors\n");
+    }
+    if(!result){
         auto advice=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_advice_test"));
         errno=1234;result=advice?advice():-20;if(errno!=1234)result=-2;
         if(!result)std::fprintf(out,"PASS Android madvise zero pages/rounding/protection/owners/neighbours/errors\n");
@@ -119,6 +149,10 @@ int main(int argc,char** argv) {
         auto guest_errno=reinterpret_cast<int*(*)()>(symbols.at("__errno"));
         errno=1234;int rc=advice(aligned,16384,4);
         if(rc!=-1||*guest_errno()!=12||errno!=1234||aligned[0]!=0x73)result=-22;
+        auto lock=reinterpret_cast<int(*)(const void*,size_t)>(symbols.at("mlock"));
+        auto unlock=reinterpret_cast<int(*)(const void*,size_t)>(symbols.at("munlock"));
+        if(!result&&(lock(aligned,16384)||lock_check(16)||*guest_errno()!=12||errno!=1234||aligned[0]!=0x73))result=-24;
+        if(!result&&(unlock(aligned,16384)||lock_check(0)||aligned[0]!=0x73))result=-25;
         ::munmap(native,32768);
         if(!result)std::fprintf(out,"PASS madvise refuses native-owned mapping without mutation\n");
     }
@@ -254,7 +288,7 @@ int main(int argc,char** argv) {
 #ifndef CORDIAL_ORBIS
     unlink(path.c_str());unlink(moved.c_str());rmdir(dir.c_str());rmdir(root.c_str());
 #endif
-    if(result){std::fprintf(out,"FAIL Android descriptors %d\n",result);return 1;}
+    if(result){auto guest_errno=reinterpret_cast<int*(*)()>(symbols.at("__errno"));std::fprintf(out,"FAIL Android descriptors %d guest_errno=%d\n",result,*guest_errno());return 1;}
     if(linker::dlclose(guest))return 1;
     std::fprintf(out,readonly?"PASS Android read-only descriptor write rejected with EBADF\n":"PASS Android descriptor core flags/bytes/8GiB offsets/errno/stdio ownership/path operations/getcwd/stat/fcntl/permissions/ownership-error/identity\n");
     if(out!=stdout)std::fclose(out);return 0;

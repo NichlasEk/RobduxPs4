@@ -19,9 +19,8 @@ This is an eager replacement implementation, not a claim of Linux paging or
 resident-set behaviour. Replacements can require native memory allocation.
 Physical memory savings, pressure behaviour and physical PS4 are unmeasured.
 File/shared/loader-owned mappings, read-ahead/merge/hugepage/dump policies and
-locked-page advice are not supported. Before adding guest mlock, track locks
-and prevent discarding locked pages; replacing mappings would otherwise undo
-the lock. No such guest lock export exists in this increment.
+locked-page advice are not supported. The later [memory-lock adapter](MLOCK.md)
+tracks locks and rejects discard of locked or uncertain pages with EINVAL.
 
 The NDK descriptor fixture checks complete page contents, partial length
 rounding, both neighbours, mixed read-only/no-access permissions, multiple

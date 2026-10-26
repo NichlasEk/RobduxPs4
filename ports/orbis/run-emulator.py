@@ -376,6 +376,8 @@ def main():
 
         observed = False
         host_identity = None
+        lock_readbacks = []
+        lock_baseline = None
         cleanup_requested = False
         with (stage / "emulator.log").open("w") as output:
             process = subprocess.Popen(command, env=env, stdout=output,
@@ -385,6 +387,17 @@ def main():
                 while time.monotonic() < deadline:
                     if name=="descriptors_probe" and host_identity is None:
                         host_identity=emulator_identity(process.pid,emulator)
+                    if name=="descriptors_probe" and host_identity and guest_log.exists():
+                        requests=re.findall(r'^LOCK_CHECK seq=(\d+) delta_kib=(\d+)$',guest_log.read_text(),re.MULTILINE)
+                        for seq_text,delta_text in requests[len(lock_readbacks):]:
+                            seq,delta=int(seq_text),int(delta_text)
+                            status=Path('/proc')/str(host_identity['pid'])/'status'
+                            actual=int(re.search(r'^VmLck:\s+(\d+) kB$',status.read_text(),re.MULTILINE)[1])
+                            if lock_baseline is None:lock_baseline=actual
+                            verified=seq==len(lock_readbacks)+1 and actual==lock_baseline+delta
+                            lock_readbacks.append(dict(sequence=seq,delta_kib=delta,baseline_kib=lock_baseline,actual_kib=actual,verified=verified))
+                            ack=guest_log.parent/'cordial-lock-ack'
+                            temporary=ack.with_suffix('.tmp');temporary.write_text(f"{seq} {0 if verified else -1}\n");temporary.replace(ack)
                     observed = observe()
                     if observed or process.poll() is not None:
                         break
@@ -401,8 +414,11 @@ def main():
         if name=="descriptors_probe":
             identity_verified=identity_matches(guest_log.read_text() if guest_log.exists() else "",host_identity)
             passed=passed and identity_verified
+            if guest_log.exists() and 'LOCK_CHECK' in guest_log.read_text():
+                passed=passed and len(lock_readbacks)==20 and all(x['verified'] for x in lock_readbacks)
         results.append(dict(probe=name, guest_pass=passed,
                             host_process_identity=host_identity, identity_matches_host=identity_verified,
+                            lock_readbacks=lock_readbacks or None,
                             gpu_readbacks_mode=2 if name in ("gl_probe", "egl_probe", "window_probe") else None,
                             client_started=False if name in ("client_probe", "asset_audit") and passed else None,
                             emulator_exit=process.returncode,

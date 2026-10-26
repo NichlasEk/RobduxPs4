@@ -437,3 +437,58 @@ int cordial_advice_fault_test(void){
     if(mprotect(p,16384,PROT_READ)||madvise(p,16384,MADV_DONTNEED))return 2;
     *(volatile unsigned char*)p=9;return 3;
 }
+
+extern int cordial_probe_lock_check(int) __attribute__((weak));
+int cordial_lock_test(void){
+    const size_t page=16384;CHECK(cordial_probe_lock_check&&!cordial_probe_lock_check(0));
+    unsigned char* p=mmap(0,4*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    memset(p,0x5a,4*page);errno=77;
+    CHECK(!mlock(p+1,0)&&errno==77&&!cordial_probe_lock_check(16));
+    CHECK(!mlock(p+17,1)&&!cordial_probe_lock_check(16));
+    errno=0;CHECK(madvise(p,page,MADV_DONTNEED)==-1&&errno==EINVAL&&p[0]==0x5a);
+    CHECK(!mprotect(p,page,PROT_READ));errno=0;
+    CHECK(madvise(p,page,MADV_FREE)==-1&&errno==EINVAL&&p[0]==0x5a);
+    CHECK(!mprotect(p,page,PROT_READ|PROT_WRITE));
+    CHECK(!munlock(p+7,0)&&!cordial_probe_lock_check(0));
+    CHECK(!madvise(p,page,MADV_DONTNEED)&&p[0]==0);
+    CHECK(!mlock(p+page-1,2)&&!cordial_probe_lock_check(32));
+    CHECK(!munlock(p,page)&&!cordial_probe_lock_check(16));
+    CHECK(mmap(p+page,page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0)==p+page);
+    CHECK(!cordial_probe_lock_check(0));
+    CHECK(!mlock(p,2*page)&&!cordial_probe_lock_check(32));
+    CHECK(!munmap(p,page)&&!cordial_probe_lock_check(16));
+    CHECK(!munmap(p+page,3*page)&&!cordial_probe_lock_check(0));
+    p=mmap(0,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    memset(p,0x63,2*page);CHECK(!mlock(p,page));
+    unsigned char* moved=mremap(p,page,3*page,MREMAP_MAYMOVE);
+    if(moved==MAP_FAILED){
+        CHECK(errno==EAGAIN&&p[0]==0x63&&p[page]==0x63&&!cordial_probe_lock_check(16));
+        return __LINE__; // Resource-limit control: original mapping and lock survive.
+    }
+    CHECK(moved!=p);
+    CHECK(moved[0]==0x63&&p[page]==0x63&&!cordial_probe_lock_check(48));
+    errno=0;CHECK(madvise(moved,3*page,MADV_DONTNEED)==-1&&errno==EINVAL);
+    CHECK(mremap(moved,3*page,page,0)==moved&&!cordial_probe_lock_check(16));
+    CHECK(!munlock(moved,page)&&!cordial_probe_lock_check(0));
+    CHECK(!madvise(moved,page,MADV_DONTNEED)&&moved[0]==0);
+    CHECK(!munmap(moved,page)&&!munmap(p+page,page));
+    p=mmap(0,3*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    p[0]=0x51;CHECK(!mlock(p,page)&&!munmap(p+page,2*page));
+    CHECK(mremap(p,page,3*page,0)==p&&p[0]==0x51&&!cordial_probe_lock_check(48));
+    errno=0;CHECK(madvise(p+2*page,page,MADV_FREE)==-1&&errno==EINVAL);
+    CHECK(!munmap(p,3*page)&&!cordial_probe_lock_check(0));
+    errno=0;CHECK(mlock((void*)(UINTPTR_MAX-7),16)==-1&&errno==EINVAL);
+    p=mmap(0,3*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    CHECK(!munmap(p+page,page));errno=0;CHECK(mlock(p,3*page)==-1&&errno==ENOMEM);
+    // A failed native lock may have changed a prefix. Refuse discard until
+    // explicit successful unlock establishes known state again.
+    errno=0;CHECK(madvise(p,page,MADV_DONTNEED)==-1&&errno==EINVAL);
+    errno=0;CHECK(mremap(p,page,4*page,MREMAP_MAYMOVE)==MAP_FAILED&&errno==EAGAIN);
+    CHECK(!munlock(p,page)&&!munlock(p+2*page,page)&&!cordial_probe_lock_check(0));
+    CHECK(!madvise(p,page,MADV_DONTNEED));
+    CHECK(!mlock(p,page)&&!mlock(p+2*page,page)&&!cordial_probe_lock_check(32));
+    errno=0;CHECK(munlock(p,3*page)==-1&&errno==ENOMEM);
+    errno=0;CHECK(madvise(p+2*page,page,MADV_FREE)==-1&&errno==EINVAL);
+    CHECK(!munlock(p,page)&&!munlock(p+2*page,page)&&!cordial_probe_lock_check(0));
+    CHECK(!munmap(p,3*page));return 0;
+}

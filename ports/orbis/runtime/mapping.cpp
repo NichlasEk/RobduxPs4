@@ -83,7 +83,7 @@ int raw_mprotect(void* address,size_t length,int protection) {
 
 // Only mappings created through this provider may be resized. Loader-owned and
 // native-runtime memory must never be inferred from a guessed page permission.
-struct Region {uintptr_t begin,end;int protection;uint64_t owner;};
+struct Region {uintptr_t begin,end;int protection;uint64_t owner;unsigned lock=0;}; // 0 unlocked, 1 locked, 2 uncertain after native failure
 std::vector<Region> regions;
 std::mutex mapping_mutex;
 uint64_t next_owner=1;
@@ -91,7 +91,7 @@ void normalise(std::vector<Region>& result) {
     std::sort(result.begin(),result.end(),[](const Region& a,const Region& b){return a.begin<b.begin;});
     size_t count=0;
     for(auto r:result){
-        if(count&&result[count-1].end==r.begin&&result[count-1].owner==r.owner&&result[count-1].protection==r.protection)result[count-1].end=r.end;
+        if(count&&result[count-1].end==r.begin&&result[count-1].owner==r.owner&&result[count-1].protection==r.protection&&result[count-1].lock==r.lock)result[count-1].end=r.end;
         else result[count++]=r;
     }
     result.resize(count);
@@ -100,9 +100,9 @@ void edit(std::vector<Region>& result,uintptr_t begin,uintptr_t end,bool protect
     // Callers reserve before changing native memory, so this cannot allocate.
     for(auto r:regions){
         if(r.end<=begin||r.begin>=end){result.push_back(r);continue;}
-        if(r.begin<begin)result.push_back({r.begin,begin,r.protection,r.owner});
-        if(protect)result.push_back({std::max(r.begin,begin),std::min(r.end,end),protection,r.owner});
-        if(r.end>end)result.push_back({end,r.end,r.protection,r.owner});
+        if(r.begin<begin)result.push_back({r.begin,begin,r.protection,r.owner,r.lock});
+        if(protect)result.push_back({std::max(r.begin,begin),std::min(r.end,end),protection,r.owner,r.lock});
+        if(r.end>end)result.push_back({end,r.end,r.protection,r.owner,r.lock});
     }
     if(owner)result.push_back({begin,end,protection,owner});
     normalise(result);
@@ -151,6 +151,34 @@ int guest_mprotect(void* address,size_t length,int protection) {
         edit(updated,begin,begin+bytes,true,protection);regions.swap(updated);return 0;
     },-1);
 }
+int memory_lock(const void* address,size_t length,bool unlock){
+    return guarded([&](){
+        uintptr_t input=reinterpret_cast<uintptr_t>(address),begin=input&~uintptr_t(page-1);
+        size_t offset=input-begin,bytes;
+        if(length>SIZE_MAX-offset)return reject(22);
+        if(length+offset==0)bytes=0;
+        else if(!rounded(length+offset,bytes))return reject(22);
+        if(begin>UINTPTR_MAX-bytes)return reject(22);
+        uintptr_t end=begin+bytes;
+        std::vector<Region> updated;updated.reserve(regions.size()+3);
+        int rc=unlock?::munlock(reinterpret_cast<void*>(begin),bytes) : ::mlock(reinterpret_cast<void*>(begin),bytes);
+        int native_error=errno;
+        for(auto r:regions){
+            if(!bytes||r.end<=begin||r.begin>=end){updated.push_back(r);continue;}
+            if(r.begin<begin)updated.push_back({r.begin,begin,r.protection,r.owner,r.lock});
+            // Native failures can leave a prefix changed. Keep uncertain
+            // pages protected against discard until a successful lock/unlock.
+            unsigned state=rc==0?(unlock?0:1):(unlock?(r.lock?2:0):(r.lock==1?1:2));
+            updated.push_back({std::max(r.begin,begin),std::min(r.end,end),r.protection,r.owner,state});
+            if(r.end>end)updated.push_back({end,r.end,r.protection,r.owner,r.lock});
+        }
+        normalise(updated);regions.swap(updated);
+        if(rc<0){errno=native_error;*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);}
+        return rc;
+    },-1);
+}
+int guest_mlock(const void* address,size_t length){return memory_lock(address,length,false);}
+int guest_munlock(const void* address,size_t length){return memory_lock(address,length,true);}
 int guest_madvise(void* address,size_t length,int advice){
     return guarded([&](){
         if(!aligned(address))return reject(22);
@@ -167,6 +195,7 @@ int guest_madvise(void* address,size_t length,int advice){
         // Preflight the entire interval before dropping any owned pages.
         for(auto r:regions){
             if(r.end<=begin||r.begin>=end)continue;
+            if(r.lock)return reject(22);
             if(r.begin>cursor)return reject(12);
             cursor=std::min(end,r.end);
         }
@@ -206,13 +235,17 @@ void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,.
             if(raw_munmap(reinterpret_cast<void*>(begin+new_bytes),old_bytes-new_bytes)<0)return MAP_FAILED;
             edit(updated,begin+new_bytes,end,false,0);regions.swap(updated);return address;
         }
+        for(auto r:source)if(r.lock==2){reject(11);return MAP_FAILED;}
         if(begin<=UINTPTR_MAX-new_bytes){
             // A hint can allocate elsewhere, but must never overwrite a live
             // neighbour. Accept in-place growth only if the returned tail agrees.
             void* tail=::mmap(reinterpret_cast<void*>(end),new_bytes-old_bytes,source.back().protection,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
             if(tail==reinterpret_cast<void*>(end)){
-                edit(updated,end,begin+new_bytes,false,source.back().protection,owner);
-                regions.swap(updated);return address;
+                if(source.back().lock&&::mlock(tail,new_bytes-old_bytes)<0){
+                    int e=errno;::munmap(tail,new_bytes-old_bytes);*cordial_guest_errno()=e==ENOMEM?11:cordial::guest_error(e?e:EIO,false);return MAP_FAILED;
+                }
+                updated=regions;updated.push_back({end,begin+new_bytes,source.back().protection,owner,source.back().lock});
+                normalise(updated);regions.swap(updated);return address;
             }
             if(tail!=MAP_FAILED)::munmap(tail,new_bytes-old_bytes);
         }
@@ -231,10 +264,16 @@ void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,.
             if(raw_mprotect(reinterpret_cast<void*>(target+r.begin-begin),r.end-r.begin,r.protection)<0)return discard();
         }
         if(raw_mprotect(reinterpret_cast<void*>(target+old_bytes),new_bytes-old_bytes,source.back().protection)<0)return discard();
+        for(auto r:source)if(r.lock&&::mlock(reinterpret_cast<void*>(target+r.begin-begin),r.end-r.begin)<0){
+            *cordial_guest_errno()=errno==ENOMEM?11:cordial::guest_error(errno?errno:EIO,false);return discard();
+        }
+        if(source.back().lock&&::mlock(reinterpret_cast<void*>(target+old_bytes),new_bytes-old_bytes)<0){
+            *cordial_guest_errno()=errno==ENOMEM?11:cordial::guest_error(errno?errno:EIO,false);return discard();
+        }
         if(raw_munmap(address,old_bytes)<0)return discard();
         edit(updated,begin,end,false,0);
-        for(auto r:source)updated.push_back({target+r.begin-begin,target+r.end-begin,r.protection,owner});
-        updated.push_back({target+old_bytes,target+new_bytes,source.back().protection,owner});
+        for(auto r:source)updated.push_back({target+r.begin-begin,target+r.end-begin,r.protection,owner,r.lock});
+        updated.push_back({target+old_bytes,target+new_bytes,source.back().protection,owner,source.back().lock});
         normalise(updated);regions.swap(updated);return destination;
     },MAP_FAILED);
 }
@@ -244,6 +283,7 @@ namespace cordial {
 Symbols mapping_symbols(){return {
     {"mmap",reinterpret_cast<void*>(&guest_mmap)},
     {"madvise",reinterpret_cast<void*>(&guest_madvise)},
+    {"mlock",reinterpret_cast<void*>(&guest_mlock)},{"munlock",reinterpret_cast<void*>(&guest_munlock)},
     {"mremap",reinterpret_cast<void*>(&guest_mremap)},
     {"munmap",reinterpret_cast<void*>(&guest_munmap)},
     {"mprotect",reinterpret_cast<void*>(&guest_mprotect)}

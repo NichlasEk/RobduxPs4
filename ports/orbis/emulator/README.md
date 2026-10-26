@@ -165,3 +165,12 @@ base and derived members; stream-specific MSG_WAITALL translation can therefore
 use a defined type. The saved shadps4-before-accept is the failing control for
 the final NDK TCP fixture. Guest flag clearing belongs to the Cordial adapter;
 this emulator change does not certify BSD accept flag-inheritance semantics.
+
+The memory-lock increment registers raw mlock/munlock and replaces the
+sceKernelMlock success stub with real Linux locking. MemoryManager validates
+committed guest ranges under its shared VM mutex before calling the host.
+This avoids pinning PROT_NONE placeholders for guest holes. The descriptor
+runner verifies 20 staged VmLck readbacks from the actual emulator PID.
+shadps4-before-mlock fails readback 2; shadps4-before-lock-range fails readback 16.
+These controls use identical final guest artifacts. See runtime/MLOCK.md for
+scope, partial-failure handling and the emulator-specific observation mechanism.
