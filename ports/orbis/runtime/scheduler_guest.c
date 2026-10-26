@@ -92,3 +92,37 @@ int cordial_scheduler_set_test(int orbis){
     void* result=0;if(pthread_join(thread,&result))return 41;
     return (int)(uintptr_t)result;
 }
+
+static struct {int ready,release,error,platform,policy,priority;} setter_state;
+static void* pthread_set_worker(void* unused){
+    (void)unused;
+    setter_state.platform=cordial_probe_scheduler_reference(&setter_state.policy,&setter_state.priority);
+    __atomic_store_n(&setter_state.ready,1,__ATOMIC_RELEASE);
+    while(!__atomic_load_n(&setter_state.release,__ATOMIC_ACQUIRE))sched_yield();
+    int policy=-1,priority=-1;
+    if(cordial_probe_scheduler_reference(&policy,&priority)<0 || policy!=(setter_state.platform?2:SCHED_OTHER) || priority!=(setter_state.platform?(setter_state.policy==2?setter_state.priority:900):0))setter_state.error=61;
+    struct sched_param parameter={0};errno=77;
+    if(pthread_setschedparam(pthread_self(),SCHED_OTHER,&parameter) || errno!=77)setter_state.error=62;
+    return 0;
+}
+int cordial_pthread_set_test(int orbis){
+    struct sched_param p={0};errno=77;
+    int (*volatile setter)(pthread_t,int,const struct sched_param*)=pthread_setschedparam;
+    if(setter(pthread_self(),SCHED_OTHER,0)!=EINVAL || errno!=77)return 50;
+    if(setter((pthread_t)0,SCHED_OTHER,&p)!=ESRCH || errno!=77)return 51;
+    if(setter(pthread_self(),4,&p)!=EINVAL || errno!=77)return 52;
+    p.sched_priority=1;
+    if(setter(pthread_self(),SCHED_OTHER,&p)!=EINVAL || errno!=77)return 53;
+    if(orbis && (setter(pthread_self(),SCHED_FIFO,&p)!=ENOTSUP || errno!=77))return 54;
+    p.sched_priority=0;
+    if(orbis && (setter(pthread_self(),SCHED_OTHER|SCHED_RESET_ON_FORK,&p)!=ENOTSUP || errno!=77))return 55;
+    pthread_t child;if(pthread_create(&child,0,pthread_set_worker,0))return 56;
+    while(!__atomic_load_n(&setter_state.ready,__ATOMIC_ACQUIRE))sched_yield();
+    errno=77;int result=setter(child,SCHED_OTHER,&p),error=0;
+    if(result || errno!=77)error=57;
+    int policy=-1;p.sched_priority=-1;
+    if(!error && (pthread_getschedparam(child,&policy,&p) || policy!=SCHED_OTHER || p.sched_priority!=0 || errno!=77))error=58;
+    __atomic_store_n(&setter_state.release,1,__ATOMIC_RELEASE);
+    if(pthread_join(child,0))return 59;
+    return error?error:setter_state.error;
+}

@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-wdaayurr/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-enk1i2j0/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-z50zaiii/results.json",
-    "expected_missing_symbol": "pthread_setschedparam"
+    "previous_report": "build/orbis-loader/emulator-runs/run-wdaayurr/results.json",
+    "expected_missing_symbol": "if_indextoname"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-wdaayurr/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-enk1i2j0/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1348,7 +1348,7 @@
     "clocks_probe": "build/orbis-loader/emulator-runs/run-stl6wpn8/results.json",
     "error_strings_probe": "build/orbis-loader/emulator-runs/run-5uqa01_8/results.json",
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
-    "scheduler_probe": "build/orbis-loader/emulator-runs/run-_o0l38x8/results.json",
+    "scheduler_probe": "build/orbis-loader/emulator-runs/run-22f6bs6r/results.json",
     "random_probe": "build/orbis-loader/emulator-runs/run-ll0mv1_o/results.json",
     "process_control_probe": "build/orbis-loader/emulator-runs/run-w4_4jkph/results.json",
     "semaphores_probe": "build/orbis-loader/emulator-runs/run-efv9oimu/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "ldiv",
+  "current_increment": "pthread_setschedparam",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10420,6 +10420,82 @@
     "limits": [
       "Zero divisor and LONG_MIN/-1 outside defined C domain",
       "Initial guest pass rejected by fixed runner marker; original marker restored",
+      "No physical PS4 or client startup/gameplay"
+    ]
+  },
+  "pthread_setschedparam": {
+    "reports": {
+      "scheduler": "build/orbis-loader/emulator-runs/run-22f6bs6r/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-enk1i2j0/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-3j63v28u/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-9ptopx38/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/scheduler_probe/eboot.bin": {
+        "sha256": "7d2a962f2dd3b1dad4345588ea93cd9c4a57dae55538682b1a47e5149727edd6",
+        "bytes": 2409408
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "f2670e4c10a4c6e21f347237779e3232e8911413dca2beb84123a2751f77c01e",
+        "bytes": 34827024
+      },
+      "build/orbis-loader/linker/libcordial_scheduler_guest.so": {
+        "sha256": "7558a92cf4ba59c8fb4d5d8f0d2e1d653e6634c881a4ec71d074c1670866f797",
+        "bytes": 9672
+      },
+      "build/orbis-loader-host/linker/scheduler_probe": {
+        "sha256": "d517e22c5df096d4d4448d2cfa14a8b3dc3c74f3afa623c22f5be82dc8287c85",
+        "bytes": 1841120
+      },
+      "build/orbis-loader-host/linker/libcordial_scheduler_guest.so": {
+        "sha256": "7558a92cf4ba59c8fb4d5d8f0d2e1d653e6634c881a4ec71d074c1670866f797",
+        "bytes": 9672
+      },
+      "ports/orbis/runtime/thread.cpp": {
+        "sha256": "b8a7d7c450065a5f8d7507282bbcdd3ddaf8a1de237d0951c58c4e367d95b160",
+        "bytes": 11474
+      },
+      "ports/orbis/runtime/pthread_abi.h": {
+        "sha256": "abca1097dbecb22a79a0ff036bf860215e26f6fb02f7d729de06421527940e69",
+        "bytes": 2418
+      },
+      "ports/orbis/runtime/pthread_symbols.inc": {
+        "sha256": "af9be35390e5a342fd6beb2936e269f03f80fa1fedd9e8b7b2e06346e7c343f0",
+        "bytes": 1553
+      },
+      "ports/orbis/runtime/scheduler_guest.c": {
+        "sha256": "d6ca04171043371afd34ad0ac596596cf5c4ced72849e2aa2276294ef1a0d985",
+        "bytes": 7878
+      },
+      "ports/orbis/runtime/scheduler_probe.cpp": {
+        "sha256": "243c00d0aa2b6bcab39b59f00f437c4bec6a34de2a9be1680f165d7813534556",
+        "bytes": 7990
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "e7fc5b14107274a28b69c8f5aba4d8a2a4b5ce2fb8b4b570aed0a06ce6afb7bc",
+        "bytes": 4217
+      },
+      "ports/orbis/linker/CMakeLists.txt": {
+        "sha256": "aa9e54065e63e1852d448d5a59168b78f69b513e5c6af65f84f450d7df5475ae",
+        "bytes": 88260
+      }
+    },
+    "host_test": "build/pthread-set-host-test.log",
+    "host_tests_passed": 1,
+    "negative_control": "Omit native setter and return zero: target readback fails at 58 with zero native calls; removed",
+    "client_missing_symbol": "if_indextoname",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Live target set by parent and self-set; two native setter calls",
+      "Independent worker native policy/priority readback and unchanged parent",
+      "Invalid input and native unsupported policies",
+      "Injected positive EPERM with guest/native errno unchanged"
+    ],
+    "limits": [
+      "Native supports only OTHER priority zero; no real-time mapping",
+      "Emulator stores attrs with TODO scheduler enforcement; no fairness/performance proof",
+      "No new registry for stale or invalid nonzero pthread handles",
       "No physical PS4 or client startup/gameplay"
     ]
   }

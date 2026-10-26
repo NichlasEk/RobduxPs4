@@ -13,7 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android ldiv return ABI (current increment)
+## pthread_setschedparam target-thread bridge (current increment)
+
+The pthread provider now sets Android OTHER priority zero on a live native
+thread handle, preserving an existing native OTHER priority or selecting 900
+when changing policy. Errors return directly without changing guest errno.
+Host and emulator tests cover a parent changing its worker, self-setting,
+independent native readback, untouched parent, invalid inputs and injected EPERM.
+A removed-backend control fails target readback at 58 with zero native calls.
+
+See runtime/PTHREAD_SET_SCHED.md and the ledger. The emulator stores policy and
+priority but does not fully implement scheduling enforcement; physical PS4 is
+unverified. The actual client now stops at **if_indextoname**, before constructors
+and JNI_OnLoad. Next audit interface-index/name translation through the existing
+network provider. Other policies and real-time priority translation remain gaps.
+
+## Android ldiv return ABI (previous increment)
 
 ldiv now returns the 64-bit quotient/remainder structure expected by Android.
 Fifteen NDK cases cover signs, extreme values and values above 32 bits, with

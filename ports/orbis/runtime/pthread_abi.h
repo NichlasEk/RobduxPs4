@@ -11,6 +11,7 @@ int cordial_guest_rwlock_trywrlock(void*);
 int cordial_guest_rwlock_unlock(void*);
 int cordial_guest_rwlockattr_init(void*);
 int cordial_guest_rwlockattr_destroy(void*);
+int cordial_guest_setschedparam(uint64_t,int,const int*);
 int cordial_guest_getschedparam(uint64_t,int*,int*);
 int cordial_guest_setname_np(uint64_t, const char*);
 int cordial_guest_getname_np(uint64_t, char*, size_t);

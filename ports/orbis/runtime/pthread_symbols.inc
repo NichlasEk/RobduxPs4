@@ -48,6 +48,7 @@ PTHREAD_SYMBOL(rwlockattr_init)
 PTHREAD_SYMBOL(rwlockattr_destroy)
 
 PTHREAD_SYMBOL(getschedparam)
+PTHREAD_SYMBOL(setschedparam)
 
 PTHREAD_SYMBOL(attr_setschedparam)
 PTHREAD_SYMBOL(attr_getschedparam)

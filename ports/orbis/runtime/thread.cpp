@@ -9,6 +9,7 @@
 #include <pthread.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
+extern "C" int native_setschedparam(OrbisPthread,int,const int*) __asm__("scePthreadSetschedparam");
 extern "C" int native_getschedparam(OrbisPthread,int*,int*) __asm__("scePthreadGetschedparam");
 #endif
 extern "C" int* cordial_guest_errno();
@@ -230,6 +231,27 @@ int cordial_guest_equal(uint64_t left, uint64_t right) {
 }
 
 extern "C" {
+int cordial_guest_setschedparam(uint64_t id,int policy,const int* priority) {
+    struct Preserve {int saved=errno;~Preserve(){errno=saved;}} preserve;
+    if(!priority)return 22;
+    if(!id)return 3;
+    constexpr int reset=0x40000000;int base=policy&~reset;
+    if(base!=0 && base!=1 && base!=2 && base!=3 && base!=5 && base!=7)return 22;
+    if((base==1||base==2)?(*priority<1||*priority>99):(*priority!=0))return 22;
+#ifdef CORDIAL_ORBIS
+    if(base!=0 || (policy&reset))return 95;
+    int current_policy=0,current_priority=0;
+    int error=guest_error(native_getschedparam(host_thread(id),&current_policy,&current_priority));
+    if(error)return error;
+    // As with sched_setscheduler, preserve OTHER's native priority or select
+    // its default when changing policy. Android zero is not native priority zero.
+    int native_priority=current_policy==2?current_priority:900;
+    return guest_error(native_setschedparam(host_thread(id),2,&native_priority));
+#else
+    struct sched_param parameter{};parameter.sched_priority=*priority;
+    return guest_error(pthread_setschedparam(host_thread(id),policy,&parameter),false);
+#endif
+}
 int cordial_guest_getschedparam(uint64_t id,int* policy,int* priority) {
     struct Preserve {int saved=errno;~Preserve(){errno=saved;}} preserve;
     if(!policy||!priority)return 22;
