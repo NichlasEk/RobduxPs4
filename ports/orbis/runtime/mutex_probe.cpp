@@ -271,6 +271,10 @@ int main(int argc, char** argv) {
     tzset();
     if(calendar_result){std::fprintf(out,"FAIL Android calendar %d\n",calendar_result);return 1;}
     std::fprintf(out,"PASS Android calendar UTC/DST/epoch/leap/2038/format/overflow/data ABI\n");
+    auto locale=resolve(guest,"cordial_locale_test");
+    int locale_result=locale?locale():-1;
+    if(locale_result){std::fprintf(out,"FAIL Android localeconv %d\n",locale_result);return 1;}
+    std::fprintf(out,"PASS Android localeconv layout/C formatting/sentinels/stable pointers\n");
     auto parse_options=resolve(guest,"cordial_getopt_test");
     const int native_optind=optind,native_opterr=opterr,native_optopt=optopt;
     char* native_optarg=optarg;

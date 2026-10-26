@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## erfcf Android math adapter (current increment)
+## Android localeconv layout (current increment)
+
+The shared libc provider now exports localeconv using a separate Android x86-64
+lconv structure (96 bytes, 8-byte alignment, ten pointers and fourteen signed
+char fields). It returns Bionic's C formatting: decimal point '.', other strings
+empty, and numeric/monetary sentinels 127. Constant initialisation provides stable
+process-lifetime storage without allocation, native locale forwarding or errno
+changes. No setlocale/newlocale/uselocale support is claimed by this change.
+
+The NDK fixture uses real locale.h fields and static layout assertions; it checks
+all strings/sentinels, repeated structure/string pointer identity and errno.
+The four existing Android errno workers repeat the locale test. Host bionic_mutex
+and native emulator checks pass. Corrupting the final sentinel fails result 43;
+control removed. Exact reports/hashes: verification.json localeconv and
+build/locale-final-suite.log. See runtime/LOCALE.md for Bionic source provenance.
+
+Actual client now stops at **gethostname**, before constructors/JNI_OnLoad.
+Discovery: build/locale-first-client.log. SDK libc.a defines gethostname and uname;
+NDK/native headers both declare gethostname(char*,size_t), but kernel/emulator
+availability, truncation/NUL handling and Android errno translation still need
+measurement. Do not publish the machine's hostname in test output. No Roblox
+frame/gameplay or physical-console proof.
+
+## erfcf Android math adapter (previous increment)
 
 The shared libm provider exports erfcf through the existing errno/gradual-underflow
 wrapper. The SDK implementation is present in libc.a, not libm.a. Four NDK guest
