@@ -71,7 +71,7 @@ unsigned cordial_gl_present_count(void) { return frames.frames; }
 int cordial_gl_reset(void) {
     if (ps4glFrameQuiesce(&frames)) return 1;
     ps4glReleaseVertexSnapshots(context);
-    ps4glDestroyFramebuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
+    ps4glDestroyFramebuffers(context); ps4glDestroyRenderbuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
     ps4glDestroyPrograms(display.device,context);
     if (!ps4glInit(context,display.width,display.height)) return 1;
     context->default_depth_stencil=1; context->begin_frame=begin_frame;
@@ -89,7 +89,7 @@ int cordial_gl_stop(void) {
     if (frames.state && ps4glFramePresent(&frames)) return 1;
     if (ps4glFrameDestroy(&frames)) return 2;
     ps4glReleaseVertexSnapshots(context);
-    ps4glDestroyFramebuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
+    ps4glDestroyFramebuffers(context); ps4glDestroyRenderbuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
     ps4glDestroyPrograms(display.device,context);
     ps4glMakeCurrent(NULL); ps4glGLSLFinalize(); free(context); context=NULL;
     if (ps4glDisplayDestroy(&display)) return 3;

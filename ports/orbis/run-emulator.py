@@ -82,7 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
+    parser.add_argument("--probe", choices=("renderbuffer_probe", "timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -96,9 +96,12 @@ def main():
     parser.add_argument("--exit-finalizers-control", action="store_true")
     parser.add_argument("--epoll-force-level", action="store_true", help="negative epoll_native_probe control")
     parser.add_argument("--epoll-bad-data", action="store_true", help="negative Android epoll payload control")
+    parser.add_argument("--renderbuffer-skip-clear", action="store_true", help="negative candidate renderbuffer pixel control")
     parser.add_argument("--properties-empty", action="store_true", help="negative property lookup control for auxiliary_probe")
     parser.add_argument("--timer-drop-interval", action="store_true", help="negative native timer periodic control")
     args = parser.parse_args()
+    if args.renderbuffer_skip_clear and args.probe != "renderbuffer_probe":
+        parser.error("--renderbuffer-skip-clear requires renderbuffer_probe")
     if args.properties_empty and args.probe != "auxiliary_probe":
         parser.error("--properties-empty requires auxiliary_probe")
     if args.timer_drop_interval and args.probe not in ("timer_native_probe", "epoll_probe"):
@@ -297,6 +300,9 @@ def main():
     if args.probe == "egl_probe":
         cases = [("egl_probe", build / "graphics/egl_probe/eboot.bin", "cordial-egl-probe.log",
                   "PASS Android EGL window/context/deferred deletion/GPU; client NOT started")]
+    if args.probe == "renderbuffer_probe":
+        cases = [("renderbuffer_probe", build / "graphics/renderbuffer_probe/eboot.bin", "cordial-renderbuffer-probe.log",
+                  "PASS candidate renderbuffer color GPU/resize/lifetime/namespace; depth and stencil pending")]
     if args.probe == "gl_probe":
         cases = [("gl_probe", build / "graphics/gl_probe/eboot.bin", "cordial-gl-probe.log",
                   "PASS Android GLES shader/triangle/two-frame GPU pixels/canaries; client NOT started")]
@@ -422,6 +428,10 @@ def main():
             shutil.copy2(build / "linker/libcordial_stdio_legacy_guest.so", stage)
         if name == "egl_probe":
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
+        if name == "renderbuffer_probe":
+            shutil.copy2(build / "graphics/libcordial_renderbuffer_guest.so", stage)
+            if args.renderbuffer_skip_clear:
+                (stage / "renderbuffer-skip-clear").write_text("1\n")
         if name == "gl_probe":
             shutil.copy2(args.gl_guest.resolve(strict=True) if args.gl_guest else build / "graphics/libcordial_gl_guest.so", stage / "libcordial_gl_guest.so")
         if name == "codec_probe":
@@ -475,7 +485,7 @@ def main():
                       "links":{entry:os.readlink(fixture/entry) for entry in links}}
             (stage/"lstat-fixture.manifest").write_text(json.dumps(manifest,sort_keys=True))
 
-        if name in ("gl_probe", "egl_probe", "window_probe"):
+        if name in ("gl_probe", "egl_probe", "window_probe", "renderbuffer_probe"):
             # Match the existing ScummVM GPU readback runner for this pinned emulator.
             config_path = profile / "shadPS4/config.json"
             config_path.parent.mkdir(parents=True, exist_ok=True)
@@ -547,7 +557,7 @@ def main():
                             immediate_exit_status=args.immediate_exit, exit_finalizers_control=args.exit_finalizers_control,
                             host_process_identity=host_identity, identity_matches_host=identity_verified,
                             lock_readbacks=lock_readbacks or None,
-                            gpu_readbacks_mode=2 if name in ("gl_probe", "egl_probe", "window_probe") else None,
+                            gpu_readbacks_mode=2 if name in ("gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") else None,
                             client_started=False if name in ("client_probe", "asset_audit") and passed else None,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,
@@ -557,7 +567,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

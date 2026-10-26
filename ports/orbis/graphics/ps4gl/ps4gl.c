@@ -4,6 +4,7 @@
 #include <stdio.h>
 /* Deliberately single-threaded: SDL/thread ownership is a later integration gate. */
 static PS4GLContext *current;
+static void collect_deleted_renderbuffers(PS4GLContext*);
 static void trace_error(GLenum value, int line) {
   static unsigned char seen[2048]; if(line>=0 && line<2048 && !seen[line]) {seen[line]=1;fprintf(stderr,"PS4GL error %x line %d\n",value,line);}
   if (current && !current->error) current->error = value;
@@ -26,7 +27,7 @@ int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
     }
   }
   ctx->next_query=1; ctx->next_shader=65536;
-  ctx->next_framebuffer=1;
+  ctx->next_framebuffer=1; ctx->next_renderbuffer=1;
   ctx->next_buffer=1; ctx->next_texture=1; ctx->unpack_alignment=ctx->pack_alignment=4;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) {
     ctx->attribs[i].size=4; ctx->attribs[i].constant[3]=1;
@@ -183,6 +184,8 @@ void glGetIntegerv(GLenum pname, GLint *values) {
     memcpy(values,pname==GL_SCISSOR_BOX ? current->scissor : current->viewport,4*sizeof(GLint));
   else if(pname==GL_DEPTH_WRITEMASK) *values=current->depth_write_mask;
   else if(pname==GL_MATRIX_MODE) *values=current->fixed.matrix_mode ? GL_PROJECTION : GL_MODELVIEW;
+  else if(pname==GL_RENDERBUFFER_BINDING) *values=current->renderbuffer;
+  else if(pname==GL_MAX_RENDERBUFFER_SIZE) *values=PS4GL_TEXTURE_LIMIT;
   else if(pname==GL_FRAMEBUFFER_BINDING) *values=current->framebuffer;
   else if(pname==GL_ACTIVE_TEXTURE) *values=GL_TEXTURE0+current->active_texture;
   else if(pname==GL_TEXTURE_BINDING_CUBE_MAP) *values=current->cube_bindings[current->active_texture];
@@ -963,6 +966,8 @@ static PS4GLFramebuffer *framebuffer_name(PS4GLContext *ctx, GLuint name) {
 PS4GLTexture *ps4glFramebufferTextureObject(PS4GLContext *ctx) {
   if(!ctx || !ctx->framebuffer) return NULL;
   for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i) if(ctx->framebuffers[i].name==ctx->framebuffer) {
+    unsigned rb=ctx->framebuffers[i].renderbuffer_slot;
+    if(rb && rb<=PS4GL_MAX_RENDERBUFFERS)return &ctx->renderbuffers[rb-1].storage;
     unsigned slot=ctx->framebuffers[i].texture_slot;
     return slot && slot<=PS4GL_MAX_TEXTURES ? &ctx->textures[slot-1] : NULL;
   }
@@ -1026,7 +1031,7 @@ void glDeleteFramebuffers(GLsizei count, const GLuint *names) {
     if(current->framebuffer==names[n]) { end_target(); current->framebuffer=0; }
     *f=(PS4GLFramebuffer){0};
   }
-  collect_deleted_textures(current);
+  collect_deleted_textures(current); collect_deleted_renderbuffers(current);
 }
 void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
   if(!current) return;
@@ -1037,15 +1042,17 @@ void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, 
   PS4GLTexture *t=texture ? texture_name(current,texture) : NULL;
   unsigned slot=t ? (unsigned)(t-current->textures)+1 : 0;
   if(f->texture_slot!=slot) end_target();
-  f->texture=texture; f->texture_slot=slot;
+  if(f->renderbuffer_slot)end_target();
+  f->renderbuffer_slot=0; f->texture=texture; f->texture_slot=slot;
+  collect_deleted_renderbuffers(current);
   collect_deleted_textures(current);
 }
 GLenum glCheckFramebufferStatus(GLenum target) {
   if(!current) return 0;
   if(target!=GL_FRAMEBUFFER) { error(GL_INVALID_ENUM); return 0; }
   if(!current->framebuffer) return GL_FRAMEBUFFER_COMPLETE;
-  GLuint name=ps4glFramebufferTexture(current);
-  if(!name) return GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT;
+  PS4GLFramebuffer *f=framebuffer_name(current,current->framebuffer);
+  if(!f || (!f->texture_slot && !f->renderbuffer_slot)) return GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT;
   PS4GLTexture *t=ps4glFramebufferTextureObject(current);
   if(!t || !t->pixels || t->width<=0 || t->height<=0) return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
   /* RGB render targets need alpha swizzling; keep this upload-only for now. */
@@ -1055,7 +1062,8 @@ void ps4glDestroyFramebuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
   memset(ctx->framebuffers,0,sizeof(ctx->framebuffers)); ctx->framebuffer=0;
-  collect_deleted_textures(ctx);
+  collect_deleted_textures(ctx); collect_deleted_renderbuffers(ctx);
 }
 
+#include "ps4gl-renderbuffer.inc"
 #include "ps4gl-s3tc.inc"

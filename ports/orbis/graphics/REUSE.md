@@ -209,3 +209,11 @@ to longjmp (../runtime/STDIO.md). The jump provider subsequently reaches atan
 (../runtime/TRIG.md). The address constant now resolves and relocation reaches
 exp (../runtime/MATH-POLICY.md). Graphics reuse alone
 cannot make this client start.
+
+## Color renderbuffer integration follow-up
+
+The existing managed color path now backs an isolated renderbuffer object
+candidate, verified with real NDK GPU clear/draw/readback and retained-attachment
+lifetime checks. See [RENDERBUFFERS.md](RENDERBUFFERS.md). This does not yet
+complete the depth/stencil row above: those images remain color-owned private
+storage and need independent object ownership before shared GLES export.

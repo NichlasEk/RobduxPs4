@@ -52,7 +52,7 @@ typedef unsigned char GLboolean;
 #define GL_INVALID_FRAMEBUFFER_OPERATION 0x0506
 #define PS4GL_MAX_FRAMEBUFFERS 16
 #define PS4GL_MAX_TARGETS 32
-typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot; GLboolean created; } PS4GLFramebuffer;
+typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot; GLboolean created; } PS4GLFramebuffer;
 typedef struct PS4GLRenderTarget {
   VkImage image; VkDeviceMemory memory; VkImageView view; VkFramebuffer framebuffer;
   GLsizei width,height;
@@ -188,6 +188,27 @@ typedef struct PS4GLTexture {
   uint64_t revision;
   GLboolean deleted;
 } PS4GLTexture;
+#define GL_RENDERBUFFER 0x8d41
+#define GL_RENDERBUFFER_BINDING 0x8ca7
+#define GL_MAX_RENDERBUFFER_SIZE 0x84e8
+#define GL_RGBA4 0x8056
+#define GL_RGB5_A1 0x8057
+#define PS4GL_MAX_RENDERBUFFERS 32
+/* Distinct object namespace; embedded storage is never texture-name-addressable. */
+typedef struct PS4GLRenderbuffer {
+  GLuint name; GLboolean created, deleted; GLenum format;
+  PS4GLTexture storage;
+} PS4GLRenderbuffer;
+void glGenRenderbuffers(GLsizei, GLuint*);
+void glBindRenderbuffer(GLenum, GLuint);
+void glDeleteRenderbuffers(GLsizei, const GLuint*);
+GLboolean glIsRenderbuffer(GLuint);
+void glRenderbufferStorage(GLenum, GLenum, GLsizei, GLsizei);
+void glGetRenderbufferParameteriv(GLenum, GLenum, GLint*);
+void glFramebufferRenderbuffer(GLenum, GLenum, GLenum, GLuint);
+struct PS4GLContext;
+void ps4glDestroyRenderbuffers(struct PS4GLContext*);
+
 typedef struct PS4GLTextureSnapshot {
   VkImage image;
   VkDeviceMemory memory;
@@ -439,6 +460,8 @@ typedef struct PS4GLContext {
   GLuint array_buffer, element_buffer, next_buffer;
   PS4GLTexture textures[PS4GL_MAX_TEXTURES];
   PS4GLFramebuffer framebuffers[PS4GL_MAX_FRAMEBUFFERS];
+  PS4GLRenderbuffer renderbuffers[PS4GL_MAX_RENDERBUFFERS];
+  GLuint renderbuffer, next_renderbuffer; size_t renderbuffer_bytes;
   GLuint framebuffer, next_framebuffer;
   PS4GLRenderTarget targets[PS4GL_MAX_TARGETS];
   size_t target_bytes;

@@ -1,0 +1,42 @@
+#include "gl_bridge.h"
+#include "../runtime/providers.h"
+extern "C" {
+#include "ps4gl.h"
+}
+#include <mcpelauncher/linker.h>
+#include <cstdio>
+static unsigned clears;
+static void skip_second_clear(unsigned mask){if(++clears!=2)glClear(mask);}
+int main(){
+ FILE* out=std::fopen("/data/cordial-renderbuffer-probe.log","w");if(!out)return 1;
+ std::setvbuf(out,nullptr,_IONBF,0);
+ if(cordial_gl_start(out))return 1;
+ linker::init();auto symbols=cordial::gl_symbols();
+ // Candidate-only registration until depth/stencil and RGB storage are ready.
+#define ADD(name) symbols[#name]=reinterpret_cast<void*>(&name)
+ ADD(glGenRenderbuffers);ADD(glBindRenderbuffer);ADD(glDeleteRenderbuffers);
+ ADD(glIsRenderbuffer);ADD(glRenderbufferStorage);ADD(glGetRenderbufferParameteriv);ADD(glFramebufferRenderbuffer);
+#undef ADD
+ if(FILE* flag=std::fopen("/app0/renderbuffer-skip-clear","r")){std::fclose(flag);symbols["glClear"]=reinterpret_cast<void*>(&skip_second_clear);}
+ linker::load_library("libc.so",cordial::libc_symbols());
+ linker::load_library("libGLESv2.so",symbols);
+ void* guest=linker::dlopen("/app0/libcordial_renderbuffer_guest.so",2);
+ if(!guest){std::fprintf(out,"FAIL renderbuffer load %s\n",linker::dlerror());return 1;}
+ auto run=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_renderbuffer_test"));
+ int result=run?run():-1;std::fprintf(out,"%s NDK renderbuffer result=%d\n",result?"FAIL":"PASS",result);
+ if(result)return 1;
+ auto ctx=ps4glCurrentContext();if(ctx->renderbuffer_bytes){std::fprintf(out,"FAIL renderbuffer storage leak\n");return 1;}
+ if(linker::dlclose(guest)||cordial_gl_present())return 1;
+ GLuint rb,fb;glGenRenderbuffers(1,&rb);glBindRenderbuffer(GL_RENDERBUFFER,rb);
+ glRenderbufferStorage(GL_RENDERBUFFER,GL_RGBA4,8,8);glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);
+ glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,rb);
+ glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ if(glGetError() || cordial_gl_present() || cordial_gl_reset() || cordial_gl_bind(1))return 1;
+ ctx=ps4glCurrentContext();
+ if(!ctx || ctx->renderbuffer_bytes || ctx->target_bytes || ctx->renderbuffer || glIsRenderbuffer(rb)){
+   std::fprintf(out,"FAIL renderbuffer context reset\n");return 1;
+ }
+ if(cordial_gl_stop())return 1;
+ std::fprintf(out,"PASS candidate renderbuffer color GPU/resize/lifetime/namespace; depth and stencil pending\n");
+ std::fclose(out);return 0;
+}

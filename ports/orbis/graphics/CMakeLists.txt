@@ -90,3 +90,22 @@ if(CORDIAL_ORBIS)
   target_link_libraries(window_probe PRIVATE cordial_gl)
   add_dependencies(window_probe egl_guest)
 endif()
+
+if(CORDIAL_ORBIS)
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so"
+    COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+      -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+      -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+      "${CMAKE_CURRENT_SOURCE_DIR}/renderbuffer_guest.c"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libGLESv2.so"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+      -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so"
+    DEPENDS renderbuffer_guest.c VERBATIM)
+  add_custom_target(renderbuffer_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so")
+  add_executable(renderbuffer_probe renderbuffer_probe.cpp)
+  add_dependencies(renderbuffer_probe renderbuffer_guest)
+  target_compile_definitions(renderbuffer_probe PRIVATE _GNU_SOURCE)
+  target_include_directories(renderbuffer_probe PRIVATE "${CMAKE_BINARY_DIR}/linker/mcpelauncher-linker/include" "${CMAKE_SOURCE_DIR}/linker/include")
+  target_link_libraries(renderbuffer_probe PRIVATE cordial_gl linker cordial_guest_mutex)
+  orbis_executable(renderbuffer_probe)
+endif()

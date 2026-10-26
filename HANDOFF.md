@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android property lookup (current increment)
+## Color renderbuffer candidate (current increment)
+
+Native-only renderbuffer_probe now verifies real color GPU clears and shader
+triangle rendering, resize, attachment identity across deletion/name reuse,
+texture namespace separation, zero-size completeness, object limits and context
+reset cleanup. Three runs pass; skipped-second-clear control fails line 22;
+existing GL/EGL regressions pass. See graphics/RENDERBUFFERS.md and
+verification.json color_renderbuffer_candidate for exact scope and reports.
+
+RGBA4/RGB5_A1 use actual RGBA8 storage with 8-bit component queries. Objects have
+separate names and retained attachment slots, and GPU collection tracks their
+storage. RGB565 and depth/stencil formats remain explicit errors. Seven functions
+are registered only in this candidate harness; neither the production GLES table
+nor dynamic procedure lookup advertises them yet. The real client still stops at
+**glBindRenderbuffer**, before constructors/JNI_OnLoad. No physical PS4/gameplay.
+
+Next: move depth/stencil storage out of its current private color-target owner
+into shareable renderbuffer objects, cache framebuffer combinations correctly,
+and verify depth/stencil contents across attachment changes. Add RGB565 absent
+alpha behavior and attachment queries before shared export. Do not simply set
+owned_depth_stencil on a color texture: that loses independent attachment identity.
+
+## Android property lookup (previous increment)
 
 Shared libc now exports __system_property_get with immutable Cordial/orbis/x86_64
 identity properties and AOSP absence behavior: unknown keys write NUL and return
