@@ -1276,3 +1276,33 @@ else()
 endif()
 
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_inet)
+
+add_library(cordial_file_times STATIC ../runtime/file_times.cpp)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_file_times PRIVATE CORDIAL_ORBIS=1)
+endif()
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_file_times_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/file_times_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_file_times_guest.so"
+  DEPENDS ../runtime/file_times_guest.c VERBATIM)
+add_custom_target(file_times_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_file_times_guest.so")
+add_executable(file_times_probe ../runtime/file_times_probe.cpp)
+target_compile_definitions(file_times_probe PRIVATE _GNU_SOURCE)
+add_dependencies(file_times_probe file_times_guest)
+target_link_libraries(file_times_probe PRIVATE cordial_file_times linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(file_times_probe PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(file_times_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(file_times_probe PRIVATE c++ c++abi m)
+  orbis_executable(file_times_probe)
+else()
+  target_link_libraries(file_times_probe PRIVATE Threads::Threads m)
+  add_test(NAME android_file_times COMMAND file_times_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_file_times_guest.so")
+  set_tests_properties(android_file_times PROPERTIES TIMEOUT 20)
+endif()
+
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_file_times)

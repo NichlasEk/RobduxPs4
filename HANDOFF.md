@@ -13,12 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## File timestamps (verified increment)
+
+utime and utimes now apply real timestamps using sceKernelUtimes. The SDK libc
+utime/utimensat route is an ENOSYS stub, so it is not used. The independent
+emulator implements the exported kernel operation on writable host-backed paths.
+The expanded NDK fixture passes host/native, including post-2038/negative seconds,
+microseconds, current time and readback through stat/fstat. All 62 host tests
+and 20 repetitions pass. Independent no-op controls fail both timestamp APIs.
+The actual client now stops at __open_2 before constructors/JNI_OnLoad.
+
+Final serial driver completed: file times twice, client, stdio, directories and
+descriptors all pass, including 20 descriptor-lock readbacks. Exact executed
+hashes and cleanup were reconciled under native_file_times in verification.json.
+Evidence: build/file-times-final-progress.log. SDK archive unchanged; physical
+PS4 and gameplay remain unverified. See ports/orbis/runtime/FILE_TIMES.md.
+Next: __open_2; local audit notes in build/open2-next.md.
+
 ## IP address conversions (verified increment)
 
 inet_pton/inet_ntop now map Android IPv4/IPv6 to the native SDK families.
 The NDK fixture passes on host and native shadPS4; all 61 host tests and 20 inet
 repetitions pass. A wrong-family control fails at the first IPv6 address.
-The actual client progresses to utime, still before constructors/JNI_OnLoad.
+At this milestone the client progressed to utime, before constructors/JNI_OnLoad.
 Final native inet/repeat/client runs completed successfully; exact hashes and
 cleanup are checked in verification.json under native_inet. Logs are in
 build/inet-final-progress.log. The previous 51-probe native suite is retained

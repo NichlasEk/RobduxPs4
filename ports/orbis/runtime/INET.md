@@ -25,6 +25,6 @@ under native_inet in verification.json. The final inet repeat and real-client
 diagnostic also pass, with matching executed artifact hashes. The SDK and
 emulator are unchanged. This is not physical PS4 evidence.
 
-The actual client resolves these symbols and next refuses utime before
+At this milestone the client resolved these symbols and next refused utime before
 constructors/JNI_OnLoad. MCP cannot inspect this pre-startup boundary, so the
 standalone loader fixture and client diagnostic provide execution evidence.
