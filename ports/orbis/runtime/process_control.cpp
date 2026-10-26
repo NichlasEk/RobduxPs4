@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
@@ -14,6 +15,25 @@ extern "C" int* cordial_guest_errno();
 namespace {
 struct Error {int saved=errno;Error(){errno=0;}~Error(){errno=saved;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
+int guest_waitpid(int target,int* status,int options){
+    Error saved;
+    // Linux waitpid flags, including the clone/thread selectors. WEXITED and
+    // WNOWAIT belong to waitid and must not be accepted here.
+    constexpr unsigned allowed=1u|2u|8u|0x20000000u|0x40000000u|0x80000000u;
+    if(static_cast<unsigned>(options)&~allowed)return fail(22);
+#ifdef CORDIAL_ORBIS
+    // The pinned emulator has no wait implementation. Calling its zero-return
+    // import stub would fabricate a pending child for WNOHANG. Native child
+    // ownership, BSD status/signal translation and waiting remain unverified.
+    (void)target;(void)status;return fail(38);
+#else
+    int native_status=0;
+    pid_t result=::waitpid(target,status?&native_status:nullptr,options);
+    if(result<0)return fail(cordial::guest_error(errno?errno:EIO,false));
+    if(result>0 && status)*status=native_status; // Linux and Android wait ABI.
+    return result;
+#endif
+}
 int guest_gettid(){
     Error saved;
 #ifdef CORDIAL_ORBIS
@@ -88,6 +108,7 @@ long guest_syscall(long number,...){
 }
 namespace cordial {
 Symbols process_control_symbols(){return {
+    {"waitpid",reinterpret_cast<void*>(&guest_waitpid)},
     {"prctl",reinterpret_cast<void*>(&guest_prctl)},
     {"gettid",reinterpret_cast<void*>(&guest_gettid)},
     {"setpriority",reinterpret_cast<void*>(&guest_setpriority)},

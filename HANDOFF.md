@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## sched_setscheduler current-thread NORMAL bridge (current increment)
+## Android waitpid host implementation/native unavailable boundary (current increment)
+
+The provider exports waitpid with option validation, preserved host errno and
+unchanged guest status on no-event/error. Host Linux waits use actual children
+and copy status only for a positive PID. ECHILD maps to Android 10. Host tests
+cover pending/exit42/SIGTERM/null-status/reaped-child errors with canaries.
+
+Native waiting is explicitly UNIMPLEMENTED and returns ENOSYS. SDK waitpid
+routes to wait4/_wait4; emulator wait imports are unavailable and their zero stub
+would falsely report a pending child. Native BSD status/signal translation and
+child ownership must be established before enabling this backend. Native tests
+cover blocking/nohang/null-status refusal. A fake zero return fails at 86;
+control removed. See runtime/WAITPID.md and verification.json waitpid.
+
+Actual client now stops at **execv** before constructors/JNI_OnLoad. Next inspect
+Android executable loading/process replacement and guest paths; native exec of
+an Android binary is not automatically compatible. Client startup, native child
+waiting/allocation, physical-console execution and gameplay remain outstanding.
+
+## sched_setscheduler current-thread NORMAL bridge (previous increment)
 
 The provider validates Android target/policy/priority and maps native failures.
 Linux uses sched_setscheduler. Orbis supports target zero/current getthreadid

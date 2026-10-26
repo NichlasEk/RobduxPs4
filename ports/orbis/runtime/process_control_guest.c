@@ -9,6 +9,7 @@
 #include <limits.h>
 #include <sys/prctl.h>
 #include <string.h>
+#include <sys/wait.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 extern int cordial_probe_native_tid(void) __attribute__((weak));
 extern int cordial_probe_native_nice(void) __attribute__((weak));
@@ -71,5 +72,26 @@ int cordial_process_control_test(int orbis){
     for(int i=0;i<created;++i){void* value=0;if(pthread_join(threads[i],&value)||value)error=4;}
     CHECK(!error);CHECK(orbis||cordial_probe_native_nice()==initial);
     CHECK(!prctl(PR_GET_NAME,parent_after)&&!strcmp(parent_name,parent_after));
+    return 0;
+}
+
+int cordial_waitpid_test(int child,int mode){
+    _Static_assert(sizeof(pid_t)==4 && sizeof(int)==4,"Android wait ABI");
+    struct {int before;int status;int after;} out={123,0x12345678,456};
+    errno=77;
+    CHECK(waitpid(child,&out.status,4)==-1 && errno==EINVAL && out.status==0x12345678);
+    errno=77;
+    int result=waitpid(child,mode==4?0:&out.status,(mode==0||mode==5)?WNOHANG:0);
+    CHECK(out.before==123 && out.after==456);
+    if(mode==5){CHECK(result==-1 && errno==ENOSYS && out.status==0x12345678);
+        errno=77;CHECK(waitpid(child,&out.status,0)==-1 && errno==ENOSYS && out.status==0x12345678);
+        errno=77;CHECK(waitpid(child,0,WNOHANG)==-1 && errno==ENOSYS);return 0;}
+    if(mode==3){CHECK(result==-1 && errno==ECHILD && out.status==0x12345678);return 0;}
+    CHECK(errno==77);
+    if(mode==0){CHECK(result==0 && out.status==0x12345678);return 0;}
+    CHECK(result==child);
+    if(mode==1)CHECK(WIFEXITED(out.status) && WEXITSTATUS(out.status)==42 && !WIFSIGNALED(out.status));
+    if(mode==2)CHECK(WIFSIGNALED(out.status) && WTERMSIG(out.status)==SIGTERM && !WCOREDUMP(out.status));
+    if(mode==4)CHECK(out.status==0x12345678);
     return 0;
 }

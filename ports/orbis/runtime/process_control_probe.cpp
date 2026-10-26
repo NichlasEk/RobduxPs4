@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <unistd.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
+#include <signal.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
@@ -62,6 +64,33 @@ int main(int argc,char** argv){
     if(priority(0,0)!=-1||*guest_errno()!=3||errno!=1234)return 1;
     inject_priority=0;
     std::fprintf(output,"PASS host native nice changes and injected negative-nice/error distinction\n");
+#endif
+    auto wait_test=reinterpret_cast<int(*)(int,int)>(linker::dlsym(guest,"cordial_waitpid_test"));
+    if(!wait_test)return 1;
+#ifdef CORDIAL_ORBIS
+    errno=1234;result=wait_test(-1,5);
+    if(result||errno!=1234){std::fprintf(output,"FAIL native wait boundary %d\n",result);return 1;}
+    std::fprintf(output,"PASS native waitpid explicitly ENOSYS; status/errno preserved; no child wait claimed\n");
+#else
+    auto reap=[](pid_t child){
+        int status=0;pid_t result=::waitpid(child,&status,WNOHANG);
+        if(result==0){::kill(child,SIGKILL);while(::waitpid(child,&status,0)<0 && errno==EINTR){}}
+    };
+    for(int scenario=0;scenario<3;++scenario){
+        int fds[2];if(::pipe(fds))return 1;
+        pid_t child=::fork();
+        if(child<0){::close(fds[0]);::close(fds[1]);return 1;}
+        if(!child){::close(fds[1]);char byte;while(::read(fds[0],&byte,1)<0 && errno==EINTR){}::_exit(scenario==2?17:42);}
+        ::close(fds[0]);
+        errno=1234;result=wait_test(child,0);bool preserved=errno==1234;
+        if(scenario==1)::kill(child,SIGTERM);
+        ::close(fds[1]);
+        if(!result && preserved){errno=1234;result=wait_test(child,scenario==0?1:scenario==1?2:4);preserved=errno==1234;}
+        if(!result && preserved){errno=1234;result=wait_test(child,3);preserved=errno==1234;}
+        reap(child);
+        if(result||!preserved){std::fprintf(output,"FAIL host wait scenario=%d result=%d errno_preserved=%d\n",scenario,result,preserved);return 1;}
+    }
+    std::fprintf(output,"PASS host waitpid real child pending/exit/signal/null-status/reap/ECHILD; status/errno preserved\n");
 #endif
     if(linker::dlclose(guest))return 1;
     std::fprintf(output,"PASS Android native TIDs/identity syscalls/errno; Orbis nice and futex remain unsupported\n");

@@ -15,6 +15,7 @@ inline int guest_error(int value, bool kernel = true) {
         case ENOENT: return 2;
         case EIO: return 5;
         case EBADF: return 9;
+        case ECHILD: return 10;
         case EACCES: return 13;
         case EFAULT: return 14;
         case EXDEV: return 18;

@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-be9_ry4b/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-3v9ed1u2/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-utb5nq55/results.json",
-    "expected_missing_symbol": "waitpid"
+    "previous_report": "build/orbis-loader/emulator-runs/run-be9_ry4b/results.json",
+    "expected_missing_symbol": "execv"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-be9_ry4b/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-3v9ed1u2/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1350,7 +1350,7 @@
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
     "scheduler_probe": "build/orbis-loader/emulator-runs/run-xp81j1_b/results.json",
     "random_probe": "build/orbis-loader/emulator-runs/run-ll0mv1_o/results.json",
-    "process_control_probe": "build/orbis-loader/emulator-runs/run-4gsmxjsk/results.json",
+    "process_control_probe": "build/orbis-loader/emulator-runs/run-100nyppy/results.json",
     "semaphores_probe": "build/orbis-loader/emulator-runs/run-efv9oimu/results.json",
     "wide_memory_probe": "build/orbis-loader/emulator-runs/run-m246cav5/results.json",
     "dns_backend_probe": "build/orbis-loader/emulator-runs/run-utdkdsi3/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "sched_set",
+  "current_increment": "waitpid",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -9856,5 +9856,83 @@
       "build/sched-set-first-client.log"
     ],
     "excluded_reason": "First build failed on missing weak probe callback declaration; old-artifact runs excluded; corrected source built before recorded verification."
+  },
+  "waitpid": {
+    "reports": {
+      "process": "build/orbis-loader/emulator-runs/run-100nyppy/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-3v9ed1u2/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-s875p5fy/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/process_control_probe/eboot.bin": {
+        "sha256": "49f2fe6d1c26b95c2eef3498942ac1d03b7d554c13aebe24c3e834fb0aa3d450",
+        "bytes": 2392832
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "699a071ee9aed1f88cf542c2f14da8205329eb2ea638e0587af39ac1922e12e8",
+        "bytes": 34810432
+      },
+      "build/orbis-loader/linker/libcordial_process_control_guest.so": {
+        "sha256": "4bc4095655d465848907fa8a18f7e180ea6ee15bd67d901e03dc0d53721f383b",
+        "bytes": 10256
+      },
+      "build/orbis-loader-host/linker/process_control_probe": {
+        "sha256": "4d07b62562383ff9e04b1dffa60bd0500ae9daa1a956cef895b47980a7fedf25",
+        "bytes": 1832568
+      },
+      "build/orbis-loader-host/linker/libcordial_process_control_guest.so": {
+        "sha256": "4bc4095655d465848907fa8a18f7e180ea6ee15bd67d901e03dc0d53721f383b",
+        "bytes": 10256
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "6fd6ac8a90c6438fe3e59b15ab44046479060c159a5fbb88f35cd93b8ead76c1",
+        "bytes": 4208
+      },
+      "ports/orbis/runtime/process_control.cpp": {
+        "sha256": "d1a20e7c0d45a3361583bdd175720c53f9510c75ce186b494bb89ec007c2ad39",
+        "bytes": 4470
+      },
+      "ports/orbis/runtime/process_control_guest.c": {
+        "sha256": "cad430c6b444240275cd5c2d66354296e1b65e315655ae795b07134270c4dc33",
+        "bytes": 5385
+      },
+      "ports/orbis/runtime/process_control_probe.cpp": {
+        "sha256": "bc742e9d6c050b11df1a6135d95a4da00de582bdcd221c7f85a7f1cde85fab4a",
+        "bytes": 4648
+      },
+      "ports/orbis/runtime/error.h": {
+        "sha256": "738a9ebceeb4c168a4adfbd3aba95116f5142bf02fea8e8bbbf31fc67b1cf0fe",
+        "bytes": 2436
+      }
+    },
+    "host_test": "build/waitpid-host-final-test.log",
+    "host_process_control_passed": true,
+    "native_wait_implemented": false,
+    "native_android_error": 38,
+    "negative_control": "Fabricated native zero/pending result fails fixture 86; honest ENOSYS restored",
+    "source_audit": {
+      "build/sdk-waitpid.o": "186a0748af7506f253aa01632374bc84e7d67700f87723e70393f1f2046f1680",
+      "build/sdk-wait4.o": "2d5e39d57fcd7eb85bf6312fd2e69354f2088610b175bda0a8ec0a60b05583ed",
+      "/opt/openorbis/OpenOrbis/PS4Toolchain/lib/libc.a": "dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7",
+      "/opt/openorbis/OpenOrbis/PS4Toolchain/lib/libkernel.so": "0b52fd74a9ec02eed0e03a691b087cc2910f0901d0bcdd643c5d666aaa76d9c3"
+    },
+    "client_missing_symbol": "execv",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Host real child WNOHANG with unchanged status",
+      "Host exit42 and SIGTERM status encoding",
+      "Host null-status reap and subsequent ECHILD",
+      "Status canaries and host/guest errno preservation",
+      "Invalid waitid-only options rejected",
+      "Native blocking/nohang/null-status ENOSYS without output mutation"
+    ],
+    "limits": [
+      "Native child waiting remains unimplemented",
+      "No native BSD wait status/signal translation yet",
+      "Stopped/continued and clone-specific host events not exercised",
+      "No guest process launch/replacement implementation",
+      "Physical console unverified"
+    ]
   }
 }
