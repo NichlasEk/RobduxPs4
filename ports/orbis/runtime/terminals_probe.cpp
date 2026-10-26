@@ -9,6 +9,9 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <cerrno>
+#include <sys/ioctl.h>
+extern "C" int cordial_native_network_ready();
+static FILE* output;
 namespace {
 int (*real_get)(int,void*);
 int (*real_set)(int,int,const void*);
@@ -39,22 +42,41 @@ bool conversion(){
 }
 }
 int main(int argc,char** argv){
-    if(argc!=2||!conversion()){std::puts("FAIL terminal BSD conversion vectors");return 1;}
+#ifdef CORDIAL_ORBIS
+    output=std::fopen("/data/cordial-terminals-probe.log","w");
+#else
+    output=stdout;
+#endif
+    if(!output)return 2;std::setvbuf(output,nullptr,_IONBF,0);
+    if(!conversion()){std::fprintf(output,"FAIL terminal BSD conversion vectors\n");return 1;}
+#ifdef CORDIAL_ORBIS
+    int master=open("/dev/ptmx",O_RDWR|O_NOCTTY|O_NONBLOCK);
+    char name[128]{};struct Name {int length;int padding;char* buffer;} request{sizeof(name)-5,0,name+5};
+    std::memcpy(name,"/dev/",5);
+    if(master<0||::ioctl(master,0x2000741cUL,nullptr)||::ioctl(master,0x80106678UL,&request)){
+        std::fprintf(output,"FAIL native PTY allocation errno=%d\n",errno);return 2;
+    }
+    int slave=open(name,O_RDWR|O_NOCTTY|O_NONBLOCK);
+    FILE* temporary=std::fopen("/data/cordial-terminal-file","w+");
+#else
     int master=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK);if(master<0||grantpt(master)||unlockpt(master))return 2;
     int slave=open(ptsname(master),O_RDWR|O_NOCTTY|O_NONBLOCK);
-    FILE* temporary=tmpfile();int pipefd[2];int socketfd=socket(AF_INET,SOCK_STREAM,0);
-    if(slave<0||!temporary||pipe(pipefd)||socketfd<0)return 2;
+    FILE* temporary=tmpfile();
+#endif
+    if(!cordial_native_network_ready())return 2;
+    int pipefd[2];int socketfd=socket(AF_INET,SOCK_STREAM,0);
+    if(slave<0||!temporary||pipe(pipefd)||socketfd<0){std::fprintf(output,"FAIL terminal fixture handles errno=%d\n",errno);return 2;}
     linker::init();auto symbols=cordial::libc_symbols();auto terminal=cordial::terminal_symbols();
     real_get=reinterpret_cast<int(*)(int,void*)>(terminal.at("tcgetattr"));
     real_set=reinterpret_cast<int(*)(int,int,const void*)>(terminal.at("tcsetattr"));
     if(std::getenv("CORDIAL_TERMINAL_IGNORE_SET"))terminal["tcsetattr"]=reinterpret_cast<void*>(&ignore_set);
     if(std::getenv("CORDIAL_TERMINAL_FAKE_GET"))terminal["tcgetattr"]=reinterpret_cast<void*>(&fake_get);
-    symbols.insert(terminal.begin(),terminal.end());linker::load_library("libc.so",symbols);
-    void* guest=linker::dlopen(argv[1],2);if(!guest){std::printf("FAIL terminal load: %s\n",linker::dlerror());return 2;}
+    for(const auto& entry:terminal)symbols[entry.first]=entry.second;linker::load_library("libc.so",symbols);
+    void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_terminals_guest.so",2);if(!guest){std::fprintf(output,"FAIL terminal load: %s\n",linker::dlerror());return 2;}
     auto test=reinterpret_cast<int(*)(int,int,int,int,int)>(linker::dlsym(guest,"cordial_terminals_test"));if(!test)return 2;
     errno=1234;int rc=test(master,slave,fileno(temporary),pipefd[0],socketfd);bool isolated=errno==1234;
-    std::printf("%s Android terminal result=%d native_errno_preserved=%d\n",rc||!isolated?"FAIL":"PASS",rc,isolated);
+    std::fprintf(output,"%s Android terminal result=%d native_errno_preserved=%d\n",rc||!isolated?"FAIL":"PASS",rc,isolated);
     close(master);close(slave);close(pipefd[0]);close(pipefd[1]);close(socketfd);fclose(temporary);
     if(rc||!isolated||linker::dlclose(guest))return 1;
-    std::puts("PASS Android terminal PTY raw/canonical/echo/speeds/flush/errors; BSD vectors only");return 0;
+    std::fprintf(output,"PASS Android terminal PTY raw/canonical/echo/speeds/flush/errors\n");if(output!=stdout)std::fclose(output);return 0;
 }

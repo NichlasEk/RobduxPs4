@@ -1185,7 +1185,7 @@ endif()
 
 target_link_libraries(client_probe PRIVATE cordial_signals)
 
-# Kept separate until the native PTY/record translation has execution evidence.
+# Explicit terminal records; never link the SDK tcgetattr passthrough for Android.
 add_library(cordial_terminals STATIC ../runtime/terminals.cpp)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_terminals PRIVATE CORDIAL_ORBIS=1)
@@ -1199,11 +1199,19 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_gues
     -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_guest.so"
   DEPENDS ../runtime/terminals_guest.c VERBATIM)
 add_custom_target(terminals_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_guest.so")
-if(NOT CORDIAL_ORBIS)
-  add_executable(terminals_probe ../runtime/terminals_probe.cpp)
-  target_compile_definitions(terminals_probe PRIVATE _GNU_SOURCE)
-  add_dependencies(terminals_probe terminals_guest)
-  target_link_libraries(terminals_probe PRIVATE cordial_terminals linker cordial_guest_mutex Threads::Threads m)
+add_executable(terminals_probe ../runtime/terminals_probe.cpp)
+target_compile_definitions(terminals_probe PRIVATE _GNU_SOURCE)
+add_dependencies(terminals_probe terminals_guest)
+target_link_libraries(terminals_probe PRIVATE cordial_terminals linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_compile_definitions(terminals_probe PRIVATE CORDIAL_ORBIS=1)
+  target_include_directories(terminals_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(terminals_probe PRIVATE c++ c++abi m)
+  orbis_executable(terminals_probe)
+else()
+  target_link_libraries(terminals_probe PRIVATE Threads::Threads m)
   add_test(NAME android_terminals COMMAND terminals_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_terminals_guest.so")
   set_tests_properties(android_terminals PROPERTIES TIMEOUT 20)
 endif()
+
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_terminals)

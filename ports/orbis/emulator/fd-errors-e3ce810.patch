@@ -131,10 +131,10 @@ index d05b00ed..78d5d377 100644
      std::filesystem::path m_host_name;
      std::string m_guest_name;
 diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
-index 540d0308..42aed203 100644
+index 540d0308..20ed1af0 100644
 --- a/src/core/libraries/kernel/file_system.cpp
 +++ b/src/core/libraries/kernel/file_system.cpp
-@@ -34,8 +34,12 @@
+@@ -34,8 +34,13 @@
  #include <io.h>
  #include <winsock2.h>
  #else
@@ -142,20 +142,40 @@ index 540d0308..42aed203 100644
  #include <sys/select.h>
 +#include <sys/ioctl.h>
 +#include <poll.h>
++#include <termios.h>
  #include <sys/stat.h>
 +#include <unistd.h>
  #endif
  
  namespace D = Core::Devices;
-@@ -118,6 +122,7 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+@@ -77,6 +82,10 @@ static std::map<std::string, FactoryDevice> available_device = {
+ 
+ namespace Libraries::Kernel {
+ 
++#ifndef _WIN32
++static s32 OpenHostPty(u32 handle, std::string_view path, s32 flags);
++#endif
++
+ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+     LOG_INFO(Kernel_Fs, "path = {} flags = {:#x} mode = {:#o}", raw_path, flags, mode);
+ 
+@@ -118,7 +127,15 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
      std::string_view path{raw_path};
      u32 handle = h->CreateHandle();
      auto* file = h->GetFile(handle);
 +    file->open_access_mode = flags & 3;
  
++#ifndef _WIN32
++    if (path == "/dev/ptmx" || path.starts_with("/dev/pts/")) {
++        const auto result = OpenHostPty(handle, path, flags);
++        if (result < 0) h->DeleteHandle(handle);
++        return result;
++    }
++#endif
      if (path.starts_with("/dev/")) {
          for (const auto& [prefix, factory] : available_device) {
-@@ -234,6 +239,14 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+             if (path.starts_with(prefix)) {
+@@ -234,6 +251,14 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
              access_mode = Common::FS::FileAccessMode::Read;
          }
  
@@ -170,7 +190,7 @@ index 540d0308..42aed203 100644
          file->handle = mnt->Open(file->m_guest_name, access_mode);
          if (!file->handle || !file->handle->IsOpen()) {
              h->DeleteHandle(handle);
-@@ -247,12 +260,309 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+@@ -247,12 +272,374 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
                  host->SetSize(0);
              }
          }
@@ -196,12 +216,14 @@ index 540d0308..42aed203 100644
  }
  
 +#ifndef _WIN32
-+// Real host pipe endpoints, with lifetime tied to the emulated device handle.
++// Real host pipe/PTY endpoints, with lifetime tied to the emulated device handle.
 +class HostPipeDevice final : public Core::Devices::BaseDevice {
 +public:
 +    explicit HostPipeDevice(int fd) : descriptor(fd) {}
 +    ~HostPipeDevice() override { ::close(descriptor); }
 +    const int descriptor;
++    bool pty_master = false;
++    std::string pty_path;
 +    s64 read(void* data, u64 size) override {
 +        const auto result = ::read(descriptor, data, size);
 +        if (result >= 0) return result;
@@ -216,6 +238,54 @@ index 540d0308..42aed203 100644
 +    }
 +    s64 lseek(s64, int) override { return ORBIS_KERNEL_ERROR_ESPIPE; }
 +};
++static std::mutex pty_mutex;
++static std::map<std::string, std::weak_ptr<HostPipeDevice>> pty_masters;
++static s32 OpenHostPty(u32 handle, std::string_view path, s32 flags) {
++    if ((flags & 3) != 2 || (flags & ~(3 | 4 | 0x8000 | 0x100000))) {
++        *__Error() = POSIX_ENOTSUP; return -1;
++    }
++    const int native_flags = O_RDWR | O_NOCTTY | ((flags & 0x100000) ? O_CLOEXEC : 0) | ((flags & 4) ? O_NONBLOCK : 0);
++    std::scoped_lock lock(pty_mutex);
++    std::erase_if(pty_masters, [](const auto& entry) { return entry.second.expired(); });
++    std::shared_ptr<HostPipeDevice> master;
++    int descriptor = -1;
++    char name[128]{};
++    if (path == "/dev/ptmx") {
++        descriptor = ::posix_openpt(native_flags);
++        if (descriptor < 0) { SetPosixErrno(errno); return -1; }
++        int name_error = 0;
++        if (::grantpt(descriptor) || ::unlockpt(descriptor) ||
++            (name_error = ::ptsname_r(descriptor, name, sizeof(name)))) {
++            SetPosixErrno(name_error ? name_error : errno); ::close(descriptor); return -1;
++        }
++    } else {
++        const auto it = pty_masters.find(std::string(path));
++        if (it == pty_masters.end() || !(master = it->second.lock())) {
++            *__Error() = POSIX_ENOENT; return -1;
++        }
++        descriptor = ::open(master->pty_path.c_str(), native_flags);
++        if (descriptor < 0) { SetPosixErrno(errno); return -1; }
++    }
++    try {
++        auto device = std::make_shared<HostPipeDevice>(descriptor);
++        descriptor = -1;
++        device->pty_master = path == "/dev/ptmx";
++        device->pty_path = device->pty_master ? std::string(name) : master->pty_path;
++        if (device->pty_master) pty_masters[device->pty_path] = device;
++        auto* table = Common::Singleton<Core::FileSys::HandleTable>::Instance();
++        auto* file = table->GetFile(handle);
++        file->type = Core::FileSys::FileType::Device;
++        file->device = std::move(device);
++        file->is_opened = true;
++        file->m_guest_name = path;
++        return handle;
++    } catch (const std::bad_alloc&) {
++        if (descriptor >= 0) ::close(descriptor);
++        *__Error() = POSIX_ENOMEM; return -1;
++    }
++}
++#include "terminal_io.inc"
++
 +#endif
 +
 +s32 posix_descriptor_ioctl(s32 fd, u64 command, void* argument) {
@@ -235,6 +305,21 @@ index 540d0308..42aed203 100644
 +        if (socket) descriptor = static_cast<int>(*socket);
 +    }
 +    if (descriptor < 0) { *__Error() = POSIX_ENOTTY; return -1; }
++    if (command == 0x2000741c || command == 0x80106678) {
++        if (!pipe || !pipe->pty_master) { *__Error() = POSIX_ENOTTY; return -1; }
++        if (command == 0x2000741c) return 0;
++        struct Name { s32 length; s32 padding; char* buffer; };
++        if (!argument) { *__Error() = POSIX_EFAULT; return -1; }
++        const auto request = *static_cast<const Name*>(argument);
++        const auto name = pipe->pty_path.substr(5);
++        if (!request.buffer) { *__Error() = POSIX_EFAULT; return -1; }
++        if (request.length <= 0 || static_cast<size_t>(request.length) <= name.size()) {
++            *__Error() = POSIX_EINVAL; return -1;
++        }
++        std::memcpy(request.buffer, name.c_str(), name.size() + 1); return 0;
++    }
++    if (command == 0x402c7413 || (command >= 0x802c7414 && command <= 0x802c7416))
++        return HostTerminalIoctl(descriptor, command, argument);
 +    unsigned long native;
 +    switch (command) {
 +    case 0x4004667f: {
@@ -480,7 +565,7 @@ index 540d0308..42aed203 100644
  s32 PS4_SYSV_ABI posix_open(const char* filename, s32 flags, u16 mode) {
      return open(filename, flags, mode);
  }
-@@ -325,7 +635,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
+@@ -325,7 +712,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
          return -1;
      }
  
@@ -502,7 +587,7 @@ index 540d0308..42aed203 100644
  }
  
  s64 PS4_SYSV_ABI posix_write(s32 fd, const void* buf, u64 nbytes) {
-@@ -619,6 +942,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
+@@ -619,6 +1019,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
  }
  
  s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
@@ -511,7 +596,7 @@ index 540d0308..42aed203 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -626,13 +951,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -626,13 +1028,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      auto* mnt = Common::Singleton<Core::FileSys::MntPoints>::Instance();
      bool ro = false;
  
@@ -539,7 +624,7 @@ index 540d0308..42aed203 100644
      if (dir_name.empty() || !fs::is_directory(dir_name)) {
          *__Error() = POSIX_ENOTDIR;
          return -1;
-@@ -644,13 +982,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -644,13 +1059,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      }
  
      std::error_code ec;
@@ -556,7 +641,7 @@ index 540d0308..42aed203 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
-@@ -663,13 +1002,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
+@@ -663,13 +1079,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
  }
  
  s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
@@ -592,7 +677,7 @@ index 540d0308..42aed203 100644
      const bool is_dir = mnt->IsDirectory(path);
      const bool is_file = !is_dir && mnt->Exists(path);
      const bool is_root = strncmp(path, "/", 2) == 0;
-@@ -681,6 +1041,36 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
+@@ -681,6 +1118,36 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
          LOG_WARNING(Kernel_Fs, "Checking accessibility of filesystem root");
      }
      return ORBIS_OK;
@@ -629,7 +714,7 @@ index 540d0308..42aed203 100644
  }
  
  s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
-@@ -709,6 +1099,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
+@@ -709,6 +1176,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
          return ORBIS_OK;
      }
  
@@ -646,7 +731,7 @@ index 540d0308..42aed203 100644
      // get the difference between file clock and system clock
      const auto now_sys = std::chrono::system_clock::now();
      const auto now_file = fs::file_time_type::clock::now();
-@@ -811,6 +1211,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+@@ -811,6 +1288,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
          return result;
      }
      case Core::FileSys::FileType::Regular: {
@@ -663,7 +748,7 @@ index 540d0308..42aed203 100644
          sb->st_mode = 0000777u | 0100000u;
          sb->st_blksize = 512;
          Core::FileSys::FileStat fst{};
-@@ -1217,6 +1627,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
+@@ -1217,6 +1704,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
  }
  
  s32 PS4_SYSV_ABI posix_unlink(const char* path) {
@@ -672,7 +757,7 @@ index 540d0308..42aed203 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -1226,11 +1638,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1226,11 +1715,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -690,7 +775,7 @@ index 540d0308..42aed203 100644
      if (host_path.empty()) {
          *__Error() = POSIX_ENOENT;
          return -1;
-@@ -1241,6 +1657,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1241,6 +1734,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -710,7 +795,7 @@ index 540d0308..42aed203 100644
      if (fs::is_directory(host_path)) {
          *__Error() = POSIX_EPERM;
          return -1;
-@@ -1257,6 +1686,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1257,6 +1763,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
  
      LOG_INFO(Kernel_Fs, "Unlinked {}", path);
      return ORBIS_OK;
@@ -718,7 +803,7 @@ index 540d0308..42aed203 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelUnlink(const char* path) {
-@@ -1581,6 +2011,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1581,6 +2088,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("4wSze92BhLI", "libkernel", 1, "libkernel", sceKernelWrite);
      LIB_FUNCTION("+WRlkKjZvag", "libkernel", 1, "libkernel", readv);
      LIB_FUNCTION("YSHRBRLn2pI", "libkernel", 1, "libkernel", writev);
@@ -727,7 +812,7 @@ index 540d0308..42aed203 100644
      LIB_FUNCTION("kAt6VDbHmro", "libkernel", 1, "libkernel", sceKernelWritev);
      LIB_FUNCTION("Oy6IpwgtYOk", "libScePosix", 1, "libkernel", posix_lseek);
      LIB_FUNCTION("Oy6IpwgtYOk", "libkernel", 1, "libkernel", posix_lseek);
-@@ -1596,6 +2028,16 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1596,6 +2105,16 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("c7ZnT7V1B98", "libkernel", 1, "libkernel", posix_rmdir);
      LIB_FUNCTION("naInUjYt3so", "libkernel", 1, "libkernel", sceKernelRmdir);
      LIB_FUNCTION("8vE6Z6VEYyk", "libkernel_psmkit", 1, "libkernel", posix_access);
@@ -744,7 +829,7 @@ index 540d0308..42aed203 100644
      LIB_FUNCTION("E6ao34wPw+U", "libScePosix", 1, "libkernel", posix_stat);
      LIB_FUNCTION("E6ao34wPw+U", "libkernel", 1, "libkernel", posix_stat);
      LIB_FUNCTION("eV9wAD2riIA", "libkernel", 1, "libkernel", sceKernelStat);
-@@ -1630,6 +2072,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1630,6 +2149,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("AUXVxWeJU-A", "libkernel", 1, "libkernel", sceKernelUnlink);
      LIB_FUNCTION("T8fER+tIGgk", "libScePosix", 1, "libkernel", posix_select);
      LIB_FUNCTION("T8fER+tIGgk", "libkernel", 1, "libkernel", posix_select);
@@ -769,7 +854,7 @@ index d8989828..d4e4b6e5 100644
  
  struct OrbisKernelIovec {
 diff --git a/src/core/libraries/kernel/kernel.cpp b/src/core/libraries/kernel/kernel.cpp
-index 4c08856c..556c2c77 100644
+index 4c08856c..d25af0f1 100644
 --- a/src/core/libraries/kernel/kernel.cpp
 +++ b/src/core/libraries/kernel/kernel.cpp
 @@ -111,6 +111,12 @@ void SetPosixErrno(s32 e) {
@@ -785,20 +870,21 @@ index 4c08856c..556c2c77 100644
      case ENOENT:
          g_posix_errno = POSIX_ENOENT;
          break;
-@@ -178,6 +184,12 @@ s32 PS4_SYSV_ABI sceKernelUuidCreate(OrbisKernelUuid* orbisUuid) {
+@@ -178,6 +184,13 @@ s32 PS4_SYSV_ABI sceKernelUuidCreate(OrbisKernelUuid* orbisUuid) {
  }
  
  s32 PS4_SYSV_ABI kernel_ioctl(s32 fd, u64 cmd, VA_ARGS) {
-+    if (cmd == 0x4004667f || cmd == 0x8004667e) {
++    if (cmd == 0x4004667f || cmd == 0x8004667e || cmd == 0x80106678 ||
++        cmd == 0x402c7413 || (cmd >= 0x802c7414 && cmd <= 0x802c7416)) {
 +        VA_CTX(ctx);
 +        return posix_descriptor_ioctl(fd, cmd, Common::vaArgPtr<void>(&ctx.va_list));
 +    }
-+    if (cmd == 0x20006601 || cmd == 0x20006602)
++    if (cmd == 0x20006601 || cmd == 0x20006602 || cmd == 0x2000741c)
 +        return posix_descriptor_ioctl(fd, cmd, nullptr);
      auto* h = Common::Singleton<Core::FileSys::HandleTable>::Instance();
      auto* file = h->GetFile(fd);
      if (file == nullptr) {
-@@ -481,6 +493,8 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
+@@ -481,6 +494,8 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("mkawd0NA9ts", "libScePosix", 1, "libkernel", posix_sysconf);
  
      // network
@@ -807,7 +893,7 @@ index 4c08856c..556c2c77 100644
      LIB_FUNCTION("XVL8So3QJUk", "libkernel", 1, "libkernel", Libraries::Net::sys_connect);
      LIB_FUNCTION("pG70GT5yRo4", "libkernel", 1, "libkernel", Libraries::Net::sys_socketex);
      LIB_FUNCTION("KuOmgKoqCdY", "libkernel", 1, "libkernel", Libraries::Net::sys_bind);
-@@ -495,6 +509,8 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
+@@ -495,6 +510,8 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("K1S8oc61xiM", "libkernel", 1, "libkernel", Libraries::Net::sys_htonl);
      LIB_FUNCTION("jogUIsOV3-U", "libkernel", 1, "libkernel", Libraries::Net::sys_htons);
      LIB_FUNCTION("fZOeZIOEmLw", "libkernel", 1, "libkernel", Libraries::Net::sys_send);
@@ -892,6 +978,122 @@ index e72bd7b5..32060845 100644
      LIB_FUNCTION("6Z83sYWFlA8", "libkernel", 1, "libkernel", exit);
  }
  
+diff --git a/src/core/libraries/kernel/terminal_io.inc b/src/core/libraries/kernel/terminal_io.inc
+new file mode 100644
+index 00000000..d90dd5dc
+--- /dev/null
++++ b/src/core/libraries/kernel/terminal_io.inc
+@@ -0,0 +1,110 @@
++// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
++// SPDX-License-Identifier: GPL-2.0-or-later
++// BSD terminal requests operate on real host PTYs. Public libc terminal types
++// are used only on the host side; guest records never alias them.
++struct BsdTerminal {
++    u32 input, output, control, local;
++    u8 characters[20];
++    u32 input_speed, output_speed;
++};
++static_assert(sizeof(BsdTerminal) == 44);
++struct TerminalFlag { u32 bsd; tcflag_t host; };
++static constexpr TerminalFlag terminal_input[] = {
++    {1,IGNBRK},{2,BRKINT},{4,IGNPAR},{8,PARMRK},{16,INPCK},{32,ISTRIP},
++    {64,INLCR},{128,IGNCR},{256,ICRNL},{512,IXON},{1024,IXOFF},{2048,IXANY},{8192,IMAXBEL}};
++static constexpr TerminalFlag terminal_output[] = {
++    {1,OPOST},{2,ONLCR},{4,TAB3},{16,OCRNL},{32,ONOCR},{64,ONLRET}};
++static constexpr TerminalFlag terminal_control[] = {
++    {0x400,CSTOPB},{0x800,CREAD},{0x1000,PARENB},{0x2000,PARODD},
++    {0x4000,HUPCL},{0x8000,CLOCAL},{0x30000,CRTSCTS}};
++static constexpr TerminalFlag terminal_local[] = {
++    {1,ECHOKE},{2,ECHOE},{4,ECHOK},{8,ECHO},{16,ECHONL},{32,ECHOPRT},{64,ECHOCTL},
++    {128,ISIG},{256,ICANON},{1024,IEXTEN},{2048,EXTPROC},{0x400000,TOSTOP},
++    {0x800000,FLUSHO},{0x20000000,PENDIN},{0x80000000,NOFLSH}};
++static constexpr int terminal_characters[] = {
++    VEOF,VEOL,VEOL2,VERASE,VWERASE,VKILL,VREPRINT,-1,VINTR,VQUIT,VSUSP,-1,
++    VSTART,VSTOP,VLNEXT,VDISCARD,VMIN,VTIME,-1,-1};
++struct TerminalSpeed {u32 bsd; speed_t host;};
++static constexpr TerminalSpeed terminal_speeds[] = {
++    {0,B0},{50,B50},{75,B75},{110,B110},{134,B134},{150,B150},{200,B200},
++    {300,B300},{600,B600},{1200,B1200},{1800,B1800},{2400,B2400},{4800,B4800},
++    {9600,B9600},{19200,B19200},{38400,B38400},{57600,B57600},{115200,B115200},
++    {230400,B230400},{460800,B460800},{500000,B500000},{576000,B576000},
++    {921600,B921600},{1000000,B1000000},{1152000,B1152000},{1500000,B1500000},
++    {2000000,B2000000},{2500000,B2500000},{3000000,B3000000},{3500000,B3500000},{4000000,B4000000}};
++template<size_t N>
++static bool TerminalFlags(u32 source, u32& result, const TerminalFlag (&flags)[N], bool guest) {
++    result = 0;
++    for (const auto& flag : flags) {
++        const u32 from = guest ? flag.bsd : flag.host;
++        const u32 to = guest ? flag.host : flag.bsd;
++        const u32 present = source & from;
++        if (present && present != from) return false;
++        if (present) result |= to;
++        source &= ~from;
++    }
++    return source == 0;
++}
++static bool HostTerminalToBsd(const termios& host, BsdTerminal& guest) {
++    if (host.c_line) return false;
++    if (!TerminalFlags(host.c_iflag,guest.input,terminal_input,false) ||
++        !TerminalFlags(host.c_oflag,guest.output,terminal_output,false) ||
++        !TerminalFlags(host.c_cflag & ~(CBAUD|CIBAUD|CSIZE),guest.control,terminal_control,false) ||
++        !TerminalFlags(host.c_lflag,guest.local,terminal_local,false)) return false;
++    switch(host.c_cflag & CSIZE) {
++    case CS5: break; case CS6: guest.control |= 0x100; break;
++    case CS7: guest.control |= 0x200; break; case CS8: guest.control |= 0x300; break;
++    default: return false;
++    }
++    bool input = false, output = false;
++    for (auto speed : terminal_speeds) {
++        if (cfgetispeed(&host) == speed.host) { guest.input_speed = speed.bsd; input = true; }
++        if (cfgetospeed(&host) == speed.host) { guest.output_speed = speed.bsd; output = true; }
++    }
++    if (!input || !output) return false;
++    std::fill(std::begin(guest.characters),std::end(guest.characters),255);
++    for (int i = 0; i < 20; ++i) if (terminal_characters[i] >= 0) {
++        auto value = host.c_cc[terminal_characters[i]];
++        guest.characters[i] = (i != 16 && i != 17 && !value) ? 255 : value;
++    }
++    return true;
++}
++static bool BsdTerminalToHost(const BsdTerminal& guest, termios& host) {
++    if (!TerminalFlags(guest.input,host.c_iflag,terminal_input,true) ||
++        !TerminalFlags(guest.output,host.c_oflag,terminal_output,true) ||
++        !TerminalFlags(guest.control & ~0x300u,host.c_cflag,terminal_control,true) ||
++        !TerminalFlags(guest.local,host.c_lflag,terminal_local,true)) return false;
++    switch(guest.control & 0x300) {
++    case 0: host.c_cflag |= CS5; break; case 0x100: host.c_cflag |= CS6; break;
++    case 0x200: host.c_cflag |= CS7; break; case 0x300: host.c_cflag |= CS8; break;
++    }
++    bool input = false, output = false;
++    for (auto speed : terminal_speeds) {
++        if (guest.output_speed == speed.bsd) { if(cfsetospeed(&host,speed.host))return false; output = true; }
++    }
++    for (auto speed : terminal_speeds) {
++        if (guest.input_speed == speed.bsd) { if(cfsetispeed(&host,speed.host))return false; input = true; }
++    }
++    if (!input || !output) return false;
++    for (int i = 0; i < 20; ++i) {
++        const auto value = guest.characters[i];
++        if (terminal_characters[i] < 0) { if(value != 255)return false; continue; }
++        host.c_cc[terminal_characters[i]] = (i != 16 && i != 17 && value == 255) ? 0 : value;
++    }
++    return true;
++}
++static s32 HostTerminalIoctl(int descriptor, u64 command, void* argument) {
++    termios host{};
++    if (::tcgetattr(descriptor,&host)) { SetPosixErrno(errno); return -1; }
++    if (!argument) { *__Error() = POSIX_EFAULT; return -1; }
++    if (command == 0x402c7413) {
++        BsdTerminal guest{};
++        if (!HostTerminalToBsd(host,guest)) { *__Error() = POSIX_ENOTSUP; return -1; }
++        std::memcpy(argument,&guest,sizeof(guest)); return 0;
++    }
++    BsdTerminal guest;std::memcpy(&guest,argument,sizeof(guest));
++    if (!BsdTerminalToHost(guest,host)) { *__Error() = POSIX_ENOTSUP; return -1; }
++    const int action = command == 0x802c7414 ? TCSANOW : command == 0x802c7415 ? TCSADRAIN : TCSAFLUSH;
++    if (::tcsetattr(descriptor,action,&host)) { SetPosixErrno(errno); return -1; }
++    return 0;
++}
 diff --git a/src/core/libraries/kernel/threads/exception.cpp b/src/core/libraries/kernel/threads/exception.cpp
 index ee04a48f..c45521aa 100644
 --- a/src/core/libraries/kernel/threads/exception.cpp

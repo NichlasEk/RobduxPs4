@@ -13,29 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Terminal host foundation (current increment)
+## Native terminal integration (verified increment)
 
-The terminal provider and API28 NDK fixture are implemented separately from the
-client. All 59 host tests pass, plus 20 final terminal repetitions. The real PTY
-checks raw bidirectional CR/NL data, canonical withholding, echo, baud changes,
-flush of queued input, restoration, invalid/file/pipe/socket errors and errno
-isolation. Two controls preserve descriptor errors but return zero get records
-or ignore valid sets; both fail at the settings readback (NDK line 29).
+Native PTY and Android function/ioctl tests pass. The actual client now stops at
+socketpair, before constructors/JNI_OnLoad. The independent emulator opens real
+PTY masters and scoped slave paths, translates BSD records through host libc,
+and uses real read/write/poll/fcntl. The Android provider and TCGETS/TCSETS/W/F
+are registered. The SDK archive and original emulator are unchanged.
 
-Android and candidate BSD records are separate; BSD conversion has explicit
-flags, character indexes, disabled characters and numeric/encoded speeds. Host
-kernel ioctls avoid glibc's public ABI. BSD vectors pass; native static adapter
-and guest compile, but no native terminal execution occurred. The client still
-stops at tcgetattr. Existing native artifacts and SDK hashes are unchanged.
-See ports/orbis/runtime/TERMINALS.md and verification.json terminal_host_foundation.
+All 59 host tests and 20 terminal repetitions pass. Host zero-get/ignored-set
+controls fail at NDK line30, with errno isolated. The native ignored-set emulator
+fails the identical final fixture there too. The first native attempt failed
+because kernel ioctl dispatch had not yet been extended; it was fixed before
+acceptance, and its failed report is retained.
 
-Next: real PTY support in the independent emulator's descriptor bridge and a
-native terminal probe using the same NDK guest. Translate the public candidate
-BSD ioctl records to actual Linux PTY state and prove byte flow; do not return
-canned settings. Add Android TCGETS/TCSETS/W/F routing alongside function exports,
-verify positive/repeated/negative native runs, then register terminal_symbols in
-client_probe and observe the next actual refusal. Physical BSD ABI remains inferred.
-No test job remains active. No physical PS4 test or deployment was made.
+The full 50-probe native suite and terminal/ioctl repeats pass. The final
+reconciler verified every executed eboot/guest hash, one native/two host controls,
+20/20 descriptor lock readbacks and graphics readbacks mode2. The ledger and
+negative report were independently reparsed. Evidence: verification.json under
+native_terminals and build/terminals-final-progress.log. The normal emulator
+source and executable were restored after building the saved control. All test
+processes have completed and their reports record cleanup. No deployment was made.
+
+Next actual work is socketpair; read-only source/import findings are in
+build/terminal-next-socketpair.md. libkernel.so exports it; the Linux emulator
+uses real AF_UNIX pairs but its failure errno mapping and UnixSocket option/packet paths need examination. No
+physical PS4 proof, client constructors or gameplay yet.
 
 ## Android signal actions (verified increment)
 

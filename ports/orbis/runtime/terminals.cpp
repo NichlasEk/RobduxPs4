@@ -70,4 +70,6 @@ int set(int fd,int action,const void* in){
 #endif
 }
 }
-namespace cordial {Symbols terminal_symbols(){return {{"tcgetattr",reinterpret_cast<void*>(&get)},{"tcsetattr",reinterpret_cast<void*>(&set)}};}}
+namespace cordial {
+int terminal_ioctl(int fd,unsigned command,void* record){if(command==0x5401)return get(fd,record);if(command>=0x5402&&command<=0x5404)return set(fd,command-0x5402,record);return fail(25);}
+Symbols terminal_symbols(){return {{"tcgetattr",reinterpret_cast<void*>(&get)},{"tcsetattr",reinterpret_cast<void*>(&set)}};}}

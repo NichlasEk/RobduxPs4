@@ -1,4 +1,5 @@
 #include <termios.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 #include <poll.h>
 #include <errno.h>
@@ -41,6 +42,17 @@ int cordial_terminals_test(int master,int slave,int file,int pipefd,int socketfd
     CHECK(!tcsetattr(slave,TCSAFLUSH,&raw));CHECK(ready(slave,30)==0);
     CHECK(!tcsetattr(slave,TCSANOW,&original));
     CHECK(!tcgetattr(slave,&actual)&&!memcmp(&actual,&original,sizeof(actual)));
+    // API26 implements these functions inline through the same ioctl commands.
+    memset(&guard.value,0xa5,sizeof(guard.value));errno=77;
+    CHECK(!ioctl(slave,TCGETS,&guard.value)&&errno==77&&!memcmp(&guard.value,&original,sizeof(original)));
+    for(int action=0;action<3;++action){
+        struct termios settings=raw;settings.c_cc[VMIN]=action+1;
+        CHECK(!ioctl(slave,TCSETS+action,&settings));
+        CHECK(!tcgetattr(slave,&actual)&&actual.c_cc[VMIN]==action+1);
+    }
+    CHECK(ioctl(-1,TCGETS,&actual)==-1&&errno==EBADF);
+    CHECK(ioctl(file,TCSETS,&raw)==-1&&errno==ENOTTY);
+    CHECK(!tcsetattr(slave,TCSANOW,&original));
     CHECK(guard.before==0xa5a5a5a5&&guard.after==0xa5a5a5a5);
     return 0;
 }

@@ -1,26 +1,45 @@
 # Terminal adapter prerequisite audit
 
-The current client relocation refusal is still `tcgetattr`. Its imports include
-`tcgetattr`, `tcsetattr` and `ioctl`. The new standalone terminal provider is
-host-tested but not yet registered in client_probe. Neither terminal ioctl routing
-nor native PTY integration is enabled yet. No new client or physical-console
-milestone is claimed.
+The client now resolves tcgetattr and tcsetattr and actually stops at
+**socketpair**, before constructors/JNI_OnLoad. The terminal provider is registered
+in libc; Android TCGETS/TCSETS/TCSETSW/TCSETSF also route through it. This is not
+client startup or physical-console proof.
 
-## Implemented host foundation
+## Native and host implementation
 
 terminal_abi.h defines distinct 36-byte Android and candidate 44-byte BSD records.
 On Linux the provider uses kernel TCGETS/TCSETS directly with the 36-byte record,
-avoiding glibc's different public storage and baud constants. On Orbis the compiled
-adapter uses candidate BSD requests and explicit flag, character and numeric-speed
-translation. Native execution remains unverified. Conversion failures preserve
-the caller's record; unsupported flags, partial RTS/CTS modes, nonzero line
-discipline and unmapped active Android character slots are rejected. BSD-only
-character slots are retained on update. Disabled characters translate 0/255 except
-VMIN/VTIME. Separate input speed zero follows the output speed in this contract.
-The public BSD source remains a reference, not physical-console ABI proof.
+avoiding glibc's different public storage and baud constants. On Orbis it uses
+BSD requests and explicit flag, character and numeric-speed translation.
+Conversion failures preserve the caller's record; unsupported flags, partial
+RTS/CTS modes, nonzero line discipline and unmapped active Android character
+slots are rejected. BSD-only character slots are retained on update. Disabled
+characters translate 0/255 except VMIN/VTIME. Separate input speed zero follows
+the output speed in this contract. The public BSD layout is exercised in the
+independent emulator; its physical-console ABI remains inferred.
 
-The API28 NDK guest really imports tcgetattr/tcsetattr and runs through Cordial's
-loader against a real host PTY. It verifies:
+The emulator opens real host PTY masters, grants/unlocks them and associates
+slave names with live masters. Only those slave paths can be opened through this
+PTY bridge. The device owns the host descriptor; closing it closes that endpoint.
+Existing host-descriptor read/write/poll/fcntl paths serve both pipes and PTYs.
+Native PTY validation and device-name ioctls use the public BSD
+[PTY naming contract](https://github.com/freebsd/freebsd-src/blob/0d9d75b124880ee5a3aeb5c2af92a04340c02bef/lib/libc/stdlib/ptsname.c)
+and [FIODGNAME record](https://github.com/freebsd/freebsd-src/blob/0d9d75b124880ee5a3aeb5c2af92a04340c02bef/sys/sys/filio.h).
+These facilities are for the independent Linux emulator; their availability on a
+physical PS4 has not been established.
+
+The emulator translates the BSD record to its host libc termios separately,
+using host flag, control-character and speed names. Get reads actual PTY state;
+set applies actual host tcsetattr with NOW/DRAIN/FLUSH. Unsupported translations
+fail explicitly. It does not return canned terminal records. The original
+emulator and SDK archives are untouched. The initial native probe exposed missing
+kernel ioctl dispatch, failed with ENOTTY and is retained under
+build/terminals-native-first.log; the corrected probe then passed.
+
+## Executed NDK checks
+
+The API28 guest imports tcgetattr/tcsetattr and runs through Cordial's loader
+against a real PTY on both host and native emulator. It verifies:
 
 - Bounded get storage, EBADF/ENOTTY on invalid/file/pipe/socket descriptors,
   invalid set actions, guest errno and native errno isolation.
@@ -28,22 +47,30 @@ loader against a real host PTY. It verifies:
 - Canonical input withheld until newline, and echo observed on the master.
 - B9600/B115200 changes and readback, TCSANOW/TCSADRAIN/TCSAFLUSH calls,
   queued input actually removed by TCSAFLUSH, and original-record restoration.
+- Direct Android TCGETS and all three TCSETS variants with VMIN changes,
+  function-call readback, invalid descriptors and unsupported ordinary files.
 
-All 59 host tests pass; the final terminal fixture passes 20 repetitions. Controls
-retain real descriptor errors but either zero successful get results or ignore
-successful sets. Both fail at the real settings readback (guest line 29), rather
-than merely at invalid-descriptor handling. These controls do not establish every
-byte-flow assertion independently. Public BSD conversion vectors cover reordered
-fields, differing flags, control characters, disabled characters, separate input
-speed, preservation of a BSD-only character, and rejected conversions without
-partial output. Those vectors are not a native terminal test.
+Public BSD conversion vectors additionally cover reordered fields, differing
+flags, control characters, disabled characters, separate input speed, preservation
+of a BSD-only character, and rejected conversions without partial output. Vectors
+do not by themselves establish terminal behaviour.
 
-Both OpenOrbis static adapter and NDK guest compile. No terminal emulator run has
-been performed; previously verified native artifacts remain unchanged. Evidence
-and hashes are under terminal_host_foundation in verification.json. Host logs are
-build/terminals-host-tests.log, build/terminals-host-repeat.log and
-build/terminals-host-controls.log. The separate provider is intentionally not
-registered in the client until native execution and ioctl routing are verified.
+Two host controls retain real descriptor errors but either zero successful get
+results or ignore successful sets. Both fail at settings readback (guest line 30).
+A saved native emulator performs PTY allocation/get/error handling normally but
+skips successful terminal sets; the identical NDK fixture fails at that readback.
+The normal emulator is restored before final regression runs. This control
+establishes that successful return codes alone do not pass the native fixture.
+
+Final validation: all 50 native probes and terminal/ioctl repeats pass, together
+with 59 host tests and 20 terminal repetitions. The native ignored-set and both
+host controls fail at the intended readback. The reconciler checked exact eboot,
+NDK library and emulator hashes, 20 descriptor readbacks and GPU readback mode2.
+See verification.json under native_terminals for artifacts and reports. Drain timing under a blocked output queue, carrier/modem hardware,
+physical baud rates, uncommon flags/disciplines, process groups, terminal signals,
+PTY allocation races, concurrent read/modify/set and physical-console behaviour
+remain unverified. Cordial MCP
+is unavailable before client relocation, requiring the standalone NDK/native test.
 
 ## Measured incompatible layouts
 
@@ -77,9 +104,9 @@ The [public FreeBSD reference](https://github.com/freebsd/freebsd-src/blob/0d9d7
 and [ioctl definitions](https://github.com/freebsd/freebsd-src/blob/0d9d75b124880ee5a3aeb5c2af92a04340c02bef/sys/sys/ttycom.h)
 use a 44-byte record, get request 0x402c7413 and set requests
 0x802c7414/15/16. **INFERRED:** this is a candidate Orbis contract, not a
-measurement on a physical PS4. The independent emulator currently accepts only
-FIONREAD/FIONBIO/FIOCLEX/FIONCLEX in its descriptor ioctl bridge. Other commands
-return ENOTTY; that cannot validate any terminal success path.
+measurement on a physical PS4. Before this increment the independent emulator accepted only
+FIONREAD/FIONBIO/FIOCLEX/FIONCLEX in its descriptor ioctl bridge. Terminal requests
+returned ENOTTY; the new real PTY bridge supplies the missing behaviour.
 
 ## Reproduce and continue
 
@@ -94,18 +121,8 @@ only installed headers. SDK and NDK paths are overridable. This is an ABI audit,
 not a replacement for behaviour tests. Cordial MCP cannot inspect this boundary
 because the client has not completed relocation.
 
-The separate records and initial converter are implemented. Continue validating
-flags, character indices, disabled characters and encoded versus numeric speeds
-explicitly. Preserve unsupported native fields during an update where possible;
-reject unsupported guest semantics rather than silently dropping them. Account
-for all three set actions and the matching Android ioctl commands, including
-API26's inline termios wrappers. Use an API28+ NDK fixture for actual function
-imports. Do not cast Android storage to the SDK's larger struct.
-
-The host PTY checks above pass. Before registering the provider in the client,
-an emulator PTY backend must expose its real
-state and verify actual byte flow; canned records or universal success are not
-acceptable. Repeat native runs and add a translation-disabled native control. The host controls
-above are insufficient to establish BSD-to-Linux emulator translation.
-The physical Orbis record, real terminal-device availability and console results
-remain separate gates. No relevant termios entry was found in docs/traces.
+The terminal functions and four ioctl commands are now registered and exercised.
+Continue from the actual socketpair refusal. Extend terminal coverage when the
+client requires additional flags or commands; do not silently drop unsupported
+settings. The physical Orbis record and terminal-device availability remain
+separate gates. No relevant termios entry was found in docs/traces.

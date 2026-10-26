@@ -1,6 +1,6 @@
 # Descriptor ioctl boundary
 
-The provider accepts Android's 32-bit request word and translates four requests
+The provider accepts Android's 32-bit request word. Its descriptor portion translates four requests
 into actual native ioctl calls. FIONBIO changes nonblocking mode, FIOCLEX and
 FIONCLEX set/clear close-on-exec, and FIONREAD queries available bytes. The latter
 is currently supported for streams and native non-socket descriptors only.
@@ -15,6 +15,12 @@ pointers fail with EFAULT. Successful FIONBIO does not rewrite the input;
 FIONREAD writes only after native success. Guest errno is set on failure and
 native errno is preserved on every path. Invalid non-null pointers retain the
 same in-process memory-safety boundary as the other adapters.
+
+The subsequent [terminal adapter](TERMINALS.md) additionally routes Android
+TCGETS/TCSETS/TCSETSW/TCSETSF (0x5401..0x5404) through explicit termios conversion.
+Its real PTY fixture covers both function and direct-ioctl calls. Other terminal
+commands remain unavailable. The current client refusal is socketpair, before
+constructors/JNI_OnLoad.
 
 ## Native contract and remaining UDP gap
 
@@ -49,12 +55,12 @@ native listen/accept only to prepare the TCP pair.
 Host controls deliberately omit FIONBIO or replace FIONREAD with a constant
 zero. Both must fail. The pre-ioctl emulator must fail the same native artifact's
 initial pipe query. See verification.json for measured runs and exact hashes.
-Final validation: 48 host tests, 20 host ioctl repetitions, 33 affected/new
+Initial descriptor-increment validation: 48 host tests, 20 host ioctl repetitions, 33 affected/new
 native probes plus identical-artifact ioctl/socket repeats pass. Seven earlier
 reports are retained for byte-identical guests. Cargo release and 1885 active
-Rust tests pass (38 ignored). The client now refuses poll before constructors.
+Rust tests pass (38 ignored). At that increment the client refused poll before constructors.
 
-Regular-file counts, concurrent close/reuse, terminal/device-specific ioctls,
+Regular-file counts, concurrent close/reuse, other terminal/device-specific ioctls,
 UDP FIONREAD, physical PS4 execution and client startup remain unverified.
 
 The separate emulator patch routes these four native requests to real Linux

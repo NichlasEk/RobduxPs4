@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "terminals.h"
 #include "error.h"
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -14,6 +15,10 @@ int fail(int e){*cordial_guest_errno()=e;return -1;}
 int guest_ioctl(int fd,int request,...){
     Error error;unsigned long native;
     const uint32_t command=static_cast<uint32_t>(request);
+    if(command>=0x5401&&command<=0x5404){
+        va_list args;va_start(args,request);void* pointer=va_arg(args,void*);va_end(args);
+        return cordial::terminal_ioctl(fd,command,pointer);
+    }
     // Android requests are 32-bit Linux values, not native BSD _IOC words.
     switch(command){
 #ifdef CORDIAL_ORBIS
