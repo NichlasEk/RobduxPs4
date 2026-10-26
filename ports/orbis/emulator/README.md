@@ -148,3 +148,12 @@ returning -1. The NDK fixture verifies readiness, TCP half-close with a reply
 in the remaining direction, and native shutdown errors. See
 [POLL.md](../runtime/POLL.md). The saved controls are shadps4-before-poll-flags
 and shadps4-before-poll-shutdown. Windows and physical PS4 remain unverified.
+
+## Unsupported socket types
+
+The default sys_socketex branch returns EPROTONOSUPPORT instead of aborting.
+The pinned SDK socket wrapper already retries unsupported creation flags using
+a plain socket and actual fcntl operations; the resolver now reaches that
+fallback. Readback, nonblocking EAGAIN and invalid-type failure are tested.
+See [ADDRINFO.md](../runtime/ADDRINFO.md). The saved binary is
+shadps4-before-socket-types; native creation bits are not silently accepted.

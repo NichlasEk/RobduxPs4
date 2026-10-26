@@ -79,6 +79,9 @@ The emulator's network initialization remains a dummy. Existing accept and
 sendmsg/recvmsg paths are not certified by these changes. The later
 [ioctl fixture](IOCTL.md) additionally checks TCP data exchange over a native
 listener/accepted pair. Guest listen/accept/accept4, shutdown, message vectors,
-address resolution beyond gethostbyname, UDP FIONREAD and physical PS4 execution
+UDP FIONREAD and physical PS4 execution
 remain unfinished. Successful
 socket probes do not establish Roblox startup, login, gameplay or PSN behavior.
+
+[Address-list resolution and name/service conversion](ADDRINFO.md) now use the
+same bounded address conversion helpers as these socket adapters.

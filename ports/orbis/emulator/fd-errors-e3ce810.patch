@@ -1200,7 +1200,7 @@ index 5c8b083d..3a5dbbaa 100644
      }
      explicit PosixSocket(net_socket sock) : Socket(0, 0, 0), sock(sock) {}
 diff --git a/src/core/libraries/network/sys_net.cpp b/src/core/libraries/network/sys_net.cpp
-index a0fae3a5..43cb37d4 100644
+index a0fae3a5..943de3ca 100644
 --- a/src/core/libraries/network/sys_net.cpp
 +++ b/src/core/libraries/network/sys_net.cpp
 @@ -114,7 +114,7 @@ int PS4_SYSV_ABI sys_getsockname(OrbisNetId s, OrbisNetSockaddr* addr, u32* padd
@@ -1228,7 +1228,19 @@ index a0fae3a5..43cb37d4 100644
  }
  
  int PS4_SYSV_ABI sys_socketex(const char* name, int family, int type, int protocol) {
-@@ -350,11 +357,11 @@ int PS4_SYSV_ABI sys_socketclose(OrbisNetId s) {
+@@ -215,7 +222,10 @@ int PS4_SYSV_ABI sys_socketex(const char* name, int family, int type, int protoc
+         socket = std::make_shared<P2PSocket>(family, type, protocol);
+         break;
+     default:
+-        UNREACHABLE_MSG("Unknown type {}", type);
++        // The SDK probes creation flags then retries on EPROTONOSUPPORT/EINVAL.
++        // FreeBSD socreate reports EPROTONOSUPPORT for an unknown type.
++        *Libraries::Kernel::__Error() = ORBIS_NET_EPROTONOSUPPORT;
++        return -1;
+     }
+     if (!socket->IsValid()) {
+         *Libraries::Kernel::__Error() = ORBIS_NET_EPROTONOSUPPORT;
+@@ -350,11 +360,11 @@ int PS4_SYSV_ABI sys_socketclose(OrbisNetId s) {
      return -1;
  }
  

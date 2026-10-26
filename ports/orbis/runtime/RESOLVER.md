@@ -58,3 +58,6 @@ that unresolved import. Guest socket support is the next separate ABI task.
 
 See verification.json and HANDOFF.md for artifact-matched results. No login,
 Roblox startup or physical PS4 networking is established by these tests.
+
+The later [addrinfo adapters](ADDRINFO.md) add owned IPv4/IPv6 address lists,
+name conversion and the bundled Android service database.

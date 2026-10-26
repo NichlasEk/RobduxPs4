@@ -13,7 +13,42 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Poll (latest increment)
+## Address information (latest increment)
+
+The native provider now exports getaddrinfo/freeaddrinfo/gai_strerror/getnameinfo.
+Android's 48-byte addrinfo layout is converted into separately owned nodes and
+canonical names; partial failures release all allocations. IPv4/IPv6 address
+conversion is shared with sockets. Android error/flag values and 64-bit
+getnameinfo capacities are translated explicitly. The unchanged Android 15
+built-in service table supplies 545 entries without /etc/services. Real DNS,
+PTR, numeric addresses, named services, output bounds and allocation failures
+are covered. See ports/orbis/runtime/ADDRINFO.md for exact supported behaviour.
+AI_ADDRCONFIG still uses native configured-family policy for named AF_UNSPEC;
+Android per-network connectivity policy is not reproduced.
+
+The SDK's existing socket-creation fallback was blocked by an emulator abort
+on unknown type bits. The independent emulator now returns EPROTONOSUPPORT,
+allowing the SDK to retry and set actual CLOEXEC/NONBLOCK flags. Native readback,
+EAGAIN and invalid-type failure are tested. The original SDK is unchanged.
+Controls fail with the old emulator, the pre-service provider, and a fabricated
+constant host address. The pre-service control explicitly has a different eboot
+but the same final Android guest fixture.
+
+Final verification: 33 affected/new native probes and two identical-artifact
+addrinfo/socket repeats pass; nine byte-identical earlier reports are retained
+(42 probes total). All 50 host tests, 20 addrinfo repetitions, Cargo release and
+1885 Rust tests pass (38 ignored). verification.json reconciles artifacts and
+reports. These are host/emulator results, not physical PS4 results.
+
+The real client now stops at missing accept before constructors/JNI_OnLoad.
+No client start, login or gameplay is established. Next actual socket imports
+include accept, listen, shutdown, socketpair and select. Audit accept's bounded
+IPv4/IPv6 output and accepted-socket type before adding guest support; the
+emulator currently uses IPv4-sized accept storage and its accepted PosixSocket
+constructor does not initialize the derived socket_type member. Preserve the
+saved emulator build/emulator-fd-build/shadps4-before-socket-types as a control.
+
+## Poll (previous increment)
 
 The new provider exports poll with Android uint32_t nfds_t, local native
 pollfd storage and bounded revents-only copies. BSD/Android write-normal

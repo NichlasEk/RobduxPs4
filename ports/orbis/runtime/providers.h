@@ -10,6 +10,7 @@ Symbols clock_symbols();
 Symbols scheduler_symbols();
 Symbols semaphore_symbols();
 Symbols resolver_symbols();
+Symbols addrinfo_symbols();
 Symbols socket_symbols();
 Symbols ioctl_symbols();
 Symbols poll_symbols();

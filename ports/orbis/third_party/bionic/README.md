@@ -34,3 +34,24 @@ It is compiled only as an independent test-vector oracle, not linked into the
 runtime. Android's `libc/bionic/rand.cpp` maps rand/srand to random/srandom.
 The local runtime implements the default 31-word engine; initstate/setstate
 are not exported. See runtime/RANDOM.md.
+
+## Address resolver error descriptions
+
+`gai_errors.inc` retains the 16 public descriptions and WIDE Project BSD licence
+from Android tag `android-15.0.0_r1`, libc/dns/net/getaddrinfo.c:
+
+https://android.googlesource.com/platform/bionic/+/refs/tags/android-15.0.0_r1/libc/dns/net/getaddrinfo.c
+
+Source SHA-256: `2ebeccfd986134c281cb127002f9040f72bc17990af0fbfa022be1ce97846a9d`.
+Only the descriptions are copied; resolver adapters are local code.
+
+## Built-in Android services
+
+`services.h` is the unchanged generated service/port/protocol/alias database
+from the same Android tag, libc/dns/net/services.h:
+
+https://android.googlesource.com/platform/bionic/+/refs/tags/android-15.0.0_r1/libc/dns/net/services.h
+
+SHA-256: `a45600bebd2e5effb67b0ab8516b2bfc7472b3e129fa84a8c81ecab23a6eb0e0`. The generated data carries
+no separate copyright header. The local bounded decoder is original code.
+There are 545 entries; no host /etc/services is required.

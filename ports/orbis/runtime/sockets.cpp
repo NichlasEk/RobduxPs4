@@ -1,5 +1,6 @@
 #include "providers.h"
 #include "error.h"
+#include "socket_address.h"
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -13,32 +14,10 @@
 extern "C" int* cordial_guest_errno();
 extern "C" int cordial_native_network_ready();
 namespace {
-static_assert(sizeof(socklen_t)==4&&sizeof(sockaddr_in)==16&&sizeof(sockaddr_in6)==28,"socket lengths");
-static_assert(offsetof(sockaddr_in,sin_port)==2&&offsetof(sockaddr_in,sin_addr)==4,"IPv4 offsets");
-static_assert(offsetof(sockaddr_in6,sin6_port)==2&&offsetof(sockaddr_in6,sin6_flowinfo)==4&&offsetof(sockaddr_in6,sin6_addr)==8&&offsetof(sockaddr_in6,sin6_scope_id)==24,"IPv6 offsets");
 struct Error {int saved=errno;Error(){errno=0;}~Error(){errno=saved;}
     template<class T>T finish(T r){if(r<0)*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);return r;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
-union Address {sockaddr base;sockaddr_in v4;sockaddr_in6 v6;unsigned char bytes[128];};
-int family(int guest){return guest==2?AF_INET:guest==10?AF_INET6:-1;}
-int input(const void* source,uint32_t length,Address& out,socklen_t& size){
-    if(!source)return 14;if(length<2||length>sizeof(Address))return 22;
-    uint16_t af;std::memcpy(&af,source,2);int native=family(af);if(native<0)return 97;
-    size=af==2?16:28;if(length<size)return 22;
-    std::memset(&out,0,sizeof(out));std::memcpy(out.bytes+2,static_cast<const unsigned char*>(source)+2,size-2);
-    out.base.sa_family=native;
-#ifdef CORDIAL_ORBIS
-    out.base.sa_len=size;
-#endif
-    return 0;
-}
-int output(const Address& source,socklen_t size,void* destination,uint32_t* capacity){
-    uint16_t af=source.base.sa_family==AF_INET?2:source.base.sa_family==AF_INET6?10:0;
-    if(!af)return 97;uint32_t needed=af==2?16:28;if(size<needed||size>sizeof(Address))return 5;
-    unsigned char guest[28]{};std::memcpy(guest,&af,2);std::memcpy(guest+2,source.bytes+2,needed-2);
-    uint32_t count=*capacity<needed?*capacity:needed;if(count)std::memcpy(destination,guest,count);
-    *capacity=needed;return 0;
-}
+using namespace cordial::net;
 int socket_open(int domain,int type,int protocol){
     Error error;int af=family(domain);if(af<0)return fail(97);
     constexpr int flags=0x80000|0x800;

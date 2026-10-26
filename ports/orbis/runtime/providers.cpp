@@ -60,6 +60,7 @@ Symbols libc_symbols() {
     const auto polling=poll_symbols();symbols.insert(polling.begin(),polling.end());
     const auto ioctls=ioctl_symbols();symbols.insert(ioctls.begin(),ioctls.end());
     const auto sockets=socket_symbols();symbols.insert(sockets.begin(),sockets.end());
+    const auto addresses=addrinfo_symbols();symbols.insert(addresses.begin(),addresses.end());
     const auto resolver=resolver_symbols();symbols.insert(resolver.begin(),resolver.end());
     const auto wide=wide_memory_symbols();symbols.insert(wide.begin(),wide.end());
     const auto semaphores=semaphore_symbols();symbols.insert(semaphores.begin(),semaphores.end());
