@@ -10,10 +10,12 @@ kqueue_backend_probe calls those imports with the 32-byte event structure
 (ident/filter/flags/fflags/data/udata; udata offset 24). It is a prerequisite
 probe, not an Android epoll implementation. It checks pipe read readiness,
 partial drains, opaque tokens, EV_CLEAR transitions, write EV_ONESHOT and close.
-**The later branches have not run successfully:** the current emulator fails
-at registration. Do not interpret compilation as proof of these behaviours.
+The expanded probe now passes in the local emulator, including blocking pipe
+wake, disable/enable, receipts, sequential close/reuse, user events and FD_CLOEXEC.
+Three repetitions and an EV_CLEAR-removal control are recorded in
+verification.json native_kqueue_io. The physical console remains untested.
 
-## Observed emulator gaps
+## Initial emulator gaps (historical)
 
 The initial run returned queue 0 and accepted a read registration, but reported
 zero events after a successful pipe write. Its host log revealed CommonStub for
@@ -26,12 +28,18 @@ register a source that can never wake a waiter. The native probe must fail at
 registration until the backend is implemented. Failed reports are retained as
 failed reports, not transformed into a readiness PASS.
 
-Next implement real native read/write filter semantics in the emulator, with
-native descriptor ownership, EV_CLEAR, EV_ONESHOT, deletion, close/reuse and
-wake-on-registration. Keep existing GPU/user/timer queues working. The same
-probe should then pass without changing its expected result. Only after that
-can an Android epoll adapter be verified against the actual native backend.
-Physical PS4 kqueue behaviour is still unverified.
+These original failed reports remain historical evidence. The current backend
+is described in [KQUEUE.md](../emulator/KQUEUE.md). The original test incorrectly
+tried to change an existing level filter to EV_CLEAR with EV_ADD; FreeBSD's
+kern_event.c preserves registration flags. The probe now deletes the filter
+before adding its edge version. This corrects a test expectation; it does not
+weaken edge validation. The initial run caught this at line 50 after successful
+level-read tests, and the corrected test exercises two edge transitions.
+
+Next integrate Android epoll ownership, its packed event ABI, registration and
+wait semantics using this verified native subset. Concurrent close/reuse,
+registration during a blocked wait, nested queues and socket EOF/error cases
+need targeted checks before claiming the adapter complete.
 
 ## Upstream adapter candidate
 

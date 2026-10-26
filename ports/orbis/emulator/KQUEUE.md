@@ -1,0 +1,63 @@
+# Local Linux kqueue verifier
+
+The cumulative patch now connects POSIX kqueue/kevent to
+https://github.com/mheily/libkqueue at
+46a3e130f88b0b0742575dcb01d77e336538024b. This is a Linux emulator dependency,
+not a console dependency. Console binaries still import libkernel's native
+kqueue/kevent. Libkqueue is statically linked into the independent emulator;
+its ISC/BSD notices are retained in licenses/libkqueue-LICENSE. The source is
+not vendored: the pinned build script retrieves the complete corresponding
+source. Keep the dependency's source and licence with redistributed binaries.
+
+From the Cordial root:
+
+```sh
+ports/orbis/emulator/build-libkqueue.sh
+cmake -S build/emulator-fd-source -B build/emulator-fd-build \
+  -DCORDIAL_KQUEUE_BUILD="$PWD/build/libkqueue-build"
+cmake --build build/emulator-fd-build -j4
+python3 ports/orbis/run-emulator.py \
+  --emulator build/emulator-fd-build/shadps4 --probe kqueue_backend_probe
+```
+
+Apply the cumulative e3ce810 patch to the existing pinned emulator checkout
+before configuring. The dependency script refuses a different revision or dirty
+source. Shared libkqueue is built for its upstream tests; only libkqueue.a is
+linked into shadPS4. The upstream suite passes on this host. No SDK libraries or
+sibling emulator checkout are modified.
+
+POSIX queues are owned file-table devices. Each queue translates guest fd
+numbers to host pipe/socket/file descriptors, and replaces caller udata with an
+internal token while inside libkqueue. Returned events restore the complete
+opaque guest value. Registration receipts convert host errno to Orbis errno.
+Private receipt flags do not leak into ordinary returned events. F_GETFD and
+F_SETFD operate on the actual queue descriptor. Other queue fcntl operations
+are explicitly unsupported. Closing a watched guest descriptor removes its
+registrations before the underlying host descriptor closes; queue destruction
+closes the actual libkqueue fd. GPU/Sce equeues retain their existing backend.
+
+The wrapper currently permits READ, WRITE and USER filters. Other filters fail
+ENOTSUP rather than being passed to a host ABI with an assumed meaning. This is
+not complete kqueue emulation. Native regular-file/socket readiness paths are
+present but not validated by the pipe fixture. Nesting queues, simultaneous
+close/reuse races, allocation failures, calls racing queue destruction, multiple
+waiters and registration while blocked require further work. The existing file
+table itself returns raw pointers; this increment does not certify that broader
+lifetime model. The wrapper does not hold its registry mutex over a blocking
+kevent wait.
+
+The native fixture checks exact available read bytes, repeated level readiness,
+partial and complete drain, two EV_CLEAR transitions, write EV_ONESHOT, a
+50 ms worker wake, disable/enable, success/error receipts, removal on close,
+sequential fd reuse, user events and CLOEXEC. Three runs pass. Setting
+CORDIAL_KQUEUE_IGNORE_CLEAR=1 deliberately removes edge mode from host changes;
+the same test fails while the preceding level checks still pass. This control
+must never be used for client verification. Graphics, eventfd, poll and client
+regressions are recorded separately.
+
+The first read test passed but the original mode-change test failed. Inspection
+of FreeBSD 9 kern_event.c (registration and update around lines 1048-1125) showed
+that EV_ADD does not replace existing filter mode flags. The fixture now deletes
+and re-adds that filter, retaining both edge-transition checks:
+https://github.com/freebsd/freebsd-src/blob/releng/9.0/sys/kern/kern_event.c
+This is source-supported behaviour, not physical PS4 proof.

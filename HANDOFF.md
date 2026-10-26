@@ -13,7 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Epoll prerequisites (current increment)
+## Native kqueue I/O backend (current increment)
+
+Local Linux emulator POSIX queues now use pinned libkqueue
+46a3e130f88b0b0742575dcb01d77e336538024b (static archive; source stays in ignored
+build/libkqueue-source). PS4 imports still target libkernel. Native queue devices
+translate guest handles, opaque tokens, error receipts and host/native errno;
+normal descriptor close removes watched registrations before closing host fds.
+GPU/Sce queues keep their original backend. Reproduction and limits:
+ports/orbis/emulator/KQUEUE.md and build-libkqueue.sh; licence included.
+
+Expanded native probe passes three times: levels/partial drain, EV_CLEAR,
+EV_ONESHOT, delayed-thread wake, disable/enable, receipts, sequential close/reuse,
+USER and FD_CLOEXEC. Removing EV_CLEAR makes the control fail. gl/event_counter/
+poll/client regressions also pass. Upstream libkqueue's host suite passes.
+Evidence: verification.json native_kqueue_io and build/kqueue-io-*.
+
+Correction: the old probe tried to switch existing registration flags using
+EV_ADD. FreeBSD source preserves those flags. It now deletes/re-adds before the
+edge test; subsequent two-transition checks remain. Initial failing run retained.
+
+Client remains at epoll_create1. Next: integrate Android epoll over this backend
+with descriptor ownership, 12-byte packed event ABI and exact error handling.
+Concurrent close/reuse, nested queues, sockets EOF/error and registration during
+blocked wait remain unverified. SDK unchanged. No physical PS4 or Roblox start.
+
+## Epoll prerequisites (previous increment)
 
 Client still stops at epoll_create1; no epoll success stubs were added. The new
 native kqueue_backend_probe reproduces a real backend gap. SDK libkernel
