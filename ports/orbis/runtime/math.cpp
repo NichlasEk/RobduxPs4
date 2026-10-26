@@ -117,3 +117,19 @@ extern "C" int cordial_guest_finitef(float value) {
     __builtin_memcpy(&bits, &value, sizeof(bits));
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
+
+// Android's FP_ILOGB0 is -INT_MAX, not the host's usual INT_MIN. Bionic's
+// integer implementation also leaves floating-point exception flags untouched.
+extern "C" int cordial_guest_ilogb(double value) {
+    unsigned long long bits;
+    static_assert(sizeof(bits) == sizeof(value), "Android binary64 exponent ABI");
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    bits &= 0x7fffffffffffffffULL;
+    unsigned exponent = static_cast<unsigned>(bits >> 52);
+    if (exponent == 0x7ff) return 2147483647;
+    if (exponent) return static_cast<int>(exponent) - 1023;
+    if (!bits) return -2147483647;
+    int result = -1074;
+    while (bits >>= 1) ++result;
+    return result;
+}

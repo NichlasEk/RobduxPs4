@@ -73,6 +73,43 @@ int cordial_math_test(void) {
 #include <errno.h>
 extern int cordial_probe_native_errno(int);
 extern int cordial_probe_errno_sync(int, void*);
+static int ilogb_case(uint64_t bits, int expected, unsigned before) {
+    union {uint64_t bits; double value;} input = {bits};
+    int (*volatile function)(double) = ilogb;
+    int actual = function(input.value);
+    unsigned after;
+    __asm__ volatile("stmxcsr %0":"=m"(after));
+    if (actual != expected) return 550;
+    if (after != before) return 551;
+    return 0;
+}
+static int ilogb_tests(void) {
+    _Static_assert(FP_ILOGB0 == -2147483647 && FP_ILOGBNAN == 2147483647, "Android exponent sentinels");
+    unsigned saved, before;
+    __asm__ volatile("stmxcsr %0":"=m"(saved));
+    int guest_errno = errno, native_errno = cordial_probe_native_errno(-1), result = 0;
+    const uint64_t fractions[] = {0, 1, 0xfffffffffffffULL};
+    const uint64_t special[] = {0, 0x7ff0000000000000ULL, 0x7ff0000000000001ULL,
+        0x7ff8000000000000ULL, 0x7fffffffffffffffULL};
+    for (unsigned mode = 0; mode < 8 && !result; ++mode) {
+        before = (saved & ~0xe07fu) | ((mode & 3) << 13) | ((mode & 4) ? 0x8040u : 0) | 0x20u;
+        __asm__ volatile("ldmxcsr %0"::"m"(before));
+        for (unsigned sign = 0; sign < 2 && !result; ++sign) {
+            uint64_t signbit = (uint64_t)sign << 63;
+            for (unsigned exponent = 1; exponent < 2047 && !result; ++exponent)
+                for (unsigned fraction = 0; fraction < 3 && !result; ++fraction)
+                    result = ilogb_case(signbit | ((uint64_t)exponent << 52) | fractions[fraction], (int)exponent-1023, before);
+            for (unsigned bit = 0; bit < 52 && !result; ++bit) {
+                result = ilogb_case(signbit | (1ULL << bit), (int)bit-1074, before);
+                if (!result) result = ilogb_case(signbit | ((1ULL << (bit+1))-1), (int)bit-1074, before);
+            }
+            for (unsigned i = 0; i < 5 && !result; ++i)
+                result = ilogb_case(signbit | special[i], i ? FP_ILOGBNAN : FP_ILOGB0, before);
+        }
+        if (errno != guest_errno || cordial_probe_native_errno(-1) != native_errno) result = 552;
+    }
+    __asm__ volatile("ldmxcsr %0"::"m"(saved));return result;
+}
 static int erf_tests(void) {
     static const struct {float input; uint32_t expected;} cases[] = {
         {0,0}, {.125f,0x3e0faf0d}, {.5f,0x3f053f7b}, {1,0x3f57bb3d},
@@ -107,7 +144,7 @@ static int finite_tests(void) {
     int guest_errno = errno, native_errno = cordial_probe_native_errno(-1), result = 0;
     for (unsigned mode = 0; mode < 8 && !result; ++mode) {
         // All rounding modes, both DAZ/FTZ settings, seeded exception status.
-        before = (saved & ~0xe07fu) | ((mode & 3) << 13) | ((mode & 4) ? 0x8040u : 0) | 0x21u;
+        before = (saved & ~0xe07fu) | ((mode & 3) << 13) | ((mode & 4) ? 0x8040u : 0) | 0x20u;
         __asm__ volatile("ldmxcsr %0"::"m"(before));
         for (unsigned sign = 0; sign < 2 && !result; ++sign)
             for (unsigned exponent = 0; exponent < 256 && !result; ++exponent)
@@ -346,6 +383,8 @@ int cordial_errno_worker(int id) {
     if (domain_result) return domain_result;
     domain_result = cordial_locale_test();
     if (domain_result) return 450+domain_result;
+    domain_result = ilogb_tests();
+    if (domain_result) return domain_result;
     domain_result = finite_tests();
     if (domain_result) return domain_result;
     domain_result = erf_tests();

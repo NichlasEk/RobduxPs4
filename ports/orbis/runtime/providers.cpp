@@ -125,6 +125,7 @@ Symbols math_symbols() {
     // Other functions need individual errno/fenv handling; Android x86-64 long
     // double is binary128 and must never be forwarded to Orbis extended80.
     return {
+        {"ilogb", reinterpret_cast<void*>(&cordial_guest_ilogb)},
         {"finitef", reinterpret_cast<void*>(&cordial_guest_finitef)},
         {"nan", reinterpret_cast<void*>(&cordial_guest_nan)},
         {"ldexpf", reinterpret_cast<void*>(&cordial_guest_ldexpf)},

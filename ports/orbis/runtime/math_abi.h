@@ -1,6 +1,7 @@
 #pragma once
 extern "C" {
 int cordial_guest_finitef(float);
+int cordial_guest_ilogb(double);
 double cordial_guest_nan(const char*);
 double cordial_guest_ldexp(double, int);
 float cordial_guest_ldexpf(float, int);

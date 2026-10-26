@@ -13,7 +13,24 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## finitef classification and erff adapter (current increment)
+## Android ilogb exponent extraction (current increment)
+
+The shared libm provider exports ilogb through integer binary64 decoding.
+Android zero returns -INT_MAX; NaN/infinity return INT_MAX. Normal/subnormal
+exponents, errno and floating-point status are handled without host-libm calls.
+Four NDK workers cover all normal exponent fields and subnormal leading-bit
+boundaries, both signs, special values, rounding modes and DAZ/FTZ: 399,808 calls.
+Host and native emulator tests pass. A wrong INT_MIN zero sentinel fails all four
+workers at 550; control removed. The finitef test now starts invalid clear instead
+of already set, closing a gap in its earlier exception-preservation evidence.
+See runtime/ILOGB.md and verification.json ilogb for reports and source hashes.
+
+Actual client relocation now stops at **posix_fallocate**, before constructors or
+JNI_OnLoad. No frame/gameplay or physical-console proof. Next audit the native
+allocation API and descriptor ownership/errno contracts. ftruncate alone does
+not guarantee reserved storage and must not masquerade as successful allocation.
+
+## finitef classification and erff adapter (previous increment)
 
 The shared libm provider exports finitef using integer binary32 classification,
 so signalling NaNs do not raise invalid or change errno/MXCSR. Four NDK workers
