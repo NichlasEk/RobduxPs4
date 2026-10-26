@@ -9,8 +9,15 @@
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
+extern "C" int* cordial_guest_errno();
 using cordial::guest_error;
 namespace {
+struct Entry {void* (*routine)(void*);void* argument;};
+void* prepared_entry(void* opaque) {
+    Entry entry=*static_cast<Entry*>(opaque);std::free(opaque);
+    cordial_guest_errno();
+    return entry.routine(entry.argument);
+}
 struct Attr { const void* guest; pthread_attr_t host; Attr* next; };
 Attr* attributes;
 std::atomic_flag registry = ATOMIC_FLAG_INIT;
@@ -144,19 +151,23 @@ int cordial_guest_detach(uint64_t id) {
 }
 int cordial_guest_create(void* destination, const void* guest_attr, void* (*routine)(void*), void* argument) {
     if (!destination || !routine) return 22;
+    auto* entry=static_cast<Entry*>(std::malloc(sizeof(Entry)));
+    if(!entry)return 12;
+    *entry={routine,argument};
     pthread_t thread;
     int error;
     {
         // Creation copies the attribute before the caller may destroy it.
         Guard guard;
         Attr* attr = guest_attr ? *find(guest_attr) : nullptr;
-        if (guest_attr && !attr) return 22;
+        if (guest_attr && !attr) {std::free(entry);return 22;}
 #ifdef CORDIAL_ORBIS
-        error = guest_error(scePthreadCreate(&thread, attr ? &attr->host : nullptr, routine, argument, "cordial-guest"));
+        error = guest_error(scePthreadCreate(&thread, attr ? &attr->host : nullptr, prepared_entry, entry, "cordial-guest"));
 #else
-        error = guest_error(pthread_create(&thread, attr ? &attr->host : nullptr, routine, argument));
+        error = guest_error(pthread_create(&thread, attr ? &attr->host : nullptr, prepared_entry, entry));
 #endif
     }
+    if (error) std::free(entry);
     if (!error) {
         const uint64_t id = guest_thread(thread);
         std::memcpy(destination, &id, sizeof(id));

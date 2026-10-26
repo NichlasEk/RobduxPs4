@@ -1,8 +1,8 @@
 # Native fault-context validation
 
-This is a prerequisite for the Android signal adapter, not that adapter.
-The official client still stops at unresolved sigaction before constructors or
-JNI_OnLoad. No physical PS4 execution is established here.
+This native prerequisite now supports the bounded [Android signal adapter](ANDROID_SIGNALS.md).
+The official client now stops at tcgetattr before constructors or JNI_OnLoad.
+No physical PS4 execution is established here.
 
 ## Dispatch and context
 
@@ -79,9 +79,6 @@ exercised here; ordinary-signal restart/ignore/default have their own fixture.
 
 ## Next
 
-Implement the Android-facing signal records, number/mask/flag translation,
-callback and context conversion with a real NDK fixture, then register the
-provider in the actual client diagnostic. The inspected client imports sigaction,
-signal, sigfillset, pthread_sigmask, raise, sigaltstack and sigemptyset. Audit
-Bionic's reserved real-time signals before implementing all-signal mask operations;
-do not silently discard an unrepresentable mask or export success-only handlers.
+Continue from the [Android adapter](ANDROID_SIGNALS.md), preserving the native
+limits above. Its real NDK fixture verifies callback/context conversion but does
+not yet export pthread_sigmask or establish the reserved/RT signal mapping.

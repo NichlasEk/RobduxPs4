@@ -36,6 +36,11 @@ int main() {
     if(sigprocmask(99,&single,&guarded)!=-1||errno!=EINVAL||std::memcmp(&guarded,&unchanged,sizeof(guarded)))return 1;
     if(pthread_sigmask(cordial::native_signal::replace,&original,nullptr)||pthread_sigmask(cordial::native_signal::replace,nullptr,&observed)||std::memcmp(&original,&observed,sizeof(original)))return 1;
     std::fprintf(out,"PASS native mask replace/unblock/process-mask/errors/unchanged output\n");
+    errno=77;int zero=pthread_kill(pthread_self(),0),zero_errno=errno;
+    int high=pthread_kill(pthread_self(),129),high_errno=errno,negative=pthread_kill(pthread_self(),-1),negative_errno=errno;
+    std::fprintf(out,"NATIVE_KILL zero=%d high=%d negative=%d errno=%d/%d/%d\n",zero,high,negative,zero_errno,high_errno,negative_errno);
+    if(zero||high!=EINVAL||negative!=EINVAL||zero_errno!=77||high_errno!=77||negative_errno!=77){std::fprintf(out,"FAIL native pthread signal zero/errors\n");return 1;}
+    std::fprintf(out,"PASS native pthread signal zero/invalid numbers/errno isolation\n");
     std::fprintf(out,"PASS native signal mask query/block/readback/restore; no signal delivered\n");
     if(out!=stdout)std::fclose(out);return 0;
 }

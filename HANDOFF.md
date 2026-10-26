@@ -13,7 +13,55 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native fault contexts (latest verified increment)
+## Android signal actions (verified increment)
+
+The client now resolves sigaction and signal and actually stops at tcgetattr,
+before constructors/JNI_OnLoad. Nine Android signal exports are registered in
+client_probe; see ports/orbis/runtime/ANDROID_SIGNALS.md for exact support.
+The adapter has separate Android layouts, number/flag/mask conversion, logical
+queries, native-to-Android callback/context conversion and actual return-state
+writeback. Unsupported masks/restorers fail explicitly; pthread_sigmask and
+sigprocmask remain unexported. Never equate sigfillset's 64-bit result with
+support for every action-mask bit.
+
+The real NDK guest verifies USR/BUS delivery, pending action masks, errno on two
+prepared threads, signal/raise/ignore/reset, zero-signal checks, nonlocal returns
+out of and inside handlers, and eight own ILL/SEGV faults with GPR/PC/FP/mask
+writeback on normal/alternate stacks. Native private errno state avoids the
+shared guest-key registry lock; thread entry prepares it before Android code.
+The existing 88-byte jump format now saves callback depth in mask metadata.
+Immutable logical records and last-callable records are retained separately so
+switching to DFL/IGN does not clear a previously selected callback. Full
+registration/delivery atomicity remains unverified.
+
+A source audit caught an incorrect initial raise(0) assumption and the emulator's
+zero rejection/dropped pthread_kill errors. The Linux backend now performs the
+real zero check and preserves positive errors/errno. The pre-zero saved emulator
+fails the final native mask fixture. A rebuilt saved no-copyback emulator fails
+the final NDK fault readback; host success-only/context-discard controls also fail.
+The earlier interrupted pre-zero suite remains under build/signals-prezero-*.
+
+All 58 host tests and 60 signal/jump/native-mask repetitions pass. The full 49
+native suite and three repeats passed. Final signals/client reruns cover the
+record/restorer/mask/alignment refinements; signals was run twice again after
+making the shared NDK thread-fixture write atomic. Both host controls and both
+native controls fail at the intended checks. The reconciler checked exact
+executed hashes, all 49 reports, three repeats, descriptor readbacks and graphics
+mode 2. See build/signals-atomic-progress.log and verification.json. No test
+process remains active. The SDK archive and original emulator are unchanged.
+Rust source remains unchanged (prior 1885 passing tests, 38 ignored).
+
+Next: continue from observed tcgetattr. Terminal
+records need ABI/error checks; do not fabricate a TTY for normal file/socket
+handles. Initial local audit: the SDK has tcgetattr/tcsetattr exports calling
+ioctl, but its termios header is Linux-shaped. The independent emulator ioctl
+adapter currently handles FIONREAD/FIONBIO/FIOCLEX/FIONCLEX only, with ENOTTY
+for other commands. A direct libc passthrough is therefore not terminal proof.
+Use an API28-or-newer NDK fixture: earlier termios wrappers are static inlines. Also complete reserved/RT mask conversion for the later pthread_sigmask
+import. The pinned AOSP signal audit is in build/android-signal-audit.json,
+with raise.cpp separately saved. No login/gameplay or physical PS4 proof yet.
+
+## Native fault contexts (previous verified increment)
 
 The independent Linux emulator now dispatches POSIX fault callbacks after Core
 HLE handlers decline, retaining Core's native handler. Guest masks/NODEFER and

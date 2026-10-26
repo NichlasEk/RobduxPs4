@@ -2,13 +2,13 @@
 
 The provider implements setjmp, _setjmp, sigsetjmp, longjmp, _longjmp and
 siglongjmp. An original assembly boundary saves/restores RBX, RBP, R12-R15,
-caller stack and return PC. A C++ helper only handles signal-mask capture and
-restoration; no returning C++ setjmp frame is used. A zero longjmp value becomes
+caller stack and return PC. A C++ helper handles signal-mask capture and
+restoration plus managed signal-callback depth; no returning C++ setjmp frame is used. A zero longjmp value becomes
 one; other int values are preserved. errno is not restored from the jump point,
 and helpers preserve the native errno present at the time of each operation.
 
 NDK r30 defines jmp_buf as eleven 64-bit words (88 bytes), and sigjmp_buf as
-96 bytes. The private bridge layout uses eight register words, one mask flag
+96 bytes. The private bridge layout uses eight register words, one mask/depth metadata word
 and sixteen native mask bytes, totaling 88. This fits both public buffer types.
 It is not compatible with a buffer initialized by another libc implementation.
 No native jmp_buf is placed inside Android storage. Buffer tampering, jumps to
@@ -45,7 +45,11 @@ emulator runner and part of host CTest. Cordial MCP cannot exercise this ABI
 before client startup, so these standalone probes are necessary.
 
 These fixtures do not prove Roblox startup or physical PS4 behavior. Concurrent
-jumping guest threads and jumping from signal handlers remain unverified.
+jumping guest threads remain unverified. The subsequent
+[Android signal fixture](ANDROID_SIGNALS.md) now verifies siglongjmp both out of
+a callback and to a checkpoint inside one. The metadata word stores the mask
+flag in bit zero and callback depth above it; restoration uses the saved depth
+and only restores mask bytes when bit zero is set.
 
 
 The subsequent [native signal audit](SIGNALS.md) found that the SDK and emulator

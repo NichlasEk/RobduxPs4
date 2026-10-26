@@ -893,7 +893,7 @@ index e72bd7b5..32060845 100644
  }
  
 diff --git a/src/core/libraries/kernel/threads/exception.cpp b/src/core/libraries/kernel/threads/exception.cpp
-index ee04a48f..fe017c0d 100644
+index ee04a48f..c45521aa 100644
 --- a/src/core/libraries/kernel/threads/exception.cpp
 +++ b/src/core/libraries/kernel/threads/exception.cpp
 @@ -17,6 +17,10 @@
@@ -1039,7 +1039,36 @@ index ee04a48f..fe017c0d 100644
  #endif
  }
  
-@@ -673,6 +697,10 @@ static std::unordered_set<s32> orbis_allowed_signals{
+@@ -639,6 +663,20 @@ SigHandler PS4_SYSV_ABI posix_signal(s32 sig, SigHandler func) {
+ }
+ 
+ s32 PS4_SYSV_ABI posix_pthread_kill(PthreadT thread, s32 sig) {
++#if defined(__linux__) && defined(ARCH_X86_64)
++    // Signal zero checks a live thread without delivering anything. Preserve
++    // pthread's positive error result; the old path discarded host failures.
++    if (sig < 0 || sig >= 128) return POSIX_EINVAL;
++    const int native_signum = sig ? OrbisToNativeSignal(sig) : 0;
++    if (native_signum >= NSIG || native_signum == SIGVTALRM || IsPthreadCancelSignal(native_signum))
++        return POSIX_ENOTSUP;
++    const int saved_errno = errno, saved_guest_error = *__Error();
++    int result = ::pthread_kill(reinterpret_cast<pthread_t>(thread->native_thr->GetHandle()), native_signum);
++    if (result) { SetPosixErrno(result); result = *__Error(); }
++    *__Error() = saved_guest_error;
++    errno = saved_errno;
++    return result;
++#else
+     if (sig < 1 || sig > 128) { // off-by-one error?
+         return POSIX_EINVAL;
+     }
+@@ -661,6 +699,7 @@ s32 PS4_SYSV_ABI posix_pthread_kill(PthreadT thread, s32 sig) {
+     ASSERT(res == 0);
+ #endif
+     return ORBIS_OK;
++#endif
+ }
+ 
+ // libkernel has a check in sceKernelInstallExceptionHandler and sceKernelRemoveExceptionHandler for
+@@ -673,6 +712,10 @@ static std::unordered_set<s32> orbis_allowed_signals{
  };
  
  int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExceptionHandler handler) {
@@ -1050,7 +1079,7 @@ index ee04a48f..fe017c0d 100644
      if (!orbis_allowed_signals.contains(signum)) {
          return ORBIS_KERNEL_ERROR_EINVAL;
      }
-@@ -695,6 +723,10 @@ int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExcepti
+@@ -695,6 +738,10 @@ int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExcepti
  }
  
  int PS4_SYSV_ABI sceKernelRemoveExceptionHandler(s32 signum) {

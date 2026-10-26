@@ -1,9 +1,8 @@
 # Native signal validation and remaining Android bridge
 
-The Android sigaction import is **not implemented yet**. Client relocation still
-stops there before constructors/JNI_OnLoad. This increment establishes a native
-validation path and corrects signal-mask constants used by the existing jump
-adapter; it does not claim working Roblox exception handling.
+The native prerequisites below now support a bounded [Android signal adapter](ANDROID_SIGNALS.md).
+The actual client refusal advanced from sigaction to tcgetattr, still before
+constructors/JNI_OnLoad. These native results alone do not claim client startup.
 
 ## ABI findings
 
@@ -148,6 +147,6 @@ The unchanged Rust source retains the prior 1885 passing tests (38 ignored).
 
 ## Next work
 
-Translate Android siginfo/ucontext and export the real signal adapter using the
-native fault/context baseline in [FAULTS.md](FAULTS.md). Preserve its documented
-limits and add a real NDK fixture. Native successes alone are not Android support.
+See [ANDROID_SIGNALS.md](ANDROID_SIGNALS.md) for the implemented Android callback
+bridge and its explicit limits. Complete reserved/RT mask semantics and the
+remaining client imports; native successes alone do not establish gameplay.
