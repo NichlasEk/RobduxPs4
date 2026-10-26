@@ -8,6 +8,7 @@ Symbols libc_symbols();
 Symbols heap_symbols();
 Symbols utf8_symbols();
 Symbols unicode_symbols();
+Symbols binary128_parse_symbols();
 Symbols locale_symbols();
 Symbols hostname_symbols();
 Symbols uname_symbols();

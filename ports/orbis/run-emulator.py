@@ -257,7 +257,7 @@ def main():
                   "PASS Android realtime/monotonic/coarse/process/thread clocks, sleep and cond deadline; no suspend clock claim")]
     if args.probe == "numbers_probe":
         cases = [("numbers_probe", build / "linker/numbers_probe/eboot.bin", "cordial-numbers-probe.log",
-                  "PASS Android ASCII ctype/int domain and integer/float conversions; binary128 unavailable")]
+                  "PASS Android ASCII ctype/int domain and integer/float conversions; binary128 parsing verified")]
     if args.probe == "format_probe":
         cases = [("format_probe", build / "linker/format_probe/eboot.bin", "cordial-format-probe.log",
                   "PASS Android formatted output GP/SSE/stack/va_copy/stdio aliases/fortify bounds/concurrent files; binary128 rejected")]

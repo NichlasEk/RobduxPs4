@@ -153,3 +153,63 @@ int cordial_numbers_test(void){
     }
     return 0;
 }
+
+extern int cordial_probe_quad_oom(int) __attribute__((weak));
+extern long double imported_strtold_l(const char*,char**,locale_t) __asm__("strtold_l");
+_Static_assert(LDBL_MANT_DIG==113&&sizeof(long double)==16,"NDK binary128 ABI");
+static unsigned quad_mxcsr(void){unsigned x;__asm__ volatile("stmxcsr %0":"=m"(x));return x;}
+static void quad_mode(unsigned mode){
+    unsigned mx=quad_mxcsr();mx=(mx&~0x603fu)|(mode<<13);__asm__ volatile("ldmxcsr %0"::"m"(mx));
+    unsigned short cw;__asm__ volatile("fnstcw %0":"=m"(cw));cw=(cw&~0xc00u)|(mode<<10);__asm__ volatile("fldcw %0"::"m"(cw));
+}
+extern void cordial_probe_quad_failure(uint64_t,uint64_t,int,int,unsigned) __attribute__((weak));
+static int quad_case(const char* s,uint64_t low,uint64_t high,int offset,int error){
+    char* end=0;errno=77;long double value=imported_strtold_l(s,&end,0);uint64_t bits[2];memcpy(bits,&value,16);
+    int ok=bits[0]==low&&bits[1]==high&&end==s+offset&&errno==(error?error:77);
+    if(!ok&&cordial_probe_quad_failure)cordial_probe_quad_failure(bits[0],bits[1],end?(int)(end-s):-1,errno,quad_mxcsr());return ok;
+}
+static void* quad_worker(void* argument){
+    for(int i=0;i<128;++i)if(!quad_case("1267650600228229401496703205377!",4096,0x4063000000000000ULL,31,0))return (void*)1;
+    return 0;
+}
+#include "quad_parse_vectors.inc"
+int cordial_binary128_parse_test(void){
+    unsigned original_mx=quad_mxcsr();unsigned short original_cw;__asm__ volatile("fnstcw %0":"=m"(original_cw));quad_mode(0);
+    CHECK(quad_case("1",0,0x3fff000000000000ULL,1,0));
+    CHECK(quad_case(" -0!",0,0x8000000000000000ULL,3,0));
+    CHECK(quad_case("x",0,0,0,0));CHECK(quad_case("  +",0,0,0,0));
+    CHECK(quad_case("0x1.0000000000000000000000000001p0",1,0x3fff000000000000ULL,34,0));
+    CHECK(quad_case("1267650600228229401496703205377!",4096,0x4063000000000000ULL,31,0));
+    CHECK(quad_case("0x1p-16494",1,0,10,0));
+    CHECK(quad_case("0x1p-16382",0,0x0001000000000000ULL,10,0));
+    CHECK(quad_case("Infinity!",0,0x7fff000000000000ULL,8,0));
+    CHECK(quad_case("-inf!",0,0xffff000000000000ULL,4,0));
+    CHECK(quad_case("1e99999",0,0x7fff000000000000ULL,7,ERANGE));
+    CHECK(quad_case("1e-99999",0,0,8,ERANGE));
+    CHECK(quad_case("1e+z",0,0x3fff000000000000ULL,1,0));
+    CHECK(quad_case("1,5",0,0x3fff000000000000ULL,1,0));
+    locale_t c=newlocale(LC_ALL_MASK,"C",0),u=newlocale(LC_ALL_MASK,"C.UTF-8",0);CHECK(c&&u);
+    long double cv=imported_strtold_l("1",0,c),uv=imported_strtold_l("1",0,u);uint64_t cb[2],ub[2];memcpy(cb,&cv,16);memcpy(ub,&uv,16);
+    CHECK(!memcmp(cb,ub,16)&&cb[0]==0&&cb[1]==0x3fff000000000000ULL);freelocale(c);freelocale(u);
+    const char* half="0x1.00000000000000000000000000008p0";
+    for(unsigned mode=0;mode<4;++mode){quad_mode(mode);unsigned preset=quad_mxcsr()|0x8041u;__asm__ volatile("ldmxcsr %0"::"m"(preset));unsigned controls=quad_mxcsr()&~63u;
+        CHECK(quad_case(half,mode==2?1:0,0x3fff000000000000ULL,35,0));
+        CHECK((quad_mxcsr()&~63u)==controls);CHECK((quad_mxcsr()&33u)==33u);
+        CHECK(quad_case("-0x1p-16495",mode==1?1:0,0x8000000000000000ULL,11,ERANGE));
+    }
+    for(unsigned i=0;i<sizeof(quad_vectors)/sizeof(*quad_vectors);++i){
+        const struct QuadVector* v=&quad_vectors[i];quad_mode(v->mode);char* stop;
+        long double parsed=imported_strtold_l(v->text,&stop,0);uint64_t raw[2];memcpy(raw,&parsed,16);
+        if(raw[0]!=v->low||raw[1]!=v->high||*stop)return 1000+i;
+    }
+    quad_mode(0);char* end;const char* nan="nan(payload)!";long double value=imported_strtold_l(nan,&end,0);uint64_t bits[2];memcpy(bits,&value,16);
+    CHECK((bits[1]&0x7fff000000000000ULL)==0x7fff000000000000ULL&&(bits[0]||(bits[1]&0xffffffffffffULL)));
+    pthread_t threads[4];for(int i=0;i<4;++i)CHECK(!pthread_create(&threads[i],0,quad_worker,0));
+    for(int i=0;i<4;++i){void* result;CHECK(!pthread_join(threads[i],&result)&&!result);}
+    char enormous[10016];memcpy(enormous,"0x1.",4);memset(enormous+4,'f',10000);memcpy(enormous+10004,"p0",3);
+    CHECK(cordial_probe_quad_oom&&!cordial_probe_quad_oom(1));errno=77;end=0;
+    value=imported_strtold_l(enormous,&end,0);int parse_errno=errno;int failures=cordial_probe_quad_oom(0);
+    CHECK(parse_errno==ENOMEM&&failures==1&&end==enormous);
+    CHECK(quad_case("1",0,0x3fff000000000000ULL,1,0));
+    __asm__ volatile("ldmxcsr %0"::"m"(original_mx));__asm__ volatile("fldcw %0"::"m"(original_cw));return 0;
+}

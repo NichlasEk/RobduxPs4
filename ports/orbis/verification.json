@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-z9tjo5uj/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-2i97rat0/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-scg8cpum/results.json",
-    "expected_missing_symbol": "strtold_l"
+    "previous_report": "build/orbis-loader/emulator-runs/run-z9tjo5uj/results.json",
+    "expected_missing_symbol": "fmal"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-z9tjo5uj/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-2i97rat0/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1344,7 +1344,7 @@
     "looper_backend_probe": "build/orbis-loader/emulator-runs/run-d_gknkhm/results.json",
     "looper_probe": "build/orbis-loader/emulator-runs/run-2928fnco/results.json",
     "window_probe": "build/orbis-loader/emulator-runs/run-faolbdi_/results.json",
-    "numbers_probe": "build/orbis-loader/emulator-runs/run-tee43480/results.json",
+    "numbers_probe": "build/orbis-loader/emulator-runs/run-6mbn5943/results.json",
     "clocks_probe": "build/orbis-loader/emulator-runs/run-stl6wpn8/results.json",
     "error_strings_probe": "build/orbis-loader/emulator-runs/run-5uqa01_8/results.json",
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "UTF-8, wide streams, locale handles and Unicode classification",
+  "current_increment": "Binary128 parsing with direct MXCSR rounding",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -11595,6 +11595,83 @@
       "New-thread locale inheritance not established",
       "Unicode snapshot does not establish Android device version parity",
       "strtold_l, fmal and powl remain unregistered"
+    ]
+  },
+  "binary128_parsing": {
+    "reports": {
+      "numbers_probe": "build/orbis-loader/emulator-runs/run-6mbn5943/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-2i97rat0/results.json"
+    },
+    "inventory": {
+      "library_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
+      "report": "build/orbis-loader/emulator-runs/run-2i97rat0/results.json",
+      "probe_eboot_sha256": "7db9479ab564a271333f863783ce00a4ae315339aa8fcb1a113084c2fc52cf2d",
+      "provider_inventory_sha256": "76bca411e5c3675d67150d80ce765916b7748c43389e5ca2b9d8b3163ae73122",
+      "registered_symbols": 698,
+      "strong_imports": 568,
+      "weak_imports": 8,
+      "strong_without_registration_count": 2,
+      "strong_without_registration": [
+        "fmal",
+        "powl"
+      ],
+      "weak_without_registration": [
+        "ZSTD_trace_compress_begin",
+        "ZSTD_trace_compress_end",
+        "ZSTD_trace_decompress_begin",
+        "ZSTD_trace_decompress_end",
+        "__cxa_thread_atexit_impl",
+        "__gcov_dump",
+        "__gcov_flush",
+        "getentropy"
+      ],
+      "limits": "Registration inventory only: not symbol-version/dependency resolution, execution, dynamic lookups, constructors, JNI or gameplay proof. Linker builtins can be absent from this list."
+    },
+    "host_tests": {
+      "passed": 69,
+      "failed": 0,
+      "log": "build/quad-final2-host-test.log"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/numbers_probe.elf": {
+        "sha256": "681f1e8b3840e51d216fa887318376a0185e3d5695fb1d420bd1af4e4a46bcf8",
+        "bytes": 4138072
+      },
+      "build/orbis-loader/linker/numbers_probe/eboot.bin": {
+        "sha256": "39a21373738099f8757c25537a20f87708c4236f13c7542d4f07c83ed45e7e8e",
+        "bytes": 2573968
+      },
+      "build/orbis-loader/linker/client_probe.elf": {
+        "sha256": "24929299b97380863e26b25587850755da5dc3d88bef2d72076366e39b2bdcf7",
+        "bytes": 84145848
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "7db9479ab564a271333f863783ce00a4ae315339aa8fcb1a113084c2fc52cf2d",
+        "bytes": 35024624
+      },
+      "ports/orbis/runtime/quad_parse_vectors.inc": {
+        "sha256": "963f38aefc00e572bb8176d0aedf9ed3160b238d3c086897a90c0cb54f700415",
+        "bytes": 39765
+      }
+    },
+    "oracle": "GNU libquadmath, GCC 16.2.1, 320 decimal/four-rounding vectors",
+    "control": {
+      "report": "build/orbis-loader/emulator-runs/run-ql51gi7n/results.json",
+      "mutation": "clear result mantissa bit 0",
+      "result": "FAIL binary128 parsing fixture=179"
+    },
+    "sdk_rounding_failure": {
+      "report": "build/orbis-loader/emulator-runs/run-uvf7fadg/results.json",
+      "actual": "negative half minimum subnormal rounded down returned negative zero",
+      "cause": "SDK fegetround/__fesetround are no-ops",
+      "fix": "explicit MXCSR rounding and exception status; x87 untouched"
+    },
+    "limits": [
+      "No client startup or physical PS4 proof",
+      "C decimal-point semantics only",
+      "Initial bigint allocation failure tested; later allocation failures not exhaustively injected",
+      "SSE exception flags tested; hardware trapping not established",
+      "fmal and powl still missing"
     ]
   }
 }

@@ -157,7 +157,15 @@ set_source_files_properties(../third_party/dlmalloc/malloc.c PROPERTIES
 if(CORDIAL_ORBIS)
   set_property(SOURCE ../third_party/dlmalloc/malloc.c APPEND PROPERTY COMPILE_DEFINITIONS "malloc_getpagesize=16384")
 endif()
+set(_gdtoa_dir "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bionic/gdtoa")
+set(_gdtoa_sources)
+foreach(name strtorQ strtodg misc gethex hexnan sum gmisc smisc ulp hd_init)
+  list(APPEND _gdtoa_sources "${_gdtoa_dir}/${name}.c")
+endforeach()
+add_library(cordial_binary128_parse STATIC ${_gdtoa_sources} ../runtime/binary128_parse.cpp)
+target_compile_options(cordial_binary128_parse PRIVATE -fno-strict-aliasing -fno-fast-math)
 add_library(cordial_guest_mutex STATIC ../runtime/unicode.cpp ../runtime/utf8.cpp ../third_party/bionic/utf8/wchar.cpp ../third_party/bionic/utf8/mbrtoc32.cpp ../third_party/bionic/utf8/c32rtomb.cpp ../runtime/heap.cpp ../third_party/dlmalloc/malloc.c ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/locale.cpp ../runtime/hostname.cpp ../runtime/uname.cpp ../runtime/properties.cpp ../runtime/numbers.cpp ../runtime/ctype.cpp ../runtime/clocks.cpp ../runtime/scheduler.cpp ../runtime/semaphores.cpp ../runtime/resolver.cpp ../runtime/addrinfo.cpp ../runtime/sockets.cpp ../runtime/messages.cpp ../runtime/ioctl.cpp ../runtime/poll.cpp ../runtime/wide_memory.cpp ../runtime/process_control.cpp ../runtime/random.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/directories.cpp ../runtime/auxiliary.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_binary128_parse)
 set_source_files_properties(../runtime/wide_memory.cpp PROPERTIES COMPILE_OPTIONS "-fno-builtin")
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_loader_io)
@@ -815,9 +823,10 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/numbers_guest.c"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
     -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so"
-  DEPENDS ../runtime/numbers_guest.c VERBATIM)
+  DEPENDS ../runtime/numbers_guest.c ../runtime/quad_parse_vectors.inc VERBATIM)
 add_custom_target(numbers_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_numbers_guest.so")
 add_executable(numbers_probe ../runtime/numbers_probe.cpp)
+target_link_options(numbers_probe PRIVATE -Wl,--wrap=malloc)
 target_compile_definitions(numbers_probe PRIVATE _GNU_SOURCE)
 add_dependencies(numbers_probe numbers_guest)
 target_link_libraries(numbers_probe PRIVATE linker cordial_guest_mutex)

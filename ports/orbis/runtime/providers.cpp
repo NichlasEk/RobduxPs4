@@ -54,6 +54,7 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+    auto quad=binary128_parse_symbols();symbols.insert(quad.begin(),quad.end());
     auto unicode=unicode_symbols();symbols.insert(unicode.begin(),unicode.end());
     auto utf8=utf8_symbols();symbols.insert(utf8.begin(),utf8.end());
     const auto identity=uname_symbols();symbols.insert(identity.begin(),identity.end());

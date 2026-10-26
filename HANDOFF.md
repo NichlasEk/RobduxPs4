@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## UTF-8, wide streams, locale and Unicode (current increment)
+## Binary128 parsing (current increment)
+
+strtold_l now uses Bionic/OpenBSD gdtoa to produce binary128 bits directly.
+NDK fixtures pass in shadPS4: low mantissa precision, subnormals, four rounding
+modes, 320 GNU libquadmath reference vectors, range/end-pointer/errno behaviour,
+four workers and injected initial-bigint allocation failure. A cleared-mantissa
+control fails. All 69 host tests pass. Reports are under binary128_parsing in
+verification.json; source/limits are in third_party/bionic/gdtoa/README.md.
+
+A native failure exposed SDK fegetround/__fesetround no-ops. The adapter now
+manages SSE MXCSR directly, restores controls/flags and preserves x87. Hardware
+floating-point traps and later allocation failures are not comprehensively tested.
+The actual client records 698 registered symbols and stops at **fmal**. Only
+**fmal and powl** remain absent among strong imports. Constructors/JNI_OnLoad,
+startup, gameplay and physical PS4 execution remain unverified.
+
+Next: real binary128 fused arithmetic. Berkeley SoftFloat 3e is downloaded and
+being evaluated under ignored build/softfloat-reference; no arithmetic export has
+been registered. Its archive SHA-256 is
+21130ce885d35c1fe73fc1e1bf2244178167e05c6747cad5f450cc991714c746.
+
+## UTF-8, wide streams, locale and Unicode (previous increment)
 
 Shared Bionic UTF-8 conversion, Android state layout, byte-backed wide stream
 operations, locale ownership/thread selection, C collation/time and twelve

@@ -30,12 +30,14 @@ C-only collation/time and pinned Unicode 17.0 classification/case tables.
 Independent NDK fixtures and four deliberately broken controls are recorded under
 text_locale in verification.json. All 69 host tests pass. See runtime/TEXT_LOCALE.md
 for exact semantics and limits, including stream orientation and Unicode version.
-The actual client now reaches strtold_l; its inventory contains only the three
-binary128 strong-import gaps below. No constructors or JNI_OnLoad have run.
+The following parser increment also implements strtold_l with direct gdtoa
+binary128 output and MXCSR control. The actual client now reaches fmal; only
+fmal and powl remain unregistered. No constructors or JNI_OnLoad have run.
 
 Binary128 is a separate ABI/math task: Android long double is not native Orbis
 extended80. powl/fmal require real binary128 arithmetic and exception/rounding
-behaviour; strtold_l also needs locale-aware parsing and range handling. Never
+behaviour; strtold_l now implements C-locale parsing and range handling, verified by 320
+independent vectors plus error/rounding/thread controls. Never
 forward them by casting native function pointers or narrowing to double.
 
 For each group, use independent NDK fixtures through the Bionic loader, a control
