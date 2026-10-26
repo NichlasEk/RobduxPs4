@@ -13,7 +13,24 @@ extern long imported_strtol_l(const char*,char**,int,locale_t) __asm__("strtol_l
 extern long long imported_strtoll_l(const char*,char**,int,locale_t) __asm__("strtoll_l");
 extern unsigned long imported_strtoul_l(const char*,char**,int,locale_t) __asm__("strtoul_l");
 extern unsigned long long imported_strtoull_l(const char*,char**,int,locale_t) __asm__("strtoull_l");
+// Explicit imported declarations avoid testing NDK inline ctype definitions.
+extern int imported_space(int) __asm__("isspace");
+extern int imported_lower(int) __asm__("tolower");
+static int characters(void){
+    const char upper[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ",lower[]="abcdefghijklmnopqrstuvwxyz";
+    const int spaces[]={9,10,11,12,13,32};
+    for(int c=-256;c<=511;++c){
+        int expected_space=0,expected_lower=c;
+        for(unsigned i=0;i<sizeof(spaces)/sizeof(spaces[0]);++i)if(c==spaces[i])expected_space=1;
+        for(unsigned i=0;i<26;++i)if(c==upper[i])expected_lower=lower[i];
+        errno=77;CHECK(imported_space(c)==expected_space&&imported_lower(c)==expected_lower&&errno==77);
+    }
+    errno=77;CHECK(!imported_space(INT_MIN)&&!imported_space(INT_MAX));
+    CHECK(imported_lower(INT_MIN)==INT_MIN&&imported_lower(INT_MAX)==INT_MAX&&errno==77);
+    return 0;
+}
 int cordial_numbers_test(void){
+    int character_result=characters();if(character_result)return character_result;
     char* end;const char* s;
     errno=77;CHECK(atoi(" \t-123tail")==-123&&atol("+2147483648!")==2147483648L&&atoll("-9223372036854775808")==LLONG_MIN&&errno==77);
     CHECK(atof("1.25tail")==1.25&&errno==77);

@@ -55,6 +55,7 @@ Symbols libc_symbols() {
     const auto mappings=mapping_symbols();symbols.insert(mappings.begin(),mappings.end());
     const auto metadata=stat_symbols();symbols.insert(metadata.begin(),metadata.end());
     const auto errors=error_string_symbols();symbols.insert(errors.begin(),errors.end());
+    const auto characters=ctype_symbols();symbols.insert(characters.begin(),characters.end());
     const auto random=random_symbols();symbols.insert(random.begin(),random.end());
     const auto control=process_control_symbols();symbols.insert(control.begin(),control.end());
     const auto polling=poll_symbols();symbols.insert(polling.begin(),polling.end());

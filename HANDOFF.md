@@ -13,7 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## TCP accept, listen and shutdown (latest increment)
+## ASCII character operations (latest increment)
+
+The client imports isspace and tolower, now supplied by runtime/ctype.cpp with
+Bionic ASCII rules and an intact int domain. The NDK numeric fixture explicitly
+imports both symbols and checks every value -256..511 plus INT_MIN/INT_MAX,
+including all bytes and EOF, with guest/native errno isolation. Host negative
+controls (constant false isspace and truncated-byte tolower) both fail line 26.
+See runtime/CTYPE.md. Existing locale/multibyte functions are not claimed.
+
+Final verification: 33 native probes plus one numeric/ctype repeat pass; nine
+byte-identical earlier reports are retained (42 total). All 50 host tests,
+20 numeric/ctype repetitions, Cargo release and 1885 Rust tests pass (38 ignored).
+Both host negative controls fail. verification.json reconciles all artifact,
+report and emulator hashes. No emulator jobs remain; physical PS4 is untested.
+
+The real client now stops at missing madvise before constructors/JNI_OnLoad.
+No client start, login or gameplay is established. Next audit: mapping.cpp tracks
+owned anonymous guest mappings under mapping_mutex, with 16 KiB pages. SDK
+libc.a has __madvise as a direct tail jump to madvise (public object inspected
+at build/sdk-madvise.lo); libkernel exports madvise and supplies the imported NID.
+The emulator aerolib lists Jahsnh4KKkg for madvise but no implementation was
+found. SDK mman.h uses Linux MADV values; do not assume raw BSD semantics match,
+especially DONTNEED. Actual page-content effects, permissions and unmapped-range
+errors need tests; a success-only advice stub cannot satisfy this contract.
+Search docs/traces returned no madvise evidence. Public SDK and emulator source
+were inspected, not proprietary client disassembly.
+
+## TCP accept, listen and shutdown (previous increment)
 
 The guest provider now calls actual native listen/accept/shutdown. accept uses
 local IPv4/IPv6 storage, bounded guest copies and the full returned address
