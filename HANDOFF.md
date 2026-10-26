@@ -13,7 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Production eventfd export (current increment)
+## Interface name lookup (current increment)
+
+Production if_nametoindex uses the actual host lookup or a native Orbis BSD
+SIOCGIFINDEX request (0xc0206920, 32-byte record, 16-bit index at offset 16).
+No guessed interface indices or name aliases. Null/empty/long/missing names have
+explicit failures; temporary query socket is closed. SDK's Linux ioctl layout
+is not forwarded. Physical kernel support remains INFERRED from PS4 payload SDK
+and FreeBSD declarations, not verified on a console.
+
+The independent emulator now dispatches/translates this BSD request to actual
+host lookup. The runner stages a separate host-enumerated name/index list; the
+NDK probe compares all four current interfaces and checks descriptor counts.
+63 host tests, 20 repetitions, six final emulator reports pass: inet twice,
+ioctl, sockets, client twice. Wrong-index control fails line 38. The first native
+run run-ve24jeq9 found a missing emulator dispatch branch; fixed final reports
+are under native_interface_lookup in verification.json. Logs build/interfaces-*.
+SDK is unchanged; emulator and cumulative GPL patch have new recorded hashes.
+Patch reverse-check succeeds. No running test jobs or console deployment.
+
+The real client advances to missing realpath before constructors/JNI_OnLoad.
+Next: implement guest-path-aware realpath without bypassing the virtual path
+contract, verify real files/symlinks/errors, then rerun the official client.
+Counter metadata/stdio remain explicitly ENOTSUP; physical PS4 and gameplay
+remain unverified.
+
+## Production eventfd export (previous increment)
 
 The shared libc provider now exports eventfd. Both final native actual-client
 runs advance past it and refuse if_nametoindex before constructors/JNI_OnLoad.

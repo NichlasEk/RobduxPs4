@@ -32,3 +32,13 @@ int cordial_inet_test(void){
     for(unsigned j=0;j<sizeof(out);j++)CHECK((unsigned char)out[j]==0xa5);
     return 0;
 }
+
+#include <net/if.h>
+int cordial_interface_test(const char* name,unsigned expected){
+    errno=77;CHECK(if_nametoindex(name)==expected&&errno==77);
+    errno=77;CHECK(if_nametoindex("cordial-missing")==0&&errno==ENODEV);
+    errno=77;CHECK(if_nametoindex("")==0&&errno==ENODEV);
+    errno=77;CHECK(if_nametoindex("1234567890123456")==0&&errno==ENODEV);
+    errno=77;CHECK(if_nametoindex(0)==0&&errno==EFAULT);
+    return 0;
+}

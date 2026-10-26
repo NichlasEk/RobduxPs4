@@ -11,6 +11,7 @@ import os
 import re
 from pathlib import Path
 import shutil
+import socket
 import signal
 import subprocess
 import sys
@@ -339,6 +340,7 @@ def main():
         if name == "file_times_probe":
             shutil.copy2(build / "linker/libcordial_file_times_guest.so", stage)
         if name == "inet_probe":
+            (stage / "interface-reference.txt").write_text("".join(f"{index} {interface}\n" for index, interface in socket.if_nameindex()))
             shutil.copy2(build / "linker/libcordial_inet_guest.so", stage)
         if name == "socketpairs_probe":
             shutil.copy2(build / "linker/libcordial_socketpairs_guest.so", stage)

@@ -174,3 +174,12 @@ runner verifies 20 staged VmLck readbacks from the actual emulator PID.
 shadps4-before-mlock fails readback 2; shadps4-before-lock-range fails readback 16.
 These controls use identical final guest artifacts. See runtime/MLOCK.md for
 scope, partial-failure handling and the emulator-specific observation mechanism.
+
+
+The interface-lookup increment handles BSD SIOCGIFINDEX (0xc0206920) through
+kernel_ioctl and posix_descriptor_ioctl on socket descriptors. Linux host
+if_nametoindex supplies the index; a value wider than 16 bits fails explicitly.
+Only the two-byte ifreq index field is changed. It neither configures interfaces
+nor maps PS4 names to fabricated host identities. The native probe compares the
+result against an independent host list staged by the runner. Physical PS4
+acceptance of this request is not established by the emulator implementation.
