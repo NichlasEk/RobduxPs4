@@ -13,7 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## statvfs filesystem-statistics adapter (current increment)
+## Guest heap and mallinfo (current increment)
+
+Guest malloc/calloc/realloc/free now use a separate dlmalloc mspace, with real
+Android 80-byte mallinfo statistics and ownership-aware SDK pointer fallback.
+OOM retains the original realloc block; bookkeeping and mspace access share a
+mutex. Native bridge allocations are excluded from these statistics.
+
+All 69 host tests pass. Native NDK probes check live/free accounting, overflow,
+failed realloc, retained contents, SDK ownership and four allocation workers.
+A zero-statistics negative control fails at fixture 76 and was removed.
+See runtime/HEAP.md and verification.json for final emulator reports.
+The actual client next stops at **msync**, before constructors/JNI_OnLoad.
+No Roblox frame or physical-console result is established.
+
+## statvfs filesystem-statistics adapter (previous increment)
 
 statvfs now converts a native BSD statistics prefix to Android's 112-byte
 record, with separate block/fragment sizes, 64-bit counters/fsid, translated

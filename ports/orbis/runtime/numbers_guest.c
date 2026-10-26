@@ -7,6 +7,8 @@
 #include <string.h>
 #include <locale.h>
 #include <stddef.h>
+#include <malloc.h>
+#include <pthread.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 // NDK headers rename the locale variants to their ordinary symbols. Explicit
 // ABI declarations also exercise legacy clients that import the _l names.
@@ -49,7 +51,51 @@ static int division(void){
     }
     return 0;
 }
+extern void* cordial_probe_foreign_alloc(size_t) __attribute__((weak));
+static void* heap_worker(void* argument){
+    uintptr_t id=(uintptr_t)argument;
+    for(unsigned i=0;i<64;++i){
+        size_t n=32+i*17+id;errno=77;unsigned char* p=malloc(n);
+        if(!p || errno!=77 || malloc_usable_size(p)<n)return (void*)1;
+        memset(p,(int)(id+1),n);
+        unsigned char* next=realloc(p,n*2);if(!next){free(p);return (void*)2;}
+        for(size_t j=0;j<n;++j)if(next[j]!=id+1){free(next);return (void*)3;}
+        struct mallinfo m=mallinfo();if(m.uordblks>m.arena+m.hblkhd){free(next);return (void*)4;}
+        free(next);
+    }
+    return 0;
+}
+static int heap_test(void){
+    _Static_assert(sizeof(struct mallinfo)==80 && offsetof(struct mallinfo,uordblks)==56,"Android mallinfo ABI");
+    void* warm=malloc(16);CHECK(warm);free(warm);
+    errno=77;struct mallinfo before=mallinfo();CHECK(errno==77);
+    unsigned char* p=malloc(1024*1024);CHECK(p && errno==77 && malloc_usable_size(p)>=1024*1024);
+    memset(p,0x5a,1024*1024);
+    struct {uint64_t before;struct mallinfo value;uint64_t after;} out={123,{0},456};
+    out.value=mallinfo();CHECK(out.before==123 && out.after==456 && errno==77);
+    CHECK(out.value.uordblks>=before.uordblks+1024*1024 && out.value.usmblks>=out.value.uordblks);
+    volatile size_t huge=SIZE_MAX;
+    CHECK(realloc(p,huge)==0 && errno==ENOMEM);
+    for(size_t i=0;i<1024*1024;++i)CHECK(p[i]==0x5a);
+    errno=77;unsigned char* grown=realloc(p,2*1024*1024);CHECK(grown && errno==77);
+    for(size_t i=0;i<1024*1024;++i)CHECK(grown[i]==0x5a);
+    size_t peak=mallinfo().uordblks;free(grown);CHECK(errno==77);
+    CHECK(mallinfo().uordblks+1024*1024<=peak);
+    errno=77;unsigned char* zero=calloc(257,13);CHECK(zero && errno==77);
+    for(unsigned i=0;i<257*13;++i)CHECK(zero[i]==0);
+    CHECK(realloc(zero,0)==0 && errno==77);
+    CHECK(calloc(huge,2)==0 && errno==ENOMEM);errno=77;
+    CHECK(malloc_usable_size(0)==0);free(0);CHECK(errno==77);
+    CHECK(cordial_probe_foreign_alloc);void* foreign=cordial_probe_foreign_alloc(128);CHECK(foreign);
+    memset(foreign,0x36,128);void* resized=realloc(foreign,256);CHECK(resized && malloc_usable_size(resized)>=256);
+    for(unsigned i=0;i<128;++i)CHECK(((unsigned char*)resized)[i]==0x36);free(resized);
+    pthread_t threads[4];int created=0,error=0;
+    for(;created<4;++created)if(pthread_create(&threads[created],0,heap_worker,(void*)(uintptr_t)created)){error=1;break;}
+    for(int i=0;i<created;++i){void* result=0;if(pthread_join(threads[i],&result)||result)error=2;}
+    CHECK(!error);return 0;
+}
 int cordial_numbers_test(void){
+    int heap_result=heap_test();if(heap_result)return heap_result;
     int division_result=division();if(division_result)return division_result;
     int character_result=characters();if(character_result)return character_result;
     char* end;const char* s;

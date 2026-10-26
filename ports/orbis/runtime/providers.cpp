@@ -21,9 +21,6 @@ extern "C" int* cordial_guest_errno();
 namespace {
 alignas(4) const unsigned char ipv6_any[16]={0};
 alignas(4) const unsigned char ipv6_loopback[16]={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
-void guest_free(void* memory) {
-    const int saved=errno;std::free(memory);errno=saved;
-}
 static_assert(sizeof(uid_t)==4&&sizeof(pid_t)==4,"Android process identity scalar ABI");
 #define IDENTITY(type,name) type guest_##name(){const int saved=errno;type result=::name();errno=saved;return result;}
 IDENTITY(uid_t,getuid)
@@ -96,7 +93,7 @@ Symbols libc_symbols() {
 #undef IDENTITY
     symbols.emplace("getpagesize",reinterpret_cast<void*>(&guest_getpagesize));
     symbols.emplace("sysconf",reinterpret_cast<void*>(&guest_sysconf));
-    symbols.emplace("free",reinterpret_cast<void*>(&guest_free));
+    const auto heap=heap_symbols();symbols.insert(heap.begin(),heap.end());
     symbols.emplace("getenv",reinterpret_cast<void*>(&guest_getenv));
     const auto hostname=hostname_symbols();symbols.insert(hostname.begin(),hostname.end());
     const auto locale=locale_symbols();symbols.insert(locale.begin(),locale.end());
