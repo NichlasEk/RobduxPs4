@@ -36,7 +36,7 @@ are explicitly unsupported. Closing a watched guest descriptor removes its
 registrations before the underlying host descriptor closes; queue destruction
 closes the actual libkqueue fd. GPU/Sce equeues retain their existing backend.
 
-The wrapper currently permits READ, WRITE and USER filters. Other filters fail
+The wrapper permits READ, WRITE, USER and positive-millisecond TIMER filters. Other filters fail
 ENOTSUP rather than being passed to a host ABI with an assumed meaning. This is
 not complete kqueue emulation. Native regular-file/socket readiness paths are
 present but not validated by the pipe fixture. Nesting queues, simultaneous
@@ -72,3 +72,21 @@ candidate poll use and close these duplicates. Build-libkqueue.sh now requires
 exactly this patch, not a clean unpatched tree. This is a Linux verifier change;
 console poll operates on genuine native kqueues. The upstream suite and native
 kqueue regression still pass. Close/reuse races around lookup remain unverified.
+
+## Timer prerequisite
+
+EVFILT_TIMER (-7) now passes to real libkqueue timers with arbitrary identifiers;
+only zero fflags and positive millisecond periods are accepted. This intentionally
+does not certify alternate units, zero intervals, wall-clock adjustments or the
+console timer resolution. FreeBSD 9 describes millisecond periods, periodic
+counts and one-shot behavior:
+https://man.freebsd.org/cgi/man.cgi?query=kqueue&sektion=2&manpath=FreeBSD+9.0-RELEASE
+The SDK and PS4 payload headers also identify TIMER as -7. These are API/source
+evidence, not physical PS4 validation.
+
+The native fixture verifies poll readiness, a bounded 50 ms one-shot wake,
+periodic count accumulation, deletion, rearming and full opaque identity/data.
+CORDIAL_KQUEUE_ZERO_TIMER_COUNT=1 intentionally replaces returned timer counts
+with zero; the timer assertion must fail. Final reports and hashes live under
+verification.json native_kqueue_timer. Client still stops at timerfd_create.
+No Android timerfd implementation is enabled by this filter change alone.

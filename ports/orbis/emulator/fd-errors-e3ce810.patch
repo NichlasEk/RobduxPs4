@@ -1229,10 +1229,10 @@ index d8989828..d4e4b6e5 100644
  struct OrbisKernelIovec {
 diff --git a/src/core/libraries/kernel/host_kqueue.inc b/src/core/libraries/kernel/host_kqueue.inc
 new file mode 100644
-index 00000000..5abc6cf8
+index 00000000..dd1cb29a
 --- /dev/null
 +++ b/src/core/libraries/kernel/host_kqueue.inc
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,116 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// Local POSIX-only queues use libkqueue; GPU/Sce queues retain their backend.
 +int HostReadinessDescriptor(int fd);
@@ -1269,6 +1269,11 @@ index 00000000..5abc6cf8
 +                if(in.filter==-1 || in.filter==-2) {
 +                    if(in.ident>INT_MAX)error=POSIX_EBADF;
 +                    else {int fd=HostReadinessDescriptor(in.ident);if(fd<0)error=*__Error();else ident=fd;}
++                } else if(in.filter==-7) {
++                    // PS4/FreeBSD 9 timers: milliseconds, arbitrary ident.
++                    // Other units and nonpositive intervals are not yet audited.
++                    if(in.fflags)error=POSIX_ENOTSUP;
++                    if((in.flags&EV_ADD) && in.data<=0)error=POSIX_EINVAL;
 +                } else if(in.filter!=-11)error=POSIX_ENOTSUP;
 +                // Unsupported filters/flags must not enter a different host ABI.
 +                if(in.flags & ~0xffu)error=POSIX_ENOTSUP;
@@ -1309,6 +1314,7 @@ index 00000000..5abc6cf8
 +                auto& out=events[copied++];out=it->second.guest;
 +                out.flags=(native.flags & ~(EV_ADD|EV_DELETE|EV_ENABLE|EV_DISABLE|EV_RECEIPT)) | (it->second.guest.flags & EV_RECEIPT);
 +                out.fflags=native.fflags;out.data=native.data;
++                if(out.filter==-7 && std::getenv("CORDIAL_KQUEUE_ZERO_TIMER_COUNT"))out.data=0;
 +                if(native.flags&EV_ERROR){SetPosixErrno(native.data);out.data=*__Error();}
 +                if(native.flags&EV_ONESHOT)records.erase(it);
 +            }

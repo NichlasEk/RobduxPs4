@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Shared epoll exports and status flags (current increment)
+## Native kqueue timer prerequisite (current increment)
+
+The independent emulator now accepts positive-millisecond EVFILT_TIMER events
+with arbitrary identifiers and zero fflags, backed by actual libkqueue timers.
+Other timer units and nonpositive intervals are explicitly rejected pending
+validation. The native kqueue probe now checks poll wake, elapsed-time bounds,
+one-shot removal, accumulated periodic counts, delete, rearm and opaque tokens.
+The control CORDIAL_KQUEUE_ZERO_TIMER_COUNT corrupts returned counts and must
+fail. Existing Sce/GPU queues retain their backend.
+
+This is the prerequisite for timerfd, not an Android timerfd export. Client
+remains at timerfd_create. Reusing pinned epoll-shim timerfd.c/timerfd_ctx.c
+requires a build-local adaptation: CLOCK_MONOTONIC native ID 4, millisecond
+fallback and zero-timeout quirk, and explicit treatment of real-time clock-step
+monitoring/sysctl. Do not silently suppress cancellation or clock changes.
+Crucially, ownership.c currently treats every shim descriptor as epoll; add a
+real kind discriminator before adding timer descriptors to that registry.
+Then wire read/count semantics, poll/epoll readiness, flags, close and NDK tests.
+No physical PS4 test or Roblox startup/gameplay. Evidence: verification.json
+native_kqueue_timer. Existing host tests are unchanged; this increment validates
+the changed emulator path with native probes.
+
+## Shared epoll exports and status flags (previous increment)
 
 The shared Android libc provider now exports epoll_create/epoll_create1/epoll_ctl/
 epoll_wait and routes guest close through the native shim plus managed eventfd

@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <ctime>
 #include <fcntl.h>
+#include <poll.h>
 #include <orbis/libkernel.h>
 
 // PS4/FreeBSD event ABI; SDK omits sys/event.h but exports both functions.
@@ -94,6 +95,27 @@ int main() {
     CHECK(native_kevent(queue,&change,1,nullptr,0,nullptr)==0);
     CHECK(native_kevent(queue,nullptr,0,ready,2,&zero)==1 && ready[0].ident==99 && ready[0].filter==-11 && ready[0].udata==change.udata);
     CHECK(native_kevent(queue,nullptr,0,ready,2,&zero)==0);
+    // Timer identifiers are arbitrary values, not descriptors.
+    change={0xfedcba9876543210ULL,-7,1|0x10,0,50,reinterpret_cast<void*>(0x123456789abcdef0ULL)};
+    start=sceKernelGetProcessTime();
+    CHECK(native_kevent(queue,&change,1,nullptr,0,nullptr)==0);
+    pollfd timer_poll{queue,POLLIN,0};CHECK(poll(&timer_poll,1,1000)==1 && (timer_poll.revents&POLLIN));
+    CHECK(native_kevent(queue,nullptr,0,ready,2,&second)==1);
+    elapsed=sceKernelGetProcessTime()-start;
+    CHECK(elapsed>=30000 && elapsed<1000000);
+    CHECK(ready[0].ident==change.ident && ready[0].filter==-7 && ready[0].data==1 && ready[0].udata==change.udata);
+    CHECK(native_kevent(queue,nullptr,0,ready,2,&zero)==0);
+    change.flags=1;change.data=10;
+    CHECK(native_kevent(queue,&change,1,nullptr,0,nullptr)==0);
+    sceKernelUsleep(75000);
+    CHECK(native_kevent(queue,nullptr,0,ready,2,&zero)==1 && ready[0].data>=5);
+    change.flags=2;CHECK(native_kevent(queue,&change,1,nullptr,0,nullptr)==0);
+    CHECK(native_kevent(queue,nullptr,0,ready,2,&zero)==0);
+    change.flags=1|0x10;change.data=25;
+    CHECK(native_kevent(queue,&change,1,nullptr,0,nullptr)==0);
+    CHECK(native_kevent(queue,nullptr,0,ready,2,&second)==1 && ready[0].data==1);
+    CHECK(native_kevent(queue,nullptr,0,ready,2,&zero)==0);
+    std::fprintf(output,"PASS native kqueue timer milliseconds/oneshot/periodic counts/delete/rearm/opaque token\n");
     CHECK(close(queue)==0);
     std::fprintf(output,"PASS native kqueue blocking wake/disable/enable/receipts/close-reuse/user event/fcntl\n");
     std::fprintf(output,"PASS native kqueue read/write/level/edge/oneshot/close; no Android epoll yet\n");
