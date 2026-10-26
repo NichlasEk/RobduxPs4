@@ -71,3 +71,30 @@ and a failed-fork path, but no successful process cloning. Before adding that,
 verify the native process model and build a separate fixture for registration,
 ordering, error returns, unload cleanup and the supported fork behavior. Do not
 mistake successfully storing callbacks for proof that PS4 can fork this process.
+
+## Immediate and normal process exit
+
+The provider exports `_exit` directly from native libkernel (verified undefined
+native import in finalizers_probe.elf), and `exit` from native libc. Normal exit
+uses the existing native atexit hook to drain guest finalizers. Immediate exit
+must terminate every thread without running either guest or native callbacks.
+The SDK is unchanged. Its `_Exit` implementation likewise calls native `_exit`.
+
+The NDK fixture loads real C++ constructors/destructors, starts a blocked worker,
+and invokes the imported function. An external subprocess checks codes 0, 37,
+255, 293 and -1, including low-byte conversion. The normal-exit control replaces
+the guest `_exit` binding with the production `exit` provider and observes both
+native and guest callbacks; the immediate-exit checks must reject this run.
+Twenty host repetitions cover all five statuses and the control each time.
+Native emulator runs cover the same statuses, plus normal finalizer and mutex
+regressions and the official client. Buffered stream flushing and calling from
+a worker are not covered; no physical PS4 execution is claimed.
+
+shadPS4 e3ce810 previously implemented the kernel exit import as an unreachable
+fatal-dialog path. The cumulative local GPL patch now prints the requested code
+to stderr and uses host `_Exit`, stopping the entire emulator without host C++
+finalizers. Other guest exit paths also benefit. For `--immediate-exit`, the
+runner requires the actual subprocess status before cleanup, the guest BEGIN
+marker and no FAIL lines. A marker alone is insufficient. Xvfb descendants can
+still require isolated group cleanup after the wrapper has already terminated.
+The negative control is deliberately a failed report, retained in the ledger.

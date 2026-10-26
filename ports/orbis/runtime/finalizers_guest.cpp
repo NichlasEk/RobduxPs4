@@ -123,3 +123,13 @@ extern "C" void cordial_abort_test(int variant){
     if(variant==2)__assert2("android-fixture.cpp",456,"guest_function","value != 0");
     abort();
 }
+
+static pthread_mutex_t exit_lock = PTHREAD_MUTEX_INITIALIZER;
+static void* exit_waiter(void*) { pthread_mutex_lock(&exit_lock); return nullptr; }
+extern "C" void cordial_immediate_exit(int status) {
+    pthread_t worker;
+    if(pthread_mutex_lock(&exit_lock) || pthread_create(&worker,nullptr,exit_waiter,nullptr))
+        _exit(98);
+    // A live, blocked worker must not keep the process alive.
+    _exit(status);
+}

@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Case-insensitive byte strings (current increment)
+## Process exit (current increment)
+
+Shared libc now exports _exit through native libkernel and exit through native
+libc. The existing guest finalizer registry participates in normal exit only.
+NDK fixtures register live C++ destructors and native callbacks, start a blocked
+worker and call _exit. Statuses 0, 37, 255, 293 and -1 are checked externally.
+The normal-exit substitution runs both sets of callbacks and fails the immediate
+exit expectation. Native _exit import is verified in finalizers_probe.elf.
+
+65 host tests and 20 immediate-exit repetitions pass. Ten native reports include
+five exit statuses, one negative control, finalizer/mutex regressions and client
+twice. Reports/hashes: verification.json native_process_exit; build/exit-*.
+The local emulator's kernel exit now really terminates without host destructors;
+previously it opened a fatal dialog. Runner waits for actual process status for
+immediate-exit cases. Xvfb group cleanup may still be needed after process exit;
+that is not the source of the observed return code. SDK unchanged.
+
+The official client now refuses epoll_create1 before constructors/JNI_OnLoad.
+Next: implement genuine epoll registration/readiness semantics atop the native
+readiness backend, with eventfd/looper integration and controls. Buffered stream
+flush distinctions, calls from worker threads and physical PS4 remain untested.
+No Roblox startup/gameplay proof yet.
+
+## Case-insensitive byte strings (previous increment)
 
 strcasecmp and strncasecmp now use Android's locale-independent ASCII folding
 and unsigned-byte ordering. Both are imported by the official client. No host

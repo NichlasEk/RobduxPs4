@@ -12,9 +12,12 @@ static FILE* output;
 static std::mutex event_mutex;
 static std::vector<int> events;
 static bool exit_checked=false;
+static bool immediate_mode=false;
+static void forbidden_exit() { std::fprintf(output,"FAIL immediate exit ran native finalizer\n"); }
 static void event(int value) {
     std::lock_guard<std::mutex> lock(event_mutex);
     if(exit_checked){std::fprintf(output,"FAIL destructor after exit checkpoint\n");std::fflush(output);std::_Exit(1);}
+    if(immediate_mode) std::fprintf(output,"FAIL immediate exit ran guest finalizer %d\n",value);
     events.push_back(value);
 }
 static bool expect(std::initializer_list<int> values){return events==std::vector<int>(values);}
@@ -46,10 +49,28 @@ int main(int argc,char** argv) {
     if(!output)return 1;std::setvbuf(output,nullptr,_IONBF,0);
     const char* a=argc>1?argv[1]:"/app0/libcordial_finalizers_a.so";
     const char* b=argc>2?argv[2]:"/app0/libcordial_finalizers_b.so";
+    bool immediate=argc>3&&!std::strcmp(argv[3],"--immediate-exit");
+    int status=argc>4?std::atoi(argv[4]):37;
+    bool control=std::getenv("CORDIAL_EXIT_FINALIZERS")!=nullptr;
+#ifdef CORDIAL_ORBIS
+    if(FILE* mode=std::fopen("/app0/immediate-exit","r")) {
+        immediate=true; int c=0; std::fscanf(mode,"%d %d",&status,&c);control=c;std::fclose(mode);
+    }
+#endif
     linker::init();auto symbols=cordial::libc_symbols();
+    if(control) symbols["_exit"]=symbols.at("exit");
     symbols.emplace("cordial_finalizer_event",reinterpret_cast<void*>(&event));
     linker::load_library("libc.so",symbols);
     void* first=linker::dlopen(a,2);if(!first){std::fprintf(output,"FAIL C++ load %s\n",linker::dlerror());return 1;}
+    if(immediate) {
+        auto terminate=reinterpret_cast<void(*)(int)>(linker::dlsym(first,"cordial_immediate_exit"));
+        CHECK(terminate && expect({111,112}));
+        CHECK(std::atexit(forbidden_exit)==0);
+        immediate_mode=true;
+        std::fprintf(output,"BEGIN Android immediate exit status=%d\n",status);
+        terminate(status);
+        std::fprintf(output,"FAIL immediate exit returned\n");return 1;
+    }
     if(argc>3&&!std::strcmp(argv[3],"--abort")){
         auto fatal=reinterpret_cast<void(*)(int)>(linker::dlsym(first,"cordial_abort_test"));
         if(!fatal)return 1;

@@ -92,7 +92,13 @@ def main():
     parser.add_argument("--gl-guest", type=Path, help="own GLES guest override for explicit gl_probe controls")
     parser.add_argument("--stack-corrupt", action="store_true", help="negative stack_probe run; never counted as normal PASS")
     parser.add_argument("--fd-readonly", action="store_true", help="separate exact read-only write errno test")
+    parser.add_argument("--immediate-exit", type=int, help="finalizers_probe immediate exit status")
+    parser.add_argument("--exit-finalizers-control", action="store_true")
     args = parser.parse_args()
+    if args.immediate_exit is not None and args.probe != "finalizers_probe":
+        parser.error("--immediate-exit requires finalizers_probe")
+    if args.exit_finalizers_control and args.immediate_exit is None:
+        parser.error("--exit-finalizers-control requires --immediate-exit")
     if args.fd_readonly and args.probe != "descriptors_probe":
         parser.error("--fd-readonly requires --probe descriptors_probe")
     if args.stack_corrupt and args.probe != "stack_probe":
@@ -365,6 +371,9 @@ def main():
         if name == "looper_probe":
             shutil.copy2(build / "linker/libcordial_looper_guest.so", stage)
         if name == "finalizers_probe":
+            if args.immediate_exit is not None:
+                (stage / "immediate-exit").write_text(f"{args.immediate_exit} {int(args.exit_finalizers_control)}\n")
+                marker=f"BEGIN Android immediate exit status={args.immediate_exit}"
             for variant in ("a", "b"):
                 shutil.copy2(build / f"linker/libcordial_finalizers_{variant}.so", stage)
         if name == "stack_probe":
@@ -451,7 +460,10 @@ def main():
             host = (stage / "emulator.log").read_text(errors="replace")
             for path in (profile / "shadPS4/log").glob("*.txt"):
                 host += path.read_text(errors="replace")
-            complete = marker in guest and "Exiting with status code 0" in host
+            if args.immediate_exit is not None:
+                complete = marker in guest and process.poll() == args.immediate_exit % 256
+            else:
+                complete = marker in guest and "Exiting with status code 0" in host
             return complete and "FAIL" not in guest
 
         observed = False
@@ -497,6 +509,7 @@ def main():
             if guest_log.exists() and 'LOCK_CHECK' in guest_log.read_text():
                 passed=passed and len(lock_readbacks)==20 and all(x['verified'] for x in lock_readbacks)
         results.append(dict(probe=name, guest_pass=passed,
+                            immediate_exit_status=args.immediate_exit, exit_finalizers_control=args.exit_finalizers_control,
                             host_process_identity=host_identity, identity_matches_host=identity_verified,
                             lock_readbacks=lock_readbacks or None,
                             gpu_readbacks_mode=2 if name in ("gl_probe", "egl_probe", "window_probe") else None,
@@ -509,7 +522,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

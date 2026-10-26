@@ -1,5 +1,6 @@
 #include "providers.h"
 #include <cerrno>
+#include <unistd.h>
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -125,6 +126,8 @@ Symbols finalizer_symbols(){return {
     {"__register_atfork",reinterpret_cast<void*>(&register_atfork)},
     {"fork",reinterpret_cast<void*>(&unavailable_fork)},
     {"system",reinterpret_cast<void*>(&unavailable_system)},
+    {"exit",reinterpret_cast<void*>(&std::exit)},
+    {"_exit",reinterpret_cast<void*>(&::_exit)},
     {"abort",reinterpret_cast<void*>(&std::abort)},
     {"__assert",reinterpret_cast<void*>(&assertion)},
     {"__assert2",reinterpret_cast<void*>(&assertion2)}

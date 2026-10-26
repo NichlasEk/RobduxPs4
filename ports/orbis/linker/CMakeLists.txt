@@ -668,6 +668,10 @@ else()
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/abort-test.py" "$<TARGET_FILE:finalizers_probe>"
     "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_a.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_b.so")
   set_tests_properties(android_abort PROPERTIES TIMEOUT 20)
+  add_test(NAME android_immediate_exit COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/exit-test.py" "$<TARGET_FILE:finalizers_probe>"
+    "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_a.so" "${CMAKE_CURRENT_BINARY_DIR}/libcordial_finalizers_b.so")
+  set_tests_properties(android_immediate_exit PROPERTIES TIMEOUT 20)
 endif()
 
 # Establish real native readiness and wake primitives before Android ALooper.

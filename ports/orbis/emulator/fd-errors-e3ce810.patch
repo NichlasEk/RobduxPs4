@@ -1141,20 +1141,22 @@ index ef4d39cc..b17978f8 100644
      LIB_FUNCTION("tZY4+SZNFhA", "libkernel", 1, "libkernel", posix_msync);
      LIB_FUNCTION("tZY4+SZNFhA", "libScePosix", 1, "libkernel", posix_msync);
 diff --git a/src/core/libraries/kernel/process.cpp b/src/core/libraries/kernel/process.cpp
-index e72bd7b5..32060845 100644
+index e72bd7b5..c9d2d1f3 100644
 --- a/src/core/libraries/kernel/process.cpp
 +++ b/src/core/libraries/kernel/process.cpp
-@@ -1,6 +1,9 @@
+@@ -1,6 +1,11 @@
  // SPDX-FileCopyrightText: Copyright 2025-2026 shadPS4 Emulator Project
  // SPDX-License-Identifier: GPL-2.0-or-later
  
 +#ifndef _WIN32
 +#include <unistd.h>
++#include <cstdio>
++#include <cstdlib>
 +#endif
  #include "common/elf_info.h"
  #include "common/logging/log.h"
  #include "core/emulator_settings.h"
-@@ -284,8 +287,16 @@ s32 PS4_SYSV_ABI sceKernelGetModuleList2(s32* handles, u64 num_array, u64* out_c
+@@ -284,12 +289,27 @@ s32 PS4_SYSV_ABI sceKernelGetModuleList2(s32* handles, u64 num_array, u64* out_c
  }
  
  u32 PS4_SYSV_ABI posix_getuid() {
@@ -1170,8 +1172,19 @@ index e72bd7b5..32060845 100644
 +#endif
  
  s32 PS4_SYSV_ABI exit(s32 status) {
++#ifndef _WIN32
++    // The guest kernel _exit must stop every thread without C++ finalizers.
++    std::fprintf(stderr, "Exiting with status code %d\n", status);
++    std::fflush(stderr);
++    std::_Exit(status);
++#else
      UNREACHABLE_MSG("Exiting with status code {}", status);
-@@ -316,6 +327,10 @@ void RegisterProcess(Core::Loader::SymbolsResolver* sym) {
+     return 0;
++#endif
+ }
+ 
+ void RegisterProcess(Core::Loader::SymbolsResolver* sym) {
+@@ -316,6 +336,10 @@ void RegisterProcess(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("ZzzC3ZGVAkc", "libkernel", 1, "libkernel", sceKernelGetModuleList2);
      LIB_FUNCTION("ZzzC3ZGVAkc", "libkernel_module_info", 1, "libkernel", sceKernelGetModuleList2);
      LIB_FUNCTION("kg4x8Prhfxw", "libkernel", 1, "libkernel", posix_getuid);
