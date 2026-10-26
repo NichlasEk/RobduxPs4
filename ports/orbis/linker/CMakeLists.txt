@@ -1372,3 +1372,11 @@ else()
 endif()
 
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_realpath)
+
+# Native prerequisite for Android epoll; Linux epoll cannot stand in for kqueue.
+if(CORDIAL_ORBIS)
+  add_executable(kqueue_backend_probe ../runtime/kqueue_backend_probe.cpp)
+  target_include_directories(kqueue_backend_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(kqueue_backend_probe PRIVATE c++ c++abi m)
+  orbis_executable(kqueue_backend_probe)
+endif()

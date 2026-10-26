@@ -489,6 +489,10 @@
     "build/orbis-loader/linker/libcordial_realpath_guest.so": {
       "sha256": "3db26af61d4bda4b8489489a870ba2e57cc5ed5eb8d83bec74ded917cb3e7377",
       "bytes": 5944
+    },
+    "build/orbis-loader/linker/kqueue_backend_probe/eboot.bin": {
+      "sha256": "1066301f8c46a03c112faf2d77068861c9ff7f230cd3170a0c798c5d7b4674c6",
+      "bytes": 86560
     }
   },
   "emulator_reports": [
@@ -766,12 +770,12 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-rbcl29k0/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-jmwu9joq/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-c3cda963/results.json",
+    "previous_report": "build/orbis-loader/emulator-runs/run-rbcl29k0/results.json",
     "expected_missing_symbol": "epoll_create1"
   },
   "android_checks": {
@@ -1076,7 +1080,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-rbcl29k0/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-jmwu9joq/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-i6n92dok/results.json",
@@ -1097,13 +1101,13 @@
     "dl_probe": "build/orbis-loader/emulator-runs/run-yhfjmg6m/results.json",
     "media_probe": "build/orbis-loader/emulator-runs/run-qu_uufk_/results.json",
     "shader_probe": "build/orbis-loader/emulator-runs/run-cqtrrfic/results.json",
-    "gl_probe": "build/orbis-loader/emulator-runs/run-46ckc978/results.json",
+    "gl_probe": "build/orbis-loader/emulator-runs/run-aul97x6g/results.json",
     "egl_probe": "build/orbis-loader/emulator-runs/run-35c85p7d/results.json",
     "asset_audit": "build/orbis-loader/emulator-runs/run-kid0i06j/results.json",
     "codec_probe": "build/orbis-loader/emulator-runs/run-vg08vxhp/results.json",
     "codec_backend_probe": "build/orbis-loader/emulator-runs/run-q45nj38d/results.json",
     "stack_probe": "build/orbis-loader/emulator-runs/run-73a6hj0e/results.json",
-    "finalizers_probe": "build/orbis-loader/emulator-runs/run-eaidlz92/results.json",
+    "finalizers_probe": "build/orbis-loader/emulator-runs/run-azlyl73j/results.json",
     "looper_backend_probe": "build/orbis-loader/emulator-runs/run-d_gknkhm/results.json",
     "looper_probe": "build/orbis-loader/emulator-runs/run-2928fnco/results.json",
     "window_probe": "build/orbis-loader/emulator-runs/run-faolbdi_/results.json",
@@ -5601,7 +5605,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_process_exit",
+  "current_increment": "native_kqueue_audit",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -6997,6 +7001,35 @@
     ],
     "artifact_note": "Current hashes refreshed; earlier reports describe historical binaries. Only listed native reports rerun.",
     "exit_scope": "Five statuses with live worker, callback bypass and normal-exit control; buffered stream flushing and exit from worker untested",
+    "physical_ps4_tested": false,
+    "client_missing_symbol": "epoll_create1"
+  },
+  "native_kqueue_audit": {
+    "reports": {
+      "kqueue_backend_probe": "build/orbis-loader/emulator-runs/run-nlm522bi/results.json",
+      "kqueue_backend_probe-repeat": "build/orbis-loader/emulator-runs/run-tajjyh71/results.json",
+      "gl_probe": "build/orbis-loader/emulator-runs/run-aul97x6g/results.json",
+      "finalizers_probe": "build/orbis-loader/emulator-runs/run-azlyl73j/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-jmwu9joq/results.json"
+    },
+    "expected_failing_probes": [
+      "kqueue_backend_probe",
+      "kqueue_backend_probe-repeat"
+    ],
+    "status": "No native read/write readiness yet; unsupported registration now explicit",
+    "host_tests": 65,
+    "linux_reference": {
+      "commit": "18159584bb3d17e601b9315a7398ace018251bdc",
+      "selected": 112,
+      "passed": 104,
+      "skipped": 4,
+      "failed": 4,
+      "log": "build/epoll-reference-tests.log",
+      "scope": "system Linux epoll, not shim or PS4"
+    },
+    "emulator_sha256": "e47bf549db22790d31bcd59c35a1e619144684c9e4c9a8add7d8c33e54578a25",
+    "patch_sha256": "2ce228f29f1bfdda13b868021f6008095ea3212569d94ad2a8ed6f60590bfb75",
+    "runner_sha256": "10ad0349afa11abd880b0bcbb0f453d115b4b93b54306cab4223ccb7027e7699",
     "physical_ps4_tested": false,
     "client_missing_symbol": "epoll_create1"
   }

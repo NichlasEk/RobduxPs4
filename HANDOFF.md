@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Process exit (current increment)
+## Epoll prerequisites (current increment)
+
+Client still stops at epoll_create1; no epoll success stubs were added. The new
+native kqueue_backend_probe reproduces a real backend gap. SDK libkernel
+kqueue/kevent imports previously reached emulator CommonStub (queue 0 and no
+read event after write). Fixed the missing libkernel aliases. The real handler
+also discarded unsupported read/write filters; it now fails ENOTSUP (45).
+The native probe remains intentionally failing until I/O filters exist.
+
+Two repeated failing native reports establish explicit refusal, not readiness.
+GPU, finalizer and client regressions are checked separately. Current evidence:
+verification.json native_kqueue_audit, build/kqueue-*. Previous successful
+reports retain their historical emulator hashes. SDK is unchanged.
+
+Audited MIT epoll-shim 18159584bb3d17e601b9315a7398ace018251bdc in ignored
+build/epoll-shim-audit. Linux reference: 112 selected cases, 104 passed, four
+skipped, four failed at error-precedence expectations. No adapter is linked.
+See runtime/EPOLL.md for ABI, descriptor ownership and feature-detection risks.
+Next: implement actual emulator kqueue read/write filters and make the unchanged
+native probe pass; then integrate the Android epoll adapter. Later probe branches
+are not yet exercised. No physical PS4 or Roblox startup/gameplay proof.
+
+## Process exit (previous increment)
 
 Shared libc now exports _exit through native libkernel and exit through native
 libc. The existing guest finalizer registry participates in normal exit only.

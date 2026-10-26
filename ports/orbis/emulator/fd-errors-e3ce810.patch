@@ -130,6 +130,31 @@ index d05b00ed..78d5d377 100644
      std::atomic<FileType> type{FileType::Regular};
      std::filesystem::path m_host_name;
      std::string m_guest_name;
+diff --git a/src/core/libraries/kernel/equeue.cpp b/src/core/libraries/kernel/equeue.cpp
+index 29ab897f..465237b5 100644
+--- a/src/core/libraries/kernel/equeue.cpp
++++ b/src/core/libraries/kernel/equeue.cpp
+@@ -363,7 +363,10 @@ s32 PS4_SYSV_ABI posix_kevent(s32 handle, OrbisKernelEvent* changelist, u64 ncha
+         if (!SupportedEqueueFilter(event.filter)) {
+             LOG_ERROR(Kernel_Event, "Unsupported event filter {}",
+                       magic_enum::enum_name(event.filter));
+-            continue;
++            // Accepting an unregistered I/O filter turns epoll into a silent
++            // infinite wait. Refuse it until a real readiness backend exists.
++            *__Error() = POSIX_ENOTSUP;
++            return ORBIS_FAIL;
+         }
+ 
+         // Check the event flags to determine the appropriate action
+@@ -643,6 +646,8 @@ u64 PS4_SYSV_ABI sceKernelGetEventData(const OrbisKernelEvent* ev) {
+ }
+ 
+ void RegisterEventQueue(Core::Loader::SymbolsResolver* sym) {
++    LIB_FUNCTION("nh2IFMgKTv8", "libkernel", 1, "libkernel", posix_kqueue);
++    LIB_FUNCTION("RW-GEfpnsqg", "libkernel", 1, "libkernel", posix_kevent);
+     LIB_FUNCTION("nh2IFMgKTv8", "libScePosix", 1, "libkernel", posix_kqueue);
+     LIB_FUNCTION("RW-GEfpnsqg", "libScePosix", 1, "libkernel", posix_kevent);
+     LIB_FUNCTION("D0OdFMjp46I", "libkernel", 1, "libkernel", sceKernelCreateEqueue);
 diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
 index 540d0308..4d6faa00 100644
 --- a/src/core/libraries/kernel/file_system.cpp
