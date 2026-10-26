@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-8yhv81k5/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-zbgpy9mv/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-3v9ed1u2/results.json",
-    "expected_missing_symbol": "uname"
+    "previous_report": "build/orbis-loader/emulator-runs/run-8yhv81k5/results.json",
+    "expected_missing_symbol": "writev"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-8yhv81k5/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-zbgpy9mv/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1321,7 +1321,7 @@
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
     "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
     "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-q42tj4fg/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-_eivbqu6/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "exec_queries",
+  "current_increment": "uname",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10049,6 +10049,101 @@
       "Native realtime priorities unmapped; RR identity path source-audited only",
       "No physical scheduling enforcement proof",
       "Earlier mutex name mismatch unresolved"
+    ]
+  },
+  "uname": {
+    "reports": {
+      "mutex": "build/orbis-loader/emulator-runs/run-_eivbqu6/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-zbgpy9mv/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-da72gpd1/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/mutex_probe/eboot.bin": {
+        "sha256": "ea185829b5a7aef707cb0a40022c09923763d6aa33627277555c70842c17330b",
+        "bytes": 2426096
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "bf28857559c39846e31b9d953ca02308b601a802222eaf6b689eebe35f2218ed",
+        "bytes": 34810576
+      },
+      "build/orbis-loader/linker/libcordial_mutex_guest.so": {
+        "sha256": "6d8e51119801e5b42fca5f6be71379b70c5cd48ceaf6818dab9294888387536b",
+        "bytes": 78576
+      },
+      "build/orbis-loader-host/linker/mutex_probe": {
+        "sha256": "ffada654412cde798baa161d5004c544238099045d6fbd3d3566f6588336759d",
+        "bytes": 1865408
+      },
+      "build/orbis-loader-host/linker/libcordial_mutex_guest.so": {
+        "sha256": "6d8e51119801e5b42fca5f6be71379b70c5cd48ceaf6818dab9294888387536b",
+        "bytes": 78576
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "7dd9ad8ac84fa1f891ec6c972ff6775a4563676f21cc3bb90c8ea2c598a3b2e9",
+        "bytes": 4209
+      },
+      "ports/orbis/linker/CMakeLists.txt": {
+        "sha256": "ba847e942499693dc63d00ff8ed811bd0d5773daa8a8969e9d0de6ae7b7e8def",
+        "bytes": 88140
+      },
+      "ports/orbis/runtime/uname.cpp": {
+        "sha256": "a207a575058467c702ce3688999f6c2d28e140cdebf3e94ad7d20785b36068bc",
+        "bytes": 2520
+      },
+      "ports/orbis/runtime/uname.h": {
+        "sha256": "fa78abf58fc609283bc73d85d6e389afc34fea3039aa31c9f31672da4c4b7491",
+        "bytes": 337
+      },
+      "ports/orbis/runtime/uname_guest.c": {
+        "sha256": "c56863ac1b84c8f78e270e6c85e68f316fd8c7979e30c31d72db36919bde376c",
+        "bytes": 1313
+      },
+      "ports/orbis/runtime/mutex_probe.cpp": {
+        "sha256": "df79f10454636b076b775b6d36ebca8f9d18a2a994a10d596e343df1f960f2c8",
+        "bytes": 26319
+      },
+      "ports/orbis/runtime/providers.cpp": {
+        "sha256": "3a4c822aa9710fce4ff161f74c1436a151e472c40de010c8bcdcc7faad6247d1",
+        "bytes": 8271
+      },
+      "ports/orbis/runtime/providers.h": {
+        "sha256": "569dfdc105105f4e830747ceadac312b89020ec91d3de65713e9041814f7124f",
+        "bytes": 1121
+      }
+    },
+    "host_test": "build/uname-host-test.log",
+    "host_bionic_mutex_passed": true,
+    "host_identity_matched": true,
+    "native_identity_success": false,
+    "native_android_error": 5,
+    "negative_control": "Remove returned-NUL validation: fixture mode 2 fails at 15; normal validation restored",
+    "source_audit": {
+      "build/freebsd-__xuname.c": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/main/lib/libc/gen/__xuname.c",
+        "sha256": "ee992eb41a2c2f0d6245c7bb76a6206f09b7113ac989c0de471af6193d0da9ce"
+      },
+      "build/freebsd-kern_mib.c": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/main/sys/kern/kern_mib.c",
+        "sha256": "75bc807d8196855ff67dd3fef52cdf3855653acfbff5119dd008455535421c1d"
+      }
+    },
+    "client_missing_symbol": "writev",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "NDK 390-byte layout, alignment and all field offsets",
+      "Real host six-field comparison with identity withheld",
+      "Controlled ordinary/127-byte/empty strings with zero tail and 64-byte truncation",
+      "Partial backend failure leaves guest output untouched",
+      "Malformed final field/absent output/oversized returned length rejected",
+      "Native/guest errno isolation, null output and canaries"
+    ],
+    "limits": [
+      "Physical native sysctl keys/ABI INFERRED from FreeBSD references",
+      "Pinned emulator sysctlbyname unavailable; EIO not identity success",
+      "1024-byte private limit per source field",
+      "No invented kernel or architecture identity",
+      "Prior process/native allocation and thread-name gaps remain"
     ]
   }
 }

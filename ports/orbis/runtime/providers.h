@@ -7,6 +7,7 @@ Symbols pthread_symbols();
 Symbols libc_symbols();
 Symbols locale_symbols();
 Symbols hostname_symbols();
+Symbols uname_symbols();
 Symbols property_symbols();
 Symbols number_symbols();
 Symbols ctype_symbols();

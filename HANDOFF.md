@@ -13,7 +13,27 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Exec unavailable boundary and current-thread scheduler queries (current increment)
+## Android uname identity adapter (current increment)
+
+The shared libc provider exports uname with an independent 390-byte Android
+six-field layout. Host builds use real uname; native builds query six read-only
+sysctl strings. Values are bounded and NUL-validated, truncated to 64 bytes plus
+NUL, and committed atomically only after complete success. SDK/kernel errno
+are preserved separately. No Android kernel identity or machine name is invented.
+
+Host real identity and NDK controlled-reader tests pass. The emulator still lacks
+sysctlbyname: production native lookup returns EIO with unchanged output. Native
+successful identity retrieval/physical-console ABI remain unverified. Seven
+reader modes exercise layout/offsets, truncation, empty fields, partial errors,
+invalid final field, absent output and oversized length. Removing NUL validation
+fails mode 2 at fixture 15; control removed. See runtime/UNAME.md and ledger uname.
+
+Actual client now stops at **writev**, before constructors/JNI_OnLoad. Next audit
+Android iovec layout, native vectored I/O, count/total-size bounds, partial writes
+and virtual descriptor ownership. Earlier exec/wait/allocation gaps and native
+thread-name instability remain outstanding alongside physical/gameplay testing.
+
+## Exec unavailable boundary and current-thread scheduler queries (previous increment)
 
 execv/execve now explicitly return ENOSYS on both platforms because no Android
 executable/process-replacement backend exists. Native exec is not substituted.

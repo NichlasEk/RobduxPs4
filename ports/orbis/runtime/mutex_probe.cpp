@@ -14,6 +14,8 @@
 #include "providers.h"
 #include "math_abi.h"
 #include "hostname.h"
+#include "uname.h"
+#include <sys/utsname.h>
 extern "C" int* cordial_guest_errno();
 #include <getopt.h>
 #include <xmmintrin.h>
@@ -195,6 +197,45 @@ static int (*resolve(void* guest, const char* name))() {
     std::memcpy(&function, &symbol, sizeof(function));
     return function;
 }
+static int uname_mode=-1;
+static int (*production_uname)(cordial::AndroidUtsname*);
+static int uname_reader(cordial::UnameFields* out){
+    errno=EACCES;
+    if(uname_mode==2)return 0;
+    for(unsigned i=0;i<6;++i){
+        size_t length=uname_mode==4?127:uname_mode==5?0:3;
+        std::memset(out->fields[i],'A'+i,length);out->fields[i][length]=0;out->sizes[i]=length+1;
+        if(uname_mode==1 && i==2)return 13;
+    }
+    if(uname_mode==3)std::memset(out->fields[5],0xff,1024);
+    if(uname_mode==6)out->sizes[5]=1025;
+    return 0;
+}
+static int probe_uname(cordial::AndroidUtsname* out){return uname_mode<0?production_uname(out):cordial::guest_uname_from(out,uname_reader);}
+static bool uname_test(void* guest,FILE* log){
+    auto test=reinterpret_cast<int(*)(int)>(linker::dlsym(guest,"cordial_uname_test"));if(!test)return false;
+    cordial::AndroidUtsname actual;std::memset(&actual,0x55,sizeof(actual));
+    int saved=errno;errno=1234;*cordial_guest_errno()=77;
+    int status=production_uname(&actual),error=*cordial_guest_errno();
+    bool valid=errno==1234;
+    if(status){for(unsigned char c:reinterpret_cast<unsigned char(&)[390]>(actual))if(c!=0x55)valid=false;}
+#ifndef CORDIAL_ORBIS
+    struct utsname reference{};
+    if(status || ::uname(&reference))valid=false;
+    else{const char* fields[]={reference.sysname,reference.nodename,reference.release,reference.version,reference.machine,reference.domainname};
+        for(unsigned i=0;i<6;++i)if(std::strcmp(fields[i],actual.fields[i]))valid=false;}
+#endif
+    std::fprintf(log,"INFO uname backend status=%d guest_errno=%d; identity withheld\n",status,error);
+    errno=1234;
+    if(production_uname(nullptr)!=-1 || *cordial_guest_errno()!=14 || errno!=1234)valid=false;
+    if(!valid){errno=saved;return false;}
+    for(uname_mode=0;uname_mode<7;++uname_mode){
+        errno=1234;int result=test(uname_mode);
+        if(result || errno!=1234){std::fprintf(log,"FAIL uname fixture mode=%d result=%d\n",uname_mode,result);uname_mode=-1;errno=saved;return false;}
+    }
+    uname_mode=-1;errno=saved;
+    std::fprintf(log,"PASS Android uname six-field layout/truncation/NUL/canaries/atomic errors; controlled reader\n");return true;
+}
 static int hostname_mode=-1;
 static int (*production_hostname)(char*,size_t);
 static char maximum_hostname[256];
@@ -254,6 +295,8 @@ int main(int argc, char** argv) {
         libc_symbols["strcasecmp"] = reinterpret_cast<void*>(&std::strcmp);
         libc_symbols["strncasecmp"] = reinterpret_cast<void*>(&std::strncmp);
     }
+    production_uname=reinterpret_cast<int(*)(cordial::AndroidUtsname*)>(libc_symbols.at("uname"));
+    libc_symbols["uname"]=reinterpret_cast<void*>(&probe_uname);
     production_hostname=reinterpret_cast<int(*)(char*,size_t)>(libc_symbols.at("gethostname"));
     libc_symbols["gethostname"]=reinterpret_cast<void*>(&probe_hostname);
     linker::load_library("libc.so", libc_symbols);
@@ -313,7 +356,7 @@ int main(int argc, char** argv) {
     tzset();
     if(calendar_result){std::fprintf(out,"FAIL Android calendar %d\n",calendar_result);return 1;}
     std::fprintf(out,"PASS Android calendar UTC/DST/epoch/leap/2038/format/overflow/data ABI\n");
-    if(!hostname_test(guest,out))return 1;
+    if(!hostname_test(guest,out) || !uname_test(guest,out))return 1;
     auto locale=resolve(guest,"cordial_locale_test");
     int locale_result=locale?locale():-1;
     if(locale_result){std::fprintf(out,"FAIL Android localeconv %d\n",locale_result);return 1;}
