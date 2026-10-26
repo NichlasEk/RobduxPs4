@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android monotonic timer exports (current increment)
+## Android property lookup (current increment)
+
+Shared libc now exports __system_property_get with immutable Cordial/orbis/x86_64
+identity properties and AOSP absence behavior: unknown keys write NUL and return
+zero without touching later buffer bytes or errno. No fabricated Android API,
+release, security or SoC values. Only get is currently imported by this client.
+See ports/orbis/runtime/PROPERTIES.md for exact table, contract and provenance.
+
+The NDK property fixture runs inside auxiliary_probe, including two-thread
+repetition, canaries, long/case-sensitive names and errno. Empty-all-properties
+controls fail on host and emulator. Evidence: verification.json
+android_property_lookup. The official client now refuses relocation at
+**glBindRenderbuffer**, before constructors/JNI_OnLoad; no physical PS4/gameplay.
+
+Next: implement real GLES renderbuffer objects/storage/attachments. The existing
+reuse audit points to ScummVM depth/stencil allocation, but that private storage
+is not GL object semantics. See ports/orbis/graphics/REUSE.md and gl_bridge.c;
+test actual color/depth/stencil behavior and attachment lifetime before export.
+
+## Android monotonic timer exports (previous increment)
 
 Shared libc now exports timerfd_create/settime/gettime. Android CLOCK_MONOTONIC
 maps to native Orbis clock 4; flags and errno are translated explicitly. The
@@ -35,10 +54,8 @@ socket/timer select, ioctl and pending-close. Dropping the interval must fail it
 count check. Evidence: verification.json android_timer_shared_export. Native
 emulator tests are not physical-console proof.
 
-The official client has advanced from timerfd_create to __system_property_get;
-it still refuses relocation before constructors/JNI_OnLoad. Next: implement the
-Android property provider based on actual platform facts and explicit absence,
-then continue real client relocation. No fabricated Android device properties.
+At this earlier increment the official client advanced from timerfd_create to
+__system_property_get. The property increment above supersedes that blocker.
 Concurrent close/reuse, bad non-null guest pointers, resource exhaustion and
 sub-millisecond timing are not certified. No playable client or game PKG yet.
 

@@ -96,8 +96,11 @@ def main():
     parser.add_argument("--exit-finalizers-control", action="store_true")
     parser.add_argument("--epoll-force-level", action="store_true", help="negative epoll_native_probe control")
     parser.add_argument("--epoll-bad-data", action="store_true", help="negative Android epoll payload control")
+    parser.add_argument("--properties-empty", action="store_true", help="negative property lookup control for auxiliary_probe")
     parser.add_argument("--timer-drop-interval", action="store_true", help="negative native timer periodic control")
     args = parser.parse_args()
+    if args.properties_empty and args.probe != "auxiliary_probe":
+        parser.error("--properties-empty requires auxiliary_probe")
     if args.timer_drop_interval and args.probe not in ("timer_native_probe", "epoll_probe"):
         parser.error("--timer-drop-interval requires timer_native_probe or epoll_probe")
     if args.epoll_bad_data and args.probe != "epoll_probe":
@@ -394,6 +397,8 @@ def main():
             shutil.copy2(build / "linker/libcordial_looper_guest.so", stage)
         if name in ("timer_native_probe", "epoll_probe") and args.timer_drop_interval:
             (stage / "timer-drop-interval").write_text("1\n")
+        if name == "auxiliary_probe" and args.properties_empty:
+            (stage / "properties-empty").write_text("1\n")
         if name == "epoll_probe":
             shutil.copy2(build / "linker/libcordial_epoll_guest.so", stage)
             if args.epoll_bad_data:
@@ -552,7 +557,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

@@ -57,6 +57,7 @@ Symbols libc_symbols() {
     using MemoryResult = decltype(::memchr(static_cast<const void*>(nullptr), 0, 0));
     using CharResult = decltype(::strchr("", 0));
     auto symbols = pthread_symbols();
+    const auto properties=property_symbols();symbols.insert(properties.begin(),properties.end());
     const auto counters=events::symbols();symbols.insert(counters.begin(),counters.end());
     const auto finalizers=finalizer_symbols();symbols.insert(finalizers.begin(),finalizers.end());
     const auto mappings=mapping_symbols();symbols.insert(mappings.begin(),mappings.end());

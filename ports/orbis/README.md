@@ -608,7 +608,7 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at __system_property_get before constructors, after real immediate/normal process exit and ASCII case-insensitive comparisons
+now stops at glBindRenderbuffer before constructors, after real immediate/normal process exit and ASCII case-insensitive comparisons
 and prctl task names,
 thread signal-mask support and
 [guest realpath](runtime/REALPATH.md), interface name lookup and the

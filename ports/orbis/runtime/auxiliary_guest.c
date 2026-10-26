@@ -10,7 +10,9 @@
 static unsigned char saved[16];
 static uintptr_t random_address,platform_address;
 static unsigned long hardware;
+extern int cordial_properties_test(void);
 static int check(unsigned uid,unsigned euid){
+    int properties=cordial_properties_test();if(properties)return 1000+properties;
     errno=77;CHECK(getauxval(AT_PAGESZ)==16384&&errno==77);
     CHECK(getauxval(AT_PAGESZ)==(unsigned)getpagesize());
     CHECK(getauxval(AT_UID)==uid&&getauxval(AT_EUID)==euid&&errno==77);

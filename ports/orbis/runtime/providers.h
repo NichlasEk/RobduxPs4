@@ -5,6 +5,7 @@ namespace cordial {
 using Symbols = std::unordered_map<std::string, void*>;
 Symbols pthread_symbols();
 Symbols libc_symbols();
+Symbols property_symbols();
 Symbols number_symbols();
 Symbols ctype_symbols();
 Symbols clock_symbols();

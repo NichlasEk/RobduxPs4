@@ -10,6 +10,7 @@
 #ifdef CORDIAL_ORBIS
 extern "C" int native_random_probe(void*,size_t) __asm__("sceRandomGetRandomNumber");
 #endif
+static int empty_property(const char*,char* output){*output=0;return 0;}
 static unsigned long (*real_auxiliary)(unsigned long);
 static unsigned long wrong_pages(unsigned long key){return key==6?4096:real_auxiliary(key);}
 static unsigned long zero_answer(unsigned long){return 0;}
@@ -24,6 +25,11 @@ int main(int argc,char** argv){
     if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
     linker::init();errno=1234;auto symbols=cordial::libc_symbols();
     if(errno!=1234)return 1;
+    bool empty_properties=std::getenv("CORDIAL_PROPERTIES_EMPTY")!=nullptr;
+#ifdef CORDIAL_ORBIS
+    if(FILE* control=std::fopen("/app0/properties-empty","r")){empty_properties=true;std::fclose(control);}
+#endif
+    if(empty_properties)symbols["__system_property_get"]=reinterpret_cast<void*>(&empty_property);
     real_auxiliary=reinterpret_cast<unsigned long(*)(unsigned long)>(symbols.at("getauxval"));
     if(std::getenv("CORDIAL_AUX_WRONG_PAGES"))symbols["getauxval"]=reinterpret_cast<void*>(&wrong_pages);
     if(std::getenv("CORDIAL_AUX_ZERO"))symbols["getauxval"]=reinterpret_cast<void*>(&zero_answer);

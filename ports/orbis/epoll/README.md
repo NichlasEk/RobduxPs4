@@ -13,8 +13,9 @@ shim-aware close, and links the ownership/stdio bridge for all callers. The NDK
 fixture uses those shared exports. F_GETFL/F_SETFL records O_APPEND/O_NONBLOCK
 under the descriptor mutex with O_RDWR access; FD_CLOEXEC remains native state.
 O_DIRECT fails EINVAL. Unsupported status flags fail ENOTSUP. The official client
-now stops at __system_property_get, still before constructors/JNI_OnLoad. Evidence:
-verification.json android_timer_shared_export. The increment notes below retain
+now stops at glBindRenderbuffer, still before constructors/JNI_OnLoad. Timer evidence:
+verification.json android_timer_shared_export; current client evidence is
+android_property_lookup. The increment notes below retain
 historical isolated-stage scope; current integration does not imply physical PS4
 proof or complete concurrent close/reuse, nested-queue or synthetic-error support.
 
