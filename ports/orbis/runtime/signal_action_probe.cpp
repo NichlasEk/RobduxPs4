@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <cerrno>
 #include <time.h>
+#include <cstdlib>
 #ifdef CORDIAL_ORBIS
 // Public ps4sdk/FreeBSD ABI, independent of the SDK's Linux-valued macros.
 // INFERRED for physical PS4 until this fixture is run on a console.
@@ -31,6 +32,36 @@ void handler_set(Action& a,void (*handler)(int)){a.sa_handler=handler;}
 void (*handler_get(const Action& a))(int){return a.sa_handler;}
 int& flags(Action& a){return a.sa_flags;}
 #endif
+#ifdef CORDIAL_ORBIS
+struct AltStack {void* pointer;size_t size;int flags;int padding;};
+static_assert(sizeof(AltStack)==24&&offsetof(AltStack,size)==8&&offsetof(AltStack,flags)==16,"raw Orbis stack");
+extern "C" int alternate(const AltStack*,AltStack*) __asm__("sigaltstack");
+constexpr int stack_disable=4,stack_active=1,on_stack=1;
+void stack_set(AltStack& s,void* p,size_t n,int flags){s={p,n,flags,0};}
+void* stack_pointer(const AltStack& s){return s.pointer;}
+size_t stack_size(const AltStack& s){return s.size;}
+int stack_flags(const AltStack& s){return s.flags;}
+#else
+using AltStack=stack_t;
+int alternate(const AltStack* s,AltStack* old){return sigaltstack(s,old);}
+constexpr int stack_disable=SS_DISABLE,stack_active=SS_ONSTACK,on_stack=SA_ONSTACK;
+void stack_set(AltStack& s,void* p,size_t n,int flags){s={};s.ss_sp=p;s.ss_size=n;s.ss_flags=flags;}
+void* stack_pointer(const AltStack& s){return s.ss_sp;}
+size_t stack_size(const AltStack& s){return s.ss_size;}
+int stack_flags(const AltStack& s){return s.ss_flags;}
+#endif
+static uintptr_t stack_low=0,stack_high=0;
+static volatile sig_atomic_t stack_seen=0,stack_query_ok=0,stack_disable_error=0;
+static void stacked(int){
+    volatile unsigned char local=0;
+    auto address=reinterpret_cast<uintptr_t>(&local);
+    stack_seen=address>=stack_low&&address<stack_high;
+    AltStack observed{};
+    stack_query_ok=!alternate(nullptr,&observed)&&stack_flags(observed)==stack_active&&
+        reinterpret_cast<uintptr_t>(stack_pointer(observed))==stack_low&&stack_size(observed)==stack_high-stack_low;
+    AltStack disabled{};stack_set(disabled,nullptr,0,stack_disable);
+    errno=0;stack_disable_error=alternate(&disabled,nullptr)==-1&&errno==EPERM;
+}
 static volatile sig_atomic_t calls=0,last=0,info_ok=0,own_mask=0,other_mask=0;
 static void one(int signal){last=signal;calls=1;}
 static void two(int signal){last=signal;calls=2;sigset_t current{};
@@ -96,13 +127,40 @@ int main(){
         else {CHECK(result==-1&&error==EINTR);CHECK(read(pair[0],&byte,1)==1&&byte=='x');}
         CHECK(!close(pair[0])&&!close(pair[1]));
     }
+    // Query into dirty output: the backend must replace flags, not OR them.
+    AltStack saved_stack{};CHECK(!alternate(nullptr,&saved_stack));
+    struct StackRestore {AltStack saved;~StackRestore(){alternate(&saved,nullptr);}} stack_restore{saved_stack};
+    AltStack queried;std::memset(&queried,0xa5,sizeof(queried));CHECK(!alternate(nullptr,&queried));
+    CHECK(stack_flags(queried)==stack_flags(saved_stack)&&stack_pointer(queried)==stack_pointer(saved_stack)&&stack_size(queried)==stack_size(saved_stack));
+    constexpr size_t guard=4096,capacity=128*1024;
+    auto* area=static_cast<unsigned char*>(std::malloc(capacity+2*guard));CHECK(area);std::memset(area,0x5a,capacity+2*guard);
+    AltStack candidate{},sentinel{},before{};std::memset(&sentinel,0xa5,sizeof(sentinel));before=sentinel;
+    stack_set(candidate,area+guard,capacity,0x80);errno=0;
+    CHECK(alternate(&candidate,&sentinel)==-1&&errno==EINVAL&&!std::memcmp(&sentinel,&before,sizeof(sentinel)));
+    stack_set(candidate,area+guard,1,0);errno=0;
+    CHECK(alternate(&candidate,&sentinel)==-1&&errno==ENOMEM&&!std::memcmp(&sentinel,&before,sizeof(sentinel)));
+    CHECK(!alternate(nullptr,&queried)&&stack_flags(queried)==stack_flags(saved_stack)&&stack_pointer(queried)==stack_pointer(saved_stack)&&stack_size(queried)==stack_size(saved_stack));
+    // Installation/query only: a small stack must never be silently enlarged.
+    // Delivery below uses a separate, adequately sized allocation range.
+    stack_set(candidate,area+guard,8192,0);CHECK(!alternate(&candidate,nullptr));
+    CHECK(!alternate(nullptr,&queried)&&stack_size(queried)==8192&&stack_pointer(queried)==area+guard&&stack_flags(queried)==0);
+    stack_set(candidate,area+guard,capacity,0);CHECK(!alternate(&candidate,nullptr));
+    stack_low=reinterpret_cast<uintptr_t>(area+guard);stack_high=stack_low+capacity;
+    installed={};handler_set(installed,stacked);flags(installed)=on_stack;CHECK(!action(first,&installed,nullptr));
+    CHECK(!pthread_kill(pthread_self(),first)&&stack_seen&&stack_query_ok&&stack_disable_error);
+    CHECK(!alternate(nullptr,&queried)&&stack_flags(queried)==0&&stack_size(queried)==capacity);
+    for(size_t i=0;i<guard;++i)CHECK(area[i]==0x5a&&area[guard+capacity+i]==0x5a);
+    stack_set(candidate,nullptr,0,stack_disable);CHECK(!alternate(&candidate,nullptr));
+    std::memset(&queried,0xa5,sizeof(queried));CHECK(!alternate(nullptr,&queried)&&stack_flags(queried)==stack_disable);
+    CHECK(!alternate(&saved_stack,nullptr));std::free(area);
+    std::fprintf(out,"PASS native alternate stack exact bounds/query/errors/on-stack delivery/disable/canaries\n");
     installed={};handler_set(installed,one);
 #ifdef CORDIAL_ORBIS
     flags(installed)=4;
 #else
     flags(installed)=SA_RESETHAND;
 #endif
-    CHECK(!action(first,&installed,&a)&&handler_get(a)==one);
+    CHECK(!action(first,&installed,&a)&&handler_get(a)==stacked);
     CHECK(!pthread_kill(pthread_self(),first)&&calls==1);CHECK(!action(first,nullptr,&a)&&!handler_get(a));
     installed={};CHECK(!action(first,&installed,&a)&&!handler_get(a));
     CHECK(!action(first,nullptr,&a)&&!handler_get(a));

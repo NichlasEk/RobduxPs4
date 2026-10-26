@@ -893,7 +893,7 @@ index e72bd7b5..32060845 100644
  }
  
 diff --git a/src/core/libraries/kernel/threads/exception.cpp b/src/core/libraries/kernel/threads/exception.cpp
-index ee04a48f..27cbddcb 100644
+index ee04a48f..fe017c0d 100644
 --- a/src/core/libraries/kernel/threads/exception.cpp
 +++ b/src/core/libraries/kernel/threads/exception.cpp
 @@ -17,6 +17,10 @@
@@ -921,8 +921,45 @@ index ee04a48f..27cbddcb 100644
  }
  
  constexpr s32 POSIX_SS_ONSTACK = 0x0001; /* take signal on alternate stack */
-@@ -438,7 +444,12 @@ s32 PS4_SYSV_ABI posix_sigaltstack(const OrbisKernelExceptionHandlerStack* ss,
+@@ -389,6 +395,33 @@ constexpr s32 POSIX_SS_DISABLE = 0x0004; /* disable taking signals on alternate
+ 
+ s32 PS4_SYSV_ABI posix_sigaltstack(const OrbisKernelExceptionHandlerStack* ss,
+                                    OrbisKernelExceptionHandlerStack* old_ss) {
++#if defined(__linux__) && defined(ARCH_X86_64)
++    // The kernel must see the caller's actual allocation bounds. Rounding up
++    // can make a signal frame overwrite memory outside the guest stack.
++    stack_t input{}, output{};
++    if (ss) {
++        if (ss->ss_flags & ~(POSIX_SS_ONSTACK | POSIX_SS_DISABLE)) {
++            *__Error() = POSIX_EINVAL;
++            return -1;
++        }
++        input.ss_sp = ss->ss_sp;
++        input.ss_size = ss->ss_size;
++        input.ss_flags = (ss->ss_flags & POSIX_SS_ONSTACK ? SS_ONSTACK : 0) |
++                         (ss->ss_flags & POSIX_SS_DISABLE ? SS_DISABLE : 0);
++    }
++    if (::sigaltstack(ss ? &input : nullptr, old_ss ? &output : nullptr)) {
++        SetPosixErrno(errno);
++        return -1;
++    }
++    if (old_ss) {
++        *old_ss = {};
++        old_ss->ss_sp = output.ss_sp;
++        old_ss->ss_size = output.ss_size;
++        old_ss->ss_flags = (output.ss_flags & SS_ONSTACK ? POSIX_SS_ONSTACK : 0) |
++                           (output.ss_flags & SS_DISABLE ? POSIX_SS_DISABLE : 0);
++    }
++    return 0;
++#else
+     s32 ret = 0;
+ #ifndef _WIN32
+     stack_t native_ss{};
+@@ -436,9 +469,15 @@ s32 PS4_SYSV_ABI posix_sigaltstack(const OrbisKernelExceptionHandlerStack* ss,
+     LOG_ERROR(Lib_Kernel, "(stubbed)");
+ #endif
      return ret;
++#endif
  }
  
 +#include "signal_actions.inc"
@@ -934,7 +971,7 @@ index ee04a48f..27cbddcb 100644
      if (sig < 1 || sig > 128 || sig == POSIX_SIGTHR || sig == POSIX_SIGKILL ||
          sig == POSIX_SIGSTOP) {
          *__Error() = POSIX_EINVAL;
-@@ -526,48 +537,33 @@ s32 PS4_SYSV_ABI posix_sigaction(s32 sig, Sigaction* act, Sigaction* oact) {
+@@ -526,48 +565,33 @@ s32 PS4_SYSV_ABI posix_sigaction(s32 sig, Sigaction* act, Sigaction* oact) {
      }
  #endif
      return ORBIS_OK;
@@ -959,9 +996,14 @@ index ee04a48f..27cbddcb 100644
 -                    sigaddset(&native_set, native_sig);
 -                }
 -            }
--        }
++        switch (how) {
++        case 1: native_how = SIG_BLOCK; break;
++        case 2: native_how = SIG_UNBLOCK; break;
++        case 3: native_how = SIG_SETMASK; break;
++        default: return POSIX_EINVAL;
+         }
 -        native_set_ptr = &native_set;
--    }
+     }
 -
 -    const int ret = pthread_sigmask(how, native_set_ptr, oset ? &native_oset : nullptr);
 -    if (ret != 0) {
@@ -977,13 +1019,8 @@ index ee04a48f..27cbddcb 100644
 -            if (native_sig > 0 && native_sig <= 128 && sigismember(&native_oset, native_sig) == 1) {
 -                posix_sigaddset(oset, sig);
 -            }
-+        switch (how) {
-+        case 1: native_how = SIG_BLOCK; break;
-+        case 2: native_how = SIG_UNBLOCK; break;
-+        case 3: native_how = SIG_SETMASK; break;
-+        default: return POSIX_EINVAL;
-         }
-     }
+-        }
+-    }
 -
 -    return ORBIS_OK;
 +    sigset_t native_set{}, native_old{};
@@ -1002,7 +1039,7 @@ index ee04a48f..27cbddcb 100644
  #endif
  }
  
-@@ -673,6 +669,10 @@ static std::unordered_set<s32> orbis_allowed_signals{
+@@ -673,6 +697,10 @@ static std::unordered_set<s32> orbis_allowed_signals{
  };
  
  int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExceptionHandler handler) {
@@ -1013,7 +1050,7 @@ index ee04a48f..27cbddcb 100644
      if (!orbis_allowed_signals.contains(signum)) {
          return ORBIS_KERNEL_ERROR_EINVAL;
      }
-@@ -695,6 +695,10 @@ int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExcepti
+@@ -695,6 +723,10 @@ int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExcepti
  }
  
  int PS4_SYSV_ABI sceKernelRemoveExceptionHandler(s32 signum) {

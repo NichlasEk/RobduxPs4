@@ -13,7 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native signal actions and mask ABI (latest verified increment)
+## Native alternate stacks (latest verified increment)
+
+The independent Linux sigaltstack path now preserves the exact allocation size,
+replaces output flags and leaves output untouched on errors. It no longer logs
+from the handler-accessible path. signal_action_probe adds dirty-output queries,
+invalid flags, one-byte rejection, exact 8192-byte install/query (no delivery),
+128 KiB on-stack delivery, in-handler EPERM, 4 KiB boundary canaries, disable and
+original-stack restoration. Both host and native focused checks pass; the saved
+shadps4-before-altstack fails the identical final fixture at query line 134.
+
+All 56 host tests and 20 action repetitions pass. All 47 native probes and the
+action repeat pass with the new emulator. build/update-altstack-verification.py
+reconciled exact executed hashes, the saved-emulator negative control, 20/20
+descriptor readbacks and graphics mode 2. No regression process remains.
+No production Android signal exports were added; client still stops at sigaction.
+Rust source is unchanged and its previous verified results are retained.
+
+Next: use build/signal-fault-reference.cpp as the Linux-only reference for a native fault
+fixture. Its own UD2 verifies siginfo, GPR/PC/XMM0/MXCSR/mask writeback; 20 runs
+pass and separate omitted FP/GPR-writeback controls fail. Those are Linux host
+results, not native Orbis or physical PS4 evidence. API21 NDK r30 versus glibc
+layout measurements are in build/signal-context-layout-results.txt and the
+tracked runtime/SIGNALS.md ABI table. Logs are in
+build/signal-fault-reference-results.log. Core HLE dispatch must remain first;
+software RESETHAND and stack selection must not disable Core's fault handlers.
+
+## Native signal actions and mask ABI (previous verified increment)
 
 Android sigaction is still unresolved. New signal_action_probe exposes the old
 emulator query mutation and Linux SA_RESTORER leakage using raw Orbis records.

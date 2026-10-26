@@ -12,6 +12,25 @@ restorer at 24. Raw Orbis is also 32 bytes but has handler at 0, flags at 8 and
 a 16-byte mask at 12. Equal total size is not compatibility. Android signal
 numbers also differ: USR1/USR2 are 10/12, versus Orbis 30/31.
 
+An owned compile-only layout fixture against the installed NDK r30 (30.0.16248370), API21 headers
+and host glibc measures the following x86-64 differences. This is a header-layout
+check, not execution or physical PS4 evidence:
+
+| Record / offset | Android | Host glibc |
+| --- | ---: | ---: |
+| sizeof(sigaction) | 32 | 152 |
+| sizeof(sigset_t) | 8 | 128 |
+| sizeof(ucontext_t) | 816 | 968 |
+| ucontext signal mask offset | 296 | 296 |
+| ucontext embedded FP state offset | 304 | 424 |
+| sizeof(mcontext_t) / FP pointer offset | 256 / 184 | 256 / 184 |
+| sizeof(FP state) / XMM offset | 512 / 160 | 512 / 160 |
+
+The shared offsets do not permit casting the whole context between platforms.
+The fixture and outputs are `build/signal-context-layout.c`,
+`build/{android,host}-signal-context-layout.s` and
+`build/signal-context-layout-results.txt`.
+
 OpenOrbis headers retain Linux-valued SA flags and SIG_BLOCK/UNBLOCK/SETMASK.
 Its sigaction archive member only forwards to the raw import; it does not
 translate those flags. The public
@@ -61,8 +80,9 @@ untouched. This patch is a port-validation tool, not a general shadPS4 release.
 
 Only tested siginfo fields (thread-directed signal number, code and sender pid)
 are established here. General register/context translation exists in the
-emulator helper but is **unverified**, as are FP/SIMD state, alternate-stack
-semantics, arbitrary siginfo payloads, fault recovery and concurrent delivery.
+emulator helper but is **unverified**, as are FP/SIMD state, arbitrary siginfo
+payloads, fault recovery and concurrent delivery. The alternate-stack scope
+measured separately below does not establish fault-context translation.
 Do not pass that raw structure to Android or equate it with Android ucontext.
 
 ## What is measured
@@ -83,16 +103,53 @@ are recorded separately. The saved pre-change emulator is retained as a negative
 control for both action queries and mask operations with the final fixtures.
 Cordial MCP is unavailable before relocation, requiring these standalone probes.
 
-Final validation: all 47 native probes, three signal/action/jump repeats and
+Signal-mask/action milestone validation: all 47 native probes, three signal/action/jump repeats and
 two expected failures against the saved pre-change emulator were reconciled
 against the exact executed artifact hashes. All 56 host tests, 60 host signal/
 action/jump repetitions and 1885 Rust tests passed (38 ignored). See
 `../verification.json` for report paths and hashes. No physical PS4 test occurred.
 
+## Alternate-stack validation
+
+The Linux backend previously increased the supplied stack size to its own
+minimum plus 4096, without any evidence that the guest allocated that much
+memory. It also ORed query flags into uninitialised caller output and wrote
+output on failure. The saved pre-change emulator fails the final fixture's
+query into dirty output at line 134, using the same executable as the corrected
+backend. No out-of-bounds signal delivery is attempted in the negative control.
+
+The corrected Linux path passes the exact pointer and size to the host kernel,
+rejects unknown flags with EINVAL, and copies a fully initialised output record
+only on success. Handler-accessible query/disable operations do not log or
+allocate. Raw Orbis stack records are 24 bytes with pointer/size/flags at 0/8/16;
+ONSTACK is 1 and DISABLE is 4. Physical-console behaviour remains **INFERRED**.
+
+The expanded signal_action_probe measures:
+
+- Queries replace dirty output flags; invalid flags and a one-byte stack fail
+  without changing output or the active stack.
+- An 8192-byte stack keeps exactly that size when installed and queried. No
+  signal is delivered on this small stack.
+- A separate 128 KiB range receives actual SA_ONSTACK delivery. A handler-local
+  variable lies in that range; querying inside the handler reports SS_ONSTACK,
+  the exact pointer and size. Disabling while executing there fails with EPERM.
+- Both 4 KiB canary regions remain unchanged. The stack becomes inactive after
+  return, disabling succeeds outside the handler, and the original native stack
+  is restored before freeing the allocation.
+
+The minimum accepted size is the Linux host kernel's rule, not proof of Orbis's
+minimum. This work does not export Android sigaltstack, implement fault recovery,
+or prove alternate-stack exhaustion, nesting or arbitrary context writeback.
+All 47 native probes and one action repeat pass with the final emulator and
+fixture. The saved pre-change emulator fails the identical final fixture.
+All 56 host tests and 20 action repetitions pass. Exact artifact hashes and
+reports are reconciled in `../verification.json` under native_alternate_stack.
+The unchanged Rust source retains the prior 1885 passing tests (38 ignored).
+
 ## Next work
 
 Preserve the Core fault dispatcher while adding POSIX fault delivery and actual
 register writeback tests (for example a fixture-owned fault instruction with a
-handler-controlled return PC). Verify FP/context and alternate-stack behaviour
+handler-controlled return PC). Verify FP/context and fault delivery on both normal and alternate stacks
 before translating Android siginfo/ucontext and exporting sigaction. The existing
 native mask and action successes are prerequisites, not Android signal support.
