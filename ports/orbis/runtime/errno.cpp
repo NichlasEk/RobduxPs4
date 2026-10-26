@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace {
-struct State {int error;char error_text[64];};
+struct State {int error;int host_error;char error_text[64];};
 int32_t once;
 int key;
 void initialise() {
@@ -28,3 +28,5 @@ State* thread_state() {
 }
 extern "C" int* cordial_guest_errno(){return &thread_state()->error;}
 extern "C" char* cordial_guest_error_buffer(){return thread_state()->error_text;}
+
+extern "C" int* cordial_guest_h_errno(){return &thread_state()->host_error;}

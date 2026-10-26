@@ -115,3 +115,10 @@ slot vector while another thread signals or waits. The saved pre-change binary
 is build/emulator-fd-build/shadps4-before-semaphore-overflow. The identical final
 native overflow probe fails there. See ../runtime/SEMAPHORES.md for scope and
 lifetime limits. No full native semaphore cancellation/timing claim is made.
+
+DNS validation adds a Linux sceNetGetDnsInfo implementation returning configured
+IPv4 server addresses and their count, plus real socket fcntl operations.
+F_SETFL ignores the SDK creation-only O_CLOEXEC bit; it does
+not change FD_CLOEXEC. See ../runtime/RESOLVER.md for independent controls, BSD
+inference and remaining init/IPv6/SDK limitations. Prior binaries are retained
+as shadps4-before-dns-info, -before-socket-fcntl and -before-resolver-flags.

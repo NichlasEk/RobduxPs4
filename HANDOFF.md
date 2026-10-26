@@ -13,7 +13,50 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native semaphores and 32-bit wide memory (latest increment)
+## IPv4 resolver and native DNS (latest increment)
+
+gethostbyname now uses the real reentrant native resolver, with a growing
+per-thread result buffer, explicit Android hostent layout and a separate
+__get_h_errno cell. Network module/init failures remain explicit. Numeric IPv4,
+real DNS, NXDOMAIN, four live result/error cells and concurrent DNS are exercised.
+Host injections check buffer growth and NETDB_INTERNAL translation.
+
+The native backend exposed two independent emulator issues: sceNetGetDnsInfo
+returned success without writing addresses, and fcntl did not support sockets.
+It now returns configured IPv4 DNS server addresses and their count; socket
+flags operate on the real Linux descriptor. SDK res_msend.lo also passes its
+O_CLOEXEC (octal 04000000 = hex 0x100000) to F_SETFL. The emulator ignores that creation-only bit,
+consistent with BSD masking; only F_SETFD changes FD_CLOEXEC. This is inferred
+for physical Orbis. Native sceNetInit is still a dummy in the emulator.
+SDK early resolver-error cleanup and getsockname import alias remain limitations.
+
+Verification: 46 host tests and 20 resolver repetitions pass; Cargo release
+and 1885 Rust tests pass (38 ignored). Native validation covers 31 regression
+probes, five focused reruns after correcting the O_CLOEXEC mask, and final
+identical-guest repeats of both DNS probes. Seven earlier probe reports are
+retained only for byte-identical guest artifacts. The regression/final emulator
+hashes are recorded separately in verification.json. Both original DNS-info
+and pre-flag-fix binaries fail the same final native backend artifact; a
+fabricated constant host result also fails. No physical PS4 proof exists.
+
+The client now refuses getsockname before constructors/JNI_OnLoad. Next implement
+the socket address ABI bridge; Orbis sockaddr includes a length byte and uses
+different IPv6 constants. Do not pass Android sockaddr buffers straight through.
+See ports/orbis/runtime/RESOLVER.md for scope and source evidence.
+The inspected client imports socket/connect/bind/listen/accept/accept4,
+getsockname/getpeername, getsockopt/setsockopt, shutdown, sendto/sendmsg,
+recvfrom/recvmsg, getaddrinfo/freeaddrinfo/gai_strerror and inet_pton/inet_ntop.
+Prioritize real loopback exchange plus short address-buffer canaries and
+IPv4/IPv6 family translation. Native getsockname already has an emulator
+implementation; its libkernel alias is missing while libScePosix is registered.
+Compiled header audit (build/socket-abi-{orbis,android}.o): sockaddr_in is
+16 bytes and sockaddr_in6 28 on both; family is byte 1/width 1 on Orbis versus
+byte 0/width 2 on Android. Port/address/flow/scope offsets match, AF_INET6 is
+28 versus 10, and socklen_t is 4 bytes on both. Native sockaddr_storage has
+ss_family at byte 0 despite the concrete address length byte; avoid reading
+that field as the concrete address family. Header evidence is not kernel proof.
+
+## Native semaphores and 32-bit wide memory (previous increment)
 
 Five unnamed semaphore exports now use real Orbis kernel semaphore objects with
 native storage outside Android's 16-byte/4-byte-aligned object. Wait blocks,

@@ -152,7 +152,7 @@ set(CORDIAL_ANDROID_SYSROOT "/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86
 if(NOT EXISTS "${CORDIAL_ANDROID_SYSROOT}/usr/include/pthread.h")
   message(FATAL_ERROR "Set CORDIAL_ANDROID_SYSROOT to an Android NDK sysroot")
 endif()
-add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/numbers.cpp ../runtime/clocks.cpp ../runtime/scheduler.cpp ../runtime/semaphores.cpp ../runtime/wide_memory.cpp ../runtime/process_control.cpp ../runtime/random.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
+add_library(cordial_guest_mutex STATIC ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/numbers.cpp ../runtime/clocks.cpp ../runtime/scheduler.cpp ../runtime/semaphores.cpp ../runtime/resolver.cpp ../runtime/wide_memory.cpp ../runtime/process_control.cpp ../runtime/random.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 set_source_files_properties(../runtime/wide_memory.cpp PROPERTIES COMPILE_OPTIONS "-fno-builtin")
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_loader_io)
@@ -899,4 +899,38 @@ else()
   target_link_libraries(wide_memory_probe PRIVATE Threads::Threads m)
   add_test(NAME android_wide_memory COMMAND wide_memory_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_wide_memory_guest.so")
   set_tests_properties(android_wide_memory PROPERTIES TIMEOUT 20)
+endif()
+
+if(CORDIAL_ORBIS)
+  add_executable(dns_backend_probe ../runtime/dns_backend_probe.cpp)
+  target_link_libraries(dns_backend_probe PRIVATE linker SceNet SceSysmodule c++ c++abi m)
+  orbis_executable(dns_backend_probe)
+endif()
+
+if(CORDIAL_ORBIS)
+  target_link_libraries(cordial_guest_mutex PUBLIC SceNet SceSysmodule)
+endif()
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_resolver_guest.so"
+  COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
+    -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
+    -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/resolver_guest.c"
+    "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
+    -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_resolver_guest.so"
+  DEPENDS ../runtime/resolver_guest.c VERBATIM)
+add_custom_target(resolver_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_resolver_guest.so")
+add_executable(resolver_probe ../runtime/resolver_probe.cpp)
+target_compile_definitions(resolver_probe PRIVATE _GNU_SOURCE)
+add_dependencies(resolver_probe resolver_guest)
+target_link_libraries(resolver_probe PRIVATE linker cordial_guest_mutex)
+if(CORDIAL_ORBIS)
+  target_include_directories(resolver_probe PRIVATE "${_overlay}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(resolver_probe PRIVATE c++ c++abi m)
+  orbis_executable(resolver_probe)
+else()
+  target_link_libraries(resolver_probe PRIVATE Threads::Threads m)
+  target_link_options(resolver_probe PRIVATE "-Wl,--wrap=gethostbyname_r")
+  add_test(NAME android_resolver COMMAND resolver_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_resolver_guest.so")
+  set_tests_properties(android_resolver PROPERTIES TIMEOUT 20)
 endif()
