@@ -515,24 +515,24 @@
       "bytes": 137952
     },
     "build/emulator-fd-build/shadps4": {
-      "sha256": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432",
-      "bytes": 108473144
+      "sha256": "4379450df6db4f5c3e6a1a408eb1bcdba30ae7ff936633bd6a2ec0081934a0b6",
+      "bytes": 108481648
     },
     "build/libkqueue-build/libkqueue.a": {
       "sha256": "d1645c78810ac0b99ec6a6e58562a1ab33c7ac59583764d581c07dfbfe19fd75",
       "bytes": 123268
     },
     "ports/orbis/emulator/fd-errors-e3ce810.patch": {
-      "sha256": "98afc785a7f4e40e55e49f89698fcb908ea965ccacfe8611b586f45c7ae961fe",
-      "bytes": 167316
+      "sha256": "2230aab523311a30fe5220b57eea999bd474d3d9022eaed1cece2b1d3154923d",
+      "bytes": 169856
     },
     "ports/orbis/emulator/libkqueue-poll-46a3e130.patch": {
       "sha256": "5a950f267e5d5350a0f045fa45c96514dfc4c7108db2834ba4b94429f9661238",
       "bytes": 2855
     },
     "ports/orbis/run-emulator.py": {
-      "sha256": "99e394cf04ae931f0d01aff259de94d6d463b7076cedeaa9cd11e37975261991",
-      "bytes": 41803
+      "sha256": "d074b60797a365b4f261d2dbbfa8a48fcf65b325b1d1e2e42a5adb7cd2458dbf",
+      "bytes": 42248
     },
     "ports/orbis/epoll/host_nested.cpp": {
       "sha256": "cfdc4c4bd1d12e5d74d22ea5a05a0798e81f695905233a75b3eb5629acf38a3f",
@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-bcfmfliw/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-cmfx1zga/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-_tl2o1qj/results.json",
-    "expected_missing_symbol": "statvfs"
+    "previous_report": "build/orbis-loader/emulator-runs/run-bcfmfliw/results.json",
+    "expected_missing_symbol": "mallinfo"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-bcfmfliw/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-cmfx1zga/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1359,7 +1359,7 @@
     "auxiliary_probe": "build/orbis-loader/emulator-runs/run-1cw0y0nj/results.json",
     "scan_probe": "build/orbis-loader/emulator-runs/run-r_rmvgy3/results.json",
     "stdio_probe": "build/orbis-loader/emulator-runs/run-8iezqxro/results.json",
-    "descriptors_probe": "build/orbis-loader/emulator-runs/run-ewe1hwgn/results.json",
+    "descriptors_probe": "build/orbis-loader/emulator-runs/run-xeyrr68x/results.json",
     "format_probe": "build/orbis-loader/emulator-runs/run-0n8pq4c_/results.json",
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
     "directories_probe": "build/orbis-loader/emulator-runs/run-vl1me57o/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "sched_getcpu",
+  "current_increment": "statvfs",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10772,6 +10772,114 @@
       "Emulator constant zero is not physical CPU placement or migration proof",
       "No physical console or client startup/gameplay",
       "Initial builds failed for missing GNU feature macro; tests of old artifacts excluded"
+    ]
+  },
+  "statvfs": {
+    "reports": {
+      "descriptors": "build/orbis-loader/emulator-runs/run-xeyrr68x/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-cmfx1zga/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-wjupymc_/results.json",
+      "baseline": "build/orbis-loader/emulator-runs/run-7jb15f2d/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-8kagynq9/results.json"
+    },
+    "emulator_hashes": {
+      "descriptors": "4379450df6db4f5c3e6a1a408eb1bcdba30ae7ff936633bd6a2ec0081934a0b6",
+      "client": "4379450df6db4f5c3e6a1a408eb1bcdba30ae7ff936633bd6a2ec0081934a0b6",
+      "control": "4379450df6db4f5c3e6a1a408eb1bcdba30ae7ff936633bd6a2ec0081934a0b6",
+      "baseline": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432",
+      "discovery": "4379450df6db4f5c3e6a1a408eb1bcdba30ae7ff936633bd6a2ec0081934a0b6"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/descriptors_probe/eboot.bin": {
+        "sha256": "2b8973742809cd5ba03e21d8c1762bbc2328f3a7cb8d990bef20d4bfabc4b8ae",
+        "bytes": 2610000
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "609d5958fbbfcd54a3d63316c2c3cd549f2c52a1c1c8c6204c15b1e408cc42f8",
+        "bytes": 34827136
+      },
+      "build/orbis-loader/linker/libcordial_descriptors_guest.so": {
+        "sha256": "fb8cfe87cf704218fa50674e17d0c1d4e4098799b8f67df10fc6b0669488d63a",
+        "bytes": 46176
+      },
+      "build/orbis-loader-host/linker/descriptors_probe": {
+        "sha256": "77275d831861f30dc92176740d9397cbf8fb88b655c437ec8abb5fc8634aa443",
+        "bytes": 1901504
+      },
+      "build/orbis-loader-host/linker/libcordial_descriptors_guest.so": {
+        "sha256": "fb8cfe87cf704218fa50674e17d0c1d4e4098799b8f67df10fc6b0669488d63a",
+        "bytes": 46176
+      },
+      "ports/orbis/runtime/stat.cpp": {
+        "sha256": "410bf2ba94aecc2169d0fcd07d1c0d51d7845aea0215ebccbf11e040b9530497",
+        "bytes": 4923
+      },
+      "ports/orbis/runtime/stat_abi.h": {
+        "sha256": "f0c6bf417133fa85f05428a85bcd7c1bc8995b4715ee6950419104ec36282a53",
+        "bytes": 1356
+      },
+      "ports/orbis/runtime/descriptors_guest.c": {
+        "sha256": "79613a46063674780bd6a83e0a13f9c5e5fe0cb9b9d303d8d32074dab23b8d66",
+        "bytes": 39454
+      },
+      "ports/orbis/runtime/descriptors_probe.cpp": {
+        "sha256": "93ad5e4b3a28afc62176628bb3cea43411b8fee587648c733ce164870834a48d",
+        "bytes": 22819
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "448883e03a2830b7021f06ede20730d8ef6d8228d8049c40d3f763d327bb068f",
+        "bytes": 4211
+      },
+      "ports/orbis/run-emulator.py": {
+        "sha256": "d074b60797a365b4f261d2dbbfa8a48fcf65b325b1d1e2e42a5adb7cd2458dbf",
+        "bytes": 42248
+      },
+      "ports/orbis/emulator/fd-errors-e3ce810.patch": {
+        "sha256": "2230aab523311a30fe5220b57eea999bd474d3d9022eaed1cece2b1d3154923d",
+        "bytes": 169856
+      },
+      "build/emulator-fd-build/shadps4": {
+        "sha256": "4379450df6db4f5c3e6a1a408eb1bcdba30ae7ff936633bd6a2ec0081934a0b6",
+        "bytes": 108481648
+      },
+      "build/orbis-loader/emulator-runs/run-xeyrr68x/descriptors_probe/statvfs-reference.txt": {
+        "sha256": "c11a94aac32c3fa22f2d34352a227bc252dafb95716447655ac6f45df9d6d4eb",
+        "bytes": 48
+      }
+    },
+    "source_audit": {
+      "build/freebsd9-mount.h": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/9.0/sys/sys/mount.h",
+        "sha256": "af1c6f1b2359818f6465ec9f675eb04480376ebb454524bf90fbfd912c0eb153"
+      },
+      "build/freebsd9-statvfs.c": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/9.0/lib/libc/gen/statvfs.c",
+        "sha256": "5b58d40050cbe418a0704bbb463c4fb843bccb92f271850589077b4bed72df7a"
+      }
+    },
+    "host_test": "build/statvfs-host-test.log",
+    "host_tests_passed": 2,
+    "negative_control": "Wrong BSD f_bsize instead of f_iosize for Android block size fails fixture 655; restored",
+    "patch_reverse_apply_checked": true,
+    "client_missing_symbol": "mallinfo",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Independent Python os.statvfs reference vs native NDK call",
+      "Android 112-byte structure, canaries and reserved zeroes",
+      "64-bit synthetic counters, negative availability bit patterns, two-word fsid",
+      "Individual mount flags and distinct block/fragment sizes",
+      "Missing/null path/output errors; untouched output",
+      "Unknown native version and zero block size rejected without output mutation"
+    ],
+    "limits": [
+      "Native prefix/version/fsid contract INFERRED from FreeBSD9, physical unverified",
+      "Read-only open may impose extra access requirements",
+      "Emulator directory statistics use host path, not stable renamed directory handle",
+      "Emulator mount names/type/activity counters unmodelled",
+      "Only known BSD version accepted",
+      "No statvfs64/fstatvfs exports yet",
+      "Client still before constructors/JNI_OnLoad; no gameplay proof"
     ]
   }
 }

@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <sys/mman.h>
 #include <sys/uio.h>
+#include <sys/statvfs.h>
 #include <vector>
 #include <cstdint>
 #include <time.h>
@@ -171,6 +172,35 @@ int main(int argc,char** argv) {
         errno=1234;result=pipes?pipes():-42;
         if(errno!=1234)result=-2;
         if(!result)std::fprintf(out,"PASS pipe stream bytes/access modes/nonblock/EOF/close/error atomicity/errno\n");
+    }
+    if(!result){
+        uint64_t reference[7]{};
+#ifdef CORDIAL_ORBIS
+        FILE* data=std::fopen("/app0/statvfs-reference.txt","r");
+        if(!data)return 1;
+        for(auto& value:reference){unsigned long long parsed;if(std::fscanf(data,"%llu",&parsed)!=1){std::fclose(data);return 1;}value=parsed;}
+        std::fclose(data);
+#else
+        struct statvfs actual{};if(::statvfs(root.c_str(),&actual))return 1;
+        uint64_t values[]={actual.f_bsize,actual.f_frsize,actual.f_blocks,actual.f_files,actual.f_fsid,actual.f_flag,actual.f_namemax};
+        std::memcpy(reference,values,sizeof(values));
+#endif
+        auto statistics=reinterpret_cast<int(*)(const char*,const uint64_t*)>(linker::dlsym(guest,"cordial_statvfs_test"));
+        errno=1234;result=statistics?statistics(root.c_str(),reference):-43;
+        if(errno!=1234)result=-2;
+        cordial::BsdFsPrefix seed{};seed.version=0x20030518;seed.bsize=4096;seed.iosize=65536;
+        seed.blocks=0x200000003ULL;seed.bfree=0x100000001ULL;seed.bavail=-5;
+        seed.files=0x300000007ULL;seed.ffree=-9;seed.fsid[0]=0x87654321;seed.fsid[1]=0xfedcba98;
+        seed.flags=1|2|4|8|0x10000000u|0x400000u;seed.namemax=255;
+        cordial::AndroidStatvfs mapped{};
+        auto layout=reinterpret_cast<int(*)(const void*)>(linker::dlsym(guest,"cordial_statvfs_layout_test"));
+        if(!result)result=cordial::android_statvfs(seed,mapped);
+        if(!result)result=layout?layout(&mapped):-44;
+        auto unchanged=mapped;seed.version=0;
+        if(cordial::android_statvfs(seed,mapped)!=5 || std::memcmp(&mapped,&unchanged,sizeof(mapped)))result=-45;
+        seed.version=0x20030518;seed.bsize=0;
+        if(cordial::android_statvfs(seed,mapped)!=5 || std::memcmp(&mapped,&unchanged,sizeof(mapped)))result=-46;
+        if(!result)std::fprintf(out,"PASS statvfs reference/layout/64-bit counters/flags/atomic errors/errno\n");
     }
     auto ownership=reinterpret_cast<int(*)(const char*,int)>(linker::dlsym(guest,"cordial_ownership_test"));
 #ifdef CORDIAL_ORBIS

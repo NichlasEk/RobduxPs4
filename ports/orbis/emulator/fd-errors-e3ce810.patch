@@ -216,10 +216,10 @@ index 29ab897f..eccfb52d 100644
      LIB_FUNCTION("RW-GEfpnsqg", "libScePosix", 1, "libkernel", posix_kevent);
      LIB_FUNCTION("D0OdFMjp46I", "libkernel", 1, "libkernel", sceKernelCreateEqueue);
 diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
-index 540d0308..a598fc5a 100644
+index 540d0308..98add028 100644
 --- a/src/core/libraries/kernel/file_system.cpp
 +++ b/src/core/libraries/kernel/file_system.cpp
-@@ -34,8 +34,21 @@
+@@ -34,8 +34,22 @@
  #include <io.h>
  #include <winsock2.h>
  #else
@@ -235,13 +235,14 @@ index 540d0308..a598fc5a 100644
 +#include <poll.h>
 +#include <termios.h>
  #include <sys/stat.h>
++#include <sys/statvfs.h>
 +#include <sys/time.h>
 +#include <sys/uio.h>
 +#include <unistd.h>
  #endif
  
  namespace D = Core::Devices;
-@@ -77,6 +90,10 @@ static std::map<std::string, FactoryDevice> available_device = {
+@@ -77,6 +91,10 @@ static std::map<std::string, FactoryDevice> available_device = {
  
  namespace Libraries::Kernel {
  
@@ -252,7 +253,7 @@ index 540d0308..a598fc5a 100644
  s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
      LOG_INFO(Kernel_Fs, "path = {} flags = {:#x} mode = {:#o}", raw_path, flags, mode);
  
-@@ -118,7 +135,15 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+@@ -118,7 +136,15 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
      std::string_view path{raw_path};
      u32 handle = h->CreateHandle();
      auto* file = h->GetFile(handle);
@@ -268,7 +269,7 @@ index 540d0308..a598fc5a 100644
      if (path.starts_with("/dev/")) {
          for (const auto& [prefix, factory] : available_device) {
              if (path.starts_with(prefix)) {
-@@ -234,6 +259,14 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+@@ -234,6 +260,14 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
              access_mode = Common::FS::FileAccessMode::Read;
          }
  
@@ -283,7 +284,7 @@ index 540d0308..a598fc5a 100644
          file->handle = mnt->Open(file->m_guest_name, access_mode);
          if (!file->handle || !file->handle->IsOpen()) {
              h->DeleteHandle(handle);
-@@ -247,12 +280,492 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+@@ -247,12 +281,492 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
                  host->SetSize(0);
              }
          }
@@ -776,7 +777,7 @@ index 540d0308..a598fc5a 100644
  s32 PS4_SYSV_ABI posix_open(const char* filename, s32 flags, u16 mode) {
      return open(filename, flags, mode);
  }
-@@ -276,6 +789,7 @@ s32 PS4_SYSV_ABI close(s32 fd) {
+@@ -276,6 +790,7 @@ s32 PS4_SYSV_ABI close(s32 fd) {
          *__Error() = POSIX_EPERM;
          return -1;
      }
@@ -784,7 +785,7 @@ index 540d0308..a598fc5a 100644
      if (file->type == Core::FileSys::FileType::Regular) {
          file->handle.reset();
      } else if (file->type == Core::FileSys::FileType::Socket) {
-@@ -325,7 +839,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
+@@ -325,7 +840,20 @@ s64 PS4_SYSV_ABI write(s32 fd, const void* buf, u64 nbytes) {
          return -1;
      }
  
@@ -806,7 +807,7 @@ index 540d0308..a598fc5a 100644
  }
  
  s64 PS4_SYSV_ABI posix_write(s32 fd, const void* buf, u64 nbytes) {
-@@ -419,6 +946,24 @@ s64 PS4_SYSV_ABI writev(s32 fd, const OrbisKernelIovec* iov, s32 iovcnt) {
+@@ -419,6 +947,24 @@ s64 PS4_SYSV_ABI writev(s32 fd, const OrbisKernelIovec* iov, s32 iovcnt) {
  
      std::scoped_lock lk{file->m_mutex};
  
@@ -831,7 +832,7 @@ index 540d0308..a598fc5a 100644
      if (file->type == Core::FileSys::FileType::Device) {
          s64 result = file->device->writev(iov, iovcnt);
          if (result < 0) {
-@@ -619,6 +1164,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
+@@ -619,6 +1165,8 @@ s32 PS4_SYSV_ABI sceKernelMkdir(const char* path, u16 mode) {
  }
  
  s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
@@ -840,7 +841,7 @@ index 540d0308..a598fc5a 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -626,13 +1173,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -626,13 +1174,26 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      auto* mnt = Common::Singleton<Core::FileSys::MntPoints>::Instance();
      bool ro = false;
  
@@ -868,7 +869,7 @@ index 540d0308..a598fc5a 100644
      if (dir_name.empty() || !fs::is_directory(dir_name)) {
          *__Error() = POSIX_ENOTDIR;
          return -1;
-@@ -644,13 +1204,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
+@@ -644,13 +1205,14 @@ s32 PS4_SYSV_ABI posix_rmdir(const char* path) {
      }
  
      std::error_code ec;
@@ -885,7 +886,7 @@ index 540d0308..a598fc5a 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
-@@ -663,13 +1224,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
+@@ -663,13 +1225,34 @@ s32 PS4_SYSV_ABI sceKernelRmdir(const char* path) {
  }
  
  s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
@@ -921,7 +922,7 @@ index 540d0308..a598fc5a 100644
      const bool is_dir = mnt->IsDirectory(path);
      const bool is_file = !is_dir && mnt->Exists(path);
      const bool is_root = strncmp(path, "/", 2) == 0;
-@@ -681,6 +1263,42 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
+@@ -681,6 +1264,42 @@ s32 PS4_SYSV_ABI posix_access(const char* path, s32 mode) {
          LOG_WARNING(Kernel_Fs, "Checking accessibility of filesystem root");
      }
      return ORBIS_OK;
@@ -964,7 +965,7 @@ index 540d0308..a598fc5a 100644
  }
  
  s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
-@@ -709,6 +1327,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
+@@ -709,6 +1328,16 @@ s32 PS4_SYSV_ABI posix_stat(const char* path, OrbisKernelStat* sb) {
          return ORBIS_OK;
      }
  
@@ -981,7 +982,7 @@ index 540d0308..a598fc5a 100644
      // get the difference between file clock and system clock
      const auto now_sys = std::chrono::system_clock::now();
      const auto now_file = fs::file_time_type::clock::now();
-@@ -803,6 +1431,18 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+@@ -803,6 +1432,18 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
  
      switch (file->type) {
      case Core::FileSys::FileType::Device: {
@@ -1000,7 +1001,7 @@ index 540d0308..a598fc5a 100644
          s32 result = file->device->fstat(sb);
          if (result < 0) {
              ErrSceToPosix(result);
-@@ -811,6 +1451,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+@@ -811,6 +1452,16 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
          return result;
      }
      case Core::FileSys::FileType::Regular: {
@@ -1017,7 +1018,52 @@ index 540d0308..a598fc5a 100644
          sb->st_mode = 0000777u | 0100000u;
          sb->st_blksize = 512;
          Core::FileSys::FileStat fst{};
-@@ -1217,6 +1867,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
+@@ -852,6 +1503,44 @@ s32 PS4_SYSV_ABI fstat(s32 fd, OrbisKernelStat* sb) {
+     return ORBIS_OK;
+ }
+ 
++s32 PS4_SYSV_ABI posix_fstatfs(s32 fd, void* output) {
++    if (!output) { *__Error() = POSIX_EFAULT; return -1; }
++#ifndef _WIN32
++    auto* table = Common::Singleton<Core::FileSys::HandleTable>::Instance();
++    auto* file = table->GetFile(fd);
++    if (!file) { *__Error() = POSIX_EBADF; return -1; }
++    std::scoped_lock lock(file->m_mutex);
++    struct statvfs source{}; int result;
++    auto* host = file->GetHostFile();
++    if (file->type == Core::FileSys::FileType::Regular && host && host->file)
++        result = ::fstatvfs(::fileno(host->file), &source);
++    else if (file->type == Core::FileSys::FileType::Directory)
++        result = ::statvfs(file->m_host_name.c_str(), &source);
++    else { *__Error() = POSIX_ENOTSUP; return -1; }
++    if (result < 0) { SetPosixErrno(errno); return -1; }
++    // BSD statfs prefix; mount names/type/counters are not modelled here.
++    unsigned char bytes[2344]{};
++    auto u32_at = [&](size_t offset, u32 value) { std::memcpy(bytes + offset, &value, 4); };
++    auto u64_at = [&](size_t offset, u64 value) { std::memcpy(bytes + offset, &value, 8); };
++    u32_at(0, 0x20030518u);
++    u64 flags = 0;
++    if (source.f_flag & 1) flags |= 1;
++    if (source.f_flag & 2) flags |= 8;
++    if (source.f_flag & 8) flags |= 4;
++    if (source.f_flag & 16) flags |= 2;
++    if (source.f_flag & 0x400) flags |= 0x10000000;
++    if (source.f_flag & 0x2000) flags |= 0x400000;
++    u64_at(8, flags); u64_at(16, source.f_frsize); u64_at(24, source.f_bsize);
++    u64_at(32, source.f_blocks); u64_at(40, source.f_bfree); u64_at(48, source.f_bavail);
++    u64_at(56, source.f_files); u64_at(64, source.f_ffree);
++    if (source.f_namemax > UINT32_MAX) { *__Error() = POSIX_EOVERFLOW; return -1; }
++    u32_at(184, static_cast<u32>(source.f_namemax)); u64_at(192, source.f_fsid);
++    std::memcpy(output, bytes, sizeof(bytes)); return 0;
++#else
++    *__Error() = POSIX_ENOTSUP; return -1;
++#endif
++}
++
+ s32 PS4_SYSV_ABI posix_fstat(s32 fd, OrbisKernelStat* sb) {
+     return fstat(fd, sb);
+ }
+@@ -1217,6 +1906,8 @@ s64 PS4_SYSV_ABI sceKernelPwritev(s32 fd, const OrbisKernelIovec* iov, s32 iovcn
  }
  
  s32 PS4_SYSV_ABI posix_unlink(const char* path) {
@@ -1026,7 +1072,7 @@ index 540d0308..a598fc5a 100644
      if (strlen(path) > 255) {
          *__Error() = POSIX_ENAMETOOLONG;
          return -1;
-@@ -1226,11 +1878,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1226,11 +1917,15 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -1044,7 +1090,7 @@ index 540d0308..a598fc5a 100644
      if (host_path.empty()) {
          *__Error() = POSIX_ENOENT;
          return -1;
-@@ -1241,6 +1897,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1241,6 +1936,19 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
          return -1;
      }
  
@@ -1064,7 +1110,7 @@ index 540d0308..a598fc5a 100644
      if (fs::is_directory(host_path)) {
          *__Error() = POSIX_EPERM;
          return -1;
-@@ -1257,6 +1926,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
+@@ -1257,6 +1965,7 @@ s32 PS4_SYSV_ABI posix_unlink(const char* path) {
  
      LOG_INFO(Kernel_Fs, "Unlinked {}", path);
      return ORBIS_OK;
@@ -1072,7 +1118,7 @@ index 540d0308..a598fc5a 100644
  }
  
  s32 PS4_SYSV_ABI sceKernelUnlink(const char* path) {
-@@ -1461,109 +2131,62 @@ s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set_posix* readfds, fd_set_posix* wri
+@@ -1461,112 +2170,67 @@ s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set_posix* readfds, fd_set_posix* wri
  #else
  s32 PS4_SYSV_ABI posix_select(s32 nfds, fd_set* readfds, fd_set* writefds, fd_set* exceptfds,
                                OrbisKernelTimeval* timeout) {
@@ -1123,19 +1169,6 @@ index 540d0308..a598fc5a 100644
 -            if (native_fd == -1) {
 -                LOG_WARNING(Kernel_Fs, "Unsupported fd {}", i);
 -                continue;
--            }
--            host_to_guest.emplace(native_fd, i);
--
--            max_fd = std::max(max_fd, native_fd);
--
--            if (read) {
--                FD_SET(native_fd, &read_host);
--            }
--            if (write) {
--                FD_SET(native_fd, &write_host);
--            }
--            if (except) {
--                FD_SET(native_fd, &except_host);
 +    if (nfds < 0 || nfds > 65536) { *__Error() = POSIX_EINVAL; return -1; }
 +    if (timeout && (timeout->tv_sec < 0 || timeout->tv_usec < 0)) {
 +        *__Error() = POSIX_EINVAL; return -1;
@@ -1165,9 +1198,20 @@ index 540d0308..a598fc5a 100644
 +            else if (file->type==Core::FileSys::FileType::Socket) {
 +                auto socket=file->socket->Native();if(socket)native=static_cast<int>(*socket);
              }
-+            if (native<0) { *__Error()=POSIX_ENOTSUP; return -1; }
-+            maximum=std::max(maximum,native);entries.push_back({fd,native,{wanted[0],wanted[1],wanted[2]}});
-         }
+-            host_to_guest.emplace(native_fd, i);
+-
+-            max_fd = std::max(max_fd, native_fd);
+-
+-            if (read) {
+-                FD_SET(native_fd, &read_host);
+-            }
+-            if (write) {
+-                FD_SET(native_fd, &write_host);
+-            }
+-            if (except) {
+-                FD_SET(native_fd, &except_host);
+-            }
+-        }
 -    }
 -
 -    if (max_fd == -1) {
@@ -1183,21 +1227,11 @@ index 540d0308..a598fc5a 100644
 -        }
 -        if (writefds) {
 -            FD_ZERO(writefds);
--        }
++            if (native<0) { *__Error()=POSIX_ENOTSUP; return -1; }
++            maximum=std::max(maximum,native);entries.push_back({fd,native,{wanted[0],wanted[1],wanted[2]}});
+         }
 -        if (exceptfds) {
 -            FD_ZERO(exceptfds);
--        }
--
--        for (s32 i = 0; i < max_fd + 1; ++i) {
--            if (readfds && FD_ISSET(i, &read_host)) {
--                FD_SET(host_to_guest[i], readfds);
--            }
--            if (writefds && FD_ISSET(i, &write_host)) {
--                FD_SET(host_to_guest[i], writefds);
--            }
--            if (exceptfds && FD_ISSET(i, &except_host)) {
--                FD_SET(host_to_guest[i], exceptfds);
--            }
 +        std::vector<u64> native[3];
 +        for (auto& set:native) set.resize((static_cast<size_t>(maximum+1)+63)/64);
 +        for (const auto& entry:entries) for(int i=0;i<3;++i) if(entry.wanted[i])
@@ -1218,6 +1252,18 @@ index 540d0308..a598fc5a 100644
 +            u64 word;auto* address=reinterpret_cast<u8*>(sets[i])+(entry.guest/64)*8;
 +            std::memcpy(&word,address,8);word|=u64(1)<<(entry.guest%64);std::memcpy(address,&word,8);++ready;
          }
+-
+-        for (s32 i = 0; i < max_fd + 1; ++i) {
+-            if (readfds && FD_ISSET(i, &read_host)) {
+-                FD_SET(host_to_guest[i], readfds);
+-            }
+-            if (writefds && FD_ISSET(i, &write_host)) {
+-                FD_SET(host_to_guest[i], writefds);
+-            }
+-            if (exceptfds && FD_ISSET(i, &except_host)) {
+-                FD_SET(host_to_guest[i], exceptfds);
+-            }
+-        }
 -    }
 -    if (ret < 0) {
 -        s32 error = errno;
@@ -1234,7 +1280,12 @@ index 540d0308..a598fc5a 100644
  #endif
  
  void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
-@@ -1581,6 +2204,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
++    LIB_FUNCTION("+rWFNYiNaEM", "libkernel", 1, "libkernel", posix_fstatfs);
++    LIB_FUNCTION("17Mfe1B3X6U", "libkernel", 1, "libkernel", posix_fstatfs);
+     LIB_FUNCTION("6c3rCVE-fTU", "libkernel", 1, "libkernel", open);
+     LIB_FUNCTION("wuCroIGjt2g", "libScePosix", 1, "libkernel", posix_open);
+     LIB_FUNCTION("wuCroIGjt2g", "libkernel", 1, "libkernel", posix_open);
+@@ -1581,6 +2245,8 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("4wSze92BhLI", "libkernel", 1, "libkernel", sceKernelWrite);
      LIB_FUNCTION("+WRlkKjZvag", "libkernel", 1, "libkernel", readv);
      LIB_FUNCTION("YSHRBRLn2pI", "libkernel", 1, "libkernel", writev);
@@ -1243,7 +1294,7 @@ index 540d0308..a598fc5a 100644
      LIB_FUNCTION("kAt6VDbHmro", "libkernel", 1, "libkernel", sceKernelWritev);
      LIB_FUNCTION("Oy6IpwgtYOk", "libScePosix", 1, "libkernel", posix_lseek);
      LIB_FUNCTION("Oy6IpwgtYOk", "libkernel", 1, "libkernel", posix_lseek);
-@@ -1596,12 +2221,26 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1596,12 +2262,26 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("c7ZnT7V1B98", "libkernel", 1, "libkernel", posix_rmdir);
      LIB_FUNCTION("naInUjYt3so", "libkernel", 1, "libkernel", sceKernelRmdir);
      LIB_FUNCTION("8vE6Z6VEYyk", "libkernel_psmkit", 1, "libkernel", posix_access);
@@ -1270,7 +1321,7 @@ index 540d0308..a598fc5a 100644
      LIB_FUNCTION("kBwCPsYX-m4", "libkernel", 1, "libkernel", sceKernelFstat);
      LIB_FUNCTION("ih4CD9-gghM", "libkernel", 1, "libkernel", posix_ftruncate);
      LIB_FUNCTION("ih4CD9-gghM", "libScePosix", 1, "libkernel", posix_ftruncate);
-@@ -1630,6 +2269,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
+@@ -1630,6 +2310,10 @@ void RegisterFileSystem(Core::Loader::SymbolsResolver* sym) {
      LIB_FUNCTION("AUXVxWeJU-A", "libkernel", 1, "libkernel", sceKernelUnlink);
      LIB_FUNCTION("T8fER+tIGgk", "libScePosix", 1, "libkernel", posix_select);
      LIB_FUNCTION("T8fER+tIGgk", "libkernel", 1, "libkernel", posix_select);

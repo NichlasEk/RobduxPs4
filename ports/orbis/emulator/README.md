@@ -196,3 +196,10 @@ caller's buffer and fails unsupported families. This supports independent
 index-to-name adapter verification; no interface configuration is changed.
 See ../runtime/INET.md for assumptions, the old-emulator failure and final
 reference-list comparison. Physical Orbis support is still unverified.
+
+
+The filesystem-statistics extension registers fstatfs/_fstatfs and translates
+real host statvfs counters into the BSD statistics prefix. Regular files use
+the open host descriptor; directories use their host pathname. Mount names,
+filesystem type and activity counters remain unmodelled/zero. See
+../runtime/STATVFS.md for the independent reference, ABI assumptions and limits.

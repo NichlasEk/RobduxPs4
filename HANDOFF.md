@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## sched_getcpu native query bridge (current increment)
+## statvfs filesystem-statistics adapter (current increment)
+
+statvfs now converts a native BSD statistics prefix to Android's 112-byte
+record, with separate block/fragment sizes, 64-bit counters/fsid, translated
+flags and atomic output. The SDK wrapper leaves output unwritten and is bypassed.
+Host descriptor suites pass; native emulator results match an independent
+Python os.statvfs reference. Synthetic NDK checks cover large and negative
+counters, distinct block sizes and malformed-prefix rejection. The wrong-size
+control fails at fixture 655 and was removed.
+
+The emulator now reads real host filesystem statistics via fstatfs/_fstatfs;
+its consolidated patch is updated. Physical prefix/version/fsid ABI remains
+INFERRED from FreeBSD9, and the native read-only-open path can impose extra
+access requirements. Directory-handle rename semantics and unmodelled mount
+metadata are documented in runtime/STATVFS.md. The client now stops at
+**mallinfo**, before constructors/JNI_OnLoad. Next inspect allocator statistics
+ABI; physical PS4 and gameplay remain unverified.
+
+## sched_getcpu native query bridge (previous increment)
 
 sched_getcpu delegates to the native CPU query with Android error translation
 and errno isolation. Host tests verify actual placement on two allowed CPUs

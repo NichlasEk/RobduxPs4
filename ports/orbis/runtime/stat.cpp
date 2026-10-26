@@ -7,8 +7,30 @@
 #include "../linker/io.h"
 #include <cerrno>
 #include <cstring>
+#include <sys/statvfs.h>
+#include <fcntl.h>
+#include <unistd.h>
+#ifdef CORDIAL_ORBIS
+extern "C" int native_fs_stat(int,void*) __asm__("_fstatfs");
+extern "C" int* fs_kernel_errno() __asm__("__error");
+#endif
 extern "C" int* cordial_guest_errno();
 namespace cordial {
+int android_statvfs(const BsdFsPrefix& n,AndroidStatvfs& out){
+    if(n.version!=0x20030518u || !n.bsize || !n.iosize)return 5;
+    AndroidStatvfs r{};
+    r.bsize=n.iosize;r.frsize=n.bsize;r.blocks=n.blocks;r.bfree=n.bfree;
+    r.bavail=static_cast<uint64_t>(n.bavail);r.files=n.files;
+    r.ffree=static_cast<uint64_t>(n.ffree);r.favail=r.ffree;
+    r.fsid=uint64_t(n.fsid[0])|(uint64_t(n.fsid[1])<<32);r.namemax=n.namemax;
+    if(n.flags&1)r.flags|=1;
+    if(n.flags&8)r.flags|=2;
+    if(n.flags&4)r.flags|=8;
+    if(n.flags&2)r.flags|=16;
+    if(n.flags&0x10000000u)r.flags|=0x400;
+    if(n.flags&0x400000u)r.flags|=0x2000;
+    out=r;return 0;
+}
 AndroidStat android_stat(const struct stat& n) {
     static_assert(S_IFMT==0170000&&S_IFREG==0100000&&S_IFDIR==0040000&&S_IFLNK==0120000,"file type bits");
     AndroidStat r{};
@@ -28,6 +50,30 @@ struct Error {
     ~Error(){errno=saved;}
     int fail(){*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);return -1;}
 };
+int bridge_statvfs(const char* path,cordial::AndroidStatvfs* out){
+    Error error;
+    if(!out || !path){errno=EFAULT;return error.fail();}
+    std::string absolute;if(!cordial::guest_path(path,absolute))return error.fail();
+    cordial::AndroidStatvfs result{};
+#ifdef CORDIAL_ORBIS
+    // The SDK statvfs wrapper does not fill its output. Read the BSD prefix
+    // directly, with ample private storage for the native mount-name tail.
+    int fd=::open(absolute.c_str(),O_RDONLY);if(fd<0)return error.fail();
+    struct Close {int fd;~Close(){::close(fd);}} close{fd};
+    alignas(8) unsigned char storage[4096]{};
+    int* cell=fs_kernel_errno();if(!cell){*cordial_guest_errno()=38;return -1;}
+    int saved=*cell;*cell=0;int rc=native_fs_stat(fd,storage);int failure=*cell;*cell=saved;
+    if(rc<0){*cordial_guest_errno()=cordial::guest_error(failure?failure:EIO,false);return -1;}
+    cordial::BsdFsPrefix prefix;std::memcpy(&prefix,storage,sizeof(prefix));
+    int conversion=cordial::android_statvfs(prefix,result);
+    if(conversion){*cordial_guest_errno()=conversion;return -1;}
+#else
+    struct statvfs native{};
+    if(::statvfs(absolute.c_str(),&native)<0)return error.fail();
+    result={native.f_bsize,native.f_frsize,native.f_blocks,native.f_bfree,native.f_bavail,native.f_files,native.f_ffree,native.f_favail,native.f_fsid,native.f_flag,native.f_namemax,{}};
+#endif
+    std::memcpy(out,&result,sizeof(result));return 0;
+}
 int bridge_stat(const char* path,cordial::AndroidStat* out) {
     Error error;
     if(!out){errno=EFAULT;return error.fail();}
@@ -57,5 +103,5 @@ int bridge_fstat(int fd,cordial::AndroidStat* out) {
 }
 }
 namespace cordial {
-Symbols stat_symbols(){return {{"lstat",reinterpret_cast<void*>(&bridge_lstat)},{"stat",reinterpret_cast<void*>(&bridge_stat)},{"fstat",reinterpret_cast<void*>(&bridge_fstat)}};}
+Symbols stat_symbols(){return {{"statvfs",reinterpret_cast<void*>(&bridge_statvfs)},{"lstat",reinterpret_cast<void*>(&bridge_lstat)},{"stat",reinterpret_cast<void*>(&bridge_stat)},{"fstat",reinterpret_cast<void*>(&bridge_fstat)}};}
 }

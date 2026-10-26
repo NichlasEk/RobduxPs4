@@ -520,6 +520,13 @@ def main():
                    XDG_DATA_HOME=str(profile), XDG_CONFIG_HOME=str(stage / "config"),
                    XDG_CACHE_HOME=str(stage / "cache"))
         command = ["xvfb-run", "-a", str(emulator), "--", str(stage / "eboot.bin")]
+        if name == "descriptors_probe":
+            stats = os.statvfs(stage)
+            # Only flags representable by the native BSD adapter are compared.
+            flags = stats.f_flag & (1 | 2 | 8 | 16 | 0x400 | 0x2000)
+            (stage / "statvfs-reference.txt").write_text(" ".join(map(str, (
+                stats.f_bsize, stats.f_frsize, stats.f_blocks, stats.f_files,
+                stats.f_fsid, flags, stats.f_namemax))) + "\n")
         guest_log = profile / "shadPS4/data" / log_name
         def observe():
             guest = guest_log.read_text() if guest_log.exists() else ""

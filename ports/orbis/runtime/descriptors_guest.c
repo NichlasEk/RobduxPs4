@@ -630,3 +630,31 @@ int cordial_pipe_test(void){
     CHECK(close(reader)==0);errno=77;CHECK(read(reader,data,1)==-1 && errno==EBADF);
     return 0;
 }
+
+#include <sys/statvfs.h>
+int cordial_statvfs_test(const char* path,const uint64_t* expected){
+    _Static_assert(sizeof(struct statvfs)==112 && offsetof(struct statvfs,f_flag)==72 && offsetof(struct statvfs,__f_reserved)==88,"Android statvfs layout");
+    struct {uint64_t before;struct statvfs value;uint64_t after;} out;
+    memset(&out,0xa5,sizeof(out));errno=77;
+    CHECK(statvfs(path,&out.value)==0 && errno==77);
+    CHECK(out.before==UINT64_C(0xa5a5a5a5a5a5a5a5) && out.after==out.before);
+    CHECK(out.value.f_bsize==expected[0] && out.value.f_frsize==expected[1] && out.value.f_blocks==expected[2]);
+    CHECK(out.value.f_files==expected[3] && out.value.f_fsid==expected[4] && out.value.f_flag==expected[5] && out.value.f_namemax==expected[6]);
+    CHECK(out.value.f_bfree<=out.value.f_blocks && out.value.f_bavail<=out.value.f_blocks);
+    for(unsigned i=0;i<6;++i)CHECK(out.value.__f_reserved[i]==0);
+    memset(&out,0xa5,sizeof(out));errno=77;
+    char missing[512];snprintf(missing,sizeof(missing),"%s/cordial-no-statvfs",path);
+    CHECK(statvfs(missing,&out.value)==-1 && errno==ENOENT);
+    for(unsigned i=0;i<sizeof(out);++i)CHECK(((unsigned char*)&out)[i]==0xa5);
+    int (*volatile call)(const char*,struct statvfs*)=statvfs;
+    CHECK(call(0,&out.value)==-1 && errno==EFAULT);
+    CHECK(call(path,0)==-1 && errno==EFAULT);return 0;
+}
+int cordial_statvfs_layout_test(const void* pointer){
+    const struct statvfs* v=pointer;
+    CHECK(v->f_bsize==65536 && v->f_frsize==4096 && v->f_blocks==UINT64_C(0x200000003));
+    CHECK(v->f_bfree==UINT64_C(0x100000001) && v->f_bavail==UINT64_MAX-4);
+    CHECK(v->f_files==UINT64_C(0x300000007) && v->f_ffree==UINT64_MAX-8 && v->f_favail==v->f_ffree);
+    CHECK(v->f_fsid==UINT64_C(0xfedcba9887654321) && v->f_flag==(1|2|8|16|0x400|0x2000) && v->f_namemax==255);
+    for(unsigned i=0;i<6;++i)CHECK(v->__f_reserved[i]==0);return 0;
+}
