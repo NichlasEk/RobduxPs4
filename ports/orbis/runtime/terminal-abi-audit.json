@@ -1,0 +1,67 @@
+{
+  "scope": "Compiler header measurements only; no physical Orbis ABI or terminal behaviour proof",
+  "layouts": {
+    "android": {
+      "bytes": 36,
+      "alignment": 4,
+      "cc_offset": 17,
+      "cc_count": 19,
+      "VINTR": 0,
+      "VEOF": 4,
+      "VMIN": 6,
+      "VTIME": 5,
+      "IXON": 1024,
+      "ONLCR": 4,
+      "ICANON": 2,
+      "CS8": 48,
+      "B9600": 13
+    },
+    "sdk": {
+      "bytes": 60,
+      "alignment": 4,
+      "cc_offset": 17,
+      "cc_count": 32,
+      "VINTR": 0,
+      "VEOF": 4,
+      "VMIN": 6,
+      "VTIME": 5,
+      "IXON": 1024,
+      "ONLCR": 4,
+      "ICANON": 2,
+      "CS8": 48,
+      "B9600": 13
+    },
+    "host": {
+      "bytes": 60,
+      "alignment": 4,
+      "cc_offset": 17,
+      "cc_count": 32,
+      "VINTR": 0,
+      "VEOF": 4,
+      "VMIN": 6,
+      "VTIME": 5,
+      "IXON": 1024,
+      "ONLCR": 4,
+      "ICANON": 2,
+      "CS8": 48,
+      "B9600": 9600
+    },
+    "freebsd_reference": {
+      "bytes": 44,
+      "alignment": 4,
+      "cc_offset": 16,
+      "cc_count": 20,
+      "VINTR": 8,
+      "VEOF": 0,
+      "VMIN": 16,
+      "VTIME": 17,
+      "IXON": 512,
+      "ONLCR": 2,
+      "ICANON": 256,
+      "CS8": 768,
+      "B9600": 9600
+    }
+  },
+  "sdk_libc_sha256": "dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7",
+  "bsd_header_sha256": "506f8d4b8e593c2eb48a87b15034f6434c6b8e295e2f00e94e9709e1e918fc48"
+}

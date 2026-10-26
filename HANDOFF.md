@@ -13,6 +13,19 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Terminal boundary audit (next increment)
+
+Signal commit 215c8ac is pushed. The client still stops at tcgetattr. The new
+ports/orbis/runtime/TERMINALS.md and terminal-abi-audit.json record measured
+Android36/SDK60/host60/BSD-reference44-byte layouts. The SDK's actual wrapper
+sends Linux ioctl commands; a direct passthrough is not a usable Orbis adapter.
+Host glibc2.44 also has numeric public baud constants, unlike Android's encoded
+values. The repeatable audit extracts target compiler constants without executing
+code and pins the optional public BSD header by hash. This changes the next step
+to explicit record/flag/character/speed translation plus real PTY behaviour tests.
+No terminal functions are exported yet. Existing signal/runtime test evidence is
+unchanged; no new emulator run or physical test is claimed for this audit.
+
 ## Android signal actions (verified increment)
 
 The client now resolves sigaction and signal and actually stops at tcgetattr,
