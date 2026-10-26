@@ -89,3 +89,22 @@ extern "C" void cordial_guest_##name(type x,type* sine,type* cosine) { \
 #undef MATH_UNARY
 #undef MATH_TWOARG
 #undef MATH_PAIR
+
+// Bionic interprets a hexadecimal prefix (optional 0x) and retains the low
+// 64 bits, including sign. Musl nan ignores the payload, so do not forward it.
+extern "C" double cordial_guest_nan(const char* tag) {
+    unsigned long long bits = 0;
+    if (tag[0] == '0' && (tag[1] == 'x' || tag[1] == 'X')) tag += 2;
+    for (; *tag; ++tag) {
+        unsigned digit;
+        if (*tag >= '0' && *tag <= '9') digit = *tag - '0';
+        else if (*tag >= 'a' && *tag <= 'f') digit = *tag - 'a' + 10;
+        else if (*tag >= 'A' && *tag <= 'F') digit = *tag - 'A' + 10;
+        else break;
+        bits = (bits << 4) | digit;
+    }
+    bits |= 0x7ff8000000000000ULL;
+    double result;
+    __builtin_memcpy(&result, &bits, sizeof(result));
+    return result;
+}

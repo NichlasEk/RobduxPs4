@@ -5,7 +5,39 @@ _Static_assert(sizeof(float) == 4 && sizeof(double) == 8, "Android floating ABI"
 _Static_assert(sizeof(long double) == 16 && __LDBL_MANT_DIG__ == 113,
                "Android long double cannot use the native Orbis ABI");
 
+static int nan_tests(void) {
+    static const struct { const char* tag; uint64_t bits; } cases[] = {
+        {"",0x7ff8000000000000ULL}, {"1",0x7ff8000000000001ULL},
+        {"123",0x7ff8000000000123ULL}, {"0XAbCd",0x7ff800000000abcdULL},
+        {"bad!123",0x7ff8000000000badULL}, {" 1",0x7ff8000000000000ULL},
+        {"-1",0x7ff8000000000000ULL}, {"0x",0x7ff8000000000000ULL},
+        {"8000000000000001",0xfff8000000000001ULL},
+        {"123456789abcdef012",0x7ffe789abcdef012ULL},
+        {"ffffffffffffffff",0xffffffffffffffffULL}
+    };
+    // Volatile pointer prevents compiler builtin parsing from hiding the import.
+    double (*volatile construct)(const char*) = nan;
+    unsigned saved, before, after;
+    __asm__ volatile("stmxcsr %0" : "=m"(saved));
+    for (unsigned mode=0; mode<4; ++mode) {
+        before=(saved & ~0x6000u) | (mode<<13) | 0x21u;
+        __asm__ volatile("ldmxcsr %0" : : "m"(before));
+        for (unsigned i=0; i<sizeof(cases)/sizeof(cases[0]); ++i) {
+            union { double d; uint64_t u; } value={construct(cases[i].tag)};
+            __asm__ volatile("stmxcsr %0" : "=m"(after));
+            if (value.u != cases[i].bits || after != before) {
+                __asm__ volatile("ldmxcsr %0" : : "m"(saved));
+                return 280+i;
+            }
+        }
+    }
+    __asm__ volatile("ldmxcsr %0" : : "m"(saved));
+    return 0;
+}
+
 int cordial_math_test(void) {
+    int result = nan_tests();
+    if (result) return result;
     if (ceilf(1.25f) != 2 || ceilf(-1.25f) != -1 ||
         floorf(1.25f) != 1 || floorf(-1.25f) != -2) return 1;
     if (round(2.5) != 3 || round(-2.5) != -3 || round(2.49) != 2) return 2;
@@ -225,6 +257,8 @@ int cordial_errno_worker(int id) {
     if (domain_result) return domain_result;
     domain_result = domains_float();
     if (domain_result) return 100 + domain_result;
+    domain_result = nan_tests();
+    if (domain_result) return domain_result;
     domain_result = scaling_tests();
     if (domain_result) return domain_result;
     domain_result = gradual_policy_tests();

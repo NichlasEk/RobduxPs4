@@ -193,6 +193,7 @@ static int (*resolve(void* guest, const char* name))() {
     std::memcpy(&function, &symbol, sizeof(function));
     return function;
 }
+static double bad_nan(const char*) { return __builtin_nan(""); }
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "--symbols") == 0) {
         for (const auto& entry : cordial::libc_symbols())
@@ -215,7 +216,9 @@ int main(int argc, char** argv) {
     thread_symbols.emplace("cordial_probe_native_errno", reinterpret_cast<void*>(&probe_native_errno));
     thread_symbols.emplace("cordial_probe_errno_sync", reinterpret_cast<void*>(&probe_errno_sync));
     linker::load_library("libcordial_mutex.so", thread_symbols);
-    linker::load_library("libm.so", cordial::math_symbols());
+    auto math_symbols = cordial::math_symbols();
+    if (std::getenv("CORDIAL_NAN_IGNORE_PAYLOAD")) math_symbols["nan"] = reinterpret_cast<void*>(&bad_nan);
+    linker::load_library("libm.so", math_symbols);
     const bool fault_mode = argc == 4 && std::strcmp(argv[1], "--fortify-fault") == 0;
     const char* path = fault_mode ? argv[3] : argc > 1 ? argv[1] : "/app0/libcordial_mutex_guest.so";
     void* guest = linker::dlopen(path, 2);

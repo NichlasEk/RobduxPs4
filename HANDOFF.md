@@ -13,7 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## pthread_getschedparam (current increment)
+## nan payload constructor (current increment)
+
+The math provider now constructs Android-compatible binary64 quiet NaNs,
+including hexadecimal payload truncation and sign, without native musl's
+payload loss. Eleven exact patterns run through the NDK loader under four
+rounding modes with unchanged MXCSR and guest/native errno sentinels.
+
+64 host tests and 20 mutex repetitions pass. Ignoring payloads fails worker
+result 281. Native emulator verification: mutex twice and client twice; see
+verification.json native_nan and build/nan-*. SDK and emulator unchanged.
+No console deployment or physical PS4 result.
+
+The official client advances to missing strcasecmp before constructors and
+JNI_OnLoad. Next: audit case-insensitive string comparison, implement its real
+Android contract and rerun the client. Roblox startup/gameplay remain unverified.
+
+## pthread_getschedparam (previous increment)
 
 The provider now reads native thread attributes before mapping Linux output.
 Host OTHER/FIFO/RR/BATCH/IDLE are returned directly. Orbis OTHER maps to Android

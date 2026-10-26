@@ -42,3 +42,26 @@ The official client now reaches exp during relocation; no constructors ran.
 Cordial MCP cannot exercise these APIs before client startup. The existing
 NDK/native harness supplies this evidence; host, emulator and physical PS4
 remain separate gates.
+
+# Android nan payload constructor
+
+`nan` constructs binary64 directly using integer operations: optional 0x/0X,
+hexadecimal digits up to the first invalid character, low 64 bits on overflow,
+then OR with 0x7ff8000000000000. The retained sign bit is intentional. Empty or
+non-hexadecimal prefixes produce the canonical positive quiet NaN. Null tags
+are outside the C contract. No errno, floating operation, or native NaN parser
+is involved. `nanf` and binary128 `nanl` are not newly exported.
+
+This matches the audited Bionic implementation's payload rules:
+https://android.googlesource.com/platform/bionic/+/731631f300090436d7f5df80d50b6275c8c60a93/libm/upstream-freebsd/lib/msun/src/s_nan.c
+The SDK musl nan instead ignores its argument. The implementation here uses a
+forward unsigned accumulator; no upstream source was copied.
+
+The NDK fixture calls through a volatile function pointer and verifies eleven
+exact bit patterns under four MXCSR rounding modes, with sticky flags already
+set and the complete MXCSR unchanged. Four existing errno workers also run
+these checks, retaining their guest/native errno sentinels. The negative control
+substitutes a canonical NaN for every payload and fails worker result 281.
+These are binary/ABI and MXCSR checks, not physical Android/PS4 execution or a
+complete x87 floating-environment audit. Cordial MCP cannot inspect this API
+while the real client still fails relocation before startup.
