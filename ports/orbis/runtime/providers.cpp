@@ -57,6 +57,7 @@ Symbols libc_symbols() {
     const auto errors=error_string_symbols();symbols.insert(errors.begin(),errors.end());
     const auto random=random_symbols();symbols.insert(random.begin(),random.end());
     const auto control=process_control_symbols();symbols.insert(control.begin(),control.end());
+    const auto sockets=socket_symbols();symbols.insert(sockets.begin(),sockets.end());
     const auto resolver=resolver_symbols();symbols.insert(resolver.begin(),resolver.end());
     const auto wide=wide_memory_symbols();symbols.insert(wide.begin(),wide.end());
     const auto semaphores=semaphore_symbols();symbols.insert(semaphores.begin(),semaphores.end());

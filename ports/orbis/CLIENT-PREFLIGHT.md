@@ -117,7 +117,7 @@ remain unimplemented. Base-provider name inventory (without stdio/native graphic
 is now 136 matched / 440 missing. No client constructors have run.
 
 Current relocation checkpoint (2026-10-26): the native diagnostic refuses
-getsockname after IPv4 gethostbyname and per-thread __get_h_errno were added.
+ioctl after IPv4/IPv6 UDP socket addresses and integer socket options were added.
 Actual Orbis nice changes, futex and locale conversion remain unsupported.
 The client has not run constructors or JNI_OnLoad. See HANDOFF.md and
 verification.json for the current test reports; numerical inventories above

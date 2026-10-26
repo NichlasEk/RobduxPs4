@@ -81,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe"))
+    parser.add_argument("--probe", choices=("vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -145,6 +145,9 @@ def main():
     if args.probe == "error_strings_probe":
         cases = [("error_strings_probe", build / "linker/error_strings_probe/eboot.bin", "cordial-error-strings-probe.log",
                   "PASS Android strerror/POSIX/GNU bounds/unknown errors/four thread buffers; native errno isolated")]
+    if args.probe == "sockets_probe":
+        cases = [("sockets_probe", build / "linker/sockets_probe/eboot.bin", "cordial-sockets-probe.log",
+                  "PASS Android IPv4/IPv6 UDP/address bounds/socket flags/options/ICMP errors")]
     if args.probe == "resolver_probe":
         cases = [("resolver_probe", build / "linker/resolver_probe/eboot.bin", "cordial-resolver-probe.log",
                   "PASS Android resolver IPv4/numeric/DNS/NXDOMAIN/four thread results and h_errno")]
@@ -252,6 +255,8 @@ def main():
                 (stage / "fd-readonly").write_text("exact EBADF test\n")
         if name == "error_strings_probe":
             shutil.copy2(build / "linker/libcordial_error_strings_guest.so", stage)
+        if name == "sockets_probe":
+            shutil.copy2(build / "linker/libcordial_sockets_guest.so", stage)
         if name == "resolver_probe":
             shutil.copy2(build / "linker/libcordial_resolver_guest.so", stage)
         if name == "wide_memory_probe":

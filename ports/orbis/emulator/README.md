@@ -122,3 +122,10 @@ F_SETFL ignores the SDK creation-only O_CLOEXEC bit; it does
 not change FD_CLOEXEC. See ../runtime/RESOLVER.md for independent controls, BSD
 inference and remaining init/IPv6/SDK limitations. Prior binaries are retained
 as shadps4-before-dns-info, -before-socket-fcntl and -before-resolver-flags.
+
+Socket validation adds the libkernel getsockname/getpeername aliases, bounded
+IPv4/IPv6 address conversion, zero-datagram sender output, signed ssize_t raw
+send/sendto returns, BSD MSG_NOSIGNAL mapping and errno translation in SO_ERROR.
+See ../runtime/SOCKETS.md. These are real Linux socket operations. Existing TCP
+accept/message-vector paths and physical Orbis behavior are not certified here.
+Saved controls: shadps4-before-sockets and shadps4-before-so-error.

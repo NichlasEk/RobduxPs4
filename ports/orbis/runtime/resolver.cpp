@@ -12,6 +12,7 @@
 #endif
 extern "C" int* cordial_guest_errno();
 extern "C" int* cordial_guest_h_errno();
+extern "C" int cordial_native_network_ready();
 namespace {
 struct GuestHost {char* name;char** aliases;int family;int length;char** addresses;};
 static_assert(sizeof(GuestHost)==32&&offsetof(GuestHost,addresses)==24,"Android x86-64 hostent ABI");
@@ -40,9 +41,7 @@ void initialize_network(){
 GuestHost* lookup(const char* name){
     Error saved;int* error=cordial_guest_h_errno();
     if(!name){*error=3;*cordial_guest_errno()=22;return nullptr;}
-#ifdef CORDIAL_ORBIS
-    if(cordial_guest_once(&network_once,initialize_network)||network_error){*error=2;*cordial_guest_errno()=5;return nullptr;}
-#endif
+    if(!cordial_native_network_ready()){*error=2;*cordial_guest_errno()=5;return nullptr;}
     State* s=state();if(!s){*error=-1;*cordial_guest_errno()=12;return nullptr;}
     hostent* result=nullptr;int resolver_error=0,rc;
     do{
@@ -60,6 +59,14 @@ GuestHost* lookup(const char* name){
     s->guest={result->h_name,result->h_aliases,2,4,result->h_addr_list};
     return &s->guest;
 }
+}
+extern "C" int cordial_native_network_ready(){
+    Error saved;
+#ifdef CORDIAL_ORBIS
+    return cordial_guest_once(&network_once,initialize_network)==0&&!network_error;
+#else
+    return 1;
+#endif
 }
 namespace cordial {
 Symbols resolver_symbols(){return {{"gethostbyname",reinterpret_cast<void*>(&lookup)},

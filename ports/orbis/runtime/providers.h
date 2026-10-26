@@ -10,6 +10,7 @@ Symbols clock_symbols();
 Symbols scheduler_symbols();
 Symbols semaphore_symbols();
 Symbols resolver_symbols();
+Symbols socket_symbols();
 Symbols wide_memory_symbols();
 Symbols process_control_symbols();
 Symbols random_symbols();

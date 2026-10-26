@@ -13,7 +13,46 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## IPv4 resolver and native DNS (latest increment)
+## Socket addresses, UDP and integer options (latest increment)
+
+Nine socket exports now use real native descriptors with Android/Orbis address,
+family, flags, option and errno translation. IPv4/IPv6 binary UDP loopback,
+all short address-buffer lengths, peer names, zero datagrams, socket flags,
+integer options and real ICMP errors pass host/native emulator probes.
+Network setup is shared with the DNS provider. Both getsockname's full output
+length and getsockopt's copied output length are preserved. Unsupported families,
+message flags and option layouts fail explicitly; there are no success stubs.
+
+The emulator needed the libkernel name-query aliases, actual IPv6 address storage,
+zero-datagram sender addresses, ssize_t-width send/sendto errors and native errno
+conversion inside SO_ERROR. Independent negative controls catch full-buffer
+copying, unsigned-looking sendto errors and the wrong SO_ERROR errno domain.
+See ports/orbis/runtime/SOCKETS.md and verification.json for detailed scope.
+TCP_NODELAY setting/readback is checked on stream sockets, but TCP data exchange,
+listen/accept/shutdown and message vectors are not verified/implemented as guest
+adapters. Native MSG mappings follow the BSD contract; physical PS4 is untested.
+
+Verification: 47 host tests pass, with 20 socket repetitions. All 32 affected
+or new native emulator probes pass, plus identical-artifact socket and resolver
+repeats. Seven older reports are retained only for byte-identical guest
+artifacts. Cargo release and 1885 Rust tests pass (38 ignored). Final-artifact
+controls fail on both the pre-socket and pre-SO_ERROR emulator binaries; the
+full-copy host control also fails. See verification.json for exact hashes.
+
+The official client now refuses ioctl before constructors/JNI_OnLoad. Next audit
+Android ioctl requests and real Orbis descriptor operations; then continue with
+remaining socket/message/address-resolution imports. Do not infer gameplay from
+these standalone network fixtures.
+Initial ioctl audit: NDK declares a 32-bit request parameter; the SDK uses
+unsigned long and forwards one vararg to _ioctl unchanged (SDK object inspected
+after searching docs/traces). Android FIONREAD/FIONBIO are 0x541b/0x5421; the
+SDK lists them only with LINUX_ prefixes, so do not forward requests unchanged.
+Emulator kernel_ioctl currently returns ENOTTY for non-Device file types,
+including sockets. Verify native request numbers, pointed-int canaries and
+actual descriptor flag/queued-byte changes; unsupported requests must fail
+without fetching nonexistent varargs.
+
+## IPv4 resolver and native DNS (previous increment)
 
 gethostbyname now uses the real reentrant native resolver, with a growing
 per-thread result buffer, explicit Android hostent layout and a separate
