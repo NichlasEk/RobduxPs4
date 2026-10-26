@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-z50zaiii/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-wdaayurr/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-2ls123bl/results.json",
-    "expected_missing_symbol": "ldiv"
+    "previous_report": "build/orbis-loader/emulator-runs/run-z50zaiii/results.json",
+    "expected_missing_symbol": "pthread_setschedparam"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-z50zaiii/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-wdaayurr/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1344,7 +1344,7 @@
     "looper_backend_probe": "build/orbis-loader/emulator-runs/run-d_gknkhm/results.json",
     "looper_probe": "build/orbis-loader/emulator-runs/run-2928fnco/results.json",
     "window_probe": "build/orbis-loader/emulator-runs/run-faolbdi_/results.json",
-    "numbers_probe": "build/orbis-loader/emulator-runs/run-54dlq__w/results.json",
+    "numbers_probe": "build/orbis-loader/emulator-runs/run-u0kfrn65/results.json",
     "clocks_probe": "build/orbis-loader/emulator-runs/run-stl6wpn8/results.json",
     "error_strings_probe": "build/orbis-loader/emulator-runs/run-5uqa01_8/results.json",
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "pipe",
+  "current_increment": "ldiv",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10356,6 +10356,71 @@
       "No pipe2/inheritance/signal EPIPE/concurrent atomicity coverage",
       "No real resource exhaustion recovery test",
       "Client still before constructors/JNI_OnLoad"
+    ]
+  },
+  "ldiv": {
+    "reports": {
+      "numbers": "build/orbis-loader/emulator-runs/run-u0kfrn65/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-wdaayurr/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-6va17qvq/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-93ewrscu/results.json",
+      "marker_mismatch": "build/orbis-loader/emulator-runs/run-4iimkl6z/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/numbers_probe/eboot.bin": {
+        "sha256": "738e7ba6715161e5deaffdbe7d150168af48c2038733483a03c73978df23d8dd",
+        "bytes": 2392976
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "bde345f8a14cd0c2a2c0722339a4e62ce5601c0fd1fafe5ba21d3b10903f9bfa",
+        "bytes": 34827024
+      },
+      "build/orbis-loader/linker/libcordial_numbers_guest.so": {
+        "sha256": "01dd6b77ab26b8b08d83045ac954ae59278ee9a5429bb40334cbe78d34fdd030",
+        "bytes": 11360
+      },
+      "build/orbis-loader-host/linker/numbers_probe": {
+        "sha256": "c021df6d9605f48cc76e04f2c87647f5eb2f469414183f03da194b20633a0d9c",
+        "bytes": 1831384
+      },
+      "build/orbis-loader-host/linker/libcordial_numbers_guest.so": {
+        "sha256": "01dd6b77ab26b8b08d83045ac954ae59278ee9a5429bb40334cbe78d34fdd030",
+        "bytes": 11360
+      },
+      "ports/orbis/runtime/numbers.cpp": {
+        "sha256": "933ab301f3928319bf6e9277382fb892988405a17d08d4feeba951a8cd0ac28d",
+        "bytes": 4359
+      },
+      "ports/orbis/runtime/numbers_guest.c": {
+        "sha256": "da9f0e6dbf8fc26ea20d0d185ec1f1b5afcf3ffa9cb476b1bbac99b74fd1e4e8",
+        "bytes": 7178
+      },
+      "ports/orbis/runtime/numbers_probe.cpp": {
+        "sha256": "b0eeb50391fc63a8a665ce43c17a75e89c975ad98c5d3fc9d01b8bb0272946fb",
+        "bytes": 1580
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "b5e4cc7cb851841e4d655c3593cedaeb668e0b8179d1c77a328787767ea0d86f",
+        "bytes": 4224
+      }
+    },
+    "host_test": "build/ldiv-final-host-test.log",
+    "host_tests_passed": 1,
+    "negative_control": "Swapped quotient/remainder fails fixture 47; removed",
+    "client_missing_symbol": "pthread_setschedparam",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "NDK/SDK 16-byte ldiv return structure layout",
+      "15 independent expected quotient/remainder cases",
+      "All signs, LONG_MIN/MAX, >32-bit operands and divisor LONG_MIN",
+      "Guest/native errno and canaries",
+      "NDK ELF has actual undefined ldiv import"
+    ],
+    "limits": [
+      "Zero divisor and LONG_MIN/-1 outside defined C domain",
+      "Initial guest pass rejected by fixed runner marker; original marker restored",
+      "No physical PS4 or client startup/gameplay"
     ]
   }
 }

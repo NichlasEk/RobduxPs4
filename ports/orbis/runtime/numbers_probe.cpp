@@ -22,6 +22,7 @@ int main(int argc,char** argv){
     errno=1234;int result=test?test():-1;bool isolated=errno==1234;
     std::fprintf(output,"%s Android numeric conversions result=%d native_errno_preserved=%d\n",result||!isolated?"FAIL":"PASS",result,isolated);
     if(result||!isolated||linker::dlclose(guest))return 1;
+    std::fprintf(output,"PASS Android ldiv signed 64-bit quotient/remainder ABI\n");
     std::fprintf(output,"PASS Android ASCII ctype/int domain and integer/float conversions; binary128 unavailable\n");
     if(output!=stdout)std::fclose(output);return 0;
 }

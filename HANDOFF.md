@@ -13,7 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native pipe provider (current increment)
+## Android ldiv return ABI (current increment)
+
+ldiv now returns the 64-bit quotient/remainder structure expected by Android.
+Fifteen NDK cases cover signs, extreme values and values above 32 bits, with
+unchanged errno. The swapped-field control fails fixture 47 and was removed.
+The first guest run passed but the runner rejected a changed final log marker;
+the original marker is restored and final verification uses a separate ldiv line.
+
+See runtime/LDIV.md and the ledger. The actual client now stops at
+**pthread_setschedparam**, before constructors/JNI_OnLoad. Next extend the
+existing thread/scheduler adapters with correct Android policy/priority and
+pthread direct-error semantics. Physical PS4 and gameplay remain unverified.
+
+## Native pipe provider (previous increment)
 
 Android pipe now creates real native endpoints, publishes output on success
 and translates kernel errno separately from SDK errno. Host descriptor suites

@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <locale.h>
+#include <stddef.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 // NDK headers rename the locale variants to their ordinary symbols. Explicit
 // ABI declarations also exercise legacy clients that import the _l names.
@@ -29,7 +30,27 @@ static int characters(void){
     CHECK(imported_lower(INT_MIN)==INT_MIN&&imported_lower(INT_MAX)==INT_MAX&&errno==77);
     return 0;
 }
+static int division(void){
+    _Static_assert(sizeof(long)==8 && sizeof(ldiv_t)==16 && _Alignof(ldiv_t)==8 && offsetof(ldiv_t,quot)==0 && offsetof(ldiv_t,rem)==8,"Android ldiv ABI");
+    const struct {long n,d,q,r;} cases[]={
+        {17,5,3,2},{-17,5,-3,-2},{17,-5,-3,2},{-17,-5,3,-2},
+        {0,-7,0,0},{3,9,0,3},{-3,9,0,-3},{20,5,4,0},
+        {LONG_MAX,3,3074457345618258602L,1},
+        {LONG_MIN,3,-3074457345618258602L,-2},
+        {LONG_MIN,1,LONG_MIN,0},{LONG_MAX,-1,-LONG_MAX,0},
+        {LONG_MIN,LONG_MIN,1,0},{LONG_MAX,LONG_MIN,0,LONG_MAX},
+        {0x100000003L,2,0x80000001L,1}
+    };
+    for(unsigned i=0;i<sizeof(cases)/sizeof(cases[0]);++i){
+        struct {uint64_t before;ldiv_t value;uint64_t after;} out={123,{0,0},456};
+        errno=77;out.value=ldiv(cases[i].n,cases[i].d);
+        CHECK(out.value.quot==cases[i].q && out.value.rem==cases[i].r);
+        CHECK(errno==77 && out.before==123 && out.after==456);
+    }
+    return 0;
+}
 int cordial_numbers_test(void){
+    int division_result=division();if(division_result)return division_result;
     int character_result=characters();if(character_result)return character_result;
     char* end;const char* s;
     errno=77;CHECK(atoi(" \t-123tail")==-123&&atol("+2147483648!")==2147483648L&&atoll("-9223372036854775808")==LLONG_MIN&&errno==77);

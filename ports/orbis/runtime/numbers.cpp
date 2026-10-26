@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <limits>
+#include <cstddef>
 extern "C" int* cordial_guest_errno();
 namespace {
 static_assert(sizeof(int)==4&&sizeof(long)==8&&sizeof(long long)==8&&sizeof(double)==8&&sizeof(float)==4,"Android numeric scalar ABI");
@@ -16,6 +17,12 @@ template<class F> auto convert(const char* input,char** end,F call)->decltype(ca
     // Keep endptr pointing at the original input, including leading whitespace.
     if(errno&&!(errno==EINVAL&&stopped==input))*cordial_guest_errno()=cordial::guest_error(errno,false);
     return result;
+}
+ldiv_t bridge_ldiv(long numerator,long denominator){
+    static_assert(sizeof(ldiv_t)==16 && alignof(ldiv_t)==8 && offsetof(ldiv_t,quot)==0 && offsetof(ldiv_t,rem)==8,"Android x86-64 ldiv return ABI");
+    // C division truncates toward zero and gives the remainder the numerator's
+    // sign. Zero divisors and LONG_MIN/-1 are outside the C function's domain.
+    return {numerator/denominator,numerator%denominator};
 }
 int digit(unsigned char c){
     if(c>='0'&&c<='9')return c-'0';
@@ -68,6 +75,7 @@ double bridge_atof(const char* s){return bridge_strtod(s,nullptr);}
 namespace cordial {
 Symbols number_symbols(){return {
 #define NUMBER(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
+    NUMBER(ldiv)
     NUMBER(atoi) NUMBER(atol) NUMBER(atoll) NUMBER(atof)
     NUMBER(strtol) NUMBER(strtoll) NUMBER(strtoul) NUMBER(strtoull)
     NUMBER(strtol_l) NUMBER(strtoll_l) NUMBER(strtoul_l) NUMBER(strtoull_l)
