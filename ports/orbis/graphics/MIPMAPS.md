@@ -1,6 +1,46 @@
 # Mipmap integration
 
-## Full 2D size and between-level filters (current increment)
+## Shared generation and cube chains (current increment)
+
+`glGenerateMipmap` is now in the ordinary GLES provider and proc lookup. The
+Android guest uses that shared export, not a candidate-only registration.
+CPU reduction handles each cube face independently. Generated lower levels
+survive base-face replacement and are rebuilt only by explicit generation.
+The bounded cube limit is 256x256 per face, advertised and enforced.
+
+Native cube snapshots repack the six faces into a four-column, two-row atlas.
+Each face occupies the middle of a doubled cell with replicated borders at
+every level, so bilinear/trilinear taps cannot sample a neighbouring face.
+GLSL cube selection uses the matching padded atlas coordinates. The final
+logical 1x1 face remains a physical 2x2 cell. This does not implement seamless
+cross-face filtering or cube framebuffer attachments.
+
+All mip snapshots now use GNM display 1D thin (micro) tiling throughout. The
+previous macro-to-micro path passed selected 2D samples but failed the cube's
+spatially distinct lower-level faces. A solid red chain also sampled transparent
+black until the sampler was clamped to level zero. Read-only inspection found
+that shadPS4 computes smaller micro-tiled mip sizes but its macro detiler keeps
+macro addressing. The local descriptor is explicitly created as micro-tiled
+before memory requirements/allocation; GPA remains responsible for addresses.
+Neither emulator nor SDK/donor source was changed. Earlier 2D pixel results
+remain valid observations, but were insufficient to establish arbitrary spatial
+correctness of the macro-to-micro path. Physical PS4 behaviour is unverified.
+
+The NDK GPU fixture covers all six checkerboard faces, incomplete-cube rejection,
+base replacement versus retained tails, regeneration, 24 near-corner samples
+with linear mip filtering, ordinary base filtering, and 1x1/256x256 faces.
+The existing 2048 2D, GPU-base freshness and four minification-filter tests remain.
+Reports and exact artifact hashes are in verification.json `shared_mip_generation`.
+
+The official client now reports **glReleaseShaderCompiler**, before constructors
+or JNI_OnLoad. The first discovery run is build/mipmap-shared-client-discovery.log;
+it intentionally fails the old expected-symbol assertion. No client frame,
+gameplay, physical PS4 test or installable Roblox package is demonstrated.
+Generation still rejects compressed and NPOT bases, matching this bounded ES2
+path; explicit shader LOD bias remains unsupported by PSBC. Memory exhaustion and
+all within-level filtering cases are not exhaustively tested.
+
+## Full 2D size and between-level filters (previous increment)
 
 The candidate now accepts the advertised 2048x2048 2D limit with twelve levels.
 The immutable tiled allocation cap is 32 MiB; CPU/generated-level accounting and

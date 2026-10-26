@@ -205,6 +205,7 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_BLEND_DST_ALPHA) *values=current->blend.dst_alpha;
   else if(pname==GL_BLEND_EQUATION_RGB) *values=current->blend.equation_rgb;
   else if(pname==GL_BLEND_EQUATION_ALPHA) *values=current->blend.equation_alpha;
+  else if(pname==0x851c) *values=256; /* Largest power-of-two cube face in the bounded atlas. */
   else if(pname==GL_MAX_TEXTURE_SIZE) *values=PS4GL_TEXTURE_LIMIT;
   else if(pname==GL_MAX_VERTEX_ATTRIBS) *values=PS4GL_MAX_ATTRIBS;
   else if(pname==GL_MAX_TEXTURE_IMAGE_UNITS || pname==GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) *values=PS4GL_MAX_SAMPLERS;
@@ -708,6 +709,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glDepthMask); PROC(glGetBooleanv); PROC(glGetIntegerv); PROC(glGetString); PROC(glGetFloatv);
   PROC(glUseProgram); PROC(glDeleteProgram); PROC(glIsProgram);
   PROC(glGenFramebuffers); PROC(glBindFramebuffer); PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
+  PROC(glGenerateMipmap);
   PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
   PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
   PROC(glGenTextures); PROC(glBindTexture); PROC(glDeleteTextures); PROC(glIsTexture);
@@ -919,7 +921,7 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   PS4GLTexture *t=bound_texture(face>=0 ? GL_TEXTURE_CUBE_MAP : target); if(!t) return;
   if(level || border || width<0 || height<0 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT) { error(GL_INVALID_VALUE); return; }
   if(internal!=GL_RED && internal!=GL_RG && internal!=GL_RGB && internal!=GL_RGB8 && internal!=GL_RGBA && internal!=GL_RGBA8 && internal!=GL_ALPHA && internal!=GL_LUMINANCE && internal!=GL_LUMINANCE_ALPHA) { error(GL_INVALID_ENUM); return; }
-  if(face>=0 && (width<=0 || width!=height || height>PS4GL_TEXTURE_LIMIT/6 || (t->pixels && (t->width!=width || t->internal_format!=(GLenum)internal)))) {error(GL_INVALID_VALUE);return;}
+  if(face>=0 && (width<=0 || width!=height || height>256 || (t->pixels && (t->width!=width || t->internal_format!=(GLenum)internal)))) {error(GL_INVALID_VALUE);return;}
   unsigned bpp=texture_pixel_bytes(format,type); if(!bpp) return;
   GLboolean rgb=internal==GL_RGB || internal==GL_RGB8;
   GLsizei storage_height=face>=0 ? height*6 : height;

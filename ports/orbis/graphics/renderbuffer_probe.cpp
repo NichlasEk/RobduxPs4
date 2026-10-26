@@ -26,7 +26,7 @@ int main(){
  if(FILE* flag=std::fopen("/app0/mipmap-stale-capture","r")){std::fclose(flag);ps4glCurrentContext()->sync_texture=stale_capture;}
  linker::init();auto symbols=cordial::gl_symbols();
  // Exercise the same provider and proc lookup used by the real client.
- const char* required[]={"glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
+ const char* required[]={"glGenerateMipmap","glGenRenderbuffers","glBindRenderbuffer","glDeleteRenderbuffers","glIsRenderbuffer","glRenderbufferStorage","glGetRenderbufferParameteriv","glFramebufferRenderbuffer","glGetFramebufferAttachmentParameteriv"};
  for(auto name:required)if(!symbols.count(name) || !symbols.at(name) || !ps4glGetProcAddress(name)){
    std::fprintf(out,"FAIL shared renderbuffer export %s\n",name);return 1;
  }
@@ -34,8 +34,6 @@ int main(){
  if(FILE* flag=std::fopen("/app0/renderbuffer-skip-clear","r")){std::fclose(flag);symbols["glClear"]=reinterpret_cast<void*>(&skip_second_clear);}
  if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-depth","r")){std::fclose(flag);symbols["glDepthFunc"]=reinterpret_cast<void*>(&always_depth);}
  if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-stencil","r")){std::fclose(flag);symbols["glStencilFunc"]=reinterpret_cast<void*>(&always_stencil);}
- // Generation stays candidate-only until GPU base capture and wider formats pass.
- symbols["glGenerateMipmap"]=reinterpret_cast<void*>(&glGenerateMipmap);
  if(FILE* flag=std::fopen("/app0/mipmap-skip-generation","r")){std::fclose(flag);symbols["glGenerateMipmap"]=reinterpret_cast<void*>(&skip_mipmap);}
  linker::load_library("libc.so",cordial::libc_symbols());
  linker::load_library("libGLESv2.so",symbols);
@@ -70,6 +68,13 @@ int main(){
   auto err=static_cast<unsigned*>(linker::dlsym(guest,"cordial_mip_error"));
   if(pixel&&err)std::fprintf(out,"PIXEL %u,%u,%u,%u error=%x\n",pixel[0],pixel[1],pixel[2],pixel[3],*err);
   return 1;
+ }
+ auto cube=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_mipmap_cube_test"));
+ result=cube?cube():-1;std::fprintf(out,"%s NDK cube mip result=%d\n",result?"FAIL":"PASS",result);
+ if(result){
+  auto pixel=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_cube_observed"));auto err=static_cast<unsigned*>(linker::dlsym(guest,"cordial_cube_error"));
+  auto face=static_cast<unsigned*>(linker::dlsym(guest,"cordial_cube_face"));if(face)std::fprintf(out,"CUBE FACE %u\n",*face);
+  if(pixel&&err)std::fprintf(out,"CUBE PIXEL %u,%u,%u,%u error=%x\n",pixel[0],pixel[1],pixel[2],pixel[3],*err);return 1;
  }
  if(cordial_mipmap_upload_test(out))return 1;
  auto ctx=ps4glCurrentContext();if(ctx->renderbuffer_bytes){std::fprintf(out,"FAIL renderbuffer storage leak\n");return 1;}

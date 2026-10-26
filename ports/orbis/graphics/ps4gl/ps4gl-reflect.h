@@ -146,7 +146,7 @@ static inline int gl_reflect_samplers(const uint32_t *s, size_t bytes, unsigned 
       name=candidate;
     }
     if(!name || p->uniform_count==PS4GL_MAX_UNIFORMS) return 0;
-    if(!strncmp(name,"ps4gl_cube_",11)) {name+=11;if(!*name)return 0;}
+    if(!strncmp(name,"ps4gl_cube_",11)) {name+=11;if(!*name)return 0;p->cube_sampler_mask|=1u<<(binding-2);}
     if(!strncmp(name,"ps4gl_1d_",9)) {
       name+=9;if(!*name) return 0;p->one_dimensional_sampler_mask|=1u<<(binding-2);
     }

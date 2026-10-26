@@ -27,10 +27,12 @@ static void texture_snapshot_key(PS4GLTextureSnapshot *t, const PS4GLTexture *so
   t->min_filter=source->min_filter; t->mag_filter=source->mag_filter;
   t->wrap_s=source->wrap_s; t->wrap_t=source->wrap_t;
 }
+#include "ps4gl-cube-vulkan.h"
 static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GLTextureSnapshot *t) {
   const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
   if(cached) { *t=*cached; t->borrowed_snapshot=1; ++ctx->texture_snapshot_reuses; return 1; }
   VkDevice device=ctx->program_device;
+  if(source->target==GL_TEXTURE_CUBE_MAP)return cube_texture_snapshot(ctx,source,t);
   if(source->min_filter>=GL_NEAREST_MIPMAP_NEAREST && source->min_filter<=GL_LINEAR_MIPMAP_LINEAR){
     const unsigned char* levels[PS4GL_MIP_LEVELS]={source->pixels};size_t offset=0;
     unsigned w=source->width,h=source->height;

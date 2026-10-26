@@ -53,6 +53,13 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
     .mipLevels=levels,.arrayLayers=1,.samples=VK_SAMPLE_COUNT_1_BIT,.tiling=VK_IMAGE_TILING_OPTIMAL,
     .usage=VK_IMAGE_USAGE_SAMPLED_BIT,.initialLayout=VK_IMAGE_LAYOUT_PREINITIALIZED};
   if(vkCreateImage(device,&ci,NULL,&t->image)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
+  /* Use micro tiling for the whole chain. Apart from avoiding a tile-mode
+   * transition, this keeps rectangular cube atlases spatially correct in the
+   * emulator: its macro detiler does not downgrade addressing for small mips. */
+  VkPs4Image* native=(VkPs4Image*)t->image;
+  GpaTextureInfo original=sceGnmTexBuildInfo(&native->gnm_texture);
+  if(sceGnmTexCreate2d(&native->gnm_texture,NULL,original.fmt,source->width,source->height,levels,
+      GNM_TM_DISPLAY_1D_THIN,original.mingpumode,NULL,NULL)!=GNM_ERROR_OK)return 0;
   VkMemoryRequirements req; vkGetImageMemoryRequirements(device,t->image,&req);
   if(!req.size || req.size>32u*1024u*1024u)return 0;
   VkPhysicalDeviceMemoryProperties properties; vkGetPhysicalDeviceMemoryProperties(ctx->physical,&properties);

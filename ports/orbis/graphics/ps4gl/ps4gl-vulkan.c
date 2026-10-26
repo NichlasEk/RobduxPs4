@@ -334,7 +334,7 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     if((p->cube_sampler_mask&(1u<<i)) && sources[i]->cube_faces!=63) {if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;}
     int duplicate=0;for(unsigned j=0;j<i;++j) if(sources[j]==sources[i]) duplicate=1;
     if((!sources[i]->render_target || (sources[i]->min_filter>=GL_NEAREST_MIPMAP_NEAREST && sources[i]->min_filter<=GL_LINEAR_MIPMAP_LINEAR)) && !find_texture_snapshot(ctx,sources[i]) && !duplicate)
-      texture_bytes+=(size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes;
+      texture_bytes+=sources[i]->target==GL_TEXTURE_CUBE_MAP ? ((size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes)/6*32 : (size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes;
   }
   static unsigned trace_draws;
   if(trace_draws++<120) {fprintf(stderr,"HPL draw p=%u depth=%u/%x blend=%u mask=%u tex",ctx->program,ctx->raster.depth_enabled,ctx->raster.depth_func,ctx->blend.enabled,ctx->raster.color_mask);for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) fprintf(stderr," %u:u%d:t%u:%dx%d",i,p->sampler_units[i],sources[i]->name,sources[i]->width,sources[i]->height);fprintf(stderr,"\n");}

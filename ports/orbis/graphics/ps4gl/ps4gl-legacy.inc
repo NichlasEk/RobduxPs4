@@ -261,8 +261,8 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
         "if(a.x>=a.y && a.x>=a.z){m=a.x;if(d.x>=0.0){face=0.0;uv=vec2(-d.z,-d.y);}else{face=1.0;uv=vec2(d.z,-d.y);}}"
         "else if(a.y>=a.z){m=a.y;if(d.y>=0.0){face=2.0;uv=vec2(d.x,d.z);}else{face=3.0;uv=vec2(d.x,-d.z);}}"
         "else{m=a.z;if(d.z>=0.0){face=4.0;uv=vec2(d.x,-d.y);}else{face=5.0;uv=vec2(-d.x,-d.y);}}"
-        "if(m==0.0)return vec4(0.0);vec2 h=vec2(0.5)/%s.ps4gl_cube_size%d;uv=clamp(uv/m*0.5+0.5,h,vec2(1.0)-h);"
-        "return texture(ps4gl_cube_%s,vec2(uv.x,(uv.y+face)/6.0));}\n",slot,instance,slot,d->name);
+        "if(m==0.0)return vec4(0.0);vec2 sz=%s.ps4gl_cube_size%d;vec2 h=vec2(0.5)/sz;uv=clamp(uv/m*0.5+0.5,h,vec2(1.0)-h)*0.5+floor(sz*0.5)/(sz*2.0);"
+        "float row=floor(face*0.25);return texture(ps4gl_cube_%s,vec2((uv.x+face-row*4.0)*0.25,(uv.y+row)*0.5));}\n",slot,instance,slot,d->name);
     }
     for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].type,"sampler1D")) {
       const LegacyDecl *d=&source->decl[i];int slot=legacy_location(vs,fs,d,bindings,count);

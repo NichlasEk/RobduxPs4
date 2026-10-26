@@ -67,5 +67,5 @@ int cordial_mipmap_upload_test(FILE* out){
  }
  glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&vbo);glDeleteProgram(program);glDeleteShader(vs);glDeleteShader(fs);
  glDeleteFramebuffers(1,&fb);glDeleteTextures(2,tex);CHECK(!glGetError());
- fprintf(out,"PASS native five-level tiled mip sampling; generation not exported\n");return 0;
+ fprintf(out,"PASS native five-level tiled mip sampling; shared generation\n");return 0;
 }

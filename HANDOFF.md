@@ -13,7 +13,27 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## 2048 mip chains and filter interpolation (current increment)
+## Shared mip generation and cube sampling (current increment)
+
+The ordinary provider/proc lookup now exports glGenerateMipmap (144 GLES entries).
+Six-face CPU generation, padded atlas sampling, retained lower levels, linear
+edge filtering and 1x1/256x256 cube limits pass native emulator GPU readback.
+The 2048 2D and GPU-authored-base tests remain. All mip snapshots now explicitly
+use micro tiling throughout; cube diagnostics exposed the emulator's inconsistent
+macro-to-micro path despite earlier selected 2D samples passing. No emulator,
+SDK or donor changes. See graphics/MIPMAPS.md and verification.json.
+
+The actual private Android client now refuses relocation at
+**glReleaseShaderCompiler**. Discovery log: build/mipmap-shared-client-discovery.log.
+Next implement its resource-release hint against the compiler lifecycle, verify
+compiled programs survive and subsequent compilation still works, then rerun the
+actual client to discover the next missing prerequisite. Compiler temporary
+shader/program objects are already deleted after each compile/link; process-wide
+initialisation remains until ps4glGLSLFinalize. Do not blindly finalise it while
+GL contexts still depend on it. No constructors/JNI_OnLoad, frame, gameplay or
+physical-console proof. Older sections below describe earlier increments.
+
+## 2048 mip chains and filter interpolation (previous increment)
 
 The candidate now generates/samples full twelve-level 2048x2048 2D chains.
 The max-size test found that OpenGNM's initial coordinate context retained a
