@@ -13,7 +13,48 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Socket addresses, UDP and integer options (latest increment)
+## Descriptor ioctl (latest increment)
+
+The new ioctl provider translates Android's 32-bit request word to native BSD
+FIONBIO/FIONREAD/FIOCLEX/FIONCLEX and uses actual native ioctl operations.
+Unknown requests return ENOTTY without reading varargs; no-argument requests
+also avoid guest va_arg. Four-byte local copies preserve unaligned canaries,
+failure output and native errno. UDP FIONREAD explicitly returns ENOTSUP on
+both backends: BSD counts the receive queue, Linux counts the next datagram.
+A MSG_PEEK workaround can consume a pending SO_ERROR and is not acceptable.
+Native PEEKLEN is only a research lead. See ports/orbis/runtime/IOCTL.md.
+
+The NDK fixture verifies nonblocking flags/EAGAIN, close-on-exec readback,
+5/3/0 pipe bytes, 12/9/0 TCP bytes and content, bounds/errors and UDP refusal.
+The TCP listener/accept are native fixture setup, not guest APIs. Host no-op
+FIONBIO and constant-zero FIONREAD controls fail. The same native artifact
+fails on shadps4-before-ioctl (pipe ENOTTY) and passes on the corrected emulator.
+The emulator routes four native requests to real Linux ioctl and distinguishes
+getsockopt on an existing non-socket (ENOTSOCK) from an invalid FD (EBADF).
+Original SDK archives and the sibling emulator remain unchanged.
+
+The official client now refuses poll, still before constructors/JNI_OnLoad.
+The diagnostic initially failed its old expected-ioctl assertion; its expected
+stoppage now matches the actual poll import. This is not a client startup.
+Final verification: all 33 affected/new native reports pass, plus identical-
+artifact ioctl/socket repeats. Seven older reports are retained only for
+byte-identical guest artifacts (40 total probes). All 48 host tests and 20 ioctl
+repetitions pass; Cargo release and 1885 Rust tests pass (38 ignored).
+verification.json records reconciled hashes and negative controls. No emulator
+processes remain. Physical PS4 and client startup are not verified.
+
+Next poll audit: NDK nfds_t is unsigned int (32 bits), whereas installed SDK
+poll.h declares unsigned long (64 bits); FreeBSD 9 uses unsigned int. Both
+pollfd layouts are int/short/short (8 bytes). SDK poll.lo is empty and poll is
+a libkernel export, so there is no libc word/bit conversion. Basic six flags
+match; Android POLLWRNORM=0x100 vs BSD POLLOUT=4, POLLWRBAND=0x200 vs BSD0x100,
+and Android POLLRDHUP=0x2000 conflicts with BSD POLLINIGNEOF. Do not forward
+extended bits unchanged. Emulator posix_poll currently accepts only six basic
+bits, already tested by looper_backend_probe; add an NDK boundary fixture with
+actual socket/pipe readiness, timeout, HUP/NVAL, negative FDs and error isolation.
+Primary BSD reference: https://github.com/freebsd/freebsd-src/blob/releng/9.0/sys/sys/poll.h
+
+## Socket addresses, UDP and integer options (previous increment)
 
 Nine socket exports now use real native descriptors with Android/Orbis address,
 family, flags, option and errno translation. IPv4/IPv6 binary UDP loopback,

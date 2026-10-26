@@ -76,7 +76,9 @@ the corrected one reports 111 for both families. Reports retain binary hashes.
 The BSD flag contract is based on the [FreeBSD 9 socket definitions](https://github.com/freebsd/freebsd-src/blob/releng/9.0/sys/sys/socket.h)
 and local SDK headers/objects; physical Orbis semantics remain unmeasured.
 The emulator's network initialization remains a dummy. Existing accept and
-sendmsg/recvmsg paths are not certified by these changes. TCP data exchange,
-listen/accept/accept4, shutdown, message vectors, address resolution beyond
-gethostbyname, ioctl and physical PS4 execution remain unfinished. Successful
+sendmsg/recvmsg paths are not certified by these changes. The later
+[ioctl fixture](IOCTL.md) additionally checks TCP data exchange over a native
+listener/accepted pair. Guest listen/accept/accept4, shutdown, message vectors,
+address resolution beyond gethostbyname, UDP FIONREAD and physical PS4 execution
+remain unfinished. Successful
 socket probes do not establish Roblox startup, login, gameplay or PSN behavior.

@@ -11,6 +11,7 @@ inline int guest_error(int value, bool kernel = true) {
     }
 #endif
     switch (value) {
+        case ENOTTY: return 25;
         case ENOENT: return 2;
         case EIO: return 5;
         case EBADF: return 9;

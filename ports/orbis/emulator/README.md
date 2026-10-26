@@ -129,3 +129,12 @@ send/sendto returns, BSD MSG_NOSIGNAL mapping and errno translation in SO_ERROR.
 See ../runtime/SOCKETS.md. These are real Linux socket operations. Existing TCP
 accept/message-vector paths and physical Orbis behavior are not certified here.
 Saved controls: shadps4-before-sockets and shadps4-before-so-error.
+
+## Descriptor ioctl
+
+The cumulative patch translates four native ioctl words to actual Linux
+FIONREAD/FIONBIO/FIOCLEX/FIONCLEX on host-backed descriptors. Datagram FIONREAD
+is explicitly unsupported because Linux and BSD count differently. Non-socket
+getsockopt returns ENOTSOCK rather than EBADF. Other device requests retain the
+existing dispatch; Windows remains unsupported. See [IOCTL.md](../runtime/IOCTL.md).
+The pre-change executable is retained as shadps4-before-ioctl.
