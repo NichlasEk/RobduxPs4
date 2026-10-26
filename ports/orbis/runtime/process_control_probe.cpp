@@ -12,6 +12,18 @@
 #include <orbis/libkernel.h>
 #endif
 #ifndef CORDIAL_ORBIS
+#include <sys/sysinfo.h>
+static int inject_sysinfo;
+extern "C" int __real_sysinfo(struct sysinfo*);
+extern "C" int __wrap_sysinfo(struct sysinfo* out){
+    if(!inject_sysinfo)return __real_sysinfo(out);
+    if(inject_sysinfo==2){errno=EIO;return -1;}
+    *out={};out->uptime=0x100000001L;
+    for(unsigned i=0;i<3;++i)out->loads[i]=0x200000001UL+i;
+    out->totalram=0x300000001UL;out->freeram=0x300000000UL;
+    out->sharedram=17;out->bufferram=19;out->totalswap=0x400000001UL;out->freeswap=0x400000000UL;
+    out->procs=60000;out->totalhigh=23;out->freehigh=11;out->mem_unit=4096;return 0;
+}
 static int inject_priority=0;
 extern "C" int __real_getpriority(int,unsigned);
 extern "C" int __wrap_getpriority(int which,unsigned who){
@@ -51,6 +63,16 @@ int main(int argc,char** argv){
     linker::load_library("libc.so",symbols);
     void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_process_control_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL process control load %s\n",linker::dlerror());return 1;}
+    auto info=reinterpret_cast<int(*)(int)>(linker::dlsym(guest,"cordial_sysinfo_test"));
+    if(!info)return 1;
+    errno=1234;int info_result=info(orbis);
+    if(info_result||errno!=1234){std::fprintf(output,"FAIL sysinfo fixture=%d\n",info_result);return 1;}
+#ifndef CORDIAL_ORBIS
+    for(int mode=1;mode<=2;++mode){inject_sysinfo=mode;errno=1234;info_result=info(mode+1);
+        if(info_result||errno!=1234){std::fprintf(output,"FAIL sysinfo injected fixture=%d\n",info_result);return 1;}}
+    inject_sysinfo=0;
+#endif
+    std::fprintf(output,"PASS sysinfo ABI/canaries/atomic output/errno; native unavailable=%d\n",orbis);
     auto test=reinterpret_cast<int(*)(int)>(linker::dlsym(guest,"cordial_process_control_test"));
     errno=1234;int result=test?test(orbis):-1;bool isolated=errno==1234;
     std::fprintf(output,"%s Android process control result=%d native_errno_preserved=%d orbis=%d\n",result||!isolated?"FAIL":"PASS",result,isolated,orbis);

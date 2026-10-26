@@ -11,6 +11,8 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <sys/ptrace.h>
+#include <sys/sysinfo.h>
+#include <stddef.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 extern int cordial_probe_native_tid(void) __attribute__((weak));
 extern int cordial_probe_native_nice(void) __attribute__((weak));
@@ -120,4 +122,32 @@ int cordial_ptrace_test(int child,long* address,int mode){
         CHECK(values[0]==123 && values[1]==456);return 0;
     }
     return -1;
+}
+
+int cordial_sysinfo_test(int mode){
+    _Static_assert(sizeof(struct sysinfo)==112 && offsetof(struct sysinfo,procs)==80 && offsetof(struct sysinfo,mem_unit)==104,"Android sysinfo layout");
+    struct {uint64_t before;struct sysinfo value;uint64_t after;} out;
+    memset(&out,0xa5,sizeof(out));errno=77;
+    int result=sysinfo(&out.value);
+    if(mode==1||mode==3){
+        CHECK(result==-1 && errno==(mode==1?ENOSYS:EIO));
+        for(size_t i=0;i<sizeof(out);++i)CHECK(((unsigned char*)&out)[i]==0xa5);
+    }else{
+        CHECK(result==0&&errno==77);
+        CHECK(out.before==0xa5a5a5a5a5a5a5a5ULL && out.after==out.before);
+        CHECK(out.value.uptime>=0&&out.value.totalram>0&&out.value.mem_unit>0);
+        CHECK(out.value.freeram<=out.value.totalram&&out.value.freeswap<=out.value.totalswap);
+        unsigned char* raw=(unsigned char*)&out.value;
+        for(size_t i=82;i<88;++i)CHECK(raw[i]==0);
+        for(size_t i=108;i<112;++i)CHECK(raw[i]==0);
+        if(mode==2){
+            CHECK(out.value.uptime==0x100000001L);
+            for(unsigned i=0;i<3;++i)CHECK(out.value.loads[i]==0x200000001UL+i);
+            CHECK(out.value.totalram==0x300000001UL&&out.value.freeram==0x300000000UL);
+            CHECK(out.value.sharedram==17&&out.value.bufferram==19);
+            CHECK(out.value.totalswap==0x400000001UL&&out.value.freeswap==0x400000000UL);
+            CHECK(out.value.procs==60000&&out.value.totalhigh==23&&out.value.freehigh==11&&out.value.mem_unit==4096);
+        }
+    }
+    errno=77;CHECK(sysinfo(0)==-1&&errno==EFAULT);return 0;
 }

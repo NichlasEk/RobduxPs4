@@ -398,6 +398,7 @@ int main(int argc, char** argv) {
     auto math = resolve(guest, "cordial_math_test");
     int math_result = math ? math() : -1;
     if (math_result) { std::fprintf(out, "FAIL math provider %d\n", math_result); return 1; }
+    std::fprintf(out,"PASS integer rounding four exports/ties/signs/64-bit limits/four rounding modes/invalid exceptions/errno\n");
     (void)linker::dlerror();
     void* libm = linker::dlopen("libm.so", 2);
     if (!libm || linker::dlsym(libm, "powl") || !linker::dlerror()) {

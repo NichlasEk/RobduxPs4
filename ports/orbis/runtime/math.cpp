@@ -133,3 +133,15 @@ extern "C" int cordial_guest_ilogb(double value) {
     while (bits >>= 1) ++result;
     return result;
 }
+
+static_assert(sizeof(long)==8 && sizeof(long long)==8,"Android integer rounding ABI");
+#define INTEGER_ROUND(name,input,output) \
+extern "C" output cordial_guest_##name(input value){ \
+    const int saved=errno;GradualUnderflow gradual; \
+    const output result=::name(value);errno=saved;return result; \
+}
+INTEGER_ROUND(lround,double,long)
+INTEGER_ROUND(lroundf,float,long)
+INTEGER_ROUND(llround,double,long long)
+INTEGER_ROUND(llroundf,float,long long)
+#undef INTEGER_ROUND

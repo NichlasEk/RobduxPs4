@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Complete client import registration inventory (current increment)
+## sysinfo boundary and four integer rounding exports (current increment)
+
+The four lround/llround float/double exports now have 64-bit return adapters,
+errno isolation and FP-control preservation. NDK tests cover halfway cases,
+signed boundaries, all rounding modes and invalid exceptions. A zero-result
+control is rejected at fixture 731. See runtime/INTEGER_ROUNDING.md.
+
+sysinfo now has an Android 112-byte ABI adapter with real Linux-host data and
+atomic output. Native Orbis explicitly returns ENOSYS without modifying output:
+**native system statistics remain unsupported**. The client's handling of that
+failure is unknown. A false-success control fails fixture 133. See SYSINFO.md.
+
+All 69 host tests pass. Final emulator probe reports and the updated import
+inventory are in verification.json: 40 strong imports remain unregistered
+(out of 568; 653 provider symbols). Actual loading now stops at
+**android_set_abort_message**, before constructors/JNI_OnLoad. Next implement
+abort-message diagnostics, then continue locale/wide-character dependencies.
+No client startup, gameplay or physical PS4 result is established.
+
+## Complete client import registration inventory (previous increment)
 
 The native client probe records its actual provider registrations, including the
 six loader-owned libdl entries verified by dlsym. The audit binds this inventory

@@ -10,6 +10,7 @@
 #include <sys/wait.h>
 #ifndef CORDIAL_ORBIS
 #include <sys/ptrace.h>
+#include <sys/sysinfo.h>
 #endif
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
@@ -18,6 +19,34 @@ extern "C" int* cordial_guest_errno();
 namespace {
 struct Error {int saved=errno;Error(){errno=0;}~Error(){errno=saved;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
+struct AndroidSysinfo {
+    int64_t uptime;uint64_t loads[3];
+    uint64_t totalram,freeram,sharedram,bufferram,totalswap,freeswap;
+    uint16_t procs,pad;uint32_t reserved;
+    uint64_t totalhigh,freehigh;uint32_t mem_unit,tail;
+};
+static_assert(sizeof(AndroidSysinfo)==112 && alignof(AndroidSysinfo)==8,"Android sysinfo ABI");
+int guest_sysinfo(AndroidSysinfo* output){
+    Error saved;
+    if(!output)return fail(14);
+#ifdef CORDIAL_ORBIS
+    // Orbis direct-memory/process statistics cannot stand in for Linux whole-
+    // system RAM, swap, load averages and task counts. No complete backend yet.
+    return fail(38);
+#else
+    struct sysinfo native{};
+    if(::sysinfo(&native))return fail(cordial::guest_error(errno?errno:EIO,false));
+    AndroidSysinfo result{};
+    result.uptime=native.uptime;
+    for(unsigned i=0;i<3;++i)result.loads[i]=native.loads[i];
+    result.totalram=native.totalram;result.freeram=native.freeram;
+    result.sharedram=native.sharedram;result.bufferram=native.bufferram;
+    result.totalswap=native.totalswap;result.freeswap=native.freeswap;
+    result.procs=native.procs;result.totalhigh=native.totalhigh;
+    result.freehigh=native.freehigh;result.mem_unit=native.mem_unit;
+    std::memcpy(output,&result,sizeof(result));return 0;
+#endif
+}
 long guest_ptrace(int request,...){
     Error saved;
 #ifdef CORDIAL_ORBIS
@@ -129,6 +158,7 @@ long guest_syscall(long number,...){
 }
 namespace cordial {
 Symbols process_control_symbols(){return {
+    {"sysinfo",reinterpret_cast<void*>(&guest_sysinfo)},
     {"ptrace",reinterpret_cast<void*>(&guest_ptrace)},
     {"waitpid",reinterpret_cast<void*>(&guest_waitpid)},
     {"prctl",reinterpret_cast<void*>(&guest_prctl)},

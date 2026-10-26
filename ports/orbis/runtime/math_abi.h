@@ -1,5 +1,9 @@
 #pragma once
 extern "C" {
+long cordial_guest_lround(double);
+long cordial_guest_lroundf(float);
+long long cordial_guest_llround(double);
+long long cordial_guest_llroundf(float);
 int cordial_guest_finitef(float);
 int cordial_guest_ilogb(double);
 double cordial_guest_nan(const char*);

@@ -1,5 +1,6 @@
 #include <math.h>
 #include <stdint.h>
+#include <errno.h>
 _Static_assert(math_errhandling == MATH_ERREXCEPT, "NDK math error reporting");
 _Static_assert(sizeof(float) == 4 && sizeof(double) == 8, "Android floating ABI");
 _Static_assert(sizeof(long double) == 16 && __LDBL_MANT_DIG__ == 113,
@@ -35,8 +36,48 @@ static int nan_tests(void) {
     return 0;
 }
 
+static int integer_rounding(void){
+    _Static_assert(sizeof(long)==8&&sizeof(long long)==8,"Android integer ABI");
+    long (*volatile long_d)(double)=lround;long (*volatile long_f)(float)=lroundf;
+    long long (*volatile wide_d)(double)=llround;long long (*volatile wide_f)(float)=llroundf;
+    struct {double value;int64_t expected;} cases[]={
+        {0.0,0},{-0.0,0},{0.49,0},{-0.49,0},{0.5,1},{-0.5,-1},
+        {1.5,2},{-1.5,-2},{2.5,3},{-2.5,-3},{2.49,2},{-2.49,-2},
+        {0x1p40,0x10000000000LL},{-0x1p40,-0x10000000000LL},
+        {-0x1p63,INT64_MIN}
+    };
+    unsigned saved;__asm__ volatile("stmxcsr %0":"=m"(saved));
+    int error=0;
+    for(unsigned mode=0;mode<4&&!error;++mode){
+        unsigned before=(saved&~0x603fu)|(mode<<13)|0x8040u;
+        __asm__ volatile("ldmxcsr %0"::"m"(before));
+        for(unsigned i=0;i<sizeof(cases)/sizeof(cases[0]);++i){
+            errno=77;double x=cases[i].value;int64_t expected=cases[i].expected;
+            if(long_d(x)!=expected||wide_d(x)!=expected||long_f((float)x)!=expected||wide_f((float)x)!=expected||errno!=77){error=700+i;break;}
+        }
+        if(long_d(0x1.fffffffffffffp62)!=INT64_MAX-1023||wide_d(0x1.fffffffffffffp62)!=INT64_MAX-1023)error=730;
+        if(long_f(0x1.fffffep62f)!=INT64_MAX-549755813887LL||wide_f(0x1.fffffep62f)!=INT64_MAX-549755813887LL)error=731;
+        unsigned after;__asm__ volatile("stmxcsr %0":"=m"(after));
+        if((after&~0x3fu)!=(before&~0x3fu))error=732;
+        double invalid[]={INFINITY,-INFINITY,NAN,0x1p63};
+        for(unsigned i=0;i<4&&!error;++i){
+            for(unsigned fn=0;fn<4;++fn){
+                __asm__ volatile("ldmxcsr %0"::"m"(before));errno=77;
+                if(fn==0)(void)long_d(invalid[i]);else if(fn==1)(void)wide_d(invalid[i]);
+                else if(fn==2)(void)long_f((float)invalid[i]);else (void)wide_f((float)invalid[i]);
+                __asm__ volatile("stmxcsr %0":"=m"(after));
+                // Out-of-range return values are unspecified; invalid is required.
+                if(!(after&1)||errno!=77||(after&~0x3fu)!=(before&~0x3fu)){error=740+i*4+fn;break;}
+            }
+        }
+    }
+    __asm__ volatile("ldmxcsr %0"::"m"(saved));return error;
+}
+
 int cordial_math_test(void) {
-    int result = nan_tests();
+    int result = integer_rounding();
+    if(result)return result;
+    result = nan_tests();
     if (result) return result;
     if (ceilf(1.25f) != 2 || ceilf(-1.25f) != -1 ||
         floorf(1.25f) != 1 || floorf(-1.25f) != -2) return 1;
