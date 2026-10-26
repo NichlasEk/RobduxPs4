@@ -13,6 +13,8 @@
 #endif
 #include "providers.h"
 #include "math_abi.h"
+#include "hostname.h"
+extern "C" int* cordial_guest_errno();
 #include <getopt.h>
 #include <xmmintrin.h>
 
@@ -193,6 +195,44 @@ static int (*resolve(void* guest, const char* name))() {
     std::memcpy(&function, &symbol, sizeof(function));
     return function;
 }
+static int hostname_mode=-1;
+static int (*production_hostname)(char*,size_t);
+static char maximum_hostname[256];
+static int hostname_reader(char* out,size_t* bytes){
+    errno=EACCES;
+    if(hostname_mode==1)return 13;
+    if(hostname_mode==2)return 0; // Deliberate success without output.
+    if(hostname_mode==3){*bytes=0;return 0;}
+    if(hostname_mode==4){*bytes=257;return 0;}
+    const char* name=hostname_mode==5?"":hostname_mode==6?maximum_hostname:"cordial-probe";
+    *bytes=std::strlen(name)+1;std::memcpy(out,name,*bytes);return 0;
+}
+static int probe_hostname(char* out,size_t bytes){
+    return hostname_mode<0?production_hostname(out,bytes):cordial::guest_hostname_from(out,bytes,hostname_reader);
+}
+static bool hostname_test(void* guest,FILE* out){
+    auto test=reinterpret_cast<int(*)(const char*,int)>(linker::dlsym(guest,"cordial_hostname_test"));
+    if(!test)return false;
+    char actual[256];std::memset(actual,0x55,sizeof(actual));
+    int saved=errno;errno=1234;*cordial_guest_errno()=77;
+    int status=production_hostname(actual,sizeof(actual));int error=*cordial_guest_errno();
+    bool valid=errno==1234;
+    if(status){for(char c:actual)if(c!=0x55)valid=false;}
+#ifndef CORDIAL_ORBIS
+    char reference[256];if(status || ::gethostname(reference,sizeof(reference)) || std::strcmp(reference,actual))valid=false;
+#endif
+    std::fprintf(out,"INFO hostname native backend status=%d guest_errno=%d bytes=%zu; name withheld\n",status,error,status?0:std::strlen(actual));
+    if(!valid){errno=saved;return false;}
+    std::memset(maximum_hostname,'h',255);maximum_hostname[255]=0;
+    for(hostname_mode=0;hostname_mode<7;++hostname_mode){
+        errno=1234;
+        const char* expected=hostname_mode==5?"":hostname_mode==6?maximum_hostname:"cordial-probe";
+        int result=test(expected,hostname_mode==1?13:hostname_mode>=2&&hostname_mode<=4?5:0);
+        if(result || errno!=1234){std::fprintf(out,"FAIL hostname fixture mode=%d result=%d\n",hostname_mode,result);hostname_mode=-1;errno=saved;return false;}
+    }
+    hostname_mode=-1;errno=saved;
+    std::fprintf(out,"PASS Android hostname bounds/NUL/canaries/errno/backend failure validation; controlled reader\n");return true;
+}
 static double bad_nan(const char*) { return __builtin_nan(""); }
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "--symbols") == 0) {
@@ -214,6 +254,8 @@ int main(int argc, char** argv) {
         libc_symbols["strcasecmp"] = reinterpret_cast<void*>(&std::strcmp);
         libc_symbols["strncasecmp"] = reinterpret_cast<void*>(&std::strncmp);
     }
+    production_hostname=reinterpret_cast<int(*)(char*,size_t)>(libc_symbols.at("gethostname"));
+    libc_symbols["gethostname"]=reinterpret_cast<void*>(&probe_hostname);
     linker::load_library("libc.so", libc_symbols);
     cordial::Symbols thread_symbols;
     thread_symbols.emplace("cordial_probe_clock", reinterpret_cast<void*>(&probe_clock));
@@ -271,6 +313,7 @@ int main(int argc, char** argv) {
     tzset();
     if(calendar_result){std::fprintf(out,"FAIL Android calendar %d\n",calendar_result);return 1;}
     std::fprintf(out,"PASS Android calendar UTC/DST/epoch/leap/2038/format/overflow/data ABI\n");
+    if(!hostname_test(guest,out))return 1;
     auto locale=resolve(guest,"cordial_locale_test");
     int locale_result=locale?locale():-1;
     if(locale_result){std::fprintf(out,"FAIL Android localeconv %d\n",locale_result);return 1;}

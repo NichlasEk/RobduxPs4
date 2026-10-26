@@ -97,6 +97,7 @@ Symbols libc_symbols() {
     symbols.emplace("sysconf",reinterpret_cast<void*>(&guest_sysconf));
     symbols.emplace("free",reinterpret_cast<void*>(&guest_free));
     symbols.emplace("getenv",reinterpret_cast<void*>(&guest_getenv));
+    const auto hostname=hostname_symbols();symbols.insert(hostname.begin(),hostname.end());
     const auto locale=locale_symbols();symbols.insert(locale.begin(),locale.end());
     const auto calendar=calendar_symbols();
     symbols.insert(calendar.begin(),calendar.end());

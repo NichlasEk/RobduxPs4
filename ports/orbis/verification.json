@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-hh4vrndy/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-52l0euf1/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-lacth0ud/results.json",
-    "expected_missing_symbol": "gethostname"
+    "previous_report": "build/orbis-loader/emulator-runs/run-hh4vrndy/results.json",
+    "expected_missing_symbol": "pthread_attr_setschedparam"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-hh4vrndy/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-52l0euf1/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1321,7 +1321,7 @@
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
     "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
     "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-7egffhuo/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-1_ilejzy/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "localeconv",
+  "current_increment": "hostname",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -9260,6 +9260,94 @@
       "Does not add setlocale/newlocale/uselocale",
       "Callers must not modify returned storage",
       "No general localisation layer"
+    ]
+  },
+  "hostname": {
+    "reports": {
+      "mutex": "build/orbis-loader/emulator-runs/run-1_ilejzy/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-52l0euf1/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-vuakopcp/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/mutex_probe/eboot.bin": {
+        "sha256": "7529f0f51d8cf68661f1de32eded04deea3ad1fa90ffad916b75d87bd7c35f4a",
+        "bytes": 2409472
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "c0b148aae2014cc6bcd19442d9e3c8791ef094da78da06307a08d3f7d0c4296f",
+        "bytes": 34810368
+      },
+      "build/orbis-loader/linker/libcordial_mutex_guest.so": {
+        "sha256": "4e47f67c89ce6dd7854069c422966eee06f0b8b7e8463666fa3668fe7459cb72",
+        "bytes": 72096
+      },
+      "build/orbis-loader-host/linker/mutex_probe": {
+        "sha256": "47fa7f850517ea7783e962f5e8c954cc9396ce86127e867dc2ba0ddcd490018e",
+        "bytes": 1854416
+      },
+      "build/orbis-loader-host/linker/libcordial_mutex_guest.so": {
+        "sha256": "4e47f67c89ce6dd7854069c422966eee06f0b8b7e8463666fa3668fe7459cb72",
+        "bytes": 72096
+      },
+      "ports/orbis/linker/CMakeLists.txt": {
+        "sha256": "94c1c98754944d33e392d42b76cad383b1b7ef253ab75432f97f7a7e334f71c3",
+        "bytes": 87966
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "22fd93e35013229129496567fea87659ca49aca263a3ae76eaf9a320d57b5bd4",
+        "bytes": 4229
+      },
+      "ports/orbis/runtime/hostname.cpp": {
+        "sha256": "c4f955b6b4fe1501b2aa7d7135b9d290008b0d764c3cfb585afb4114f744b457",
+        "bytes": 1913
+      },
+      "ports/orbis/runtime/hostname.h": {
+        "sha256": "74919d8e972b0913249318933ec17ab78bae4d31646c5f946668e6e3ceacbf9f",
+        "bytes": 232
+      },
+      "ports/orbis/runtime/hostname_guest.c": {
+        "sha256": "5a24e8071e4f69dc5c8d45f33e625c1548a4f67a1f1bdc835acc70bc82c033b3",
+        "bytes": 1170
+      },
+      "ports/orbis/runtime/mutex_probe.cpp": {
+        "sha256": "62dd5d937a26f75a96e4fa0c15b270d46569b42334cc3d6863023105518470d9",
+        "bytes": 23087
+      },
+      "ports/orbis/runtime/providers.cpp": {
+        "sha256": "20b73dbb78af3938aae136740a3d221805386797013cad8ffd59f0864421d00b",
+        "bytes": 8046
+      },
+      "ports/orbis/runtime/providers.h": {
+        "sha256": "0a5b41872518d9abe886a0dfc0c5336e0ed5ee5a07bc637fe1fc162b1f141129",
+        "bytes": 1096
+      }
+    },
+    "host_test": "build/hostname-host-test.log",
+    "host_bionic_mutex_passed": true,
+    "host_real_query_verified": true,
+    "emulator_real_query_verified": false,
+    "emulator_backend_error": 5,
+    "negative_control": "Removed capacity check: fixture mode 0 fails result 17; restored before final runs",
+    "backend": "Read-only kern.hostname sysctlbyname; kernel errno preserved separately from SDK errno",
+    "source_audit": {
+      "url": "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/gethostname.cpp",
+      "download_sha256": "13dcb22082c1e3c451daf5682470710406f72787fc0d6c7fea39d6430e574956"
+    },
+    "client_missing_symbol": "pthread_attr_setschedparam",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "limits": [
+      "Private buffer supports at most 255 bytes plus NUL",
+      "shadPS4 sysctlbyname is an unimplemented stub; invalid output rejected as EIO",
+      "Physical kernel availability and permissions unverified"
+    ],
+    "coverage": [
+      "NDK exact fit and every shorter capacity",
+      "unchanged destination on failure",
+      "empty and 255-byte synthetic names",
+      "NUL validation and canaries",
+      "guest/native errno isolation",
+      "permission error and malformed successful backend responses"
     ]
   }
 }

@@ -6,6 +6,7 @@ using Symbols = std::unordered_map<std::string, void*>;
 Symbols pthread_symbols();
 Symbols libc_symbols();
 Symbols locale_symbols();
+Symbols hostname_symbols();
 Symbols property_symbols();
 Symbols number_symbols();
 Symbols ctype_symbols();

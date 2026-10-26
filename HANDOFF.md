@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android localeconv layout (current increment)
+## Android gethostname adapter (current increment)
+
+The libc provider exports gethostname with Bionic short-buffer semantics: include
+NUL or return Android ENAMETOOLONG without touching the destination. Private
+sentinel-filled storage rejects malformed or missing backend output. Native PS4
+uses read-only kern.hostname via sysctlbyname; SDK uname is an ENOSYS stub.
+Kernel errno and SDK errno are preserved independently.
+
+Host real-query and NDK fixture tests pass. Native emulator controlled-reader
+fixtures pass for exact/short buffers, empty and maximum names, errno isolation,
+permission errors and malformed output. Removing the capacity check fails mode 0
+at result 17; restored final mutex and client diagnostic runs pass. The emulator's
+actual sysctlbyname is unimplemented and returns no output: the adapter correctly
+returns EIO, not a fabricated hostname. Physical PS4 name retrieval is unverified.
+See runtime/HOSTNAME.md and verification.json hostname for evidence and limits.
+
+The actual client now stops at **pthread_attr_setschedparam**, before constructors
+or JNI_OnLoad. No client startup, frame or gameplay proof. Next extend the existing
+attribute registry in runtime/thread.cpp with Android scheduling semantics and
+explicit native priority translation; do not forward guest/native structs blindly.
+
+## Android localeconv layout (previous increment)
 
 The shared libc provider now exports localeconv using a separate Android x86-64
 lconv structure (96 bytes, 8-byte alignment, ten pointers and fourteen signed
