@@ -91,6 +91,7 @@ int main(int argc,char** argv) {
     auto atfork_test=reinterpret_cast<int(*)()>(linker::dlsym(first,"cordial_atfork_test"));
     errno=1234;result=atfork_test?atfork_test():-1;
     if(result){std::fprintf(output,"FAIL atfork mutation test %d\n",result);return 1;}
+    std::fprintf(output,"PASS execv/execve unavailable without argument/environment mutation or fork callbacks\n");
     CHECK(errno==1234&&expect({111,112,121,122,320,310,410,420,320,310,410,420,320,310,410,420}));
     events.resize(4);
 

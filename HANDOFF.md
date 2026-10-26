@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android waitpid host implementation/native unavailable boundary (current increment)
+## Exec unavailable boundary and current-thread scheduler queries (current increment)
+
+execv/execve now explicitly return ENOSYS on both platforms because no Android
+executable/process-replacement backend exists. Native exec is not substituted.
+NDK finalizer tests verify unchanged argument/environment buffers, PID and fork
+callback counts; native errno remains private. This resolves imports, not actual
+process replacement. A fabricated success fails fixture 116.
+
+sched_getscheduler queries the real current native thread and translates policy
+identity. sched_getparam maps native OTHER to Android zero and refuses native
+real-time priority translation with ENOTSUP/unchanged output. Target zero/current
+TID, errors, canaries and before/after normal-policy change readback pass host and
+native tests. Fake policy 42 fails 36; leaked native priority 900 fails 44. All
+controls removed. See runtime/EXEC_QUERY.md and verification.json exec_queries.
+Physical scheduling enforcement and RR query coverage remain unverified.
+
+Actual client progressed execv -> sched_getscheduler -> sched_getparam ->
+**uname**, still before constructors/JNI_OnLoad. Next audit Android utsname layout
+and real native identity availability; SDK uname is already known to be a stub
+from hostname work. Do not fabricate an Android kernel identity. Startup,
+gameplay, native exec/wait/allocation and physical PS4 tests remain outstanding.
+
+## Android waitpid host implementation/native unavailable boundary (previous increment)
 
 The provider exports waitpid with option validation, preserved host errno and
 unchanged guest status on no-event/error. Host Linux waits use actual children

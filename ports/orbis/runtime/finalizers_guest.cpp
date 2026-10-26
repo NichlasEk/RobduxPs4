@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <string.h>
 extern "C" int __register_atfork(void (*)(),void (*)(),void (*)(),void*);
 extern "C" int __cxa_atexit(void (*)(void*),void*,void*);
 extern "C" void __cxa_finalize(void*);
@@ -109,6 +110,16 @@ extern "C" int cordial_atfork_test(){
     CHECK(system(nullptr)==0&&errno==77&&count==0);
     CHECK(system("exit 0")==-1&&errno==38&&count==0);
     errno=77;CHECK(system("")==-1&&errno==38&&count==0);
+    char path[]="/cordial-no-exec-helper",argument[]="unchanged",environment[]="CORDIAL_EXEC_TEST=unchanged";
+    char* arguments[]={argument,nullptr};char* env[]={environment,nullptr};
+    pid_t before=getpid();
+    errno=77;CHECK(execv(path,arguments)==-1&&errno==ENOSYS&&count==0);
+    errno=77;CHECK(execve(path,arguments,env)==-1&&errno==ENOSYS&&count==0);
+    int (*volatile execute)(const char*,char* const*,char* const*)=execve;
+    errno=77;CHECK(execute(nullptr,nullptr,nullptr)==-1&&errno==ENOSYS&&count==0);
+    errno=77;CHECK(execv("",arguments)==-1&&errno==ENOSYS&&count==0);
+    CHECK(getpid()==before&&!strcmp(path,"/cordial-no-exec-helper")&&!strcmp(argument,"unchanged")&&!strcmp(environment,"CORDIAL_EXEC_TEST=unchanged"));
+    CHECK(arguments[0]==argument&&!arguments[1]&&env[0]==environment&&!env[1]);
     CHECK(fork()==-1&&errno==38&&!callback_error);
     CHECK(count==2&&calls[0]==4&&calls[1]==5);
     CHECK(fork()==-1&&errno==38&&!callback_error);

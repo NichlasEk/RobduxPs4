@@ -25,6 +25,40 @@ int priority_range(int policy, bool maximum) {
 }
 int guest_sched_get_priority_max(int policy){return priority_range(policy,true);}
 int guest_sched_get_priority_min(int policy){return priority_range(policy,false);}
+int guest_sched_getscheduler(int target) {
+    struct Preserve { int saved=errno; ~Preserve(){errno=saved;} } preserve;
+    auto fail=[](int error){*cordial_guest_errno()=error;return -1;};
+    if(target<0)return fail(22);
+#ifdef CORDIAL_ORBIS
+    if(target && target!=scePthreadGetthreadid())return fail(95);
+    int policy=0,priority=0;
+    int error=cordial::guest_error(native_scheduler_get(scePthreadSelf(),&policy,&priority));
+    if(error)return fail(error);
+    // Policy identity can be translated even where priority conversion is absent.
+    switch(policy){case 1:return 1;case 2:return 0;case 3:return 2;default:return fail(95);}
+#else
+    int policy=::sched_getscheduler(target);
+    return policy<0?fail(cordial::guest_error(errno?errno:EIO,false)):policy;
+#endif
+}
+int guest_sched_getparam(int target,int* priority) {
+    struct Preserve { int saved=errno; ~Preserve(){errno=saved;} } preserve;
+    auto fail=[](int error){*cordial_guest_errno()=error;return -1;};
+    if(target<0)return fail(22);
+    if(!priority)return fail(14);
+#ifdef CORDIAL_ORBIS
+    if(target && target!=scePthreadGetthreadid())return fail(95);
+    int policy=0,native_priority=0;
+    int error=cordial::guest_error(native_scheduler_get(scePthreadSelf(),&policy,&native_priority));
+    if(error)return fail(error);
+    if(policy!=2)return fail(95); // No validated native real-time priority mapping.
+    *priority=0;return 0;
+#else
+    struct sched_param native{};
+    if(::sched_getparam(target,&native))return fail(cordial::guest_error(errno?errno:EIO,false));
+    *priority=native.sched_priority;return 0;
+#endif
+}
 int guest_sched_setscheduler(int target, int policy, const int* priority) {
     struct Preserve { int saved=errno; ~Preserve(){errno=saved;} } preserve;
     auto fail=[](int error){*cordial_guest_errno()=error;return -1;};
@@ -69,7 +103,9 @@ int guest_sched_yield(){
 }
 }
 namespace cordial {
-Symbols scheduler_symbols(){return {{"sched_setscheduler",reinterpret_cast<void*>(&guest_sched_setscheduler)},
+Symbols scheduler_symbols(){return {{"sched_getparam",reinterpret_cast<void*>(&guest_sched_getparam)},
+    {"sched_getscheduler",reinterpret_cast<void*>(&guest_sched_getscheduler)},
+    {"sched_setscheduler",reinterpret_cast<void*>(&guest_sched_setscheduler)},
     {"sched_yield",reinterpret_cast<void*>(&guest_sched_yield)},
     {"sched_get_priority_max",reinterpret_cast<void*>(&guest_sched_get_priority_max)},
     {"sched_get_priority_min",reinterpret_cast<void*>(&guest_sched_get_priority_min)}};}

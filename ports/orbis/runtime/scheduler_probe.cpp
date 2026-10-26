@@ -87,6 +87,8 @@ int main(int argc,char** argv){
     unsigned set_count=set_calls.load()-set_before;
     std::fprintf(output,"%s scheduler set-self OTHER result=%d native_set_calls=%u; parent unchanged\n",result||set_count!=2?"FAIL":"PASS",result,set_count);
     if(result||set_count!=2)return 1;
+    std::fprintf(output,"PASS sched_getparam normal priority/unsupported native realtime/error-output canaries\n");
+    std::fprintf(output,"PASS sched_getscheduler current TID/zero/error paths and policy change readback\n");
     auto setter=reinterpret_cast<int(*)(int,int,const int*)>(symbols.at("sched_setscheduler"));
     auto guest_errno=reinterpret_cast<int*(*)()>(symbols.at("__errno"));
     int normal_priority=0;*guest_errno()=77;errno=1234;inject_set_error=true;

@@ -89,6 +89,16 @@ int unavailable_system(const char* command) {
     if(!command)return 0;
     *cordial_guest_errno()=38;return -1;
 }
+int unavailable_execve(const char*,char* const*,char* const*) {
+    NativeError error;
+    // No Android executable/process-replacement backend is attached. A native
+    // exec cannot load Android's interpreter or reconstruct this guest runtime.
+    // Fail before touching arguments/environment or invoking lifecycle callbacks.
+    *cordial_guest_errno()=38;return -1;
+}
+int unavailable_execv(const char* path,char* const* arguments) {
+    return unavailable_execve(path,arguments,nullptr);
+}
 int unavailable_fork() {
     NativeError error;
     auto& state=registry();std::lock_guard<std::recursive_mutex> lock(state.mutex);
@@ -125,6 +135,8 @@ Symbols finalizer_symbols(){return {
     {"__cxa_finalize",reinterpret_cast<void*>(&finalize)},
     {"__register_atfork",reinterpret_cast<void*>(&register_atfork)},
     {"fork",reinterpret_cast<void*>(&unavailable_fork)},
+    {"execv",reinterpret_cast<void*>(&unavailable_execv)},
+    {"execve",reinterpret_cast<void*>(&unavailable_execve)},
     {"system",reinterpret_cast<void*>(&unavailable_system)},
     {"exit",reinterpret_cast<void*>(&std::exit)},
     {"_exit",reinterpret_cast<void*>(&::_exit)},

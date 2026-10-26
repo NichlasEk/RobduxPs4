@@ -56,6 +56,22 @@ static void* set_worker(void* arg){
     int old_policy=0,old_priority=0;
     if(cordial_probe_scheduler_reference(&old_policy,&old_priority)<0)return (void*)26;
     errno=77;
+    if(sched_getscheduler(-1)!=-1 || errno!=EINVAL)return (void*)34;
+    if(orbis && (sched_getscheduler(2147483647)!=-1 || errno!=ENOTSUP))return (void*)35;
+    int expected_policy=orbis?(old_policy==1?SCHED_FIFO:old_policy==2?SCHED_OTHER:old_policy==3?SCHED_RR:-1):old_policy;
+    errno=77;
+    if(expected_policy<0 || sched_getscheduler(0)!=expected_policy || sched_getscheduler(gettid())!=expected_policy || errno!=77)return (void*)36;
+    struct {int before;struct sched_param value;int after;} got={123,{456},789};
+    errno=77;
+    int got_result=sched_getparam(0,&got.value);
+    if(orbis && old_policy!=2){if(got_result!=-1 || errno!=ENOTSUP || got.value.sched_priority!=456)return (void*)38;}
+    else if(got_result || errno!=77 || got.value.sched_priority!=(orbis?0:old_priority))return (void*)38;
+    if(got.before!=123 || got.after!=789)return (void*)39;
+    got.value.sched_priority=456;
+    if(sched_getparam(-1,&got.value)!=-1 || errno!=EINVAL || got.value.sched_priority!=456)return (void*)42;
+    int (*volatile get_parameter)(pid_t,struct sched_param*)=sched_getparam;
+    if(get_parameter(0,0)!=-1 || errno!=EFAULT)return (void*)43;
+    errno=77;
     if(sched_setscheduler(0,SCHED_OTHER,&parameter) || errno!=77)return (void*)27;
     int policy=-1;parameter.sched_priority=-1;
     if(pthread_getschedparam(pthread_self(),&policy,&parameter) || policy!=SCHED_OTHER || parameter.sched_priority!=0)return (void*)28;
@@ -64,6 +80,9 @@ static void* set_worker(void* arg){
     if(orbis && (native_policy!=2 || native_priority!=(old_policy==2?old_priority:900)))return (void*)30;
     parameter.sched_priority=0;
     if(sched_setscheduler(gettid(),SCHED_OTHER,&parameter) || errno!=77)return (void*)31;
+    if(sched_getscheduler(0)!=SCHED_OTHER || sched_getscheduler(gettid())!=SCHED_OTHER || errno!=77)return (void*)37;
+    got.value.sched_priority=456;
+    if(sched_getparam(gettid(),&got.value) || got.value.sched_priority!=0 || errno!=77 || got.before!=123 || got.after!=789)return (void*)44;
     if(cordial_probe_scheduler_errno(-1)!=1234)return (void*)32;
     cordial_probe_scheduler_errno(saved);return 0;
 }

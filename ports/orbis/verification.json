@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-3v9ed1u2/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-8yhv81k5/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-be9_ry4b/results.json",
-    "expected_missing_symbol": "execv"
+    "previous_report": "build/orbis-loader/emulator-runs/run-3v9ed1u2/results.json",
+    "expected_missing_symbol": "uname"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-3v9ed1u2/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-8yhv81k5/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1340,7 +1340,7 @@
     "codec_probe": "build/orbis-loader/emulator-runs/run-vg08vxhp/results.json",
     "codec_backend_probe": "build/orbis-loader/emulator-runs/run-q45nj38d/results.json",
     "stack_probe": "build/orbis-loader/emulator-runs/run-73a6hj0e/results.json",
-    "finalizers_probe": "build/orbis-loader/emulator-runs/run-azlyl73j/results.json",
+    "finalizers_probe": "build/orbis-loader/emulator-runs/run-1kuzdpvg/results.json",
     "looper_backend_probe": "build/orbis-loader/emulator-runs/run-d_gknkhm/results.json",
     "looper_probe": "build/orbis-loader/emulator-runs/run-2928fnco/results.json",
     "window_probe": "build/orbis-loader/emulator-runs/run-faolbdi_/results.json",
@@ -1348,7 +1348,7 @@
     "clocks_probe": "build/orbis-loader/emulator-runs/run-stl6wpn8/results.json",
     "error_strings_probe": "build/orbis-loader/emulator-runs/run-5uqa01_8/results.json",
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
-    "scheduler_probe": "build/orbis-loader/emulator-runs/run-xp81j1_b/results.json",
+    "scheduler_probe": "build/orbis-loader/emulator-runs/run-_o0l38x8/results.json",
     "random_probe": "build/orbis-loader/emulator-runs/run-ll0mv1_o/results.json",
     "process_control_probe": "build/orbis-loader/emulator-runs/run-100nyppy/results.json",
     "semaphores_probe": "build/orbis-loader/emulator-runs/run-efv9oimu/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "waitpid",
+  "current_increment": "exec_queries",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -9933,6 +9933,122 @@
       "Stopped/continued and clone-specific host events not exercised",
       "No guest process launch/replacement implementation",
       "Physical console unverified"
+    ]
+  },
+  "exec_queries": {
+    "reports": {
+      "finalizers": "build/orbis-loader/emulator-runs/run-1kuzdpvg/results.json",
+      "scheduler": "build/orbis-loader/emulator-runs/run-_o0l38x8/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-8yhv81k5/results.json",
+      "exec_control": "build/orbis-loader/emulator-runs/run-cjzgbct6/results.json",
+      "policy_control": "build/orbis-loader/emulator-runs/run-5r2j_37x/results.json",
+      "param_control": "build/orbis-loader/emulator-runs/run-burkibh8/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/finalizers_probe/eboot.bin": {
+        "sha256": "ce308d25eba75d72cbedb83958b2f04b4af35cba4f8b1aa48235e5bb40e1911e",
+        "bytes": 2425680
+      },
+      "build/orbis-loader/linker/scheduler_probe/eboot.bin": {
+        "sha256": "37aa3cc5094e47aad72cb4d22e877d31cb5b7625037c0b8142d47d1cf42c6696",
+        "bytes": 2392816
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "f282e25d3c0d8f3f9e83adc41e659f693570bc019ac325693bf5ff114afa3e6a",
+        "bytes": 34810432
+      },
+      "build/orbis-loader/linker/libcordial_finalizers_a.so": {
+        "sha256": "c2cdf514b497f9639c5a9a60a27f99029af0e1773ccfb234db08304cdf39e4a0",
+        "bytes": 14496
+      },
+      "build/orbis-loader/linker/libcordial_finalizers_b.so": {
+        "sha256": "5d2277d8efc16b3414ed04d6f8d7dbca7c128515a8d1e91d595d367fbe38cc93",
+        "bytes": 14496
+      },
+      "build/orbis-loader/linker/libcordial_scheduler_guest.so": {
+        "sha256": "dcb9732ec2bb1c883615acd8898cdf097dcefbdf44d05bc73ba1ef07c56dc236",
+        "bytes": 8128
+      },
+      "build/orbis-loader-host/linker/libcordial_finalizers_a.so": {
+        "sha256": "c2cdf514b497f9639c5a9a60a27f99029af0e1773ccfb234db08304cdf39e4a0",
+        "bytes": 14496
+      },
+      "build/orbis-loader-host/linker/libcordial_finalizers_b.so": {
+        "sha256": "5d2277d8efc16b3414ed04d6f8d7dbca7c128515a8d1e91d595d367fbe38cc93",
+        "bytes": 14496
+      },
+      "build/orbis-loader-host/linker/libcordial_scheduler_guest.so": {
+        "sha256": "dcb9732ec2bb1c883615acd8898cdf097dcefbdf44d05bc73ba1ef07c56dc236",
+        "bytes": 8128
+      },
+      "build/orbis-loader-host/linker/finalizers_probe": {
+        "sha256": "8c6432382823edda5687d268bf9769724aeecf15f580a4e5a41ca852b63d1d01",
+        "bytes": 1862048
+      },
+      "build/orbis-loader-host/linker/scheduler_probe": {
+        "sha256": "c5edfe5cb31f87ff41817b36651f40a93eaacc6a1adfd6b2115447b0938eaed5",
+        "bytes": 1831264
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "7b97ac718fd09bcc649ebe563f1f3650c5c8059153dc9f264d5e0d7615f784dd",
+        "bytes": 4208
+      },
+      "ports/orbis/runtime/finalizers.cpp": {
+        "sha256": "84a3fb35e78d2cce2c58c12017c96628074a8bdc3f4e79fd92bb2426091b2c1b",
+        "bytes": 6363
+      },
+      "ports/orbis/runtime/finalizers_guest.cpp": {
+        "sha256": "e65796a6ae5032fef69136d394f73d80f505ef680eb5e796c647cb76d01fedfd",
+        "bytes": 6880
+      },
+      "ports/orbis/runtime/finalizers_probe.cpp": {
+        "sha256": "e5c6116982ad65aaaa0bb53b2ad677af2569cd75fb7e475554120811a33548db",
+        "bytes": 6728
+      },
+      "ports/orbis/runtime/scheduler.cpp": {
+        "sha256": "d37216869242e14d0bc2776796a32e25cbeba707dea5afca4b1a5509ffcb0393",
+        "bytes": 5271
+      },
+      "ports/orbis/runtime/scheduler_guest.c": {
+        "sha256": "907d02198065a4ca9c548625005514fa10aa78d5916257a226f8d0678d50ddbf",
+        "bytes": 5775
+      },
+      "ports/orbis/runtime/scheduler_probe.cpp": {
+        "sha256": "09dd974790437b5abd98a667d3410fc3cf4857858e599d97f49c9181b829907d",
+        "bytes": 6501
+      }
+    },
+    "host_test": "build/exec-queries-host-test.log",
+    "host_finalizers_scheduler_passed": true,
+    "exec_implemented": false,
+    "exec_android_error": 38,
+    "controls": {
+      "exec": "Fabricated zero return fails fixture 116",
+      "policy": "Fake policy 42 fails scheduler worker 36",
+      "param": "Native priority 900 leaks to Android and fails worker 44",
+      "restored": true
+    },
+    "source_audit": {
+      "third_party/mcpelauncher-linker/bionic/libc/bionic/exec.cpp": "4de895e12e49f3f87d3573f37d0363fad8c4ebbcd1be95aa9366ac8ba3d2b317",
+      "build/emulator-fd-source/src/core/libraries/kernel/threads/pthread.cpp": "74ea68f18af50316e54a28c87f3bac98620ead1f025a8f1e67ecb6155d2413c9"
+    },
+    "client_missing_symbol": "uname",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "exec argument/environment vectors and buffers unchanged",
+      "exec no process replacement, PID unchanged, no fork callbacks",
+      "sched_getscheduler native FIFO-to-OTHER identity readback",
+      "sched_getparam native FIFO ENOTSUP with untouched output, then OTHER static priority zero",
+      "Target zero/current TID, negative target/null output, errno/canaries",
+      "Independent native policy readback and setter call count retained"
+    ],
+    "limits": [
+      "Android process replacement unavailable on both platforms",
+      "Non-self native targets unsupported",
+      "Native realtime priorities unmapped; RR identity path source-audited only",
+      "No physical scheduling enforcement proof",
+      "Earlier mutex name mismatch unresolved"
     ]
   }
 }
