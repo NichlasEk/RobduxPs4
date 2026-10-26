@@ -157,3 +157,11 @@ a plain socket and actual fcntl operations; the resolver now reaches that
 fallback. Readback, nonblocking EAGAIN and invalid-type failure are tested.
 See [ADDRINFO.md](../runtime/ADDRINFO.md). The saved binary is
 shadps4-before-socket-types; native creation bits are not silently accepted.
+
+The TCP accept increment replaces IPv4-only temporary storage with
+sockaddr_storage and the existing bounded IPv4/IPv6 conversion. Accepted
+PosixSocket objects now initialize their type from the listener, including the
+base and derived members; stream-specific MSG_WAITALL translation can therefore
+use a defined type. The saved shadps4-before-accept is the failing control for
+the final NDK TCP fixture. Guest flag clearing belongs to the Cordial adapter;
+this emulator change does not certify BSD accept flag-inheritance semantics.

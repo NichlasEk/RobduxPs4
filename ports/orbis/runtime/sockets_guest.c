@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
+#include <pthread.h>
 extern int cordial_probe_socket_address(int,int,const void*,uint32_t,int) __attribute__((weak));
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 int cordial_socket_error_readback[2];
@@ -84,11 +85,53 @@ static int exercise(int family){
     CHECK(!getsockopt(stream,IPPROTO_TCP,TCP_NODELAY,&value,&length)&&length==4&&value==1);
     CHECK(!close(stream));return 0;
 }
+static void* delayed_tail(void* argument){
+    int fd=*(int*)argument;struct timespec pause={0,50000000};nanosleep(&pause,0);
+    return (void*)(intptr_t)(sendto(fd,"ello",4,MSG_NOSIGNAL,0,0)!=4);
+}
+static int stream(int family){
+    union Address local={0};socklen_t size=family==AF_INET?16:28;
+    local.base.sa_family=family;
+    if(family==AF_INET){const unsigned char ip[]={127,0,0,1};memcpy(&local.v4.sin_addr,ip,4);}
+    else local.v6.sin6_addr.s6_addr[15]=1;
+    int listener=socket(family,SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);CHECK(listener>=0);
+    CHECK(!bind(listener,&local.base,size)&&!listen(listener,8));
+    socklen_t length=sizeof(local);CHECK(!getsockname(listener,&local.base,&length)&&length==size);
+    unsigned char guard[132];memset(guard,0xa5,sizeof(guard));length=7;
+    CHECK(accept(listener,(struct sockaddr*)(guard+1),&length)==-1&&errno==EAGAIN&&length==7&&guard[1]==0xa5);
+    for(unsigned cap=0;cap<=size+1;++cap){
+        int client=socket(family,SOCK_STREAM,0);CHECK(client>=0&&!connect(client,&local.base,size));
+        union Address peer={0};length=sizeof(peer);CHECK(!getsockname(client,&peer.base,&length));
+        memset(guard,0xa5,sizeof(guard));length=cap;errno=77;
+        int accepted=accept(listener,(struct sockaddr*)(guard+1),&length);
+        CHECK(accepted>=0&&errno==77&&length==size);
+        unsigned copied=cap<size?cap:size;CHECK(guard[0]==0xa5&&!memcmp(guard+1,&peer,copied));
+        for(unsigned i=copied+1;i<sizeof(guard);++i)CHECK(guard[i]==0xa5);
+        CHECK(!(fcntl(accepted,F_GETFL)&O_NONBLOCK)&&!(fcntl(accepted,F_GETFD)&FD_CLOEXEC));
+        char data[8]={0};pthread_t writer;
+        if(!cap){CHECK(sendto(client,"h",1,MSG_NOSIGNAL,0,0)==1);CHECK(!pthread_create(&writer,0,delayed_tail,&client));}
+        else CHECK(sendto(client,"hello",5,MSG_NOSIGNAL,0,0)==5);
+        CHECK(recvfrom(accepted,data,5,MSG_WAITALL,0,0)==5&&!memcmp(data,"hello",5));
+        if(!cap){void* result=(void*)1;CHECK(!pthread_join(writer,&result)&&!result);}
+        CHECK(!shutdown(client,SHUT_WR));CHECK(recvfrom(accepted,data,1,0,0,0)==0);
+        CHECK(sendto(accepted,"ok",2,MSG_NOSIGNAL,0,0)==2);
+        CHECK(recvfrom(client,data,2,MSG_WAITALL,0,0)==2&&!memcmp(data,"ok",2));
+        CHECK(shutdown(accepted,3)==-1&&errno==EINVAL);
+        CHECK(!close(accepted)&&!close(client));
+    }
+    int client=socket(family,SOCK_STREAM,0);CHECK(client>=0&&!connect(client,&local.base,size));
+    length=1234;int accepted=accept(listener,0,&length);CHECK(accepted>=0&&length==1234);
+    CHECK(!close(accepted)&&!close(client)&&!close(listener));return 0;
+}
 int cordial_sockets_test(void){
     CHECK(cordial_probe_socket_address!=0);
     errno=0;CHECK(sendto(-1,"x",1,0,0,0)==-1&&errno==EBADF);
     errno=0;CHECK(socket(AF_UNIX,SOCK_DGRAM,0)==-1&&errno==EAFNOSUPPORT);
     union Address a;memset(&a,0xa5,sizeof(a));socklen_t n=sizeof(a);
     CHECK(getsockname(-1,&a.base,&n)==-1&&errno==EBADF&&n==sizeof(a)&&a.bytes[0]==0xa5);
-    int rc=exercise(AF_INET);if(rc)return rc;return exercise(AF_INET6);
+    CHECK(listen(-1,1)==-1&&errno==EBADF);
+    CHECK(shutdown(-1,SHUT_RDWR)==-1&&errno==EBADF);
+    CHECK(accept(-1,0,0)==-1&&errno==EBADF);
+    int rc=exercise(AF_INET);if(rc)return rc;rc=exercise(AF_INET6);if(rc)return rc;
+    rc=stream(AF_INET);if(rc)return rc;return stream(AF_INET6);
 }

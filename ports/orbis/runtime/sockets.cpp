@@ -43,6 +43,24 @@ int name(int fd,void* p,uint32_t* length,bool peer){
     int rc=error.finish(peer?::getpeername(fd,&address.base,&size) : ::getsockname(fd,&address.base,&size));
     if(rc<0)return rc;int e=output(address,size,p,length);return e?fail(e):0;
 }
+int listen_socket(int fd,int backlog){Error error;return error.finish(::listen(fd,backlog));}
+int shutdown_socket(int fd,int how){
+    Error error;if(how<0||how>2)return fail(22);
+    return error.finish(::shutdown(fd,how));
+}
+int accept_socket(int fd,void* address,uint32_t* length){
+    Error error;if(address&&!length)return fail(14);
+    Address native{};socklen_t size=sizeof(native);
+    int accepted=error.finish(::accept(fd,address?&native.base:nullptr,address?&size:nullptr));
+    if(accepted<0)return accepted;
+    // Linux accept does not inherit O_NONBLOCK or FD_CLOEXEC from the listener.
+    int flags=::fcntl(accepted,F_GETFL,0);
+    if(flags<0||::fcntl(accepted,F_SETFL,flags&~O_NONBLOCK)<0||::fcntl(accepted,F_SETFD,0)<0){
+        error.finish(-1);::close(accepted);return -1;
+    }
+    if(address){int e=output(native,size,address,length);if(e){::close(accepted);return fail(e);}}
+    return accepted;
+}
 int local_name(int fd,void* p,uint32_t* length){return name(fd,p,length,false);}
 int peer_name(int fd,void* p,uint32_t* length){return name(fd,p,length,true);}
 int option(int level,int guest,int& native_level,int& native,bool writing){
@@ -101,6 +119,8 @@ ssize_t receive_packet(int fd,void* data,size_t size,int flags,void* from,uint32
 namespace cordial {
 Symbols socket_symbols(){return {{"socket",reinterpret_cast<void*>(&socket_open)},
     {"getsockopt",reinterpret_cast<void*>(&get_option)},{"setsockopt",reinterpret_cast<void*>(&set_option)},
+    {"accept",reinterpret_cast<void*>(&accept_socket)},{"listen",reinterpret_cast<void*>(&listen_socket)},
+    {"shutdown",reinterpret_cast<void*>(&shutdown_socket)},
     {"bind",reinterpret_cast<void*>(&bind_address)},{"connect",reinterpret_cast<void*>(&connect_address)},
     {"getsockname",reinterpret_cast<void*>(&local_name)},{"getpeername",reinterpret_cast<void*>(&peer_name)},
     {"sendto",reinterpret_cast<void*>(&send_packet)},{"recvfrom",reinterpret_cast<void*>(&receive_packet)}};}

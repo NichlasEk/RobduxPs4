@@ -13,7 +13,47 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Address information (latest increment)
+## TCP accept, listen and shutdown (latest increment)
+
+The guest provider now calls actual native listen/accept/shutdown. accept uses
+local IPv4/IPv6 storage, bounded guest copies and the full returned address
+length. Null address ignores its length pointer. Accepted O_NONBLOCK and
+FD_CLOEXEC are explicitly cleared; failure closes the new descriptor. Errors
+are translated while preserving native errno. The emulator accept path needed
+full address storage and bounded conversion, plus initialized accepted socket
+type for stream flag handling. Original SDK remains unchanged.
+
+The extended NDK socket fixture uses 50 real loopback TCP connections per run,
+all address capacities 0..17 (IPv4) and 0..29 (IPv6), guarded output, no-pending
+accept, null address, flag readback, invalid descriptors and directions. Two
+messages arrive in delayed one-plus-four byte writes and require MSG_WAITALL.
+Half-close yields EOF while reverse-direction replies still work. The saved
+build/emulator-fd-build/shadps4-before-accept fails the final fixture; corrected
+emulator passes. Physical PS4, raw BSD inheritance, accept4, interruption and
+resource-exhaustion paths remain unverified. See runtime/SOCKETS.md.
+
+Final verification: 33 native probes plus two socket/addrinfo repeats pass.
+Nine earlier reports are retained only for identical binaries (42 total).
+All 50 host tests, 20 socket repetitions, Cargo release and 1885 Rust tests
+pass (38 ignored). The old emulator fails the final fixture at fragmented
+MSG_WAITALL (line 114); the host unbounded-copy control fails at line 42.
+verification.json records final report/artifact/emulator hashes. No emulator
+jobs remain. Physical PS4 has not been tested.
+
+The real client now stops at missing isspace before constructors/JNI_OnLoad.
+Further imported character functions include tolower and __ctype_get_mb_cur_max.
+Local NDK ctype.h defines ASCII classification/conversion independently of
+locale; investigate multibyte/locale state before implementing MB_CUR_MAX.
+The same client imports localeconv/newlocale/uselocale/freelocale and
+mbsrtowcs/wcrtomb/mbrtowc/mbtowc, so a coherent guest locale/UTF-8 adapter is
+needed; do not forward SDK wide-character APIs (its wide libc objects use
+16-bit wchar_t, as previously established). Existing semantics are in
+crates/cordial-runtime/src/guest_libc.rs:620 onward and vendored
+third_party/mcpelauncher-linker/bionic/libc/bionic/locale.cpp. The existing Rust
+handlers target another guest ABI; reuse behaviour, not their register layout.
+No client start, login or gameplay is established.
+
+## Address information (previous increment)
 
 The native provider now exports getaddrinfo/freeaddrinfo/gai_strerror/getnameinfo.
 Android's 48-byte addrinfo layout is converted into separately owned nodes and

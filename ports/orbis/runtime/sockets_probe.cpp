@@ -48,6 +48,6 @@ int main(int argc,char** argv){
     auto* errors=static_cast<int*>(linker::dlsym(guest,"cordial_socket_error_readback"));
     std::fprintf(output,"ICMP SO_ERROR IPv4=%d IPv6=%d\n",errors?errors[0]:-1,errors?errors[1]:-1);
     if(result||!isolated||!errors||errors[0]!=111||errors[1]!=111||linker::dlclose(guest))return 1;
-    std::fprintf(output,"PASS Android IPv4/IPv6 UDP/address bounds/socket flags/options/ICMP errors\n");
+    std::fprintf(output,"PASS Android IPv4/IPv6 UDP/TCP/accept bounds/WAITALL/half-close/flags/ICMP errors\n");
     if(output!=stdout)std::fclose(output);return 0;
 }

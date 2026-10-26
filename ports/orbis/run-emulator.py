@@ -156,7 +156,7 @@ def main():
                   "PASS Android ioctl descriptor flags/pipe bytes/stream bytes/bounds/unsupported UDP")]
     if args.probe == "sockets_probe":
         cases = [("sockets_probe", build / "linker/sockets_probe/eboot.bin", "cordial-sockets-probe.log",
-                  "PASS Android IPv4/IPv6 UDP/address bounds/socket flags/options/ICMP errors")]
+                  "PASS Android IPv4/IPv6 UDP/TCP/accept bounds/WAITALL/half-close/flags/ICMP errors")]
     if args.probe == "resolver_probe":
         cases = [("resolver_probe", build / "linker/resolver_probe/eboot.bin", "cordial-resolver-probe.log",
                   "PASS Android resolver IPv4/numeric/DNS/NXDOMAIN/four thread results and h_errno")]

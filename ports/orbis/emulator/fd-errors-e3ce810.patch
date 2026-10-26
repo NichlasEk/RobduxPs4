@@ -970,7 +970,7 @@ index 4cb7afdd..ca584d10 100644
  int PS4_SYSV_ABI sceNetGetIfListOnce();
  int PS4_SYSV_ABI sceNetGetIfName();
 diff --git a/src/core/libraries/network/posix_sockets.cpp b/src/core/libraries/network/posix_sockets.cpp
-index 5341307e..dadc3b4d 100644
+index 5341307e..bb84cdb1 100644
 --- a/src/core/libraries/network/posix_sockets.cpp
 +++ b/src/core/libraries/network/posix_sockets.cpp
 @@ -154,6 +154,39 @@ static void convertPosixSockaddrToOrbis(sockaddr* src, OrbisNetSockaddr* dst) {
@@ -1068,7 +1068,45 @@ index 5341307e..dadc3b4d 100644
      }
  
      return ConvertReturnErrorCode(res);
-@@ -427,9 +463,9 @@ SocketPtr PosixSocket::Accept(OrbisNetSockaddr* addr, u32* addrlen) {
+@@ -407,29 +443,35 @@ int PosixSocket::ReceivePacket(void* buf, u32 len, int flags, OrbisNetSockaddr*
+ 
+ SocketPtr PosixSocket::Accept(OrbisNetSockaddr* addr, u32* addrlen) {
+     std::scoped_lock lock{m_mutex};
+-    sockaddr addr2;
+-    socklen_t len = sizeof(addr2);
+-    net_socket new_socket = ::accept(sock, &addr2, &len);
++    if (addr && !addrlen) { *Libraries::Kernel::__Error() = ORBIS_NET_EFAULT; return nullptr; }
++    sockaddr_storage address{};
++    socklen_t size = sizeof(address);
++    net_socket accepted = ::accept(sock, addr ? reinterpret_cast<sockaddr*>(&address) : nullptr,
++                                   addr ? &size : nullptr);
+ #ifdef _WIN32
+-    if (new_socket != INVALID_SOCKET) {
++    if (accepted == INVALID_SOCKET) {
+ #else
+-    if (new_socket >= 0) {
++    if (accepted < 0) {
+ #endif
+-        if (addr && addrlen) {
+-            convertPosixSockaddrToOrbis(&addr2, addr);
+-            *addrlen = sizeof(OrbisNetSockaddrIn);
+-        }
+-        return std::make_shared<PosixSocket>(new_socket);
++        ConvertReturnErrorCode(-1);
++        return nullptr;
++    }
++    if (addr && !FromHostAddress(address, size, addr, addrlen)) {
++#ifdef _WIN32
++        closesocket(accepted);
++#else
++        ::close(accepted);
++#endif
++        return nullptr;
+     }
+-    ConvertReturnErrorCode(new_socket);
+-    return nullptr;
++    return std::make_shared<PosixSocket>(accepted, socket_type);
+ }
  
  int PosixSocket::Connect(const OrbisNetSockaddr* addr, u32 namelen) {
      std::scoped_lock lock{m_mutex};
@@ -1081,7 +1119,7 @@ index 5341307e..dadc3b4d 100644
  #ifdef _WIN32
      // Winsock returns EWOULDBLOCK where real hardware returns EINPROGRESS
      // Step in here on errors to address this.
-@@ -446,17 +482,11 @@ int PosixSocket::Connect(const OrbisNetSockaddr* addr, u32 namelen) {
+@@ -446,17 +488,11 @@ int PosixSocket::Connect(const OrbisNetSockaddr* addr, u32 namelen) {
  
  int PosixSocket::GetSocketAddress(OrbisNetSockaddr* name, u32* namelen) {
      std::scoped_lock lock{m_mutex};
@@ -1104,7 +1142,7 @@ index 5341307e..dadc3b4d 100644
  }
  
  #define CASE_SETSOCKOPT(opt)                                                                       \
-@@ -629,7 +659,36 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -629,7 +665,36 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
              CASE_GETSOCKOPT(SO_RCVBUF);
              CASE_GETSOCKOPT(SO_SNDTIMEO);
              CASE_GETSOCKOPT(SO_RCVTIMEO);
@@ -1142,7 +1180,7 @@ index 5341307e..dadc3b4d 100644
              CASE_GETSOCKOPT(SO_TYPE);
              CASE_GETSOCKOPT_VALUE(ORBIS_NET_SO_NBIO, sockopt_so_nbio);
              CASE_GETSOCKOPT_VALUE(ORBIS_NET_SO_CONNECTTIMEO, sockopt_so_connecttimeo);
-@@ -678,18 +737,11 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
+@@ -678,18 +743,11 @@ int PosixSocket::GetSocketOptions(int level, int optname, void* optval, u32* opt
  
  int PosixSocket::GetPeerName(OrbisNetSockaddr* name, u32* namelen) {
      std::scoped_lock lock{m_mutex};
@@ -1166,7 +1204,7 @@ index 5341307e..dadc3b4d 100644
  }
  
  int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
-@@ -709,4 +761,10 @@ int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
+@@ -709,4 +767,10 @@ int PosixSocket::fstat(Libraries::Kernel::OrbisKernelStat* sb) {
  #endif
  }
  
@@ -1179,7 +1217,7 @@ index 5341307e..dadc3b4d 100644
  } // namespace Libraries::Net
 \ No newline at end of file
 diff --git a/src/core/libraries/network/sockets.h b/src/core/libraries/network/sockets.h
-index 5c8b083d..3a5dbbaa 100644
+index 5c8b083d..e56b630e 100644
 --- a/src/core/libraries/network/sockets.h
 +++ b/src/core/libraries/network/sockets.h
 @@ -56,6 +56,7 @@ namespace Libraries::Net {
@@ -1190,7 +1228,7 @@ index 5c8b083d..3a5dbbaa 100644
  
  struct OrbisNetLinger {
      s32 l_onoff;
-@@ -100,7 +101,7 @@ struct PosixSocket : public Socket {
+@@ -100,10 +101,10 @@ struct PosixSocket : public Socket {
      int sockopt_tcp_mss_to_advertise = 0;
      int socket_type;
      explicit PosixSocket(int domain, int type, int protocol)
@@ -1198,7 +1236,11 @@ index 5c8b083d..3a5dbbaa 100644
 +        : Socket(domain, type, protocol), sock(socket(domain == ORBIS_NET_AF_INET6 ? AF_INET6 : domain, type, protocol)) {
          socket_type = type;
      }
-     explicit PosixSocket(net_socket sock) : Socket(0, 0, 0), sock(sock) {}
+-    explicit PosixSocket(net_socket sock) : Socket(0, 0, 0), sock(sock) {}
++    explicit PosixSocket(net_socket sock, int type) : Socket(0, type, 0), sock(sock), socket_type(type) {}
+     bool IsValid() const override;
+     int Close() override;
+     int SetSocketOptions(int level, int optname, const void* optval, u32 optlen) override;
 diff --git a/src/core/libraries/network/sys_net.cpp b/src/core/libraries/network/sys_net.cpp
 index a0fae3a5..943de3ca 100644
 --- a/src/core/libraries/network/sys_net.cpp

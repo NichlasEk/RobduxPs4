@@ -75,13 +75,46 @@ the corrected one reports 111 for both families. Reports retain binary hashes.
 
 The BSD flag contract is based on the [FreeBSD 9 socket definitions](https://github.com/freebsd/freebsd-src/blob/releng/9.0/sys/sys/socket.h)
 and local SDK headers/objects; physical Orbis semantics remain unmeasured.
-The emulator's network initialization remains a dummy. Existing accept and
-sendmsg/recvmsg paths are not certified by these changes. The later
+The emulator's network initialization remains a dummy. The later
 [ioctl fixture](IOCTL.md) additionally checks TCP data exchange over a native
-listener/accepted pair. Guest listen/accept/accept4, shutdown, message vectors,
-UDP FIONREAD and physical PS4 execution
-remain unfinished. Successful
+listener/accepted pair. Guest accept4, socketpair, message vectors, UDP FIONREAD
+and physical PS4 execution remain unfinished. Successful
 socket probes do not establish Roblox startup, login, gameplay or PSN behavior.
 
 [Address-list resolution and name/service conversion](ADDRINFO.md) now use the
 same bounded address conversion helpers as these socket adapters.
+
+## Guest TCP accept, listen and shutdown
+
+The guest now calls native listen, accept and shutdown. accept receives a full
+native address in local storage and copies only the guest's declared capacity,
+returning the full Android IPv4/IPv6 length. A null address ignores the length
+pointer. Conversion or flag-setting failures close the newly accepted descriptor.
+Accepted O_NONBLOCK and FD_CLOEXEC are cleared explicitly to match Linux accept,
+including when the listening descriptor has both set. Native errno is preserved;
+errors enter the Android errno cell. shutdown accepts only directions 0, 1 and 2.
+
+The expanded NDK fixture establishes 50 loopback TCP connections per execution:
+18 IPv4 and 30 IPv6 capacity cases, plus a null-address case for each family.
+It checks address bytes and canaries for capacities 0..17 and 0..29, respectively,
+nonblocking empty accept with unchanged output, cleared accepted descriptor flags,
+and EBADF errors. Delayed-thread sends split a five-byte message into one plus
+four bytes to exercise MSG_WAITALL on accepted sockets. Half-close produces EOF
+at the peer while a reply in the reverse direction remains deliverable.
+
+The independent emulator needed full sockaddr_storage and bounded IPv4/IPv6
+conversion in accept, plus initialization of the accepted PosixSocket's type
+from the listener. The previous emulator fails the final guest fixture; the
+corrected emulator passes. Raw BSD nonblocking inheritance, accept4, interrupted
+accept and descriptor-exhaustion paths remain unverified. This adapter clears
+accepted flags irrespective of the underlying inheritance policy.
+
+Reports, exact artifact hashes, regression scope and controls are recorded under
+stream_sockets in verification.json. These tests do not prove physical PS4 or
+Roblox gameplay.
+
+Final regression: 33 native probes and two socket/addrinfo repeats pass, with
+nine byte-identical earlier reports retained. All 50 host tests, 20 socket
+repetitions, Cargo release and 1885 Rust tests pass (38 ignored). The same final
+socket binaries fail fragmented MSG_WAITALL on shadps4-before-accept. The real
+client advances to missing isspace before constructors/JNI_OnLoad.
