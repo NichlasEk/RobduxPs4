@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Polygon offset and complete GL import resolution (current increment)
+## erfcf Android math adapter (current increment)
+
+The shared libm provider exports erfcf through the existing errno/gradual-underflow
+wrapper. The SDK implementation is present in libc.a, not libm.a. Four NDK guest
+workers verify reference values, subnormal tail, infinities/NaN/signed-zero input,
+MXCSR controls/sticky flags and guest/native errno isolation. Host bionic_mutex
+also passes. Bypassing the wrapper makes erfcf(9.5) zero on PS4 and fails all four
+workers at result 388; the normal wrapper retains the subnormal result.
+
+The initial reference test was too strict at erfcf(10): it required correctly
+rounded bits 1, whereas the SDK returns bits 2. A local build of the fetched
+Bionic algorithm also returns bits 2. Keep the SDK implementation; the corrected
+test accepts 1 or 2 there but rejects zero. This is not a claimed SDK bug or an
+actual Android-device result. See runtime/ERFC.md and verification.json erfcf.
+
+The actual client now stops at **localeconv**, before constructors/JNI_OnLoad.
+Discovery: build/erfc-compatible-client.log. Next inspect NDK/Bionic struct lconv,
+current locale/setlocale policy and pointer lifetime; do not forward a native
+lconv without checking its layout and Android semantics. No Roblox frame,
+gameplay or physical-console proof. Final reports: build/erfc-final-suite.log.
+
+## Polygon offset and complete GL import resolution (previous increment)
 
 The ordinary provider/proc lookup now exports glPolygonOffset (147 entries).
 Factor/units and enable state are retained and queryable. The native helper emits

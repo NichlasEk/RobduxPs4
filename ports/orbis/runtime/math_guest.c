@@ -73,6 +73,31 @@ int cordial_math_test(void) {
 #include <errno.h>
 extern int cordial_probe_native_errno(int);
 extern int cordial_probe_errno_sync(int, void*);
+uint32_t cordial_erfc_observed[4];
+static int erfc_tests(unsigned id){
+    static const struct {float input;uint32_t expected;} cases[]={
+        {0,0x3f800000},{.5f,0x3ef5810a},{1,0x3e21130b},{-1,0x3febdd9f},
+        {2,0x3b9947af},{4,0x32846ee9},{8,0x0f63a7e2},{9,0x030cc6a1},
+        {9.5f,0x6912},{10,1},{11,0}};
+    float (*volatile function)(float)=erfcf;
+    unsigned saved,before,after;__asm__ volatile("stmxcsr %0":"=m"(saved));
+    before=(saved&~0x603fu)|0x8040u|0x21u;
+    int guest_errno=errno,native_errno=cordial_probe_native_errno(-1),result=0;
+    __asm__ volatile("ldmxcsr %0"::"m"(before));
+    for(unsigned i=0;i<sizeof(cases)/sizeof(cases[0]);++i){
+        union {float f;uint32_t u;} value={function(cases[i].input)};
+        __asm__ volatile("stmxcsr %0":"=m"(after));
+        uint32_t expected=cases[i].expected,delta=value.u>expected?value.u-expected:expected-value.u;
+        // Correct rounding gives one minimum subnormal at 10; Bionic's
+        // staged float exponentials give two. Both must remain nonzero.
+        if((expected==0 && value.u!=0) || (expected==1 && (value.u<1 || value.u>2)) || (expected>1 && delta>4)){cordial_erfc_observed[id]=value.u;result=380+i;break;}
+        if((after&~0x3fu)!=(before&~0x3fu) || (after&0x21u)!=0x21u){result=392;break;}
+    }
+    if(!result && (after&0x30u)!=0x30u)result=393;
+    if(function(INFINITY)!=0 || function(-INFINITY)!=2 || function(-0.0f)!=1 || !__builtin_isnan(function(NAN)))result=394;
+    if(errno!=guest_errno || cordial_probe_native_errno(-1)!=native_errno)result=395;
+    __asm__ volatile("ldmxcsr %0"::"m"(saved));return result;
+}
 static int domains_double(void) {
     double (*logs[3])(double) = {log, log2, log10};
     double (*inverse[2])(double) = {asin, acos};
@@ -266,6 +291,8 @@ int cordial_errno_worker(int id) {
     domain_result = cordial_power_test();
     if (domain_result) return domain_result;
     domain_result = cordial_trig_test();
+    if (domain_result) return domain_result;
+    domain_result = erfc_tests(id);
     if (domain_result) return domain_result;
     domain_result = remainder_tests();
     if (domain_result) return domain_result;

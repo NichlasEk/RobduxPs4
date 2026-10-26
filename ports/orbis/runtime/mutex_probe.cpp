@@ -289,8 +289,13 @@ int main(int argc, char** argv) {
     if(power){std::fprintf(out,"FAIL power FP flags %d\n",power);return 1;}
     int policy=math_policy_control_test();
     if(policy){std::fprintf(out,"FAIL math policy FP flags %d\n",policy);return 1;}
-    if (!errno_test(guest, out)) return 1;
+    if (!errno_test(guest, out)) {
+        auto bits=static_cast<uint32_t*>(linker::dlsym(guest,"cordial_erfc_observed"));
+        if(bits)std::fprintf(out,"ERFC bits %08x %08x %08x %08x\n",bits[0],bits[1],bits[2],bits[3]);
+        return 1;
+    }
     std::fprintf(out,"PASS 12 power/root/nextafter exports and native FP flags\n");
+    std::fprintf(out,"PASS erfcf NDK values/subnormal tail/special values/FP controls/errno across four workers\n");
     std::fprintf(out, "PASS Android math errno preservation/domain-pole exception flags/gradual underflow\n");
     std::fprintf(out, "PASS log2/log10/asin/acos float/double values/domain boundaries\n");
     std::fprintf(out, "PASS ldexp/ldexpf normals/subnormals/extreme exponents/signs/errno isolation\n");
