@@ -14,6 +14,7 @@ int main() {
 #define GL_SYMBOL(name) if(!symbols.count(#name)){std::fprintf(out,"FAIL GL missing %s\n",#name);return 1;}
 #include "gl_symbols.inc"
 #undef GL_SYMBOL
+    if(!symbols.count("glReleaseShaderCompiler") || !ps4glGetProcAddress("glReleaseShaderCompiler"))return 1;
     linker::load_library("libGLESv2.so",symbols);
     void* guest=linker::dlopen("/app0/libcordial_gl_guest.so",2);
     if(!guest){std::fprintf(out,"FAIL GL guest load: %s\n",linker::dlerror());return 1;}

@@ -553,6 +553,7 @@ void ps4glConfigureShaderCompiler(VkRenderPass, PS4GLCompileSource, PS4GLLinkSou
 GLuint glCreateShader(GLenum);
 void glShaderSource(GLuint, GLsizei, const char *const *, const GLint *);
 void glCompileShader(GLuint);
+void glReleaseShaderCompiler(void);
 void glDeleteShader(GLuint);
 GLboolean glIsShader(GLuint);
 void glGetShaderiv(GLuint, GLenum, GLint *);

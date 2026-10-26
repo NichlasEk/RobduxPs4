@@ -5,6 +5,7 @@ static const char* vs_source = "#version 100\nattribute vec2 position; uniform m
 static const char* fs_source = "#version 100\nprecision mediump float; uniform vec4 tint; uniform float weights[2]; void main(){gl_FragColor=tint*(weights[0]+weights[1]);}";
 static int channel(unsigned char actual, int expected) { return actual >= expected-2 && actual <= expected+2; }
 int cordial_gl_test(void) {
+    glReleaseShaderCompiler();glReleaseShaderCompiler();if(glGetError()!=GL_NO_ERROR)return 29;
     GLfloat depth = -1;
     glClearDepthf(-2); glGetFloatv(GL_DEPTH_CLEAR_VALUE, &depth); if(depth != 0)return 12;
     glClearDepthf(2); glGetFloatv(GL_DEPTH_CLEAR_VALUE, &depth); if(depth != 1)return 13;
@@ -13,11 +14,13 @@ int cordial_gl_test(void) {
     GLint status=0;
     glShaderSource(vs,1,&vs_source,0); glCompileShader(vs); glGetShaderiv(vs,GL_COMPILE_STATUS,&status);
     if (!status) return 1;
+    glReleaseShaderCompiler();
     glShaderSource(fs,1,&fs_source,0); glCompileShader(fs); glGetShaderiv(fs,GL_COMPILE_STATUS,&status);
     if (!status) return 2;
     GLuint program=glCreateProgram(); glAttachShader(program,vs); glAttachShader(program,fs);
     glBindAttribLocation(program,3,"position"); glLinkProgram(program); glGetProgramiv(program,GL_LINK_STATUS,&status);
     if (!status) return 3;
+    glReleaseShaderCompiler();
     glUseProgram(program); GLint tint=glGetUniformLocation(program,"tint"); if(tint<0)return 4;
     GLint count=-1, longest=-1;
     glGetProgramiv(program,GL_ACTIVE_UNIFORMS,&count);
@@ -75,6 +78,15 @@ int cordial_gl_test(void) {
     glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,0,0);glEnableVertexAttribArray(3);
     glViewport(0,0,16,16); glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
     for(int round=0;round<2;++round) {
+        if(round){
+            glCompileShader(0);glReleaseShaderCompiler();
+            if(glGetError()!=GL_INVALID_VALUE)return 30;
+            glReleaseShaderCompiler();glCompileShader(fs);glGetShaderiv(fs,GL_COMPILE_STATUS,&status);
+            if(!status)return 31;
+            GLuint later=glCreateProgram();glAttachShader(later,vs);glAttachShader(later,fs);
+            glLinkProgram(later);glGetProgramiv(later,GL_LINK_STATUS,&status);if(!status)return 32;
+            glDeleteProgram(later);glReleaseShaderCompiler();
+        }
         glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
         glUniform4f(tint,round?0:1,round?1:0,0,1);glDrawArrays(GL_TRIANGLES,0,3);
         struct { uint32_t before; unsigned char data[16*16*4]; uint32_t after; } pixels;

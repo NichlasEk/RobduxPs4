@@ -700,7 +700,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   if(!strcmp(name,"glMultiTexCoord3fARB")) return (PS4GLProc)glMultiTexCoord3f;
   PROC(glTexCoord3f); PROC(glTexCoord2f); PROC(glAlphaFunc); PROC(glShadeModel); PROC(glCullFace); PROC(glFrontFace); PROC(glFlush);
   PROC(glBindAttribLocation); PROC(glGetAttribLocation);
-  PROC(glCreateShader); PROC(glShaderSource); PROC(glCompileShader); PROC(glDeleteShader); PROC(glIsShader);
+  PROC(glCreateShader); PROC(glShaderSource); PROC(glCompileShader); PROC(glReleaseShaderCompiler); PROC(glDeleteShader); PROC(glIsShader);
   PROC(glGetShaderiv); PROC(glGetShaderInfoLog); PROC(glGetShaderSource);
   PROC(glCreateProgram); PROC(glAttachShader); PROC(glDetachShader); PROC(glLinkProgram); PROC(glGetProgramInfoLog);
   PROC(glClearColor); PROC(glClear); PROC(glScissor); PROC(glViewport);

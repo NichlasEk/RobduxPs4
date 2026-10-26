@@ -75,7 +75,7 @@
       "bytes": 68712
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "6aadfd5ad828854b64ff8d7e19e58b56f5ef1c79c69932061d4abfe5361e120c",
+      "sha256": "844d0d17db6c6aa17e1cc5016a18adeb050ba65a9da4312bae51bed68a913124",
       "bytes": 34809952
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -135,20 +135,20 @@
       "bytes": 3748960
     },
     "build/orbis-loader/graphics/gl_probe/eboot.bin": {
-      "sha256": "0cfc091c569643a5e686db0d534e36e030f670f8b773af482ef77ee4eb3b5a88",
+      "sha256": "6e6399cd2eb1cbf541e44277c159ceb5b641a3f35d5e57a150a0a6773a4b95cf",
       "bytes": 19828656
     },
     "build/orbis-loader/graphics/libcordial_gl_guest.so": {
-      "sha256": "e53f3164d2a58f9aeb9e8ff8ec8bcd60b130040141551252ea86d123623ab539",
-      "bytes": 12512
+      "sha256": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6",
+      "bytes": 12904
     },
     "build/orbis-loader/graphics/egl_probe/eboot.bin": {
-      "sha256": "fc8f6798fc193d285feae1ba1f5de4645a88403e9cd697dd2432e81c76dedba2",
+      "sha256": "7823594edff32a4b24b174eb6c3e80d8a83d2e03deb533fc4a06d9b3607d9af0",
       "bytes": 19828800
     },
     "build/orbis-loader/graphics/libcordial_egl_guest.so": {
-      "sha256": "005d70a7464754dc1147f6033b5d92bb8f5a693f84fc352fbef1b64d8d399dac",
-      "bytes": 17088
+      "sha256": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c",
+      "bytes": 17488
     },
     "build/orbis-loader/linker/stdio_probe/eboot.bin": {
       "sha256": "8bb7ae7d4e5cbea91fee649c6feab03e0a940ed0d080cdeb4c8d9e777f06895a",
@@ -583,28 +583,28 @@
       "bytes": 5127
     },
     "ports/orbis/graphics/gl_exports.inc": {
-      "sha256": "357ab9a54c59cd4b00541ad38986ad5234ff048a0d1c74191b1b712e92d4e634",
-      "bytes": 3877
+      "sha256": "56a85aae3af2cead6baed505082345fbbc72d0cf862d19e0b03b94abdd3d3415",
+      "bytes": 3912
     },
     "ports/orbis/graphics/gl_symbols.inc": {
       "sha256": "30bb8983ff7d8da8fc09e9eb88756d3582d26491161e86a847754716bfce6358",
       "bytes": 1398
     },
     "ports/orbis/graphics/ps4gl/ps4gl.c": {
-      "sha256": "d36eca5196ed6a22c325ba0e0b792fee9e2d4546acc8dd47aa920bf1a8b565fe",
-      "bytes": 65895
+      "sha256": "f93e1e4575bd7efb84e2051adffff7b82d62eb3b1f68e099f874c91a942d034c",
+      "bytes": 65926
     },
     "ports/orbis/graphics/ps4gl/ps4gl-vulkan.c": {
       "sha256": "a5c641f28d1c51839418305cf21c0023bd7dbefc55a9538237d91c4b87e03ea6",
       "bytes": 30231
     },
     "ports/orbis/graphics/ps4gl/ps4gl.h": {
-      "sha256": "0d8a5d415eb8919216d2ae70345dce4820209c7fe2dc3be4fc7fd2b8f44bd8f8",
-      "bytes": 27355
+      "sha256": "d5cdedd766c72fde01ca155a39b71e2af9da7eae83ed429352a54262fde4ca43",
+      "bytes": 27391
     },
     "ports/orbis/linker/client_probe.cpp": {
-      "sha256": "90f88743997bc528206e66eda444252470431e48704d3f23d2e403dd967bbf77",
-      "bytes": 4226
+      "sha256": "0ab6faa0dcbd893b4d6c9256be1278fa9c0c1df3049fbefb75541f08942050fe",
+      "bytes": 4228
     },
     "ports/orbis/graphics/ps4gl/ps4gl-mip-vulkan.c": {
       "sha256": "9edd447feddebfce3ece8dc3656a1684b4f5da50e063fc9ed9f975f232c0a813",
@@ -665,6 +665,18 @@
     "ports/orbis/graphics/ps4gl/ps4gl-cube-vulkan.h": {
       "sha256": "223bc403a26868d798edd25f22ac5ee999f0187ddc534a1fa34fd0a734db11c8",
       "bytes": 1939
+    },
+    "ports/orbis/graphics/gl_guest.c": {
+      "sha256": "63b6712c301f931cd2762c90b2b2b95bd4cd651c9c15ee4e7bb7bbd8d5540515",
+      "bytes": 7309
+    },
+    "ports/orbis/graphics/gl_probe.cpp": {
+      "sha256": "17c51d01c42c162ded35987f3ef0fd085d5467ef83893f3cf180459988bd29d9",
+      "bytes": 2139
+    },
+    "ports/orbis/graphics/ps4gl/ps4gl-shaders.inc": {
+      "sha256": "291b3997dacd0b7539200227e2196639450b0fa621e1be737a56c41f7fed7731",
+      "bytes": 10211
     }
   },
   "emulator_reports": [
@@ -942,13 +954,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-y2dmzogi/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-hk56vzix/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-ojz18kju/results.json",
-    "expected_missing_symbol": "glReleaseShaderCompiler"
+    "previous_report": "build/orbis-loader/emulator-runs/run-y2dmzogi/results.json",
+    "expected_missing_symbol": "glCompressedTexSubImage2D"
   },
   "android_checks": {
     "exports": 15,
@@ -1252,7 +1264,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-y2dmzogi/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-hk56vzix/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1273,8 +1285,8 @@
     "dl_probe": "build/orbis-loader/emulator-runs/run-yhfjmg6m/results.json",
     "media_probe": "build/orbis-loader/emulator-runs/run-qu_uufk_/results.json",
     "shader_probe": "build/orbis-loader/emulator-runs/run-cqtrrfic/results.json",
-    "gl_probe": "build/orbis-loader/emulator-runs/run-_00yhhzo/results.json",
-    "egl_probe": "build/orbis-loader/emulator-runs/run-o4du2_8f/results.json",
+    "gl_probe": "build/orbis-loader/emulator-runs/run-g8wsiq68/results.json",
+    "egl_probe": "build/orbis-loader/emulator-runs/run-04afq6ld/results.json",
     "asset_audit": "build/orbis-loader/emulator-runs/run-kid0i06j/results.json",
     "codec_probe": "build/orbis-loader/emulator-runs/run-vg08vxhp/results.json",
     "codec_backend_probe": "build/orbis-loader/emulator-runs/run-q45nj38d/results.json",
@@ -5783,7 +5795,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "shared_mip_generation",
+  "current_increment": "shader_compiler_release",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -8751,5 +8763,87 @@
     "sdk_unchanged": true,
     "donor_checkout_unchanged": true,
     "emulator_unchanged": true
+  },
+  "shader_compiler_release": {
+    "scope": "Shared glReleaseShaderCompiler resource hint preserving compiler and linked-program lifetimes",
+    "reports": {
+      "gl": "build/orbis-loader/emulator-runs/run-g8wsiq68/results.json",
+      "egl": "build/orbis-loader/emulator-runs/run-04afq6ld/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-hk56vzix/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-n5qqhsr3/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/graphics/gl_probe/eboot.bin": {
+        "sha256": "6e6399cd2eb1cbf541e44277c159ceb5b641a3f35d5e57a150a0a6773a4b95cf",
+        "bytes": 19828656
+      },
+      "build/orbis-loader/graphics/libcordial_gl_guest.so": {
+        "sha256": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6",
+        "bytes": 12904
+      },
+      "build/orbis-loader/graphics/egl_probe/eboot.bin": {
+        "sha256": "7823594edff32a4b24b174eb6c3e80d8a83d2e03deb533fc4a06d9b3607d9af0",
+        "bytes": 19828800
+      },
+      "build/orbis-loader/graphics/libcordial_egl_guest.so": {
+        "sha256": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c",
+        "bytes": 17488
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "844d0d17db6c6aa17e1cc5016a18adeb050ba65a9da4312bae51bed68a913124",
+        "bytes": 34809952
+      },
+      "ports/orbis/graphics/gl_exports.inc": {
+        "sha256": "56a85aae3af2cead6baed505082345fbbc72d0cf862d19e0b03b94abdd3d3415",
+        "bytes": 3912
+      },
+      "ports/orbis/graphics/gl_guest.c": {
+        "sha256": "63b6712c301f931cd2762c90b2b2b95bd4cd651c9c15ee4e7bb7bbd8d5540515",
+        "bytes": 7309
+      },
+      "ports/orbis/graphics/gl_probe.cpp": {
+        "sha256": "17c51d01c42c162ded35987f3ef0fd085d5467ef83893f3cf180459988bd29d9",
+        "bytes": 2139
+      },
+      "ports/orbis/graphics/ps4gl/ps4gl-shaders.inc": {
+        "sha256": "291b3997dacd0b7539200227e2196639450b0fa621e1be737a56c41f7fed7731",
+        "bytes": 10211
+      },
+      "ports/orbis/graphics/ps4gl/ps4gl.c": {
+        "sha256": "f93e1e4575bd7efb84e2051adffff7b82d62eb3b1f68e099f874c91a942d034c",
+        "bytes": 65926
+      },
+      "ports/orbis/graphics/ps4gl/ps4gl.h": {
+        "sha256": "d5cdedd766c72fde01ca155a39b71e2af9da7eae83ed429352a54262fde4ca43",
+        "bytes": 27391
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "0ab6faa0dcbd893b4d6c9256be1278fa9c0c1df3049fbefb75541f08942050fe",
+        "bytes": 4228
+      }
+    },
+    "gles_export_count": 145,
+    "coverage": [
+      "repeated release before compilation",
+      "release between shader stages",
+      "release after link",
+      "pending GL error preserved",
+      "subsequent compile/link",
+      "existing executable GPU pixels preserved"
+    ],
+    "negative_control": "Temporarily finalising glslang on release fails NDK shader compile, result 1; control code removed",
+    "client_discovery": "build/compiler-release-client.log",
+    "client_missing_symbol": "glCompressedTexSubImage2D",
+    "remaining_absent_gl_imports": [
+      "glCompressedTexSubImage2D",
+      "glPolygonOffset"
+    ],
+    "client_started": false,
+    "constructors_executed": false,
+    "jni_onload_called": false,
+    "physical_ps4_tested": false,
+    "host_tests": "Not repeated: compiler internals unchanged; Android GL/EGL GPU tests cover integration",
+    "resource_policy": "Temporary compiler objects freed by existing compile/link; global initialisation retained; no extra memory reclamation claimed",
+    "specification": "https://registry.khronos.org/OpenGL/specs/es/3.1/es_spec_3.1.pdf"
   }
 }

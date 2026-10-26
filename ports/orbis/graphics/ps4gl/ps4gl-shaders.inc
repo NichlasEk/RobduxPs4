@@ -55,6 +55,13 @@ void glShaderSource(GLuint name, GLsizei count, const char *const *strings, cons
   copy[offset]=0; free(s->source); s->source=copy;
   /* GL source replacement does not change the last compilation until Compile. */
 }
+void glReleaseShaderCompiler(void) {
+  if(!current)return;
+  if(!current->compile_source){error(GL_INVALID_OPERATION);return;}
+  /* ES permits retaining compiler resources after this hint. Compile/link
+   * already destroy their temporary glslang objects; process initialisation
+   * belongs to the context owner and must survive later compilation. */
+}
 void glCompileShader(GLuint name) {
   if(!current) return;
   PS4GLShader *s=shader(name); if(!s) { error(GL_INVALID_VALUE); return; }

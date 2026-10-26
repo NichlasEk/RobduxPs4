@@ -13,7 +13,31 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Shared mip generation and cube sampling (current increment)
+## Shader compiler release hint (current increment)
+
+The shared GLES provider/proc lookup now exports glReleaseShaderCompiler
+(145 entries). It preserves process-wide compiler initialisation: compile/link
+already delete their temporary glslang shader/program objects. ES defines this
+as a resource hint, not a requirement to destroy the compiler. With no compiler
+callback configured it reports INVALID_OPERATION.
+
+The Android GL guest releases before first compilation, between shader stages,
+after linking, and between draws. It checks retained error state, subsequent
+compilation/linking and unchanged red/green GPU pixels from the existing program.
+A deliberately destructive compiler-finalisation control fails the first compile
+(result 1). Normal GL and EGL probes pass. Evidence: verification.json
+shader_compiler_release; build/compiler-release-final-suite.log.
+
+The actual client now stops at **glCompressedTexSubImage2D**. Initial discovery:
+build/compiler-release-client.log. Import comparison also identifies glPolygonOffset
+as the other remaining absent GL import; this does not predict successful startup.
+Next extend the existing S3TC decoder (ps4gl-s3tc.inc) to validated subregions:
+retain the original compressed format (currently only a boolean is stored), check
+block alignment/edge rules, preserve untouched texels and reject invalid updates
+without changing existing storage. Then verify pixels through the NDK loader and
+rerun the real client. No constructors/JNI_OnLoad or physical-console/gameplay proof.
+
+## Shared mip generation and cube sampling (previous increment)
 
 The ordinary provider/proc lookup now exports glGenerateMipmap (144 GLES entries).
 Six-face CPU generation, padded atlas sampling, retained lower levels, linear
