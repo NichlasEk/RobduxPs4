@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-3q2sgv09/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-vv2qalej/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-rj9r6w0d/results.json",
-    "expected_missing_symbol": "posix_fallocate"
+    "previous_report": "build/orbis-loader/emulator-runs/run-3q2sgv09/results.json",
+    "expected_missing_symbol": "sched_get_priority_max"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-3q2sgv09/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-vv2qalej/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1359,7 +1359,7 @@
     "auxiliary_probe": "build/orbis-loader/emulator-runs/run-1cw0y0nj/results.json",
     "scan_probe": "build/orbis-loader/emulator-runs/run-r_rmvgy3/results.json",
     "stdio_probe": "build/orbis-loader/emulator-runs/run-8iezqxro/results.json",
-    "descriptors_probe": "build/orbis-loader/emulator-runs/run-cit1nnan/results.json",
+    "descriptors_probe": "build/orbis-loader/emulator-runs/run-q_fa8enl/results.json",
     "format_probe": "build/orbis-loader/emulator-runs/run-0n8pq4c_/results.json",
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
     "directories_probe": "build/orbis-loader/emulator-runs/run-vl1me57o/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "ilogb",
+  "current_increment": "posix_fallocate",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -9612,6 +9612,82 @@
       "Not all binary64 bit patterns",
       "No ilogbf or long-double export",
       "No physical PS4 execution"
+    ]
+  },
+  "posix_fallocate": {
+    "reports": {
+      "descriptors": "build/orbis-loader/emulator-runs/run-q_fa8enl/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-vv2qalej/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-rc3t3iim/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/descriptors_probe/eboot.bin": {
+        "sha256": "f8c3a88d5cc7a9549f7cec7f5b7c6815db83b34e8c2010afa54160c39116b391",
+        "bytes": 2593232
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "196e6f9d1165b6f8d59b228f2fde7d214230bd7bd14966cc15422fa850e48aad",
+        "bytes": 34810368
+      },
+      "build/orbis-loader/linker/libcordial_descriptors_guest.so": {
+        "sha256": "47425f201b250b858594e246517b91f2da9ec96bc568682e043bdd6b41488892",
+        "bytes": 40440
+      },
+      "build/orbis-loader-host/linker/descriptors_probe": {
+        "sha256": "7e845a8b57c8eee794ec9a2a5ac403fe2069e04242583d0f1a622201d94ab577",
+        "bytes": 1880744
+      },
+      "build/orbis-loader-host/linker/libcordial_descriptors_guest.so": {
+        "sha256": "47425f201b250b858594e246517b91f2da9ec96bc568682e043bdd6b41488892",
+        "bytes": 40440
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "e1f79e945f3808ff1a9c310f4a30b2fa612feefd94ca88daef35f53dfab64cb1",
+        "bytes": 4225
+      },
+      "ports/orbis/runtime/descriptors.cpp": {
+        "sha256": "c52bdcf4cce17691e42293bd500758e7b75eb21356cdf88e9296805845210340",
+        "bytes": 13270
+      },
+      "ports/orbis/runtime/descriptors_guest.c": {
+        "sha256": "66cae5b31386efa0f0ae3f9e4ece1089de8ad9a5fdac7c9d96d5f7541cce2ebe",
+        "bytes": 33636
+      },
+      "ports/orbis/runtime/descriptors_probe.cpp": {
+        "sha256": "dc76a57233559b71d2f55e09a304fc87617cdb41e25c5d709061acee2e8ea713",
+        "bytes": 18583
+      }
+    },
+    "host_test": "build/fallocate-host-final-test.log",
+    "host_descriptor_tests_passed": true,
+    "host_allocation_success": true,
+    "native_allocation_success": false,
+    "native_backend_android_error": 38,
+    "negative_control": "Raw SDK -1 return fails fixture line 548; guest errno remains 77; normal translation restored",
+    "source_audit": {
+      "third_party/mcpelauncher-linker/bionic/libc/bionic/posix_fallocate.cpp": "0feaace40b65be7be5b4638402755845f68e5e3dab454b3f8dd6a06c4bf397d4",
+      "build/sdk-posix_fallocate.o": "7ccd0f562e7da0baef5a1fc83af71c91c8d9a31f8aa56b9b8a8da7492c673bee",
+      "build/sdk-fallocate.o": "20c1445233b94d2787c4451a5abafc98a78a843a2affe854816da59bb872a524",
+      "/opt/openorbis/OpenOrbis/PS4Toolchain/lib/libc.a": "dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7"
+    },
+    "client_missing_symbol": "sched_get_priority_max",
+    "client_started": false,
+    "constructors_executed": false,
+    "jni_onload_called": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Direct errno return and guest/native errno preservation",
+      "Negative offset/length/descriptor and signed range overflow",
+      "Aliases use 64-bit offsets",
+      "Host content preservation, unchanged offset, extended zero tail and no shrink",
+      "Native ENOSYS leaves file size/content/offset unchanged",
+      "Virtual event counter refused without consuming pending value"
+    ],
+    "limits": [
+      "SDK allocation backend unavailable",
+      "No raw syscall or fake allocation fallback",
+      "No disk-exhaustion or concurrent-modification qualification",
+      "Native successful reservation and physical PS4 unverified"
     ]
   }
 }

@@ -167,6 +167,17 @@ ssize_t bridge___write_chk(int fd,const void* buffer,size_t count,size_t availab
 }
 ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;return e.finish(::pread(fd,p,n,at));}
 ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;return e.finish(::pwrite(fd,p,n,at));}
+int bridge_posix_fallocate(int fd, off_t offset, off_t length) {
+    // Unlike ordinary descriptor calls this returns Android errno directly,
+    // without touching either errno cell. SDK libc currently returns -1/ENOSYS.
+    if (offset < 0 || length <= 0) return 22;
+    if (offset > INT64_MAX - length) return 27;
+    if (fd < 0) return 9;
+    if (cordial::events::owns(fd) || cordial_epoll_owned(fd) || cordial_timer_owned(fd)) return 95;
+    Error preserve;
+    int result = ::posix_fallocate(fd, offset, length);
+    return result ? cordial::guest_error(result < 0 ? (errno ? errno : EIO) : result, false) : 0;
+}
 int bridge_ftruncate(int fd,off_t length){if(length<0||cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
 int bridge_fsync(int fd){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::fsync(fd));}
 ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
@@ -217,6 +228,8 @@ namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
     FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(__open_2) FD(access) FD(close) FD(read) FD(write) FD(__read_chk) FD(__write_chk) FD(lseek) FD(pread) FD(pwrite)
+    FD(posix_fallocate)
+    {"posix_fallocate64",reinterpret_cast<void*>(&bridge_posix_fallocate)},
     FD(remove) FD(readlink) FD(__readlink_chk) FD(ftruncate) FD(fsync) FD(unlink) FD(rename) FD(mkdir) FD(rmdir)
 #undef FD
 };}

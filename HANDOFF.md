@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android ilogb exponent extraction (current increment)
+## posix_fallocate error and descriptor boundary (current increment)
+
+The libc provider exports posix_fallocate/posix_fallocate64 with Android direct
+error returns and preserved guest/native errno. Negative ranges, overflow and
+negative descriptors are rejected; virtual event/epoll/timer handles cannot be
+passed to native allocation. Host allocation and file preservation tests pass.
+The SDK allocator is an ENOSYS stub returning -1, so native allocation remains
+unavailable; the adapter reports Android ENOSYS honestly without changing files.
+No ftruncate fallback claims reserved storage. See runtime/FALLOCATE.md.
+
+Host descriptor/readonly tests and native descriptor tests pass. Event counter
+refusal preserves its pending value. Forwarding raw SDK -1 fails NDK fixture
+548; control removed. Exact reports/hashes: verification.json posix_fallocate.
+Actual client now stops at **sched_get_priority_max** before constructors or
+JNI_OnLoad. Next implement Android policy priority-range queries independently
+of Orbis's inverted native priority scale. Native allocation success, client
+startup, gameplay and physical PS4 validation remain outstanding.
+
+## Android ilogb exponent extraction (previous increment)
 
 The shared libm provider exports ilogb through integer binary64 decoding.
 Android zero returns -INT_MAX; NaN/infinity return INT_MAX. Normal/subnormal

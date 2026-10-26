@@ -108,6 +108,17 @@ int main(int argc,char** argv) {
     if(layout_result){std::fprintf(out,"FAIL Android stat layout %d\n",layout_result);return 1;}
     errno=1234;int result=readonly?(ro?ro((root+"/readonly").c_str()):-1):(run?run(dir.c_str(),path.c_str(),moved.c_str()):-1);
     if(errno!=1234)result=-2;
+    if(!result){
+        auto allocation=reinterpret_cast<int(*)(const char*,int)>(linker::dlsym(guest,"cordial_fallocate_test"));
+#ifdef CORDIAL_ORBIS
+        constexpr int allocation_error=38;
+#else
+        constexpr int allocation_error=0;
+#endif
+        errno=1234;result=allocation?allocation((root+"/allocation").c_str(),allocation_error):-40;
+        if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS posix_fallocate Android result/errno/range/content/offset; backend result=%d\n",allocation_error);
+    }
     auto ownership=reinterpret_cast<int(*)(const char*,int)>(linker::dlsym(guest,"cordial_ownership_test"));
 #ifdef CORDIAL_ORBIS
     constexpr int ownership_unavailable=1;

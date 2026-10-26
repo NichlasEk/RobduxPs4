@@ -1,5 +1,6 @@
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/eventfd.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -529,4 +530,32 @@ int cordial_lock_test(void){
     errno=0;CHECK(madvise(p+2*page,page,MADV_FREE)==-1&&errno==EINVAL);
     CHECK(!munlock(p,page)&&!munlock(p+2*page,page)&&!cordial_probe_lock_check(0));
     CHECK(!munmap(p,3*page));return 0;
+}
+
+int cordial_fallocate_test(const char* path, int expected) {
+    errno=77;
+    CHECK(posix_fallocate(-1,0,1)==EBADF && errno==77);
+    CHECK(posix_fallocate(-1,-1,1)==EINVAL && errno==77);
+    CHECK(posix_fallocate(-1,0,0)==EINVAL && errno==77);
+    CHECK(posix_fallocate(-1,0,-1)==EINVAL && errno==77);
+    CHECK(posix_fallocate(-1,INT64_MAX,1)==EFBIG && errno==77);
+    int event=eventfd(7,0);CHECK(event>=0);
+    errno=77;CHECK(posix_fallocate(event,0,4096)==ENOTSUP && errno==77);
+    uint64_t count=0;CHECK(read(event,&count,sizeof(count))==sizeof(count) && count==7);
+    CHECK(close(event)==0);
+    int fd=open(path,O_CREAT|O_EXCL|O_RDWR,0600);CHECK(fd>=0);
+    CHECK(write(fd,"seed",4)==4 && lseek(fd,2,SEEK_SET)==2);
+    errno=77;CHECK(posix_fallocate(fd,1024,64512)==expected && errno==77);
+    CHECK(lseek(fd,0,SEEK_CUR)==2);
+    struct stat metadata;CHECK(fstat(fd,&metadata)==0 && metadata.st_size==(expected?4:65536));
+    CHECK(lseek(fd,0,SEEK_SET)==0);
+    char data[4];CHECK(read(fd,data,4)==4 && !memcmp(data,"seed",4));
+    if(!expected){
+        CHECK(lseek(fd,65532,SEEK_SET)==65532 && read(fd,data,4)==4);
+        CHECK(data[0]==0 && data[1]==0 && data[2]==0 && data[3]==0);
+        errno=77;CHECK(posix_fallocate64(fd,0,4)==0 && errno==77);
+        CHECK(fstat(fd,&metadata)==0 && metadata.st_size==65536);
+    }else{errno=77;CHECK(posix_fallocate64(fd,0,4)==expected && errno==77);}
+    CHECK(close(fd)==0 && unlink(path)==0);
+    return 0;
 }
