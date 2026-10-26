@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-svy0nt0k/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-2ls123bl/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-zbgpy9mv/results.json",
-    "expected_missing_symbol": "ptrace"
+    "previous_report": "build/orbis-loader/emulator-runs/run-svy0nt0k/results.json",
+    "expected_missing_symbol": "pipe"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-svy0nt0k/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-2ls123bl/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1350,7 +1350,7 @@
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
     "scheduler_probe": "build/orbis-loader/emulator-runs/run-_o0l38x8/results.json",
     "random_probe": "build/orbis-loader/emulator-runs/run-ll0mv1_o/results.json",
-    "process_control_probe": "build/orbis-loader/emulator-runs/run-100nyppy/results.json",
+    "process_control_probe": "build/orbis-loader/emulator-runs/run-w4_4jkph/results.json",
     "semaphores_probe": "build/orbis-loader/emulator-runs/run-efv9oimu/results.json",
     "wide_memory_probe": "build/orbis-loader/emulator-runs/run-m246cav5/results.json",
     "dns_backend_probe": "build/orbis-loader/emulator-runs/run-utdkdsi3/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "writev_pread64",
+  "current_increment": "ptrace",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10214,6 +10214,78 @@
       "Emulator regular-file writev loops vectors under file mutex",
       "No async-signal safety or arbitrary invalid pointer containment",
       "Earlier process/allocation/identity/thread-name limitations remain"
+    ]
+  },
+  "ptrace": {
+    "reports": {
+      "process": "build/orbis-loader/emulator-runs/run-w4_4jkph/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-2ls123bl/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-bvanf6r3/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-grbfbw5a/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/process_control_probe/eboot.bin": {
+        "sha256": "b8c90d9f596448a8109432d4f23f3115fa43ce375ca90c79d02d1fc1ec1b9666",
+        "bytes": 2392992
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "eb22d5cd0b25572bb7a6a6c8345e9a664b0c3360c7bd3b5727d5dabac8e9e84e",
+        "bytes": 34827024
+      },
+      "build/orbis-loader/linker/libcordial_process_control_guest.so": {
+        "sha256": "6d3263c519e4c8c1c2c48dec69d3a9a28982e5a85ca34248dac17bdd0c63270c",
+        "bytes": 11408
+      },
+      "build/orbis-loader-host/linker/process_control_probe": {
+        "sha256": "33ecdaf0833e7f683e869f07f37c5d94fc04ec7d08f390d186666f41ff25a32f",
+        "bytes": 1842968
+      },
+      "build/orbis-loader-host/linker/libcordial_process_control_guest.so": {
+        "sha256": "6d3263c519e4c8c1c2c48dec69d3a9a28982e5a85ca34248dac17bdd0c63270c",
+        "bytes": 11408
+      },
+      "ports/orbis/runtime/process_control.cpp": {
+        "sha256": "bc3341c8493b3f6a68a5855e5ae12f8163f471586e6d422567fa8d71fc1a8096",
+        "bytes": 5453
+      },
+      "ports/orbis/runtime/process_control_guest.c": {
+        "sha256": "e3c5f056bf73d3ec276c4322969582c6ec6661ac528d29a543eb07ee20541822",
+        "bytes": 6788
+      },
+      "ports/orbis/runtime/process_control_probe.cpp": {
+        "sha256": "2ac168bdf80fb798e8c9271f2143d9f2e4205358b13f5320beefb10f72a3e66e",
+        "bytes": 6567
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "ebfee9083c164f70f7ab52317c1ec8d334f61a80749126436840b5e57f96cedf",
+        "bytes": 4207
+      },
+      "build/android-ptrace.cpp": {
+        "sha256": "9f78b65c68ac4393e5d510c6836c51d539d94b5a0d0e8f6c9581eca41951cac2",
+        "bytes": 2015
+      }
+    },
+    "host_test": "build/ptrace-final-host-test.log",
+    "host_detail": "build/ptrace-final-host-detail.log",
+    "host_tests_passed": 1,
+    "negative_control": "Native false success instead of ENOSYS fails fixture 115; removed",
+    "source_url": "https://android.googlesource.com/platform/bionic/+/1d7077a1ce999ed97e7ed97f826ed6218a11fa09/libc/bionic/ptrace.cpp",
+    "client_missing_symbol": "pipe",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "native_tracing_implemented": false,
+    "coverage": [
+      "Host real child TRACEME/stop/peek including legitimate -1/poke/readback/continue/child memory check/exit42",
+      "Host ESRCH after child reap",
+      "NDK variadic peek omits fourth argument",
+      "Guest/native errno isolation",
+      "Native ENOSYS with untouched output, including unknown request"
+    ],
+    "limits": [
+      "Native tracing backend absent; Android requests/register/signal ABI not forwarded to BSD",
+      "Unknown whether client tolerates ENOSYS",
+      "Client still before constructors/JNI_OnLoad",
+      "No physical PS4 or gameplay evidence"
     ]
   }
 }

@@ -8,6 +8,9 @@
 #include <unistd.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
+#ifndef CORDIAL_ORBIS
+#include <sys/ptrace.h>
+#endif
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
@@ -15,6 +18,24 @@ extern "C" int* cordial_guest_errno();
 namespace {
 struct Error {int saved=errno;Error(){errno=0;}~Error(){errno=saved;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
+long guest_ptrace(int request,...){
+    Error saved;
+#ifdef CORDIAL_ORBIS
+    // Android requests, registers and signal numbers are not the BSD ABI.
+    // The pinned emulator only has an unresolved ptrace import stub. Until
+    // a tracing backend exists, report unavailable without consuming varargs.
+    (void)request;return fail(38);
+#else
+    va_list args;va_start(args,request);
+    pid_t pid=va_arg(args,pid_t);void* address=va_arg(args,void*);
+    bool peek=request==PTRACE_PEEKUSER||request==PTRACE_PEEKTEXT||request==PTRACE_PEEKDATA;
+    void* data=peek?nullptr:va_arg(args,void*);va_end(args);
+    long result=::ptrace(static_cast<enum __ptrace_request>(request),pid,address,data);
+    // A peek can legitimately return all bits set. Only errno makes it fail.
+    if(result==-1 && errno)return fail(cordial::guest_error(errno,false));
+    return result;
+#endif
+}
 int guest_waitpid(int target,int* status,int options){
     Error saved;
     // Linux waitpid flags, including the clone/thread selectors. WEXITED and
@@ -108,6 +129,7 @@ long guest_syscall(long number,...){
 }
 namespace cordial {
 Symbols process_control_symbols(){return {
+    {"ptrace",reinterpret_cast<void*>(&guest_ptrace)},
     {"waitpid",reinterpret_cast<void*>(&guest_waitpid)},
     {"prctl",reinterpret_cast<void*>(&guest_prctl)},
     {"gettid",reinterpret_cast<void*>(&guest_gettid)},

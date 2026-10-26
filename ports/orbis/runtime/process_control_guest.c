@@ -10,6 +10,7 @@
 #include <sys/prctl.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <sys/ptrace.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 extern int cordial_probe_native_tid(void) __attribute__((weak));
 extern int cordial_probe_native_nice(void) __attribute__((weak));
@@ -94,4 +95,29 @@ int cordial_waitpid_test(int child,int mode){
     if(mode==2)CHECK(WIFSIGNALED(out.status) && WTERMSIG(out.status)==SIGTERM && !WCOREDUMP(out.status));
     if(mode==4)CHECK(out.status==0x12345678);
     return 0;
+}
+
+int cordial_ptrace_test(int child,long* address,int mode){
+    _Static_assert(sizeof(long)==8 && sizeof(pid_t)==4,"Android tracing scalars");
+    errno=77;
+    if(mode==0){CHECK(ptrace(PTRACE_TRACEME,0,(void*)0,(void*)0)==0 && errno==77);return 0;}
+    if(mode==1){
+        CHECK(ptrace(PTRACE_PEEKDATA,child,address)==0x123456789abcdefL && errno==77);
+        CHECK(ptrace(PTRACE_PEEKDATA,child,address+1)==-1 && errno==77);
+        CHECK(ptrace(PTRACE_POKEDATA,child,address,(void*)0x23456789abcdef1L)==0 && errno==77);
+        CHECK(ptrace(PTRACE_PEEKDATA,child,address)==0x23456789abcdef1L && errno==77);
+        return 0;
+    }
+    if(mode==2){CHECK(ptrace(PTRACE_CONT,child,(void*)0,(void*)0)==0 && errno==77);return 0;}
+    if(mode==3){CHECK(ptrace(PTRACE_PEEKDATA,child,address)==-1 && errno==ESRCH);return 0;}
+    if(mode==4){
+        long values[2]={123,456};
+        CHECK(ptrace(PTRACE_TRACEME,0,(void*)0,(void*)0)==-1 && errno==ENOSYS);
+        errno=77;CHECK(ptrace(PTRACE_PEEKDATA,child,values)==-1 && errno==ENOSYS);
+        errno=77;CHECK(ptrace(PTRACE_POKEDATA,child,values,(void*)0)==-1 && errno==ENOSYS);
+        errno=77;CHECK(ptrace(PTRACE_GETREGS,child,(void*)0,values)==-1 && errno==ENOSYS);
+        errno=77;CHECK(ptrace(-1,child,(void*)0,(void*)0)==-1 && errno==ENOSYS);
+        CHECK(values[0]==123 && values[1]==456);return 0;
+    }
+    return -1;
 }

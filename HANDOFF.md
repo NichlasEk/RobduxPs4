@@ -13,7 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Vectored writes and pread64 (current increment)
+## Android ptrace ABI and native unavailable boundary (current increment)
+
+Host ptrace now supports the Android calling convention with correct handling
+of a successful -1 peek value. The NDK fixture verifies real child tracing,
+peek/poke/readback/continue/exit and ESRCH after reap. Native PS4 has no tracing
+backend: it explicitly returns ENOSYS without touching output. Whether the
+client can tolerate this is unknown; import resolution is not tracing support.
+
+Host and native emulator process probes pass. False native success is rejected
+at fixture 115; the control was removed. See runtime/PTRACE.md and the ledger.
+The actual client next stops at **pipe**, before constructors/JNI_OnLoad.
+Audit the SDK pipe binding, descriptor ownership, errno and EOF/nonblocking
+semantics next. All prior runtime and physical/gameplay limitations remain.
+
+## Vectored writes and pread64 (previous increment)
 
 writev now forwards ordinary descriptors once, preserves short counts and
 translates native kernel errno independently of SDK errno. Virtual counters

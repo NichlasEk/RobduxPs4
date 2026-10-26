@@ -92,6 +92,36 @@ int main(int argc,char** argv){
     }
     std::fprintf(output,"PASS host waitpid real child pending/exit/signal/null-status/reap/ECHILD; status/errno preserved\n");
 #endif
+    auto trace_test=reinterpret_cast<int(*)(int,long*,int)>(linker::dlsym(guest,"cordial_ptrace_test"));
+    if(!trace_test)return 1;
+#ifdef CORDIAL_ORBIS
+    errno=1234;result=trace_test(-1,nullptr,4);
+    if(result||errno!=1234){std::fprintf(output,"FAIL native ptrace boundary %d\n",result);return 1;}
+    std::fprintf(output,"PASS native ptrace ENOSYS; output/errno preserved; no tracing claimed\n");
+#else
+    long words[2]={0x123456789abcdefL,-1};
+    pid_t traced=::fork();if(traced<0)return 1;
+    if(!traced){
+        if(trace_test(0,nullptr,0))::_exit(90);
+        ::raise(SIGSTOP);
+        // Read memory again after the parent wrote through the tracing API.
+        ::_exit(*static_cast<volatile long*>(words)==0x23456789abcdef1L?42:91);
+    }
+    int traced_status=0;pid_t waited;
+    do{waited=::waitpid(traced,&traced_status,0);}while(waited<0 && errno==EINTR);
+    bool trace_ok=waited==traced && WIFSTOPPED(traced_status) && WSTOPSIG(traced_status)==SIGSTOP;
+    if(trace_ok){errno=1234;result=trace_test(traced,words,1);trace_ok=!result&&errno==1234;}
+    if(trace_ok){errno=1234;result=trace_test(traced,nullptr,2);trace_ok=!result&&errno==1234;}
+    if(!trace_ok && waited==traced && WIFSTOPPED(traced_status))::kill(traced,SIGKILL);
+    if(waited==traced && WIFSTOPPED(traced_status)){
+        do{waited=::waitpid(traced,&traced_status,0);}while(waited<0 && errno==EINTR);
+        trace_ok=trace_ok && waited==traced && WIFEXITED(traced_status) && WEXITSTATUS(traced_status)==42;
+    }
+    if(!trace_ok){std::fprintf(output,"FAIL host ptrace child result=%d status=%d\n",result,traced_status);return 1;}
+    errno=1234;result=trace_test(traced,words,3);
+    if(result||errno!=1234){std::fprintf(output,"FAIL host ptrace missing child %d\n",result);return 1;}
+    std::fprintf(output,"PASS host ptrace own child trace/peek including -1/poke/readback/continue/exit/ESRCH; errno preserved\n");
+#endif
     if(linker::dlclose(guest))return 1;
     std::fprintf(output,"PASS Android native TIDs/identity syscalls/errno; Orbis nice and futex remain unsupported\n");
     if(output!=stdout)std::fclose(output);return 0;
