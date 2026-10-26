@@ -658,3 +658,29 @@ int cordial_statvfs_layout_test(const void* pointer){
     CHECK(v->f_fsid==UINT64_C(0xfedcba9887654321) && v->f_flag==(1|2|8|16|0x400|0x2000) && v->f_namemax==255);
     for(unsigned i=0;i<6;++i)CHECK(v->__f_reserved[i]==0);return 0;
 }
+
+int cordial_msync_test(void){
+    const size_t page=16384;
+    unsigned char* p=mmap(0,4*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    memset(p,0x5b,4*page);
+    int flags[]={0,MS_ASYNC,MS_SYNC,MS_INVALIDATE,MS_ASYNC|MS_INVALIDATE,MS_SYNC|MS_INVALIDATE};
+    for(unsigned i=0;i<sizeof(flags)/sizeof(flags[0]);++i){errno=77;CHECK(msync(p,2*page+1,flags[i])==0&&errno==77);}
+    for(size_t i=0;i<4*page;++i)CHECK(p[i]==0x5b);
+    CHECK(mprotect(p+page,page,PROT_NONE)==0);errno=77;
+    CHECK(msync(p,4*page,MS_SYNC)==0&&errno==77);
+    CHECK(mprotect(p+page,page,PROT_READ|PROT_WRITE)==0);
+    errno=0;CHECK(msync(p+1,page,MS_SYNC)==-1&&errno==EINVAL);
+    errno=0;CHECK(msync(p,page,MS_SYNC|MS_ASYNC)==-1&&errno==EINVAL);
+    errno=0;CHECK(msync(p,page,8)==-1&&errno==EINVAL);
+    errno=0;CHECK(msync(p,SIZE_MAX,MS_SYNC)==-1&&errno==ENOMEM);
+    CHECK(!mlock(p,page));errno=0;
+    CHECK(msync(p,page,MS_SYNC|MS_INVALIDATE)==-1&&errno==EBUSY);
+    errno=77;CHECK(msync(p,page,MS_SYNC)==0&&errno==77);
+    CHECK(!munlock(p,page));CHECK(!msync(p,page,MS_INVALIDATE));
+    CHECK(!munmap(p+page,page));errno=0;
+    CHECK(msync(p,4*page,MS_SYNC)==-1&&errno==ENOMEM);
+    errno=0;CHECK(msync(p+page,page,MS_ASYNC)==-1&&errno==ENOMEM);
+    errno=77;CHECK(!msync(p+page,0,MS_SYNC)&&errno==77);
+    CHECK(p[0]==0x5b&&p[2*page]==0x5b&&p[3*page]==0x5b);
+    CHECK(!munmap(p,page)&&!munmap(p+2*page,2*page));return 0;
+}

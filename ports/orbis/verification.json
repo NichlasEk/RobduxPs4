@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-ggsi_yd4/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-02ktqmdc/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-cmfx1zga/results.json",
-    "expected_missing_symbol": "msync"
+    "previous_report": "build/orbis-loader/emulator-runs/run-ggsi_yd4/results.json",
+    "expected_missing_symbol": "arc4random_buf"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-ggsi_yd4/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-02ktqmdc/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1359,7 +1359,7 @@
     "auxiliary_probe": "build/orbis-loader/emulator-runs/run-1cw0y0nj/results.json",
     "scan_probe": "build/orbis-loader/emulator-runs/run-r_rmvgy3/results.json",
     "stdio_probe": "build/orbis-loader/emulator-runs/run-8iezqxro/results.json",
-    "descriptors_probe": "build/orbis-loader/emulator-runs/run-whmc871p/results.json",
+    "descriptors_probe": "build/orbis-loader/emulator-runs/run-q7wwbyle/results.json",
     "format_probe": "build/orbis-loader/emulator-runs/run-0n8pq4c_/results.json",
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
     "directories_probe": "build/orbis-loader/emulator-runs/run-vl1me57o/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "mallinfo",
+  "current_increment": "msync",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10936,6 +10936,47 @@
       "No aligned allocation exports added",
       "Four workers tested; no performance or long-run stability claim",
       "Client relocation stops at msync before constructors/JNI_OnLoad",
+      "No physical PS4 or gameplay verification"
+    ]
+  },
+  "msync": {
+    "reports": {
+      "descriptors_probe": "build/orbis-loader/emulator-runs/run-q7wwbyle/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-02ktqmdc/results.json"
+    },
+    "artifacts": {
+      "ports/orbis/runtime/mapping.cpp": {
+        "sha256": "734f25c68da46bcedf4c6b4f49d72856b6b81c48cb01d92dfa489ff94eb09e42",
+        "bytes": 17218
+      },
+      "build/orbis-loader/linker/libcordial_descriptors_guest.so": {
+        "sha256": "30c8a09c61e0c553a01d21c73937997b5d02f27d164c4e803a32a57246eca5b1",
+        "bytes": 47744
+      },
+      "build/orbis-loader/linker/descriptors_probe/eboot.bin": {
+        "sha256": "35ac31ebf7b97aee2a7ff5bf421ef96e317dcb7f5166edc9f5f72ff644621c57",
+        "bytes": 2675776
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "92bc91e304309dc33aac926f00934335ab9c6f247ef68a14b31da8a7af75f98c",
+        "bytes": 34892880
+      }
+    },
+    "host_tests": {
+      "passed": 2,
+      "failed": 0,
+      "log": "build/msync-host-test.log"
+    },
+    "negative_control": {
+      "report": "build/orbis-loader/emulator-runs/run-_py0rfcp/results.json",
+      "injection": "unconditional success",
+      "rejected_at_fixture": 672,
+      "removed": true
+    },
+    "earlier_pass": "build/orbis-loader/emulator-runs/run-3h5tkaph/results.json",
+    "limitations": [
+      "Only registered private anonymous mappings; no shared/file writeback",
+      "Foreign mappings refused with ENOMEM",
       "No physical PS4 or gameplay verification"
     ]
   }

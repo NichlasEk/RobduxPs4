@@ -13,7 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Guest heap and mallinfo (current increment)
+## msync for owned anonymous memory (current increment)
+
+msync now validates flags, rounded ranges, holes and locked invalidation using
+the mapping registry. Only private anonymous mappings are currently supported;
+they have no file data to flush. Foreign mappings fail rather than using the
+emulator's unconditional-success stub. NDK tests check contents/protection and
+errors; a false-success control fails fixture 672. Host descriptor tests pass.
+See runtime/MSYNC.md and verification.json for final shadPS4 reports.
+
+The actual client advances to **arc4random_buf**, before constructors/JNI_OnLoad.
+Next provide cryptographic random bytes from the native random backend; never
+substitute the deterministic rand/random provider. No gameplay is verified.
+
+## Guest heap and mallinfo (previous increment)
 
 Guest malloc/calloc/realloc/free now use a separate dlmalloc mspace, with real
 Android 80-byte mallinfo statistics and ownership-aware SDK pointer fallback.

@@ -179,6 +179,27 @@ int memory_lock(const void* address,size_t length,bool unlock){
 }
 int guest_mlock(const void* address,size_t length){return memory_lock(address,length,false);}
 int guest_munlock(const void* address,size_t length){return memory_lock(address,length,true);}
+int guest_msync(void* address,size_t length,int flags){
+    return guarded([&](){
+        constexpr int async=1,invalidate=2,sync=4;
+        if((flags&~7)||((flags&async)&&(flags&sync))||!aligned(address))return reject(22);
+        if(!length)return 0;
+        size_t bytes;uintptr_t begin=reinterpret_cast<uintptr_t>(address);
+        if(!rounded(length,bytes)||begin>UINTPTR_MAX-bytes)return reject(12);
+        uintptr_t end=begin+bytes,cursor=begin;bool hole=false;
+        for(auto r:regions){
+            if(r.end<=begin||r.begin>=end)continue;
+            if(r.begin>cursor){if(flags==async)return reject(12);hole=true;}
+            if((flags&invalidate)&&r.lock)return reject(16);
+            cursor=std::min(end,r.end);
+        }
+        if(hole||cursor!=end)return reject(12);
+        // These regions can only be private anonymous mappings. There is no
+        // backing file to flush or invalidate; do not call the emulator's
+        // unconditional-success msync stub or infer ownership of foreign pages.
+        return 0;
+    },-1);
+}
 int guest_madvise(void* address,size_t length,int advice){
     return guarded([&](){
         if(!aligned(address))return reject(22);
@@ -283,6 +304,7 @@ namespace cordial {
 Symbols mapping_symbols(){return {
     {"mmap",reinterpret_cast<void*>(&guest_mmap)},
     {"madvise",reinterpret_cast<void*>(&guest_madvise)},
+    {"msync",reinterpret_cast<void*>(&guest_msync)},
     {"mlock",reinterpret_cast<void*>(&guest_mlock)},{"munlock",reinterpret_cast<void*>(&guest_munlock)},
     {"mremap",reinterpret_cast<void*>(&guest_mremap)},
     {"munmap",reinterpret_cast<void*>(&guest_munmap)},

@@ -238,6 +238,11 @@ int main(int argc,char** argv) {
         if(!result)std::fprintf(out,"PASS Android memory locks/readback/rounding/discard refusal/remap/unmap/errors\n");
     }
     if(!result){
+        auto sync=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_msync_test"));
+        errno=1234;result=sync?sync():-70;if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS Android msync anonymous contents/flags/rounding/protection/locked invalidation/holes/errors\n");
+    }
+    if(!result){
         auto advice=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_advice_test"));
         errno=1234;result=advice?advice():-20;if(errno!=1234)result=-2;
         if(!result)std::fprintf(out,"PASS Android madvise zero pages/rounding/protection/owners/neighbours/errors\n");
