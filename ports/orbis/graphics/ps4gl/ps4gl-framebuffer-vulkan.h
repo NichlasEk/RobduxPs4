@@ -18,7 +18,14 @@ static void destroy_target(PS4GLContext *c, PS4GLRenderTarget *t) {
   if(t->memory) vkFreeMemory(c->program_device,t->memory,NULL);
   *t=(PS4GLRenderTarget){0};
 }
+static void collect_depth_stores(PS4GLContext*,int);
 static void collect_targets(PS4GLContext *c, int all) {
+  // Called only after frame completion: cached framebuffers may now be retired.
+  for(unsigned i=0;i<PS4GL_MAX_ATTACHMENT_TARGETS;++i){
+    if(c->attachment_targets[i].framebuffer)vkDestroyFramebuffer(c->program_device,c->attachment_targets[i].framebuffer,NULL);
+    c->attachment_targets[i]=(PS4GLAttachmentTarget){0};
+  }
+  collect_depth_stores(c,all);
   for(unsigned i=0;i<PS4GL_MAX_TARGETS;++i) if(c->targets[i].image) {
     int keep=0;
     if(!all) for(unsigned j=0;j<PS4GL_MAX_TEXTURES;++j) if(c->textures[j].render_target==i+1) keep=1;
@@ -44,13 +51,8 @@ static void end_render_target(PS4GLContext *c) {
   }
   c->active_target=0;
 }
-static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
-  unsigned slot;
-  for(slot=0;slot<PS4GL_MAX_TARGETS;++slot) if(!c->targets[slot].image) break;
-  size_t bytes=(size_t)texture->width*texture->height*4;
-  if(slot==PS4GL_MAX_TARGETS || bytes>PS4GL_TEXTURE_BUDGET-c->target_bytes) goto fail;
-  const int depth=texture->owned_depth_stencil;
-  VkRenderPass *pass=depth ? &c->offscreen_depth_pass : &c->offscreen_pass;
+static int ensure_target_pass(PS4GLContext* c,int depth){
+  VkRenderPass* pass=depth?&c->offscreen_depth_pass:&c->offscreen_pass;
   if(!*pass) {
     VkAttachmentDescription a[2]={{.format=VK_FORMAT_R8G8B8A8_UNORM,.samples=VK_SAMPLE_COUNT_1_BIT,
       .loadOp=VK_ATTACHMENT_LOAD_OP_LOAD,.storeOp=VK_ATTACHMENT_STORE_OP_STORE,
@@ -63,8 +65,21 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
     VkAttachmentReference dr={1,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
     VkSubpassDescription s={.pipelineBindPoint=VK_PIPELINE_BIND_POINT_GRAPHICS,.colorAttachmentCount=1,.pColorAttachments=&r,.pDepthStencilAttachment=depth ? &dr : NULL};
     VkRenderPassCreateInfo p={.sType=VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,.attachmentCount=depth ? 2 : 1,.pAttachments=a,.subpassCount=1,.pSubpasses=&s};
-    if(vkCreateRenderPass(c->program_device,&p,NULL,pass)!=VK_SUCCESS) goto fail;
+    if(vkCreateRenderPass(c->program_device,&p,NULL,pass)!=VK_SUCCESS) return 0;
   }
+  return 1;
+}
+
+#include "ps4gl-depth-storage-vulkan.h"
+
+static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
+  unsigned slot;
+  for(slot=0;slot<PS4GL_MAX_TARGETS;++slot) if(!c->targets[slot].image) break;
+  size_t bytes=(size_t)texture->width*texture->height*4;
+  if(slot==PS4GL_MAX_TARGETS || bytes>PS4GL_TEXTURE_BUDGET-c->target_bytes) goto fail;
+  const int depth=texture->owned_depth_stencil;
+  VkRenderPass *pass=depth ? &c->offscreen_depth_pass : &c->offscreen_pass;
+  if(!ensure_target_pass(c,depth))goto fail;
   PS4GLRenderTarget t={.width=texture->width,.height=texture->height};
   VkImageCreateInfo ci={.sType=VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,.imageType=VK_IMAGE_TYPE_2D,
     .format=VK_FORMAT_R8G8B8A8_UNORM,.extent={(uint32_t)t.width,(uint32_t)t.height,1},.mipLevels=1,.arrayLayers=1,
@@ -150,6 +165,13 @@ static int prepare_render_target(PS4GLContext *c) {
     PS4GLRenderTarget *t=&c->targets[c->active_target-1];
     target_barrier(c,t,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     fb=t->framebuffer; c->width=t->width; c->height=t->height; c->active_pass=t->depth_image ? c->offscreen_depth_pass : c->offscreen_pass;
+    PS4GLRenderbuffer* depth=ps4glFramebufferDepthObject(c);
+    if(depth){
+      if(!ensure_target_pass(c,1) || (!depth->depth_storage && !create_depth_store(c,depth))){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
+      fb=attachment_framebuffer(c,texture->render_target,depth->depth_storage);
+      if(!fb){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
+      c->active_pass=c->offscreen_depth_pass;
+    }
   }
   VkRenderPassBeginInfo begin={.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,.renderPass=c->active_pass,
     .framebuffer=fb,.renderArea={{0,0},{(uint32_t)c->width,(uint32_t)c->height}}};

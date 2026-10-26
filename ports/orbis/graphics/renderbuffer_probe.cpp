@@ -6,6 +6,8 @@ extern "C" {
 #include <mcpelauncher/linker.h>
 #include <cstdio>
 static unsigned clears;
+static void always_depth(GLenum){glDepthFunc(GL_ALWAYS);}
+static void always_stencil(GLenum,GLint ref,GLuint mask){glStencilFunc(GL_ALWAYS,ref,mask);}
 static void skip_second_clear(unsigned mask){if(++clears!=2)glClear(mask);}
 int main(){
  FILE* out=std::fopen("/data/cordial-renderbuffer-probe.log","w");if(!out)return 1;
@@ -15,9 +17,11 @@ int main(){
  // Candidate-only registration until depth/stencil and RGB storage are ready.
 #define ADD(name) symbols[#name]=reinterpret_cast<void*>(&name)
  ADD(glGenRenderbuffers);ADD(glBindRenderbuffer);ADD(glDeleteRenderbuffers);
- ADD(glIsRenderbuffer);ADD(glRenderbufferStorage);ADD(glGetRenderbufferParameteriv);ADD(glFramebufferRenderbuffer);
+ ADD(glIsRenderbuffer);ADD(glRenderbufferStorage);ADD(glGetRenderbufferParameteriv);ADD(glFramebufferRenderbuffer);ADD(glGetFramebufferAttachmentParameteriv);
 #undef ADD
  if(FILE* flag=std::fopen("/app0/renderbuffer-skip-clear","r")){std::fclose(flag);symbols["glClear"]=reinterpret_cast<void*>(&skip_second_clear);}
+ if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-depth","r")){std::fclose(flag);symbols["glDepthFunc"]=reinterpret_cast<void*>(&always_depth);}
+ if(FILE* flag=std::fopen("/app0/renderbuffer-ignore-stencil","r")){std::fclose(flag);symbols["glStencilFunc"]=reinterpret_cast<void*>(&always_stencil);}
  linker::load_library("libc.so",cordial::libc_symbols());
  linker::load_library("libGLESv2.so",symbols);
  void* guest=linker::dlopen("/app0/libcordial_renderbuffer_guest.so",2);
@@ -25,6 +29,15 @@ int main(){
  auto run=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_renderbuffer_test"));
  int result=run?run():-1;std::fprintf(out,"%s NDK renderbuffer result=%d\n",result?"FAIL":"PASS",result);
  if(result)return 1;
+ auto depth_test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_renderbuffer_depth_test"));
+ result=depth_test?depth_test():-1;
+ std::fprintf(out,"%s NDK renderbuffer depth/stencil result=%d\n",result?"FAIL":"PASS",result);
+ if(result){
+   auto pixels=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_depth_observed"));
+   auto error=static_cast<unsigned*>(linker::dlsym(guest,"cordial_depth_error"));
+   if(pixels && error)std::fprintf(out,"PIXEL %u,%u,%u,%u GL_ERROR=%x\n",pixels[0],pixels[1],pixels[2],pixels[3],*error);
+   return 1;
+ }
  auto ctx=ps4glCurrentContext();if(ctx->renderbuffer_bytes){std::fprintf(out,"FAIL renderbuffer storage leak\n");return 1;}
  if(linker::dlclose(guest)||cordial_gl_present())return 1;
  GLuint rb,fb;glGenRenderbuffers(1,&rb);glBindRenderbuffer(GL_RENDERBUFFER,rb);
@@ -37,6 +50,6 @@ int main(){
    std::fprintf(out,"FAIL renderbuffer context reset\n");return 1;
  }
  if(cordial_gl_stop())return 1;
- std::fprintf(out,"PASS candidate renderbuffer color GPU/resize/lifetime/namespace; depth and stencil pending\n");
+ std::fprintf(out,"PASS candidate renderbuffer color/depth/stencil GPU/sharing/lifetime; RGB pending\n");
  std::fclose(out);return 0;
 }

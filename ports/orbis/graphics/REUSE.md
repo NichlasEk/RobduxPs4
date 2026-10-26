@@ -217,3 +217,10 @@ candidate, verified with real NDK GPU clear/draw/readback and retained-attachmen
 lifetime checks. See [RENDERBUFFERS.md](RENDERBUFFERS.md). This does not yet
 complete the depth/stencil row above: those images remain color-owned private
 storage and need independent object ownership before shared GLES export.
+
+The subsequent shared-depth increment introduces independent D32/S8 image
+ownership and color/depth framebuffer combinations. NDK GPU tests now verify
+depth and stencil contents across FBO switches and name reuse, with separate
+negative comparison controls. RGB565 remains the next gap: the pinned driver's
+format table permits it only for textures, so color-target alpha semantics need
+explicit integration rather than a format substitution. See RENDERBUFFERS.md.

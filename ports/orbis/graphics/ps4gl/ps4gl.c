@@ -209,7 +209,7 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_MAX_VERTEX_ATTRIBS) *values=PS4GL_MAX_ATTRIBS;
   else if(pname==GL_MAX_TEXTURE_IMAGE_UNITS || pname==GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) *values=PS4GL_MAX_SAMPLERS;
   else if(pname==GL_RED_BITS || pname==GL_GREEN_BITS || pname==GL_BLUE_BITS || pname==GL_ALPHA_BITS) *values=8;
-  else if(pname==GL_DEPTH_BITS || pname==GL_STENCIL_BITS) *values=ps4glHasDepthStencil(current) ? (pname==GL_DEPTH_BITS ? 32 : 8) : 0;
+  else if(pname==GL_DEPTH_BITS || pname==GL_STENCIL_BITS) *values=(ps4glHasDepthStencil(current)&(pname==GL_DEPTH_BITS?1:2)) ? (pname==GL_DEPTH_BITS ? 32 : 8) : 0;
   else if(pname==GL_STEREO || pname==GL_SAMPLE_BUFFERS || pname==GL_SAMPLES) *values=0;
   else if(pname==GL_DOUBLEBUFFER) *values=!current->framebuffer;
   else if(pname==GL_DEPTH_TEST) *values=current->raster.depth_enabled;
@@ -245,12 +245,10 @@ void glClear(GLbitfield mask) {
   if (mask & ~(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT)) {
     error(GL_INVALID_VALUE); return;
   }
-  /* Only the display and explicitly opted-in 3D targets own depth/stencil. */
-  if(ps4glHasDepthStencil(current)) {
-    if(!current->depth_write_mask) mask&=~GL_DEPTH_BUFFER_BIT;
-    if(!current->raster.stencil_write_mask) mask&=~GL_STENCIL_BUFFER_BIT;
-    else if((mask&GL_STENCIL_BUFFER_BIT) && current->raster.stencil_write_mask!=255) { error(GL_INVALID_OPERATION); return; }
-  } else mask&=~(GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+  unsigned aspects=ps4glHasDepthStencil(current);
+  if(!(aspects&1) || !current->depth_write_mask)mask&=~GL_DEPTH_BUFFER_BIT;
+  if(!(aspects&2) || !current->raster.stencil_write_mask)mask&=~GL_STENCIL_BUFFER_BIT;
+  else if((mask&GL_STENCIL_BUFFER_BIT) && current->raster.stencil_write_mask!=255){error(GL_INVALID_OPERATION);return;}
   if(!current->raster.color_mask) mask&=~GL_COLOR_BUFFER_BIT;
   else if((mask&GL_COLOR_BUFFER_BIT) && current->raster.color_mask!=15) { error(GL_INVALID_OPERATION); return; }
   if(!mask) return;
@@ -819,6 +817,7 @@ void glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint dy, GLint x
   PS4GLTexture *t=bound_texture(target);if(!t) return;
   if(level || dx<0 || dy<0 || x<0 || y<0 || width<0 || height<0 || dx>t->width || dy>t->height || width>t->width-dx || height>t->height-dy) {error(GL_INVALID_VALUE);return;}
   if(!width || !height) return;
+  if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){error(GL_INVALID_FRAMEBUFFER_OPERATION);return;}
   if(!current->copy_texture || (t->internal_format!=GL_RGBA && t->internal_format!=GL_RGBA8) || t==ps4glFramebufferTextureObject(current)) {error(GL_INVALID_OPERATION);return;}
   if(!current->command && current->begin_frame && !current->begin_frame(current)) {error(GL_INVALID_OPERATION);return;}
   if(!current->command || !current->copy_texture(current,t,dx,dy,x,y,width,height)) {if(!current->error) error(GL_INVALID_OPERATION);}
@@ -828,6 +827,7 @@ void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format
   if(format!=GL_RGBA || type!=GL_UNSIGNED_BYTE) { error(GL_INVALID_ENUM); return; }
   if(x<0 || y<0 || width<0 || height<0) { error(GL_INVALID_VALUE); return; }
   if(!width || !height) return;
+  if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){error(GL_INVALID_FRAMEBUFFER_OPERATION);return;}
   if(!data || !current->read_pixels || !current->framebuffer || current->command) { error(GL_INVALID_OPERATION); return; }
   if(!current->read_pixels(current,x,y,width,height,data) && !current->error) error(GL_INVALID_OPERATION);
 }
@@ -934,6 +934,7 @@ void glCopyTexImage2D(GLenum target, GLint level, GLenum internal, GLint x, GLin
   if(internal!=GL_RGBA && internal!=GL_RGBA8) {error(GL_INVALID_ENUM);return;}
   PS4GLTexture *t=bound_texture(target); if(!t) return;
   if(level || border || x<0 || y<0 || width<0 || height<0 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT) {error(GL_INVALID_VALUE);return;}
+  if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){error(GL_INVALID_FRAMEBUFFER_OPERATION);return;}
   PS4GLTexture *source=ps4glFramebufferTextureObject(current);
   int sw=source ? source->width : current->width, sh=source ? source->height : current->height;
   if(x>sw || y>sh || width>sw-x || height>sh-y) {error(GL_INVALID_VALUE);return;}
@@ -979,9 +980,12 @@ GLuint ps4glFramebufferTexture(const PS4GLContext *ctx) {
   return 0;
 }
 int ps4glHasDepthStencil(PS4GLContext *ctx) {
-  if(!ctx->framebuffer) return ctx->default_depth_stencil;
-  PS4GLTexture *t=ps4glFramebufferTextureObject(ctx);
-  return t && t->owned_depth_stencil;
+  if(!ctx->framebuffer)return ctx->default_depth_stencil?3:0;
+  PS4GLFramebuffer* f=framebuffer_name(ctx,ctx->framebuffer);
+  if(!f)return 0;
+  if(f->depth_slot || f->stencil_slot)return (f->depth_slot?1:0)|(f->stencil_slot?2:0);
+  PS4GLTexture* t=ps4glFramebufferTextureObject(ctx);
+  return t && t->owned_depth_stencil?3:0;
 }
 void ps4glFramebufferDepthStencil(void) {
   if(!current) return;
@@ -1052,9 +1056,18 @@ GLenum glCheckFramebufferStatus(GLenum target) {
   if(target!=GL_FRAMEBUFFER) { error(GL_INVALID_ENUM); return 0; }
   if(!current->framebuffer) return GL_FRAMEBUFFER_COMPLETE;
   PS4GLFramebuffer *f=framebuffer_name(current,current->framebuffer);
-  if(!f || (!f->texture_slot && !f->renderbuffer_slot)) return GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT;
+  if(!f || (!f->texture_slot && !f->renderbuffer_slot && !f->depth_slot && !f->stencil_slot))return GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT;
+  if(f->renderbuffer_slot && ps4glRenderbufferAspects(&current->renderbuffers[f->renderbuffer_slot-1]))return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
   PS4GLTexture *t=ps4glFramebufferTextureObject(current);
-  if(!t || !t->pixels || t->width<=0 || t->height<=0) return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
+  if(t && (!t->pixels || t->width<=0 || t->height<=0))return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
+  for(unsigned aspect=0;aspect<2;++aspect){
+    unsigned slot=aspect?f->stencil_slot:f->depth_slot;if(!slot)continue;
+    PS4GLRenderbuffer* r=&current->renderbuffers[slot-1];
+    if(!(ps4glRenderbufferAspects(r)&(1u<<aspect)) || r->storage.width<=0 || r->storage.height<=0)return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
+    if(t && (t->width!=r->storage.width || t->height!=r->storage.height))return GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS;
+  }
+  // The native Vulkan pass currently requires color and a single DS image.
+  if(!t || (f->depth_slot && f->stencil_slot && f->depth_slot!=f->stencil_slot))return GL_FRAMEBUFFER_UNSUPPORTED;
   /* RGB render targets need alpha swizzling; keep this upload-only for now. */
   return t->rgb_storage ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE;
 }

@@ -46,13 +46,19 @@ typedef unsigned char GLboolean;
 #define GL_FRAMEBUFFER 0x8d40
 #define GL_FRAMEBUFFER_BINDING 0x8ca6
 #define GL_COLOR_ATTACHMENT0 0x8ce0
+#define GL_DEPTH_ATTACHMENT 0x8d00
+#define GL_STENCIL_ATTACHMENT 0x8d20
+#define GL_DEPTH_COMPONENT16 0x81a5
+#define GL_STENCIL_INDEX8 0x8d48
+#define GL_DEPTH24_STENCIL8 0x88f0
+#define GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS 0x8cd9
 #define GL_FRAMEBUFFER_COMPLETE 0x8cd5
 #define GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT 0x8cd6
 #define GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT 0x8cd7
 #define GL_INVALID_FRAMEBUFFER_OPERATION 0x0506
 #define PS4GL_MAX_FRAMEBUFFERS 16
 #define PS4GL_MAX_TARGETS 32
-typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot; GLboolean created; } PS4GLFramebuffer;
+typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created; } PS4GLFramebuffer;
 typedef struct PS4GLRenderTarget {
   VkImage image; VkDeviceMemory memory; VkImageView view; VkFramebuffer framebuffer;
   GLsizei width,height;
@@ -60,6 +66,10 @@ typedef struct PS4GLRenderTarget {
   VkImage depth_image; VkDeviceMemory depth_memory; VkImageView depth_view;
   size_t depth_bytes;
 } PS4GLRenderTarget;
+#define PS4GL_MAX_DEPTH_STORES 64
+#define PS4GL_MAX_ATTACHMENT_TARGETS 64
+typedef struct PS4GLDepthStore {VkImage image; VkDeviceMemory memory; VkImageView view; size_t bytes;} PS4GLDepthStore;
+typedef struct PS4GLAttachmentTarget {unsigned color,depth;VkFramebuffer framebuffer;} PS4GLAttachmentTarget;
 #define GL_BLEND 0x0be2
 #define GL_ZERO 0
 #define GL_ONE 1
@@ -196,9 +206,10 @@ typedef struct PS4GLTexture {
 #define PS4GL_MAX_RENDERBUFFERS 32
 /* Distinct object namespace; embedded storage is never texture-name-addressable. */
 typedef struct PS4GLRenderbuffer {
-  GLuint name; GLboolean created, deleted; GLenum format;
+  GLuint name; GLboolean created, deleted; GLenum format; unsigned depth_storage;
   PS4GLTexture storage;
 } PS4GLRenderbuffer;
+struct PS4GLContext;
 void glGenRenderbuffers(GLsizei, GLuint*);
 void glBindRenderbuffer(GLenum, GLuint);
 void glDeleteRenderbuffers(GLsizei, const GLuint*);
@@ -206,6 +217,9 @@ GLboolean glIsRenderbuffer(GLuint);
 void glRenderbufferStorage(GLenum, GLenum, GLsizei, GLsizei);
 void glGetRenderbufferParameteriv(GLenum, GLenum, GLint*);
 void glFramebufferRenderbuffer(GLenum, GLenum, GLenum, GLuint);
+void glGetFramebufferAttachmentParameteriv(GLenum,GLenum,GLenum,GLint*);
+unsigned ps4glRenderbufferAspects(const PS4GLRenderbuffer*);
+PS4GLRenderbuffer* ps4glFramebufferDepthObject(struct PS4GLContext*);
 struct PS4GLContext;
 void ps4glDestroyRenderbuffers(struct PS4GLContext*);
 
@@ -464,6 +478,8 @@ typedef struct PS4GLContext {
   GLuint renderbuffer, next_renderbuffer; size_t renderbuffer_bytes;
   GLuint framebuffer, next_framebuffer;
   PS4GLRenderTarget targets[PS4GL_MAX_TARGETS];
+  PS4GLDepthStore depth_stores[PS4GL_MAX_DEPTH_STORES];
+  PS4GLAttachmentTarget attachment_targets[PS4GL_MAX_ATTACHMENT_TARGETS];
   size_t target_bytes;
   VkRenderPass offscreen_pass, offscreen_depth_pass, active_pass, default_pass;
   VkFramebuffer default_framebuffer;

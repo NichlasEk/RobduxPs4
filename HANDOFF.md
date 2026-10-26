@@ -13,7 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Color renderbuffer candidate (current increment)
+## Shared depth/stencil renderbuffers (current increment)
+
+The native candidate now owns depth/stencil images independently of color.
+D16, S8 and packed D24/S8 requests use real D32/S8 storage with actual bit queries;
+only logically attached aspects enable tests/clears. Color/depth framebuffer
+combinations and old image generations retire at the existing frame fence.
+Attachment queries and format/dimension completeness are implemented; incomplete
+read/copy operations fail explicitly. Color plus one DS image is supported;
+depth-only FBOs and two distinct simultaneous DS images are unsupported.
+
+Three extended NDK GPU runs pass, including shared depth/stencil contents across
+FBOs, packed aspects, deletion/name reuse and invalid combinations. Forced-ALWAYS
+depth/stencil controls fail with wrong pixels at lines 46/66; skipped clear fails
+line 22. Existing GL/EGL and real-client diagnostics pass. See
+ports/orbis/graphics/RENDERBUFFERS.md and verification.json
+shared_depth_stencil_candidate. Production exports remain absent, so client still
+stops at **glBindRenderbuffer** before constructors/JNI_OnLoad. No physical proof.
+
+Next: RGB565 logical absent-alpha behavior. The pinned Vulkan driver lists 565
+formats as texture-only, so do not blindly use those as color targets. Consider
+higher-precision RGB backing with persistent physical alpha=1, disabled alpha
+writes, correct clear/readback/copy semantics and destination-alpha blend factors;
+shader source alpha must still participate in blending. Verify pixels, then export
+the candidate GL functions and re-run the actual client.
+
+## Color renderbuffer candidate (previous increment)
 
 Native-only renderbuffer_probe now verifies real color GPU clears and shader
 triangle rendering, resize, attachment identity across deletion/name reuse,

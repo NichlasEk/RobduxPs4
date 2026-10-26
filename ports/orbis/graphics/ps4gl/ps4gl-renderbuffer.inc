@@ -1,6 +1,6 @@
-/* Isolated color renderbuffer candidate; not in the shared GLES export table.
- * RGBA formats use real RGBA8 storage (query reports its actual component bits).
- * RGB-only and depth/stencil formats remain explicit errors until integrated. */
+/* Isolated renderbuffer candidate; not in the shared GLES export table.
+ * RGBA uses RGBA8, depth/stencil uses independent D32/S8 storage.
+ * RGB-only storage remains unsupported. */
 static PS4GLRenderbuffer* renderbuffer_name(PS4GLContext* ctx,GLuint name){
   if(!name)return NULL;
   for(unsigned i=0;i<PS4GL_MAX_RENDERBUFFERS;++i)
@@ -10,10 +10,10 @@ static PS4GLRenderbuffer* renderbuffer_name(PS4GLContext* ctx,GLuint name){
 static void collect_deleted_renderbuffers(PS4GLContext* ctx){
   for(unsigned i=0;i<PS4GL_MAX_RENDERBUFFERS;++i)if(ctx->renderbuffers[i].deleted){
     int attached=0;
-    for(unsigned f=0;f<PS4GL_MAX_FRAMEBUFFERS;++f)if(ctx->framebuffers[f].renderbuffer_slot==i+1)attached=1;
+    for(unsigned f=0;f<PS4GL_MAX_FRAMEBUFFERS;++f)if(ctx->framebuffers[f].renderbuffer_slot==i+1 || ctx->framebuffers[f].depth_slot==i+1 || ctx->framebuffers[f].stencil_slot==i+1)attached=1;
     if(attached)continue;
     PS4GLRenderbuffer* r=&ctx->renderbuffers[i];
-    ctx->renderbuffer_bytes-=(size_t)r->storage.width*r->storage.height*4;
+    if(r->storage.pixels)ctx->renderbuffer_bytes-=(size_t)r->storage.width*r->storage.height*4;
     free(r->storage.pixels);*r=(PS4GLRenderbuffer){0};
   }
 }
@@ -52,7 +52,10 @@ void glDeleteRenderbuffers(GLsizei count,const GLuint* names){
     PS4GLRenderbuffer* r=renderbuffer_name(current,names[n]);if(!r)continue;
     unsigned slot=(unsigned)(r-current->renderbuffers)+1;
     for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i){PS4GLFramebuffer* f=&current->framebuffers[i];
-      if(f->name==current->framebuffer && f->renderbuffer_slot==slot){end_target();f->renderbuffer_slot=0;}
+      if(f->name==current->framebuffer && (f->renderbuffer_slot==slot || f->depth_slot==slot || f->stencil_slot==slot)){
+        end_target();if(f->renderbuffer_slot==slot)f->renderbuffer_slot=0;
+        if(f->depth_slot==slot)f->depth_slot=0;if(f->stencil_slot==slot)f->stencil_slot=0;
+      }
     }
     if(current->renderbuffer==names[n])current->renderbuffer=0;
     r->deleted=GL_TRUE;
@@ -63,16 +66,17 @@ void glRenderbufferStorage(GLenum target,GLenum format,GLsizei width,GLsizei hei
   if(!current)return;
   if(target!=GL_RENDERBUFFER){error(GL_INVALID_ENUM);return;}
   if(width<0 || height<0 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT){error(GL_INVALID_VALUE);return;}
-  if(format!=GL_RGBA4 && format!=GL_RGB5_A1 && format!=GL_RGBA8){error(GL_INVALID_ENUM);return;}
+  if(format!=GL_RGBA4 && format!=GL_RGB5_A1 && format!=GL_RGBA8 && format!=GL_DEPTH_COMPONENT16 && format!=GL_STENCIL_INDEX8 && format!=GL_DEPTH24_STENCIL8){error(GL_INVALID_ENUM);return;}
   PS4GLRenderbuffer* r=renderbuffer_name(current,current->renderbuffer);
   if(!r){error(GL_INVALID_OPERATION);return;}
-  size_t bytes=(size_t)width*height*4,old=(size_t)r->storage.width*r->storage.height*4;
+  int depth=format==GL_DEPTH_COMPONENT16 || format==GL_STENCIL_INDEX8 || format==GL_DEPTH24_STENCIL8;
+  size_t bytes=depth?0:(size_t)width*height*4,old=r->storage.pixels?(size_t)r->storage.width*r->storage.height*4:0;
   if(bytes>PS4GL_TEXTURE_BUDGET-(current->renderbuffer_bytes-old)){error(GL_OUT_OF_MEMORY);return;}
   unsigned char* data=bytes?calloc(1,bytes):NULL;
   if(bytes&&!data){error(GL_OUT_OF_MEMORY);return;}
   end_target();free(r->storage.pixels);
   r->storage=(PS4GLTexture){.pixels=data,.width=width,.height=height,.internal_format=GL_RGBA8};
-  r->format=format;current->renderbuffer_bytes+=bytes;current->renderbuffer_bytes-=old;
+  r->format=format;r->depth_storage=0;current->renderbuffer_bytes+=bytes;current->renderbuffer_bytes-=old;
 }
 void glGetRenderbufferParameteriv(GLenum target,GLenum pname,GLint* value){
   if(!current)return;
@@ -84,17 +88,21 @@ void glGetRenderbufferParameteriv(GLenum target,GLenum pname,GLint* value){
     case 0x8d43:*value=r->storage.height;break;
     case 0x8d44:*value=r->format;break;
     case 0x8d50:case 0x8d51:case 0x8d52:case 0x8d53:*value=r->storage.pixels?8:0;break;
-    case 0x8d54:case 0x8d55:*value=0;break;
+    case 0x8d54:*value=(ps4glRenderbufferAspects(r)&1) && r->storage.width && r->storage.height?32:0;break;
+    case 0x8d55:*value=(ps4glRenderbufferAspects(r)&2) && r->storage.width && r->storage.height?8:0;break;
     default:error(GL_INVALID_ENUM);break;
   }
 }
 void glFramebufferRenderbuffer(GLenum target,GLenum attachment,GLenum rbtarget,GLuint name){
   if(!current)return;
-  if(target!=GL_FRAMEBUFFER || attachment!=GL_COLOR_ATTACHMENT0 || rbtarget!=GL_RENDERBUFFER){error(GL_INVALID_ENUM);return;}
+  if(target!=GL_FRAMEBUFFER || (attachment!=GL_COLOR_ATTACHMENT0 && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT) || rbtarget!=GL_RENDERBUFFER){error(GL_INVALID_ENUM);return;}
   PS4GLFramebuffer* f=framebuffer_name(current,current->framebuffer);
   PS4GLRenderbuffer* r=renderbuffer_name(current,name);
   if(!f || (name&&(!r||!r->created))){error(GL_INVALID_OPERATION);return;}
-  end_target();f->texture=0;f->texture_slot=0;f->renderbuffer_slot=r?(unsigned)(r-current->renderbuffers)+1:0;
+  end_target();unsigned slot=r?(unsigned)(r-current->renderbuffers)+1:0;
+  if(attachment==GL_DEPTH_ATTACHMENT)f->depth_slot=slot;
+  else if(attachment==GL_STENCIL_ATTACHMENT)f->stencil_slot=slot;
+  else {f->texture=0;f->texture_slot=0;f->renderbuffer_slot=slot;}
   collect_deleted_textures(current);collect_deleted_renderbuffers(current);
 }
 void ps4glDestroyRenderbuffers(PS4GLContext* ctx){
@@ -102,4 +110,26 @@ void ps4glDestroyRenderbuffers(PS4GLContext* ctx){
   if(ctx->command){if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return;}
   for(unsigned i=0;i<PS4GL_MAX_RENDERBUFFERS;++i){free(ctx->renderbuffers[i].storage.pixels);ctx->renderbuffers[i]=(PS4GLRenderbuffer){0};}
   ctx->renderbuffer=0;ctx->renderbuffer_bytes=0;
+}
+
+unsigned ps4glRenderbufferAspects(const PS4GLRenderbuffer* r){
+  return r->format==GL_DEPTH_COMPONENT16?1:r->format==GL_STENCIL_INDEX8?2:r->format==GL_DEPTH24_STENCIL8?3:0;
+}
+PS4GLRenderbuffer* ps4glFramebufferDepthObject(PS4GLContext* ctx){
+  PS4GLFramebuffer* f=ctx?framebuffer_name(ctx,ctx->framebuffer):NULL;
+  unsigned slot=f?(f->depth_slot?f->depth_slot:f->stencil_slot):0;
+  return slot?&ctx->renderbuffers[slot-1]:NULL;
+}
+void glGetFramebufferAttachmentParameteriv(GLenum target,GLenum attachment,GLenum pname,GLint* value){
+  if(!current)return;
+  if(target!=GL_FRAMEBUFFER || (attachment!=GL_COLOR_ATTACHMENT0 && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT)){error(GL_INVALID_ENUM);return;}
+  PS4GLFramebuffer* f=framebuffer_name(current,current->framebuffer);
+  if(!f || !value){error(GL_INVALID_OPERATION);return;}
+  unsigned slot=attachment==GL_DEPTH_ATTACHMENT?f->depth_slot:attachment==GL_STENCIL_ATTACHMENT?f->stencil_slot:f->renderbuffer_slot;
+  GLenum type=slot?GL_RENDERBUFFER:attachment==GL_COLOR_ATTACHMENT0 && f->texture_slot?GL_TEXTURE:0;
+  if(pname==0x8cd0){*value=type;return;}
+  if(!type){error(GL_INVALID_ENUM);return;}
+  if(pname==0x8cd1){*value=slot?current->renderbuffers[slot-1].name:f->texture;return;}
+  if(type==GL_TEXTURE && (pname==0x8cd2 || pname==0x8cd3)){*value=0;return;}
+  error(GL_INVALID_ENUM);
 }
