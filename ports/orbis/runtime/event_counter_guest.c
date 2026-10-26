@@ -1,4 +1,5 @@
 #include <sys/eventfd.h>
+#include <sys/socket.h>
 #include <sys/select.h>
 #include <poll.h>
 #include <fcntl.h>
@@ -9,6 +10,8 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
+extern ssize_t __read_chk(int,void*,size_t,size_t);
+extern ssize_t __write_chk(int,const void*,size_t,size_t);
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 int cordial_event_counter_cases;
 static int readiness(int fd,int expected){
@@ -58,5 +61,16 @@ int cordial_event_counter_test(void){
     struct timespec pause={0,30000000};nanosleep(&pause,0);CHECK(!atomic_load(&blocked.done));
     CHECK(read(fd,&out,8)==8&&out==UINT64_MAX-2);CHECK(!pthread_join(thread,0)&&blocked.result==8);
     CHECK(read(fd,&out,8)==8&&out==2);CHECK(!close(fd));
+    // Fortified aliases must dispatch through the central managed descriptor path.
+    fd=eventfd(0,EFD_NONBLOCK);CHECK(fd>=0);value=19;
+    CHECK(__write_chk(fd,&value,8,sizeof(value))==8);
+    CHECK(__read_chk(fd,&out,8,sizeof(out))==8&&out==19);
+    errno=77;CHECK(__read_chk(fd,&out,8,sizeof(out))==-1&&errno==EAGAIN);
+    CHECK(!close(fd));
+    // An unrelated stream socket still uses ordinary descriptor semantics.
+    int pipefd[2];CHECK(!socketpair(AF_UNIX,SOCK_STREAM,0,pipefd));char sent='q',received=0;
+    CHECK(__write_chk(pipefd[1],&sent,1,1)==1);
+    CHECK(__read_chk(pipefd[0],&received,1,1)==1&&received==sent);
+    CHECK(!close(pipefd[0])&&!close(pipefd[1]));
     errno=77;CHECK(eventfd(0,0x40000000)==-1&&errno==EINVAL);return 0;
 }

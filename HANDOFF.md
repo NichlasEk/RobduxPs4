@@ -13,14 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Event counter central I/O (current increment)
+
+Central libc read/write/close/fcntl now handle managed counters, and fortified
+read/write aliases follow the same path. The probe only registers eventfd itself.
+All 63 host tests and 20 counter repetitions pass. Two native counter runs,
+the native descriptors probe and the actual-client diagnostic pass in isolated
+shadPS4. Positive counter descriptor counts match before/after. Bypassing managed
+__read_chk with native read fails at line 67 after eight flag cases, as expected.
+The actual client still refuses eventfd before constructors/JNI_OnLoad.
+
+Evidence: build/event-central-host-{tests,repeat,positive,negative}.log and
+build/event-central-native-{event_counter_probe,event_counter_probe-repeat,
+descriptors_probe,client_probe}.log. Exact current hashes and report paths are in
+verification.json under event_counter_central_io. Shared-provider relinking changed
+40 artifacts; earlier reports refer to earlier hashes and are historical.
+SDK and emulator are unchanged. No physical PS4 test or deployment occurred.
+Socket-only, metadata, ioctl, stdio ownership and Android looper integration remain
+prerequisites before production eventfd export. No probe jobs remain running.
+
 ## Event counter foundation (verified isolated increment)
 
 An isolated event_counter module implements a real 64-bit counter, semaphore,
 nonblocking/blocked I/O and actual poll/select readiness using a local socket
-pair. Only event_counter_probe installs its I/O hooks; production libc does not
-export eventfd yet and the actual client remains blocked there.
+pair. Central descriptor providers now own read/write/close/fcntl dispatch,
+including fortified read/write aliases. Only event_counter_probe installs the
+eventfd creation symbol; production libc does not export it yet and the actual
+client remains blocked there.
 
-All 63 host tests and 20 repetitions pass. Two final native runs pass eight flag
+In the earlier foundation increment, all 63 host tests and 20 repetitions passed.
+Two final native runs passed eight flag
 combinations, aggregation, saturation, blocked reads/writes, status/descriptor
 flags, null-read ordering and native poll/select readiness. A semaphore-ignored
 control fails at line 36 after one normal case. Positive host/native descriptor
@@ -29,7 +51,7 @@ under event_counter_foundation in verification.json; final runs completed.
 Logs: build/event-counter-native-final.log and build/event-counter-native-repeat.log.
 SDK/emulator and all pre-existing native artifact hashes remain unchanged.
 
-Next: integrate central descriptor ownership and fortified aliases; audit metadata,
+Next: audit metadata,
 ioctl, socket-only and stdio operations to avoid exposing transport bytes or socket
 metadata; verify Android looper use and failure/close behavior. Async-signal safety,
 close/reuse races and allocation/exhaustion injection remain outstanding. See

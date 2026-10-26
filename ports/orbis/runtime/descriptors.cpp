@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "event_counter.h"
 #include "message_errors.h"
 #include "error.h"
 #include "paths.h"
@@ -77,6 +78,8 @@ int bridge_fcntl(int fd,int command,...) {
     int argument=0;
     if(command==2||command==4){va_list args;va_start(args,command);argument=va_arg(args,int);va_end(args);}
     else if(command!=1&&command!=3)return reject(95);
+    int managed_result;
+    if(cordial::events::fcntl(fd,command,argument,managed_result))return managed_result;
     static_assert(F_GETFD==1&&F_SETFD==2&&F_GETFL==3&&F_SETFL==4&&FD_CLOEXEC==1,"fcntl command ABI");
     if(command==2&&(argument&~1))return reject(22);
     if(command==4){
@@ -142,9 +145,9 @@ int bridge_chmod(const char* path,mode_t mode) {
     return error.finish(::chmod(absolute.c_str(),mode&07777));
 #endif
 }
-int bridge_close(int fd){Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
-ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
-ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);Error e;return e.finish(::write(fd,p,n));}
+int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
+ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
 off_t bridge_lseek(int fd,off_t offset,int whence){if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
 ssize_t bridge___read_chk(int fd,void* buffer,size_t count,size_t available){
     if(count>SSIZE_MAX||count>available)std::abort();

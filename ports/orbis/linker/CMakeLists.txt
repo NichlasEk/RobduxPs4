@@ -1334,3 +1334,6 @@ else()
   add_test(NAME android_event_counter COMMAND event_counter_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_event_counter_guest.so")
   set_tests_properties(android_event_counter PROPERTIES TIMEOUT 20)
 endif()
+
+# Managed counters use the same descriptor entry points as ordinary guest I/O.
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_event_counter)

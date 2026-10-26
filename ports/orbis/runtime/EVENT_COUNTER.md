@@ -1,9 +1,10 @@
 # Event counter foundation
 
 This module is experimental and is registered only inside event_counter_probe.
-The production client still refuses eventfd. The probe routes eventfd plus
-read/write/close/fcntl through the managed-counter API; other descriptors retain
-the existing adapters. Global descriptor integration is a separate next step.
+The production client still refuses eventfd. The probe installs only eventfd. Central read/write/close/fcntl now route managed
+counters through the counter API; fortified __read_chk/__write_chk share that
+path. Other descriptors retain the existing adapters. Socket-only, metadata,
+ioctl and stdio ownership handling remains a prerequisite for production export.
 
 The counter holds values 0..UINT64_MAX-1. Normal reads return and clear its value;
 semaphore reads return one and decrement. Writes add a 64-bit value, with
@@ -63,3 +64,19 @@ Final evidence: 63 host tests, 20 counter repetitions, semaphore control, two
 native counter executions and matching bounded descriptor counts. All existing
 native artifacts retain their previous hashes. The client diagnostic is unchanged:
 eventfd is still unavailable outside the isolated probe.
+
+## Central descriptor integration
+
+The NDK fixture calls the actual libc descriptor providers, with no probe-local
+read/write/close/fcntl replacements. It also verifies fortified counter I/O and
+an unrelated stream socket through the same fortified aliases. The diagnostic
+CORDIAL_EVENT_RAW_CHECKED_READ control replaces only __read_chk with raw native
+read: the fixture fails at line 67 after eight flag cases, detecting exposure of
+the readiness byte instead of the counter value. The deliberately failed fixture
+exits before closing that final counter; its descriptor counts are not a leak
+assertion. Positive fixtures must retain matching before/after descriptor counts.
+
+This increment does not publish eventfd to the client. Backing socket metadata,
+socket-only operations, ioctl and stdio are still outstanding. It does not prove
+async-signal safety, close/reuse races, Android looper behavior or physical PS4
+execution. Earlier foundation reports/hashes describe the earlier binaries.
