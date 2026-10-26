@@ -13,7 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android gethostname adapter (current increment)
+## Android thread attribute priorities (current increment)
+
+pthread_attr_setschedparam/getschedparam now retain Android's signed integer
+priority in the external attribute registry. Native attribute memory and native
+priority scales are not forwarded. Bionic stores even out-of-range integers;
+default NORMAL/legacy attributes inherit scheduling without applying that value.
+Snapshots from getattr_np capture the existing query adapter's result, including
+an explicit ENOTSUP for native policies without a validated mapping.
+
+Host and native NDK tests pass for storage, canaries, errno, destroyed objects
+and creation. Host child queries return OTHER/zero. All five emulator child
+queries return ENOTSUP, with matching snapshot failures and untouched output.
+An initial test incorrectly required OTHER for every native child and failed 130;
+this is a measured native mapping limitation, not real-time scheduling proof.
+Discarding the stored priority fails result 32; control removed. See
+runtime/ATTR_SCHED.md and verification.json attr_sched for reports and hashes.
+
+Actual client relocation now stops at **finitef**. No constructors/JNI_OnLoad,
+frame, gameplay or physical-console proof. Next implement the float classification
+export with NDK tests for finite/subnormal/NaN/infinity and floating-point status.
+Policy/inheritance setters and real-time mapping remain separate outstanding work.
+
+## Android gethostname adapter (previous increment)
 
 The libc provider exports gethostname with Bionic short-buffer semantics: include
 NUL or return Android ENAMETOOLONG without touching the destination. Private

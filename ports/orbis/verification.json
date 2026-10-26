@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-52l0euf1/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-a46uwbz9/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-hh4vrndy/results.json",
-    "expected_missing_symbol": "pthread_attr_setschedparam"
+    "previous_report": "build/orbis-loader/emulator-runs/run-52l0euf1/results.json",
+    "expected_missing_symbol": "finitef"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-52l0euf1/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-a46uwbz9/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1321,7 +1321,7 @@
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
     "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
     "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-1_ilejzy/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-8hc3nem0/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "hostname",
+  "current_increment": "attr_sched",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -9349,5 +9349,94 @@
       "guest/native errno isolation",
       "permission error and malformed successful backend responses"
     ]
+  },
+  "attr_sched": {
+    "reports": {
+      "mutex": "build/orbis-loader/emulator-runs/run-8hc3nem0/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-a46uwbz9/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-d9zx43so/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/mutex_probe/eboot.bin": {
+        "sha256": "5d36ce6c17c4c4a75bac204656ffac6a8e56a1f8b2c0cb69fd986327cdda3730",
+        "bytes": 2409472
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "ef96eb8e5e106b0e64320e6d13fb491cc4a39f430863d8287c30244462c6e5d5",
+        "bytes": 34810368
+      },
+      "build/orbis-loader/linker/libcordial_mutex_guest.so": {
+        "sha256": "e58860ad4cfdab426ac82152f1966e6ac3e893a82dfd603edaabe15e820ff69f",
+        "bytes": 73560
+      },
+      "build/orbis-loader-host/linker/mutex_probe": {
+        "sha256": "849dcb2258743162869c8a1e618573a685995a448f0d5a10afc7f5a31b526471",
+        "bytes": 1854576
+      },
+      "build/orbis-loader-host/linker/libcordial_mutex_guest.so": {
+        "sha256": "e58860ad4cfdab426ac82152f1966e6ac3e893a82dfd603edaabe15e820ff69f",
+        "bytes": 73560
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "109c9c059ab7aef15d6fc6008b87078c3eee76e200a8b66acc15a386c5f63976",
+        "bytes": 4210
+      },
+      "ports/orbis/runtime/thread.cpp": {
+        "sha256": "3bb5aba872769d200bec183962330093bea093c912f04feadfe1fba69823b1d8",
+        "bytes": 10234
+      },
+      "ports/orbis/runtime/pthread_abi.h": {
+        "sha256": "5cc890234f252277de03a76c85a04072d0f91c89c4f34b6a082eb56debcb44f7",
+        "bytes": 2360
+      },
+      "ports/orbis/runtime/pthread_symbols.inc": {
+        "sha256": "98e4d3327fe6908d90cb951ebb2c32f23cfa01a45858d9074c976c27ccf318c9",
+        "bytes": 1523
+      },
+      "ports/orbis/runtime/mutex_guest.c": {
+        "sha256": "0b5d507bdba3dcbe22488c1a30e09ec8723a59e26d1dd29d306b00bfa3d011a2",
+        "bytes": 20226
+      },
+      "ports/orbis/runtime/mutex_imports.c": {
+        "sha256": "21985c5eba2c5c76ce346da6b3e2bea2842d6886d5301afbe221d7c28b31606e",
+        "bytes": 3064
+      },
+      "ports/orbis/runtime/mutex_probe.cpp": {
+        "sha256": "aefb5c894931f7f1a6e2038bbecb287db237198e69d1e96b206143e3591a0155",
+        "bytes": 23435
+      }
+    },
+    "host_test": "build/attr-sched-host-final-test.log",
+    "host_bionic_mutex_passed": true,
+    "negative_control": "Discard priority in setter: thread creation fixture fails result 32; restored before final runs",
+    "source_audit": {
+      "pthread_attr": {
+        "url": "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_attr.cpp",
+        "sha256": "163f80a3d88e6d4f10d3f0f4efc162d315ad2f9e4e762274aed80f36ca8fdf81"
+      },
+      "pthread_create": {
+        "url": "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_create.cpp",
+        "sha256": "2f96c237ab82c5ff7d086fd8aca842d286f0333392e01b468eda6ad8ea8afa85"
+      }
+    },
+    "client_missing_symbol": "finitef",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "emulator_child_query_enotsup_count": 5,
+    "host_children_other_zero": true,
+    "limits": [
+      "No real-time native priority mapping",
+      "No policy or inheritance setters",
+      "Native child effective scheduling and physical console behaviour unverified"
+    ],
+    "coverage": [
+      "NDK one-int sched_param layout",
+      "Zero default and full signed int storage",
+      "Guest errno and adjacent canaries",
+      "Destroyed attribute EINVAL with unchanged output",
+      "Four configured thread creations with stored priority 99 and one default",
+      "Snapshot query result agrees with direct child query; native unsupported policy returns ENOTSUP"
+    ],
+    "first_test_failure": "Assumed all native children mapped to OTHER; result 130. Actual 5/5 child policies unsupported by existing translation. Revised fixture checks explicit failure and unchanged output."
   }
 }

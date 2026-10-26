@@ -163,6 +163,8 @@ static void created_destructor(void* value) {
     if ((uintptr_t)value == 1) __atomic_add_fetch(&created_destructors, 1, __ATOMIC_RELAXED);
 }
 extern int cordial_probe_long_name(pthread_t thread);
+static int creation_sched_unsupported;
+int cordial_thread_sched_unsupported(void) { return creation_sched_unsupported; }
 static void* created_worker(void* argument) {
     struct Created* state = argument;
     while (!__atomic_load_n(&creation_go, __ATOMIC_ACQUIRE)) {}
@@ -194,6 +196,16 @@ static void* created_worker(void* argument) {
     struct { uint64_t before; pthread_attr_t attr; uint64_t after; } observed;
     observed.before = 0x11223344; observed.after = 0xaabbccdd;
     if (pthread_getattr_np(self, &observed.attr)) return (void*)(uintptr_t)2;
+    struct sched_param priority = {-123};
+    int policy = -123;
+    int scheduling = pthread_getschedparam(self, &policy, &priority);
+    if (scheduling != 0 && scheduling != ENOTSUP) return (void*)(uintptr_t)30;
+    if (!scheduling && (policy != SCHED_OTHER || priority.sched_priority != 0)) return (void*)(uintptr_t)30;
+    if (scheduling && (policy != -123 || priority.sched_priority != -123)) return (void*)(uintptr_t)30;
+    if (scheduling) __atomic_add_fetch(&creation_sched_unsupported, 1, __ATOMIC_RELAXED);
+    priority.sched_priority = -123;
+    if (pthread_attr_getschedparam(&observed.attr, &priority) != scheduling ||
+        priority.sched_priority != (scheduling ? -123 : 0)) return (void*)(uintptr_t)31;
     void* base; size_t size;
     volatile unsigned char local = 0;
     if (pthread_attr_getstack(&observed.attr, &base, &size)) return (void*)(uintptr_t)11;
@@ -212,6 +224,21 @@ int cordial_thread_creation(void) {
     struct { uint64_t before; pthread_attr_t attr; uint64_t after; } configured;
     configured.before = 0x24681357; configured.after = 0x13572468;
     if (pthread_attr_init(&configured.attr)) return 1;
+    _Static_assert(sizeof(struct sched_param) == sizeof(int), "Android priority ABI");
+    struct { unsigned before; struct sched_param value; unsigned after; } parameter = {0x13579, {99}, 0x24680};
+    errno = 77;
+    if (pthread_attr_getschedparam(&configured.attr, &parameter.value) || parameter.value.sched_priority != 0) return 30;
+    const int priorities[] = {1, 99, -1, 2147483647, (-2147483647-1), 0};
+    for (unsigned i = 0; i < sizeof(priorities)/sizeof(priorities[0]); ++i) {
+        parameter.value.sched_priority = priorities[i];
+        if (pthread_attr_setschedparam(&configured.attr, &parameter.value)) return 31;
+        parameter.value.sched_priority = 123;
+        if (pthread_attr_getschedparam(&configured.attr, &parameter.value) || parameter.value.sched_priority != priorities[i]) return 32;
+    }
+    if (errno != 77 || parameter.before != 0x13579 || parameter.after != 0x24680) return 33;
+    // Default Android attributes inherit scheduling even with a nonzero stored priority.
+    parameter.value.sched_priority = 99;
+    if (pthread_attr_setschedparam(&configured.attr, &parameter.value)) return 34;
     if (pthread_attr_setstacksize(&configured.attr, 1) != EINVAL ||
         pthread_attr_setstacksize(&configured.attr, 524288)) return 2;
     size_t size;
@@ -240,6 +267,9 @@ int cordial_thread_creation(void) {
         return 7;
     if (pthread_attr_destroy(&configured.attr) != EINVAL ||
         pthread_attr_setstacksize(&configured.attr, 524288) != EINVAL) return 13;
+    parameter.value.sched_priority = 123;
+    if (pthread_attr_setschedparam(&configured.attr, &parameter.value) != EINVAL ||
+        pthread_attr_getschedparam(&configured.attr, &parameter.value) != EINVAL || parameter.value.sched_priority != 123) return 35;
     __atomic_store_n(&creation_go, 1, __ATOMIC_RELEASE);
     int bad = 0;
     for (int i = 0; i < 5; ++i) {

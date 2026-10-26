@@ -50,3 +50,6 @@ int cordial_probe_long_name(unsigned long a) { return -1; }
 int* __errno(void) { return 0; }
 int cordial_probe_native_errno(int a) { return -1; }
 int cordial_probe_errno_sync(int a, void* b) { return -1; }
+
+int pthread_attr_setschedparam(void* a, const void* p) { return 38; }
+int pthread_attr_getschedparam(const void* a, void* p) { return 38; }

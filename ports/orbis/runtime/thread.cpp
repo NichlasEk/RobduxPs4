@@ -1,6 +1,7 @@
 // Guest pthread attributes are a different ABI even where sizeof is equal.
 // Keep native objects outside guest storage and translate only opaque thread IDs.
 #include "error.h"
+#include "pthread_abi.h"
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -19,7 +20,7 @@ void* prepared_entry(void* opaque) {
     cordial_guest_errno();
     return entry.routine(entry.argument);
 }
-struct Attr { const void* guest; pthread_attr_t host; Attr* next; };
+struct Attr { const void* guest; pthread_attr_t host; Attr* next; int priority; int priority_error; };
 Attr* attributes;
 std::atomic_flag registry = ATOMIC_FLAG_INIT;
 struct Guard {
@@ -61,6 +62,10 @@ int new_attr(void* guest, bool from_thread, uint64_t id = 0) {
                                        : pthread_attr_init(&attr->host));
 #endif
     if (error) { std::free(attr); return error; }
+    if (from_thread) {
+        int policy;
+        attr->priority_error = cordial_guest_getschedparam(id, &policy, &attr->priority);
+    }
     attr->guest = guest;
     attr->next = attributes;
     attributes = attr;
@@ -83,6 +88,24 @@ int cordial_guest_attr_destroy(void* guest) {
     if (error) return error;
     *link = attr->next;
     std::free(attr);
+    return 0;
+}
+// Bionic stores any int here. With default NORMAL/legacy inheritance, create
+// inherits scheduling and does not apply this value to the native priority scale.
+int cordial_guest_attr_setschedparam(void* guest, const int* priority) {
+    Guard guard;
+    Attr* attr = *find(guest);
+    if (!guest || !attr || !priority) return 22;
+    attr->priority = *priority;
+    attr->priority_error = 0;
+    return 0;
+}
+int cordial_guest_attr_getschedparam(const void* guest, int* priority) {
+    Guard guard;
+    Attr* attr = *find(guest);
+    if (!guest || !attr || !priority) return 22;
+    if (attr->priority_error) return attr->priority_error;
+    *priority = attr->priority;
     return 0;
 }
 int cordial_guest_attr_setstacksize(void* guest, size_t size) {

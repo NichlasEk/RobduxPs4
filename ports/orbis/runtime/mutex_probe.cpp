@@ -456,6 +456,10 @@ int main(int argc, char** argv) {
     auto creation = resolve(guest, "cordial_thread_creation");
     result = creation ? creation() : -1;
     if (result) { std::fprintf(out, "FAIL guest thread creation %d\n", result); return 1; }
+    auto scheduling_unsupported=resolve(guest,"cordial_thread_sched_unsupported");
+    if(!scheduling_unsupported)return 1;
+    std::fprintf(out,"INFO created threads with unsupported native scheduling query: %d/5\n",scheduling_unsupported());
+    std::fprintf(out,"PASS Android attribute priority storage/NDK ABI/default inheritance boundary\n");
     auto extra = resolve(guest, "cordial_thread_stack_extra");
     if (!extra) return 1;
     std::fprintf(out, "INFO first thread stack bytes above request: %d\n", extra());
