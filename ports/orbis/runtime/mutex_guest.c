@@ -361,3 +361,27 @@ int cordial_rwlock_test(void) {
         pthread_rwlock_destroy(&rw.lock) || pthread_cond_destroy(&rw_changed) || pthread_mutex_destroy(&rw_gate)) return 14;
     return 0;
 }
+
+int cordial_priority_range_test(void) {
+    _Static_assert(SCHED_OTHER==0 && SCHED_FIFO==1 && SCHED_RR==2 && SCHED_BATCH==3 &&
+        SCHED_IDLE==5 && SCHED_DEADLINE==6 && SCHED_EXT==7, "Android scheduling policy ABI");
+    int saved=errno;
+    const struct {int policy;int low;int high;} cases[] = {
+        {SCHED_OTHER,0,0},{SCHED_FIFO,1,99},{SCHED_RR,1,99},{SCHED_BATCH,0,0},
+        {SCHED_IDLE,0,0},{SCHED_DEADLINE,0,0},{SCHED_EXT,0,0}};
+    for(unsigned i=0;i<sizeof(cases)/sizeof(cases[0]);++i){
+        errno=77;
+        if(sched_get_priority_min(cases[i].policy)!=cases[i].low || errno!=77)return 600;
+        if(sched_get_priority_max(cases[i].policy)!=cases[i].high || errno!=77)return 601;
+        errno=77;
+        if(sched_get_priority_max(cases[i].policy|SCHED_RESET_ON_FORK)!=-1 || errno!=EINVAL)return 602;
+        errno=77;
+        if(sched_get_priority_min(cases[i].policy|SCHED_RESET_ON_FORK)!=-1 || errno!=EINVAL)return 603;
+    }
+    const int bad[]={-2147483647-1,-1,4,8,2147483647};
+    for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);++i){
+        errno=77;if(sched_get_priority_max(bad[i])!=-1 || errno!=EINVAL)return 604;
+        errno=77;if(sched_get_priority_min(bad[i])!=-1 || errno!=EINVAL)return 605;
+    }
+    errno=saved;return 0;
+}

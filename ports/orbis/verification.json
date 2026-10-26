@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-vv2qalej/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-utb5nq55/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-3q2sgv09/results.json",
-    "expected_missing_symbol": "sched_get_priority_max"
+    "previous_report": "build/orbis-loader/emulator-runs/run-vv2qalej/results.json",
+    "expected_missing_symbol": "sched_setscheduler"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-vv2qalej/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-utb5nq55/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1321,7 +1321,7 @@
     "terminals_probe": "build/orbis-loader/emulator-runs/run-j6wzn5c2/results.json",
     "signals_probe": "build/orbis-loader/emulator-runs/run-0xpfop_4/results.json",
     "jump_probe": "build/orbis-loader/emulator-runs/run-wjn8ap9_/results.json",
-    "mutex_probe": "build/orbis-loader/emulator-runs/run-9mdqqtzh/results.json",
+    "mutex_probe": "build/orbis-loader/emulator-runs/run-q42tj4fg/results.json",
     "signal_fault_probe": "build/orbis-loader/emulator-runs/run-m7aqze5s/results.json",
     "signal_action_probe": "build/orbis-loader/emulator-runs/run-n8c8i1r0/results.json",
     "signal_probe": "build/orbis-loader/emulator-runs/run-6vgf5i74/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "posix_fallocate",
+  "current_increment": "scheduler_ranges",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -9688,6 +9688,92 @@
       "No raw syscall or fake allocation fallback",
       "No disk-exhaustion or concurrent-modification qualification",
       "Native successful reservation and physical PS4 unverified"
+    ]
+  },
+  "scheduler_ranges": {
+    "reports": {
+      "mutex": "build/orbis-loader/emulator-runs/run-q42tj4fg/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-utb5nq55/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-nq7yi91q/results.json",
+      "first_failure": "build/orbis-loader/emulator-runs/run-l2tlj3z5/results.json",
+      "unchanged_repeat": "build/orbis-loader/emulator-runs/run-w4a1xo4g/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/mutex_probe/eboot.bin": {
+        "sha256": "7ba9441d629f9d231bef192d95dec238efe93925c7101559ddb2feee55260df6",
+        "bytes": 2409472
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "b8915fb187633eb7d09ac6b9dea12ae97352671ca2e699e9bf49e3c6310ea9d9",
+        "bytes": 34810368
+      },
+      "build/orbis-loader/linker/libcordial_mutex_guest.so": {
+        "sha256": "ce2083d923d379ea060b7348d724844083b7710bdb6ea7ffbc4f882ebd1a374b",
+        "bytes": 77496
+      },
+      "build/orbis-loader-host/linker/mutex_probe": {
+        "sha256": "52045c69ef5f862ffcf5a54199d8b2478eefcc145f08f4d4af28680e0691518a",
+        "bytes": 1859216
+      },
+      "build/orbis-loader-host/linker/libcordial_mutex_guest.so": {
+        "sha256": "ce2083d923d379ea060b7348d724844083b7710bdb6ea7ffbc4f882ebd1a374b",
+        "bytes": 77496
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "9e7623cd1df0143109fe235b46349951147c9f7c1db707894b6bb57f72d4e938",
+        "bytes": 4221
+      },
+      "ports/orbis/runtime/scheduler.cpp": {
+        "sha256": "847ba8c6b552b5a4b31cd4d56ef40b14fc2f58b8b14195b31a53a2ebe9f4180b",
+        "bytes": 1639
+      },
+      "ports/orbis/runtime/mutex_guest.c": {
+        "sha256": "c5cb503eb21de7e9f71d510d8b1bef1438ad0824ad899ac337c246d28a1d341b",
+        "bytes": 21494
+      },
+      "ports/orbis/runtime/math_guest.c": {
+        "sha256": "ec413018c875d6b561b522332f1faeeeb815f7f8ccd171357c9e3d75a4559fef",
+        "bytes": 22089
+      },
+      "ports/orbis/runtime/mutex_probe.cpp": {
+        "sha256": "fbcb71e6b71afb2a0310151a4f548dae790ec5005d85e174d3734dbf1e16d710",
+        "bytes": 23883
+      }
+    },
+    "host_test": "build/sched-range-host-test.log",
+    "host_bionic_mutex_passed": true,
+    "negative_control": "FIFO/RR maximum changed to 767: all four workers fail 601; normal implementation restored",
+    "source_audit": {
+      "build/android16-sched-syscalls.c": {
+        "url": "https://android.googlesource.com/kernel/common/+/refs/heads/android16-6.12/kernel/sched/syscalls.c",
+        "sha256": "53f01a607ced1890a68a11d2993d54a0e2ec8121638f458e4c89a8f7e668d485"
+      },
+      "build/android16-sched-prio.h": {
+        "url": "https://android.googlesource.com/kernel/common/+/refs/heads/android16-6.12/include/linux/sched/prio.h",
+        "sha256": "6799482082e27f9bdb43ccd037c5a6a49c406af836dc05a1f5e8c160e2880870"
+      },
+      "build/android14-sched-core.c": {
+        "url": "https://android.googlesource.com/kernel/common/+/refs/heads/android14-6.1/kernel/sched/core.c",
+        "sha256": "cb63ae790ae3528ee1fbda2a84c4ebf5a2673f97d0b12159cf698fb6b66ddf52"
+      }
+    },
+    "client_missing_symbol": "sched_setscheduler",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Seven current-NDK Android policy values",
+      "FIFO/RR 1..99 and other known policy static priority zero",
+      "All known policies combined with RESET_ON_FORK rejected",
+      "Reserved/negative/extreme/unknown values rejected",
+      "Guest/native errno isolation across four NDK workers"
+    ],
+    "host_direct_ranges_match": true,
+    "unresolved_failure": "First native suite passed range checks but failed existing parent-assigned thread-name fixture at 121; unchanged repeat and final run pass. No native/emulator/test behaviour changed to hide it. Root cause unresolved.",
+    "limits": [
+      "Range queries do not implement native policy setters or priority mapping",
+      "EXT query follows current NDK/Android16 kernel, absent from audited Android14 kernel",
+      "No whole-suite timing stability claim",
+      "Physical console unverified"
     ]
   }
 }

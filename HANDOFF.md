@@ -13,7 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## posix_fallocate error and descriptor boundary (current increment)
+## Android scheduling priority range queries (current increment)
+
+The libc provider exports sched_get_priority_min/max using Android policy values:
+FIFO/RR 1..99, NORMAL/BATCH/IDLE/DEADLINE/EXT zero; invalid/reset-flag policies
+return -1/EINVAL without leaking native errno. Current NDK constants and audited
+Android16-6.12 source establish the query domain. This does not implement native
+scheduling policies or map Android priorities to the Orbis scale.
+
+Four NDK workers and host tests pass. A maximum changed to 767 fails all four
+workers at 601; normal source restored. The first native run passed new range
+checks but failed the existing parent-assigned thread-name check at 121. The
+unchanged repeat passed; cause remains unresolved and the test was not relaxed.
+See runtime/SCHED_RANGES.md and verification.json scheduler_ranges for all runs.
+
+Actual client now stops at **sched_setscheduler** before constructors/JNI_OnLoad.
+Next audit target thread IDs, native policy mapping and privilege/error handling;
+do not claim a policy change from a successful constant-return stub. Client
+startup, physical PS4 execution and gameplay remain unverified.
+
+## posix_fallocate error and descriptor boundary (previous increment)
 
 The libc provider exports posix_fallocate/posix_fallocate64 with Android direct
 error returns and preserved guest/native errno. Negative ranges, overflow and

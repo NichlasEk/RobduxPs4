@@ -342,6 +342,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::fprintf(out,"PASS 12 power/root/nextafter exports and native FP flags\n");
+    std::fprintf(out,"PASS Android scheduler priority ranges/invalid policies/errno isolation across four workers\n");
     std::fprintf(out,"PASS ilogb normal exponents/subnormal boundaries/Android sentinels/MXCSR/errno\n");
     std::fprintf(out,"PASS erff references/signed zero/subnormal bits/infinities/NaN/FP controls/errno\n");
     std::fprintf(out,"PASS finitef binary32 exponent/sign/NaN payload classes/MXCSR/errno across four workers\n");
