@@ -13,6 +13,7 @@
 #include <cstring>
 #include <climits>
 #include <cstddef>
+#include <cstdlib>
 extern "C" int* cordial_guest_errno();
 extern "C" int cordial_native_network_ready();
 namespace {
@@ -136,6 +137,10 @@ ssize_t send_packet(int fd,const void* data,size_t size,int flags,const void* to
     if(to){e=input(to,length,address,n);if(e)return fail(e);}
     return error.finish(::sendto(fd,data,size,native,to?&address.base:nullptr,n));
 }
+ssize_t checked_send_packet(int fd,const void* data,size_t size,size_t available,int flags,const void* to,uint32_t length){
+    if(size>available)std::abort();
+    return send_packet(fd,data,size,flags,to,length);
+}
 ssize_t receive_packet(int fd,void* data,size_t size,int flags,void* from,uint32_t* length){
     Error error;int native,e=message_flags(flags,native);if(e)return fail(e);
     if(size>INT_MAX)return fail(90);if(from&&!length)return fail(14);
@@ -153,5 +158,6 @@ Symbols socket_symbols(){return {{"__cmsg_nxthdr",reinterpret_cast<void*>(&next_
     {"shutdown",reinterpret_cast<void*>(&shutdown_socket)},
     {"bind",reinterpret_cast<void*>(&bind_address)},{"connect",reinterpret_cast<void*>(&connect_address)},
     {"getsockname",reinterpret_cast<void*>(&local_name)},{"getpeername",reinterpret_cast<void*>(&peer_name)},
+    {"__sendto_chk",reinterpret_cast<void*>(&checked_send_packet)},
     {"sendto",reinterpret_cast<void*>(&send_packet)},{"recvfrom",reinterpret_cast<void*>(&receive_packet)}};}
 }

@@ -13,6 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Fortified sendto (verified increment)
+
+__sendto_chk uses the existing socket adapter after checking buffer capacity.
+The expanded NDK socket fixture passes host/native for IPv4/IPv6 real packet
+readback, connected/addressed sockets, zero-length packets and errors. All 62
+host tests and 20 socket repetitions pass. A host overflow child terminates with
+SIGABRT; a no-op sender control fails actual receive at line 66.
+Two final native socket runs and the actual client diagnostic pass; hashes and
+cleanup verified under native_checked_send in verification.json. Evidence:
+build/sendchk-final-progress.log. Final runs are complete; SDK/emulator unchanged.
+The client next refuses accept4, before constructors/JNI_OnLoad. No native fatal,
+physical console or gameplay proof. See ports/orbis/runtime/CHECKED_SEND.md.
+Next-step notes: build/accept4-next.md. Plain accept already exists; accept4 does
+not yet exist despite an earlier mistaken sentence in SOCKETS.md, now corrected.
+
 ## Fortified descriptors (verified increment)
 
 __open_2, __read_chk, __write_chk and __readlink_chk are integrated with existing
@@ -22,7 +37,7 @@ All 62 host tests and 20 descriptor repetitions pass. Ten host fatal cases cover
 missing mode, buffer bounds and SSIZE_MAX. A writable-open negative control fails
 actual write readback at line 93. Native descriptor execution and its repeat pass,
 including 20 lock readbacks each, with exact executed hashes and cleanup verified.
-The client now stops at __sendto_chk before constructors/JNI_OnLoad.
+At this milestone the client stopped at __sendto_chk before constructors/JNI_OnLoad.
 
 Evidence: verification.json native_fortified_descriptors and
 build/open2-final-progress.log. Final runs completed; SDK/emulator unchanged.

@@ -9,6 +9,8 @@
 #include <time.h>
 #include <pthread.h>
 extern int cordial_probe_socket_address(int,int,const void*,uint32_t,int) __attribute__((weak));
+extern ssize_t __sendto_chk(int,const void*,size_t,size_t,int,const struct sockaddr*,socklen_t);
+int cordial_sendto_fatal(void){char data[8]={0};return __sendto_chk(-1,data,5,4,0,0,0);}
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 int cordial_socket_error_readback[2];
 union Address {struct sockaddr base;struct sockaddr_in v4;struct sockaddr_in6 v6;unsigned char bytes[128];};
@@ -60,6 +62,15 @@ static int exercise(int family){
     CHECK(receive(left,received.data,32,0,0,0)==32&&!memcmp(received.data,packet,32));
     CHECK(sendto(left,packet,0,0,0,0)==0);memset(&peer,0xa5,sizeof(peer));length=sizeof(peer);
     CHECK(receive(right,received.data,32,0,&peer,&length)==0&&length==size&&!memcmp(&peer,&a,size));
+    errno=77;CHECK(__sendto_chk(left,packet,32,32,MSG_NOSIGNAL,0,0)==32&&errno==77);
+    CHECK(receive(right,received.data,32,0,0,0)==32&&!memcmp(received.data,packet,32));
+    errno=77;CHECK(__sendto_chk(right,packet,32,32,0,&a.base,size)==32&&errno==77);
+    CHECK(receive(left,received.data,32,0,0,0)==32&&!memcmp(received.data,packet,32));
+    CHECK(received.before==0xa5&&received.after==0xa5);
+    errno=77;CHECK(__sendto_chk(left,0,0,0,0,0,0)==0&&errno==77);
+    CHECK(receive(right,received.data,32,0,0,0)==0);
+    errno=77;CHECK(__sendto_chk(-1,packet,1,1,0,0,0)==-1&&errno==EBADF);
+    errno=77;CHECK(__sendto_chk(left,packet,(size_t)1<<63,(size_t)-1,0,0,0)==-1&&errno==EMSGSIZE);
     int value=1;CHECK(!setsockopt(left,SOL_SOCKET,SO_REUSEADDR,&value,4));
     value=0;length=4;CHECK(!getsockopt(left,SOL_SOCKET,SO_REUSEADDR,&value,&length)&&length==4&&value==1);
     for(unsigned n=0;n<=5;++n){unsigned char guarded[8];memset(guarded,0xa5,sizeof(guarded));length=n;

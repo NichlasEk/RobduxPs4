@@ -75,7 +75,7 @@
       "bytes": 67064
     },
     "build/orbis-loader/linker/client_probe/eboot.bin": {
-      "sha256": "db57c6e016dffa601ad72996b3a2f80ea50132ada846593a4344c8012ebf0416",
+      "sha256": "b7d7606ce36671991ba2eb45b74ebb84e2bbbab749ad4e9aa48a448707961216",
       "bytes": 34644528
     },
     "build/orbis-loader/linker/android_probe/eboot.bin": {
@@ -359,12 +359,12 @@
       "bytes": 6056
     },
     "build/orbis-loader/linker/sockets_probe/eboot.bin": {
-      "sha256": "c946034e28247ae72efcd7d11642324438e5e5c967464b1e0d5053adb6f61cfc",
-      "bytes": 2243040
+      "sha256": "7c4dc54c10bbc469551327aad4f880d244efaf1070eed9fcaf83e3ffe2bc1b9a",
+      "bytes": 2243120
     },
     "build/orbis-loader/linker/libcordial_sockets_guest.so": {
-      "sha256": "b6278ac5fe4bddb43253b1bb01bb25fd53a7a015a95019acbb92e0bb72391231",
-      "bytes": 14528
+      "sha256": "4e64c23737d4dc10003881e39caa7ba31e4e01807fc5e2d24ca7a178960bd1c7",
+      "bytes": 15624
     },
     "build/orbis-loader/linker/ioctl_probe/eboot.bin": {
       "sha256": "658fe9d71065f78d119b80befedb7538d66b9c5888a239bbbc6f4202db0e22ec",
@@ -750,13 +750,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-shn1_lb6/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-v11av0d9/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-u1j94lb6/results.json",
-    "expected_missing_symbol": "__sendto_chk"
+    "previous_report": "build/orbis-loader/emulator-runs/run-shn1_lb6/results.json",
+    "expected_missing_symbol": "accept4"
   },
   "android_checks": {
     "exports": 15,
@@ -1060,8 +1060,8 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-shn1_lb6/results.json",
-    "sockets_probe": "build/orbis-loader/emulator-runs/run-ef49zbwy/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-v11av0d9/results.json",
+    "sockets_probe": "build/orbis-loader/emulator-runs/run-7xl_oofw/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-fklmb87r/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-zsa6zk72/results.json",
     "poll_probe": "build/orbis-loader/emulator-runs/run-49fy_yvu/results.json",
@@ -5583,7 +5583,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "native_fortified_descriptors",
+  "current_increment": "native_checked_send",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -6027,5 +6027,33 @@
     "constructors_executed": false,
     "jni_onload_called": false,
     "regression_scope": "Targeted native descriptors twice and client; earlier native reports retained for unchanged executable artifacts on unchanged emulator. Host full suite rerun."
+  },
+  "native_checked_send": {
+    "reports": {
+      "sockets_probe": "build/orbis-loader/emulator-runs/run-7xl_oofw/results.json",
+      "sockets_probe-repeat": "build/orbis-loader/emulator-runs/run-g8e1zgm4/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-v11av0d9/results.json"
+    },
+    "native_fatal_tested": false,
+    "host_artifacts": {
+      "build/orbis-loader-host/linker/sockets_probe": "5addcbc7b84a1ae394a444cfcf7769f3da11b7acc34a463d84717b22f04eb679",
+      "build/orbis-loader-host/linker/libcordial_sockets_guest.so": "4e64c23737d4dc10003881e39caa7ba31e4e01807fc5e2d24ca7a178960bd1c7"
+    },
+    "host_tests": 62,
+    "host_repetitions": 20,
+    "negative_control": "Host no-op sender reports success; actual receive fails line 66, native errno preserved",
+    "host_logs": [
+      "build/sendchk-host-tests.log",
+      "build/sendchk-host-repeat.log",
+      "build/sendchk-host-negative.log",
+      "build/sendchk-host-positive.log"
+    ],
+    "emulator_sha256": "633a7c0b8c9557e5c66a8b2420b7f5f16b2188727d0c629f0b6b09254e352fe7",
+    "runner_sha256": "ea738eac251853cc79e3d9330c62e21ad7d963983964efa4f9112c939e09ed9f",
+    "client_missing_symbol": "accept4",
+    "physical_ps4_tested": false,
+    "constructors_executed": false,
+    "jni_onload_called": false,
+    "regression_scope": "Targeted native sockets twice and client on unchanged emulator; earlier reports retained for unchanged native executables. Host full suite rerun."
   }
 }

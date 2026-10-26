@@ -79,7 +79,7 @@ The BSD flag contract is based on the [FreeBSD 9 socket definitions](https://git
 and local SDK headers/objects; physical Orbis semantics remain unmeasured.
 The emulator's network initialization remains a dummy. The later
 [ioctl fixture](IOCTL.md) additionally checks TCP data exchange over a native
-listener/accepted pair. Subsequent increments added guest accept4, socketpair,
+listener/accepted pair. Subsequent increments added guest accept, socketpair,
 message vectors and UDP FIONREAD; see their dedicated probes and current ledger.
 Physical PS4 execution remains unverified. Successful
 socket probes do not establish Roblox startup, login, gameplay or PSN behavior.
