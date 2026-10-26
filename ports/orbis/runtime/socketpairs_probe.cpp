@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <cstdarg>
+#include <sys/socket.h>
 extern "C" int* cordial_guest_errno();
 #ifndef CORDIAL_ORBIS
 static bool inject_flag_failure;
@@ -43,6 +44,14 @@ int main(int argc,char** argv){
     FILE* output=stdout;
 #endif
     if(!output)return 2;std::setvbuf(output,nullptr,_IONBF,0);
+#ifdef CORDIAL_ORBIS
+    for(int mode=0;mode<2;++mode){
+        int raw[2]={-123,-456};errno=77;
+        int invalid=::socketpair(AF_UNIX,mode?0:SOCK_STREAM,mode?0:999,raw);
+        std::fprintf(output,"NATIVE_PAIR invalid_mode=%d result=%d errno=%d output=%d/%d\n",mode,invalid,errno,raw[0],raw[1]);
+        if(invalid!=-1||errno!=(mode?ESOCKTNOSUPPORT:EPROTONOSUPPORT)||raw[0]!=-123||raw[1]!=-456){std::fprintf(output,"FAIL native pair error propagation\n");return 1;}
+    }
+#endif
     linker::init();auto symbols=cordial::libc_symbols();auto pairs=cordial::socketpair_symbols();
     real_pair=reinterpret_cast<int(*)(int,int,int,void*)>(pairs.at("socketpair"));
 #ifndef CORDIAL_ORBIS
@@ -54,7 +63,7 @@ int main(int argc,char** argv){
     std::fprintf(output,"PASS socketpair partial flag failure closes both endpoints; output unchanged\n");
     if(std::getenv("CORDIAL_PAIR_IGNORE_FLAGS"))pairs["socketpair"]=reinterpret_cast<void*>(&broken_pair);
 #endif
-    symbols.insert(pairs.begin(),pairs.end());linker::load_library("libc.so",symbols);
+    for(const auto& entry:pairs)symbols[entry.first]=entry.second;linker::load_library("libc.so",symbols);
     void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_socketpairs_guest.so",2);
     if(!guest){std::fprintf(output,"FAIL socketpairs load %s\n",linker::dlerror());return 2;}
     auto test=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_socketpairs_test"));

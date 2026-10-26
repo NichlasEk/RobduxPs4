@@ -1,9 +1,8 @@
-# Local socket pairs: host foundation
+# Local socket pairs
 
-The standalone socketpair provider is implemented and compiled for host and
-Orbis, but is **not registered in the client**. The client still stops at
-socketpair before constructors/JNI_OnLoad. The native fixture currently fails
-at SO_TYPE readback; this is a recorded failure, not a native acceptance result.
+The provider is now registered in libc. The real client resolves socketpair and
+stops at **inet_pton**, before constructors/JNI_OnLoad. Native and host fixtures
+exercise real AF_UNIX pairs. This is not client startup or physical-console proof.
 
 ## Adapter behaviour
 
@@ -44,34 +43,65 @@ four requested types with flags clear and both flags set. The test verifies:
   MSG_NOSIGNAL; closing both endpoints, exact supported errors and output
   preservation. Protocol alias 1 is checked separately.
 
-All 60 host tests and 20 socketpair repetitions pass. A host-only link wrapper
+All 60 host tests pass. The final host run repeats socketpair, IP socket and
+message fixtures 20 times each (60 repetitions). A host-only link wrapper
 injects EIO on the second endpoint's F_SETFD. It checks both actual descriptors
 are closed, output remains untouched, and errno is isolated. This wrapper is not
 part of the provider or native executable. A second control clears successful
-pair flags: the same NDK fixture fails at F_GETFL readback (line 17, one completed
+pair flags: the same NDK fixture fails at F_GETFL readback (line 18 in the expanded fixture, one completed
 case). Final positive execution completes all eight cases. Logs and hashes are
-under socketpair_host_foundation in verification.json.
+under native_socketpairs in verification.json.
+The previous host-only increment is retained under socketpair_host_foundation.
 
-## Native gap and next work
+## Native implementation and observed corrections
 
 The SDK libc archive has no socketpair implementation, but its libkernel import
-library exports it. The native probe links that import and executes pair creation
-and initial flags, then fails at NDK line 19 while querying SO_TYPE. Its report is
-build/socketpairs-native-first.log; cleanup completed and native errno remained
-isolated. No native pair data-flow result is claimed yet.
+library exports it. The independent emulator now uses actual host SO_TYPE when
+adopting pair descriptors, copies outputs only after both handles exist and closes
+both native endpoints if emulated handle allocation fails. The latter allocation
+exception path is source-reviewed, not fault-injected; the host provider's partial
+fcntl failure is separately executed as described above.
 
-The independent emulator's UnixSocket::GetSocketOptions currently fails rather
-than querying the actual descriptor. The source audit also found an uninitialised
-socket_type in its adopted-descriptor constructor, untranslated BSD packet flags,
-and direct BSD/host msghdr casts in UnixSocket message methods. Its existing
-PosixSocket path has explicit flags and message conversion that should be shared
-rather than reimplemented inconsistently. sys_socketpair must map failed host
-calls to native errno and clean up partial handle allocation.
+UnixSocket now queries real socket options and uses the shared NativeSocketFlags,
+NativeSocketMessage and NativeSocketResult routines with the existing IP path.
+This removes the old raw flag forwarding and incompatible msghdr casts. Supported
+options include actual type/error, buffers and SO_TIMESTAMP. Error payloads are
+converted to BSD numbers without leaking the translator's temporary errno.
+Unknown options fail explicitly. Native protocol/type failures are checked directly:
+EPROTONOSUPPORT=43 and ESOCKTNOSUPPORT=44, with unchanged output descriptors.
 
-Next, fix those emulator paths, run the same final NDK fixture natively and add a
-native negative control. Inspect unnamed getsockname/getpeername and option paths
-before registering the provider. Named UNIX addresses, SCM_RIGHTS/credentials,
-broader ancillary data, full socket options and physical PS4 behaviour are not
-established by this fixture. The existing message adapter still refuses outgoing
-control data. Cordial MCP is unavailable before client relocation, requiring
-standalone NDK/native fixtures. Preserve native/host/physical evidence separately.
+Three failures are retained as evidence:
+
+- The first native fixture failed its SO_TYPE query (then line19, cases0).
+- A new source-address test exposed the adapter treating a successful unnamed
+  receive as EAFNOSUPPORT. The host before-fix log reports line 41. The adapter now
+  preserves successful data and reports zero source length without changing the
+  address buffer. The expanded host and native fixture verifies this behaviour.
+- The first direct native protocol-error check exposed raw Linux errno 93. The
+  generic kernel errno helper had not translated that network error. Network
+  creation and Unix SO_ERROR now use the same network-specific mapping as IP
+  sockets; direct native protocol/type checks read back 43/44.
+
+The final fixture additionally checks unnamed getsockname/getpeername with
+capacities 0..3 and canaries, SO_SNDBUF set/readback, empty receive-source addresses,
+and real SCM_TIMESTAMP ancillary data on datagram pairs. The native address
+bridge respects actual lengths; the Android adapter exposes only unnamed UNIX
+addresses. Named/abstract addresses still require separate namespace support.
+
+A saved native emulator removes MSG_PEEK only from Unix packet receives, leaving
+creation, metadata, errors and ordinary flags intact. The identical final NDK
+fixture fails the subsequent content readback (line 36, cases0); the normal
+emulator completes all 8 type/flag cases. It is restored before the full regression
+suite. All 51 native probes and three pair/socket/message repeats pass.
+See HANDOFF.md for final suite state and verification.json for executed
+artifact hashes, reports and cleanup.
+
+SCM_RIGHTS/credentials and arbitrary outgoing ancillary data remain refused by
+the Android message adapter. Complete UNIX options, native handle-allocation
+faults, concurrent close/reuse, atomic flags versus fork/exec, named sockets and
+physical PS4 behaviour are not established by these tests. Cordial MCP is
+unavailable before relocation, requiring standalone NDK/native fixtures.
+
+Next: inet_pton/inet_ntop address conversion. Source/import audit notes and local
+SDK disassembly are in build/inet-next.md and build/inet-sdk-audit/. No proprietary
+client implementation was disassembled or copied for that audit.

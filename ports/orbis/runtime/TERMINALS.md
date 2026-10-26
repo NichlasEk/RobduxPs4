@@ -1,7 +1,9 @@
 # Terminal adapter prerequisite audit
 
 The client now resolves tcgetattr and tcsetattr and actually stops at
-**socketpair**, before constructors/JNI_OnLoad. The terminal provider is registered
+socketpair in this terminal increment. The subsequent
+[local-pair increment](SOCKETPAIRS.md) reaches **inet_pton**, before
+constructors/JNI_OnLoad. The terminal provider is registered
 in libc; Android TCGETS/TCSETS/TCSETSW/TCSETSF also route through it. This is not
 client startup or physical-console proof.
 
@@ -122,7 +124,7 @@ not a replacement for behaviour tests. Cordial MCP cannot inspect this boundary
 because the client has not completed relocation.
 
 The terminal functions and four ioctl commands are now registered and exercised.
-Continue from the actual socketpair refusal. Extend terminal coverage when the
+The local-pair increment advances to inet_pton. Extend terminal coverage when the
 client requires additional flags or commands; do not silently drop unsupported
 settings. The physical Orbis record and terminal-device availability remain
 separate gates. No relevant termios entry was found in docs/traces.

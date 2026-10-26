@@ -13,33 +13,39 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Socketpair host foundation (current increment)
+## Native socketpairs (verified increment)
 
-A separate socketpair provider supports real local stream/datagram/seqpacket
-pairs, Linux RAW/protocol aliases, explicit flags, output preservation and
-partial-failure cleanup. It is not registered in the client yet. All 60 host
-tests and 20 pair repetitions pass. A host link-wrapper injects failure on the
-second endpoint's flag setup and verifies both endpoints close. The ignored-flag
-control fails NDK line17 after one completed case; normal execution completes8.
-See ports/orbis/runtime/SOCKETPAIRS.md and socketpair_host_foundation in the ledger.
+The socketpair provider is registered. The actual client now stops at inet_pton,
+before constructors/JNI_OnLoad. Real native AF_UNIX stream/datagram/seqpacket/RAW
+alias tests pass, including flags, half-close, messages, names, empty source
+addresses, buffer options and timestamp ancillary data. Direct native protocol
+and type errors read back 43/44 with untouched descriptor outputs.
 
-The new native probe compiled and ran, but fails at SO_TYPE readback (NDK line19,
-cases0, errno isolated, report cleanup complete). Exact report:
-build/socketpairs-native-first.log. This is not an accepted native probe and does
-not replace the 50-probe terminal baseline. Emulator/SDK and prior artifacts are
-unchanged. No test process remains active.
+Corrections: adopted UnixSocket descriptors now retain real socket type; options
+query real state; Unix/IP share flag, message-layout and network-error translation.
+The new recvfrom source-address check exposed a host adapter bug (line 41 before
+fix), and direct native error checks exposed Linux93 leaking through the generic
+kernel errno helper. Both were corrected and the expanded fixture passes.
 
-Next: fix the independent emulator's UnixSocket options, adopted-descriptor type,
-packet flags and message-layout conversion, reusing the existing PosixSocket
-conversion helpers. Also map socketpair failure errno and partial allocation
-cleanup. Extend tests to unnamed pair name queries, run native positives/repeats
-and a discriminating control, then register the provider and observe the next
-actual client refusal. The client remains stopped at socketpair, before
-constructors/JNI_OnLoad. No physical PS4 or gameplay proof.
+All 60 host tests and 60 socketpair/IP/message repetitions pass. Host partial flag
+failure closes both descriptors; the ignored-flag control fails line 18/cases1.
+The native removed-peek control fails content readback line 36/cases0. Production
+source/executable were restored before final regression. The original SDK and
+emulator remain untouched.
+
+All 51 native probes and three pair/socket/message repeats pass. Final reports
+verify executed artifact hashes, control failures, cleanup, 20 descriptor-lock
+readbacks and graphics mode 2. Evidence is in verification.json under
+native_socketpairs and build/socketpairs-final-progress.log. The final driver
+has completed; inspect current processes before starting another emulator run.
+
+Next: inet_pton/inet_ntop. Local SDK objects test native AF_INET6=28, so explicit
+Android10-to-native mapping is required. See build/inet-next.md. This audit is
+not execution proof. No physical PS4, constructors, JNI_OnLoad or gameplay proof.
 
 ## Native terminal integration (verified increment)
 
-Native PTY and Android function/ioctl tests pass. The actual client now stops at
+Native PTY and Android function/ioctl tests pass. At this earlier milestone the client stopped at
 socketpair, before constructors/JNI_OnLoad. The independent emulator opens real
 PTY masters and scoped slave paths, translates BSD records through host libc,
 and uses real read/write/poll/fcntl. The Android provider and TCGETS/TCSETS/W/F

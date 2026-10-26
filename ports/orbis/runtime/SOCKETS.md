@@ -13,8 +13,10 @@ IPv6 structures are 16/28 bytes on both sides, but Orbis has separate one-byte
 length/family fields where Android has a two-byte family. Port/address/flow/
 scope offsets are compile-time checked; conversions use local native storage.
 The SDK sockaddr_storage family field is not used to interpret concrete addresses.
-Only IPv4/IPv6 are supported; other families, including AF_UNIX and AF_UNSPEC
-UDP disconnection, return EAFNOSUPPORT. Short/oversized input addresses fail.
+The socket() and input-address adapters support only IPv4/IPv6; other families,
+including AF_UNIX and AF_UNSPEC UDP disconnection, return EAFNOSUPPORT.
+[Socketpair](SOCKETPAIRS.md) separately supports unnamed local pairs and their
+output-address queries. Short/oversized input addresses fail.
 
 Output address buffers receive only their supplied capacity and report the full
 address size, including capacity zero and a null pointer with zero capacity.
@@ -77,8 +79,9 @@ The BSD flag contract is based on the [FreeBSD 9 socket definitions](https://git
 and local SDK headers/objects; physical Orbis semantics remain unmeasured.
 The emulator's network initialization remains a dummy. The later
 [ioctl fixture](IOCTL.md) additionally checks TCP data exchange over a native
-listener/accepted pair. Guest accept4, socketpair, message vectors, UDP FIONREAD
-and physical PS4 execution remain unfinished. Successful
+listener/accepted pair. Subsequent increments added guest accept4, socketpair,
+message vectors and UDP FIONREAD; see their dedicated probes and current ledger.
+Physical PS4 execution remains unverified. Successful
 socket probes do not establish Roblox startup, login, gameplay or PSN behavior.
 
 [Address-list resolution and name/service conversion](ADDRINFO.md) now use the

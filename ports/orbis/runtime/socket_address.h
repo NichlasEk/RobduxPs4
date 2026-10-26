@@ -22,6 +22,13 @@ inline int input(const void* source,uint32_t length,Address& out,socklen_t& size
     return 0;
 }
 inline int output(const Address& source,socklen_t size,void* destination,uint32_t* capacity){
+    if(source.base.sa_family==AF_UNIX){
+        // Only unnamed local-pair addresses are exposed. Pathname/abstract UNIX
+        // addresses need separate length and namespace translation.
+        if(size!=2)return 95;
+        const uint16_t local=1;uint32_t count=*capacity<2?*capacity:2;
+        if(count)std::memcpy(destination,&local,count);*capacity=2;return 0;
+    }
     uint16_t af=source.base.sa_family==AF_INET?2:source.base.sa_family==AF_INET6?10:0;
     if(!af)return 97;uint32_t needed=af==2?16:28;if(size<needed||size>sizeof(Address))return 5;
     unsigned char guest[28]{};std::memcpy(guest,&af,2);std::memcpy(guest+2,source.bytes+2,needed-2);

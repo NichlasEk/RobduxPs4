@@ -1,7 +1,7 @@
 # Native signal validation and remaining Android bridge
 
 The native prerequisites below now support a bounded [Android signal adapter](ANDROID_SIGNALS.md).
-The actual client refusal advanced through sigaction and tcgetattr to socketpair, still before
+The actual client refusal advanced through sigaction and tcgetattr to inet_pton, still before
 constructors/JNI_OnLoad. These native results alone do not claim client startup.
 
 ## ABI findings

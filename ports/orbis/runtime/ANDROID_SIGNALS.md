@@ -3,7 +3,8 @@
 The client diagnostic now registers sigaction, signal, sigemptyset, sigfillset,
 sigaddset, sigdelset, sigismember, raise and sigaltstack. Its actual relocation
 refusal advanced from sigaction to tcgetattr in this signal increment.
-The subsequent [terminal increment](TERMINALS.md) reaches **socketpair**, still
+The subsequent [terminal increment](TERMINALS.md) reached socketpair; the [local-pair increment](SOCKETPAIRS.md) reaches
+**inet_pton**, still
 before constructors/JNI_OnLoad.
 This is not client startup or physical PS4 evidence.
 
@@ -134,6 +135,6 @@ implementation code was not copied. Its [signal wrappers](https://github.com/aos
 and [raise](https://github.com/aosp-mirror/platform_bionic/blob/731631f300090436d7f5df80d50b6275c8c60a93/libc/bionic/raise.cpp)
 are the audit sources. Local licensed snapshots are under build/android-signal-audit-*.
 
-The terminal increment advanced to socketpair. Implement the complete signal
+The terminal and local-pair increments advanced to inet_pton. Implement the complete signal
 mask/reserved-RT bridge before claiming the remaining pthread_sigmask import.
 Keep unsupported semantics explicit; never return success merely to pass loading.

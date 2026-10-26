@@ -142,7 +142,7 @@ ssize_t receive_packet(int fd,void* data,size_t size,int flags,void* from,uint32
     if(int pending=take_message_error(fd))return fail(pending);
     Address address{};socklen_t n=sizeof(address);
     ssize_t rc=error.finish(::recvfrom(fd,data,size,native,from?&address.base:nullptr,from?&n:nullptr));
-    if(rc<0)return rc;if(from){e=output(address,n,from,length);if(e)return fail(e);}return rc;
+    if(rc<0)return rc;if(from){if(!n){*length=0;return rc;}e=output(address,n,from,length);if(e)return fail(e);}return rc;
 }
 }
 namespace cordial {

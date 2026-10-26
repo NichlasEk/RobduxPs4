@@ -19,7 +19,7 @@ same in-process memory-safety boundary as the other adapters.
 The subsequent [terminal adapter](TERMINALS.md) additionally routes Android
 TCGETS/TCSETS/TCSETSW/TCSETSF (0x5401..0x5404) through explicit termios conversion.
 Its real PTY fixture covers both function and direct-ioctl calls. Other terminal
-commands remain unavailable. The current client refusal is socketpair, before
+commands remain unavailable. The current client refusal is inet_pton, before
 constructors/JNI_OnLoad.
 
 ## Native contract and remaining UDP gap

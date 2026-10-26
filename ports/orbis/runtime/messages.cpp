@@ -85,8 +85,8 @@ int vectors(const GuestMessage& message,std::vector<iovec>& native){
 }
 ssize_t send_message(int fd,const GuestMessage* message,int options){
     Error error;if(!message)return fail(14);int native_flags,invalid=flags(options,native_flags);if(invalid)return fail(invalid);
-    // No guest can currently create AF_UNIX sockets. Do not forward Android
-    // SCM_RIGHTS/credentials or arbitrary BSD control layouts accidentally.
+    // Local pairs do not imply SCM_RIGHTS/credential support. Never forward
+    // Android control records as arbitrary BSD ancillary layouts.
     if(message->control_size)return fail(message->control?95:14);
     try {
         std::vector<iovec> entries;if((invalid=vectors(*message,entries)))return fail(invalid);

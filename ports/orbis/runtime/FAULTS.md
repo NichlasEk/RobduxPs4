@@ -1,7 +1,7 @@
 # Native fault-context validation
 
 This native prerequisite now supports the bounded [Android signal adapter](ANDROID_SIGNALS.md).
-The official client now stops at socketpair before constructors or JNI_OnLoad.
+The official client now stops at inet_pton before constructors or JNI_OnLoad.
 No physical PS4 execution is established here.
 
 ## Dispatch and context

@@ -1,5 +1,6 @@
 #include "providers.h"
 #include "terminals.h"
+#include "socketpairs.h"
 #include "pthread_abi.h"
 #include "math_abi.h"
 #include "fortify.h"
@@ -62,6 +63,7 @@ Symbols libc_symbols() {
     const auto polling=poll_symbols();symbols.insert(polling.begin(),polling.end());
     const auto terminals=terminal_symbols();symbols.insert(terminals.begin(),terminals.end());
     const auto ioctls=ioctl_symbols();symbols.insert(ioctls.begin(),ioctls.end());
+    const auto pairs=socketpair_symbols();symbols.insert(pairs.begin(),pairs.end());
     const auto sockets=socket_symbols();symbols.insert(sockets.begin(),sockets.end());
     const auto addresses=addrinfo_symbols();symbols.insert(addresses.begin(),addresses.end());
     const auto resolver=resolver_symbols();symbols.insert(resolver.begin(),resolver.end());

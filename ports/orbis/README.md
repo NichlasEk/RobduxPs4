@@ -608,7 +608,8 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at socketpair before constructors, after the
+now stops at inet_pton before constructors, after the
+[local socket-pair adapter](runtime/SOCKETPAIRS.md), the
 [terminal function/ioctl adapter](runtime/TERMINALS.md), the
 [Android signal-action adapter](runtime/ANDROID_SIGNALS.md), the
 [formatted-input adapter](runtime/SCANNING.md),

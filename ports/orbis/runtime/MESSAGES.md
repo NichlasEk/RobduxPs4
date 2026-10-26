@@ -10,7 +10,9 @@ address lengths. Native errno is preserved independently of Android errno.
 Native scatter/gather I/O performs the transfer. PEEK, DONTWAIT, untimed WAITALL
 and NOSIGNAL are translated explicitly; receive output maps TRUNC, CTRUNC, EOR
 and OOB. Unsupported input flags fail with ENOTSUP. This is not an implementation
-of input MSG_TRUNC, ERRQUEUE, CMSG_CLOEXEC, AF_UNIX or outgoing control messages.
+of input MSG_TRUNC, ERRQUEUE, CMSG_CLOEXEC or outgoing control messages.
+Unnamed AF_UNIX pairs support message traffic; see [socketpairs](SOCKETPAIRS.md).
+Named UNIX sockets and descriptor/credential passing remain unsupported.
 
 SO_TIMESTAMP enables real receive timestamps. The adapter captures native
 controls before copying Android headers and timeval payloads into the caller's

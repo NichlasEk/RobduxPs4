@@ -1244,3 +1244,5 @@ else()
   add_test(NAME android_socketpairs COMMAND socketpairs_probe "${CMAKE_CURRENT_BINARY_DIR}/libcordial_socketpairs_guest.so")
   set_tests_properties(android_socketpairs PROPERTIES TIMEOUT 20)
 endif()
+
+target_link_libraries(cordial_guest_mutex PUBLIC cordial_socketpairs)
