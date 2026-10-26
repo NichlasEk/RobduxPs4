@@ -13,7 +13,45 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## ASCII character operations (latest increment)
+## Anonymous memory advice (latest increment)
+
+madvise now handles DONTNEED/FREE through real native fixed anonymous replacement
+of tracked guest-owned mappings. The complete rounded interval is checked before
+mutation; each segment keeps its protection and logical owner. Holes/untracked
+native memory fail ENOMEM, malformed inputs EINVAL, other policies ENOTSUP.
+Physical memory savings and pressure behaviour are unmeasured; replacement may
+allocate. This is not full Linux paging. See runtime/MADVISE.md.
+
+The descriptor NDK fixture checks complete contents, rounding, neighbours,
+mixed protections, multiple owners, later writes, invalid intervals and errors.
+Two workers perform 32 mapping/remap/advice cycles total. A direct native-owned
+mapping is refused without mutation. Host fork tests prove read-only writes
+still SIGSEGV. Negative success-only advice fails line 407; a protection-losing
+control fails -21. Native read-only fault and physical PS4 remain unverified.
+
+Final verification: 33 native probes and one descriptor repeat pass; nine
+byte-identical earlier reports are retained (42 total). All 50 host tests,
+20 descriptor repetitions, Cargo release and 1885 Rust tests pass (38 ignored).
+verification.json reconciles final report/artifact hashes. No emulator jobs
+remain. The emulator and original SDK archive are unchanged this increment.
+
+A fresh partial name inventory is build/advice-provider-coverage.json: six
+compiled host provider probes match 332 of 576 imports. It excludes jump,
+native graphics and codecs, so the 244 unmatched names are NOT a list of all
+remaining runtime failures or a gameplay percentage. Useful upcoming groups
+include locking, descriptor events/socketpair, locale/wide conversion and stdio.
+
+Actual client relocation now stops at mlock before constructors/JNI_OnLoad.
+The client imports mlock but no munlock/mlockall/munlockall. The public SDK
+libkernel exposes all four, but the emulator only registers sceKernelMlock,
+whose implementation is a success-only stub. Raw mlock NID is mTBZfEal2Bw,
+munlock OG4RsDwLguo (aerolib); do not register that stub as working mlock.
+Next work needs real locking, errors and measured host/emulator lock evidence.
+Track locks in mapping metadata so madvise cannot replace locked pages, and
+handle protection changes, partial unmaps and remaps consistently. The original
+SDK is unchanged. No client start, login or gameplay is established.
+
+## ASCII character operations (previous increment)
 
 The client imports isspace and tolower, now supplied by runtime/ctype.cpp with
 Bionic ASCII rules and an intact int domain. The NDK numeric fixture explicitly

@@ -8,11 +8,22 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <cerrno>
+#include <sys/mman.h>
+#include <cstdint>
 #include <filesystem>
 #ifndef CORDIAL_ORBIS
 #include <sys/wait.h>
 #include <sys/resource.h>
 #include <signal.h>
+#endif
+static int ignored_advice(void*,size_t,int){return 0;}
+#ifndef CORDIAL_ORBIS
+static int (*real_advice)(void*,size_t,int);
+static int writable_advice(void* address,size_t length,int advice){
+    int rc=real_advice(address,length,advice);
+    if(!rc&&length)::mprotect(address,(length+16383)&~size_t(16383),PROT_READ|PROT_WRITE);
+    return rc;
+}
 #endif
 int main(int argc,char** argv) {
     FILE* out=stdout;
@@ -27,6 +38,13 @@ int main(int argc,char** argv) {
     if(!cordial::set_initial_guest_directory(root.c_str())){std::fprintf(out,"FAIL initialise guest directory errno=%d\n",errno);return 1;}
     const auto dir=root+"/work",path=dir+"/payload",moved=dir+"/renamed";
     linker::init();auto symbols=cordial::libc_symbols();auto stdio=cordial::stdio_symbols();symbols.insert(stdio.begin(),stdio.end());
+    if(std::getenv("CORDIAL_ADVICE_NEGATIVE_NOOP"))symbols["madvise"]=reinterpret_cast<void*>(&ignored_advice);
+#ifndef CORDIAL_ORBIS
+    if(std::getenv("CORDIAL_ADVICE_NEGATIVE_WRITABLE")){
+        real_advice=reinterpret_cast<int(*)(void*,size_t,int)>(symbols.at("madvise"));
+        symbols["madvise"]=reinterpret_cast<void*>(&writable_advice);
+    }
+#endif
     linker::load_library("libc.so",symbols);
     void* guest=linker::dlopen(argc>1?argv[1]:"/app0/libcordial_descriptors_guest.so",2);
     if(!guest){std::fprintf(out,"FAIL descriptors load %s\n",linker::dlerror());return 1;}
@@ -87,6 +105,33 @@ int main(int argc,char** argv) {
         if(errno!=1234)result=-2;
         if(!result)std::fprintf(out,"PASS Android anonymous mmap alignment/zero-fill/fixed replacement/protection/munmap/errors\n");
     }
+    if(!result){
+        auto advice=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_advice_test"));
+        errno=1234;result=advice?advice():-20;if(errno!=1234)result=-2;
+        if(!result)std::fprintf(out,"PASS Android madvise zero pages/rounding/protection/owners/neighbours/errors\n");
+    }
+    if(!result){
+        void* native=::mmap(nullptr,32768,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+        if(native==MAP_FAILED)return 1;
+        auto* aligned=reinterpret_cast<unsigned char*>((reinterpret_cast<uintptr_t>(native)+16383)&~uintptr_t(16383));
+        aligned[0]=0x73;
+        auto advice=reinterpret_cast<int(*)(void*,size_t,int)>(symbols.at("madvise"));
+        auto guest_errno=reinterpret_cast<int*(*)()>(symbols.at("__errno"));
+        errno=1234;int rc=advice(aligned,16384,4);
+        if(rc!=-1||*guest_errno()!=12||errno!=1234||aligned[0]!=0x73)result=-22;
+        ::munmap(native,32768);
+        if(!result)std::fprintf(out,"PASS madvise refuses native-owned mapping without mutation\n");
+    }
+#ifndef CORDIAL_ORBIS
+    if(!result){
+        auto fault=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_advice_fault_test"));
+        pid_t child=fork();
+        if(child==0){struct rlimit limit{0,0};setrlimit(RLIMIT_CORE,&limit);_exit(fault?fault():4);}
+        int status=0;
+        if(child<0||waitpid(child,&status,0)!=child||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGSEGV)result=-21;
+        else std::fprintf(out,"PASS host advised read-only guest page raises SIGSEGV\n");
+    }
+#endif
 #ifndef CORDIAL_ORBIS
     if(!result){
         auto fault=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_mapping_fault_test"));
@@ -117,7 +162,7 @@ int main(int argc,char** argv) {
         auto concurrent=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_remap_threads_test"));
         errno=1234;result=concurrent?concurrent():-11;
         if(errno!=1234)result=-2;
-        if(!result)std::fprintf(out,"PASS Android concurrent mapping/remap contents/neighbours/errno\n");
+        if(!result)std::fprintf(out,"PASS Android concurrent mapping/remap/advice contents/neighbours/errno\n");
     }
 #ifndef CORDIAL_ORBIS
     if(!result){

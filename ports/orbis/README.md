@@ -608,7 +608,7 @@ for exact scope and remaining gaps: one owner/context/window, no pbuffer/shared
 contexts/ES3. The subsequent [JNI Surface/window bridge](runtime/WINDOW.md)
 connects native-window ownership and geometry to this EGL owner; its standalone
 fixture renders through two complete EGL cycles. The native client diagnostic
-now stops at madvise before constructors, after the
+now stops at mlock before constructors, after the
 [address-list/name/service adapters](runtime/ADDRINFO.md),
 [poll adapter](runtime/POLL.md),
 [bounded descriptor ioctl adapter](runtime/IOCTL.md),
@@ -699,3 +699,6 @@ backend. [WIDE_MEMORY.md](runtime/WIDE_MEMORY.md) records the discovered SDK
 
 [Android byte character operations](runtime/CTYPE.md) now cover the client's
 isspace/tolower imports without depending on the native process locale.
+
+[Anonymous memory advice](runtime/MADVISE.md) provides bounded DONTNEED/FREE
+replacement for tracked guest mappings; physical memory savings are unmeasured.

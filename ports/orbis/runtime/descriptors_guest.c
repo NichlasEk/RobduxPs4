@@ -286,6 +286,8 @@ static void* remap_worker(void* argument) {
         unsigned char* moved=mremap(p,page,3*page,MREMAP_MAYMOVE);
         if(moved==MAP_FAILED)return (void*)2;
         for(size_t j=0;j<page;j++)if(moved[j]!=value||moved[page+j]!=0||p[page+j]!=value)return (void*)3;
+        if(madvise(moved,page,MADV_DONTNEED))return (void*)5;
+        for(size_t j=0;j<page;++j)if(moved[j]!=0||p[page+j]!=value)return (void*)6;
         if(munmap(moved,3*page)||munmap(p+page,page)||errno!=77)return (void*)4;
     }
     return 0;
@@ -395,4 +397,43 @@ int cordial_remove_test(const char* fixture) {
 
 int cordial_remove_denied_test(const char* path) {
     errno=77;CHECK(remove(path)==-1&&errno==EACCES);return 0;
+}
+
+int cordial_advice_test(void){
+    const size_t page=16384;
+    unsigned char* p=mmap(0,4*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    memset(p,0x5a,4*page);errno=77;
+    CHECK(!madvise(p+page,page-1,MADV_DONTNEED)&&errno==77);
+    for(size_t i=0;i<4*page;++i)CHECK(p[i]==(i>=page&&i<2*page?0:0x5a));
+    memset(p,0x6b,4*page);CHECK(!mprotect(p+page,page,PROT_READ));CHECK(!mprotect(p+2*page,page,PROT_NONE));
+    CHECK(!madvise(p+page,page+1,MADV_DONTNEED));
+    for(size_t i=0;i<page;++i)CHECK(p[i]==0x6b&&p[page+i]==0&&p[3*page+i]==0x6b);
+    CHECK(!mprotect(p+page,2*page,PROT_READ|PROT_WRITE));
+    for(size_t i=page;i<3*page;++i)CHECK(p[i]==0);
+    memset(p+page,0x7c,page);CHECK(!madvise(p+page,page,MADV_FREE));
+    for(size_t i=page;i<2*page;++i)CHECK(p[i]==0); // This backend reclaims immediately.
+    p[page]=91;CHECK(p[page]==91);
+    CHECK(!madvise(p,0,MADV_DONTNEED)&&p[0]==0x6b);
+    errno=0;CHECK(madvise(p+1,page,MADV_DONTNEED)==-1&&errno==EINVAL);
+    errno=0;CHECK(madvise(p,SIZE_MAX,MADV_DONTNEED)==-1&&errno==EINVAL);
+    errno=0;CHECK(madvise((void*)(UINTPTR_MAX-(page-1)),page,MADV_DONTNEED)==-1&&errno==EINVAL);
+    errno=0;CHECK(madvise(p,page,0x7fffffff)==-1&&errno==EINVAL);
+    errno=0;CHECK(madvise(p,page,MADV_WILLNEED)==-1&&errno==ENOTSUP&&p[0]==0x6b);
+    CHECK(!munmap(p+2*page,page));
+    errno=0;CHECK(madvise(p+page,3*page,MADV_DONTNEED)==-1&&errno==ENOMEM&&p[page]==91&&p[3*page]==0x6b);
+    CHECK(!munmap(p,4*page));
+    errno=0;CHECK(madvise(p,page,MADV_DONTNEED)==-1&&errno==ENOMEM);
+    p=mmap(0,3*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);CHECK(p!=MAP_FAILED);
+    CHECK(mmap(p+page,page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0)==p+page);
+    memset(p,0x42,3*page);CHECK(!madvise(p,3*page,MADV_DONTNEED));
+    for(size_t i=0;i<3*page;++i)CHECK(p[i]==0);
+    // Independent mapping owners remain distinct after advice.
+    errno=0;CHECK(mremap(p,3*page,4*page,MREMAP_MAYMOVE)==MAP_FAILED&&errno==EFAULT);
+    CHECK(!munmap(p,3*page));return 0;
+}
+int cordial_advice_fault_test(void){
+    unsigned char* p=mmap(0,16384,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(p==MAP_FAILED)return 1;p[0]=42;
+    if(mprotect(p,16384,PROT_READ)||madvise(p,16384,MADV_DONTNEED))return 2;
+    *(volatile unsigned char*)p=9;return 3;
 }

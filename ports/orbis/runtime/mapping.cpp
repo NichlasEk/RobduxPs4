@@ -151,6 +151,38 @@ int guest_mprotect(void* address,size_t length,int protection) {
         edit(updated,begin,begin+bytes,true,protection);regions.swap(updated);return 0;
     },-1);
 }
+int guest_madvise(void* address,size_t length,int advice){
+    return guarded([&](){
+        if(!aligned(address))return reject(22);
+        if(advice!=4&&advice!=8){
+            // Other valid Linux policies need a backend of their own.
+            if((advice>=0&&advice<=3)||(advice>=9&&advice<=25)||advice==100||advice==101)return reject(95);
+            return reject(22);
+        }
+        if(!length)return 0;
+        size_t bytes;uintptr_t begin=reinterpret_cast<uintptr_t>(address);
+        if(!rounded(length,bytes)||begin>UINTPTR_MAX-bytes)return reject(22);
+        const uintptr_t end=begin+bytes;uintptr_t cursor=begin;
+        // Never replace loader/native memory by guessing its mapping type.
+        // Preflight the entire interval before dropping any owned pages.
+        for(auto r:regions){
+            if(r.end<=begin||r.begin>=end)continue;
+            if(r.begin>cursor)return reject(12);
+            cursor=std::min(end,r.end);
+        }
+        if(cursor!=end)return reject(12);
+        for(auto r:regions){
+            uintptr_t first=std::max(begin,r.begin),last=std::min(end,r.end);
+            if(first>=last)continue;
+            // DONTNEED requires fresh zero pages for private anonymous memory.
+            // FREE permits immediate reclamation. Preserve each segment's
+            // protection and logical owner; later writes are never discarded.
+            void* target=reinterpret_cast<void*>(first);
+            if(raw_mmap(target,last-first,r.protection,2|0x20|0x10,-1,0)==MAP_FAILED)return -1;
+        }
+        return 0;
+    },-1);
+}
 void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,...) {
     return guarded([&]() -> void* {
         constexpr int maymove=1,fixed=2,dontunmap=4;
@@ -211,6 +243,7 @@ void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,.
 namespace cordial {
 Symbols mapping_symbols(){return {
     {"mmap",reinterpret_cast<void*>(&guest_mmap)},
+    {"madvise",reinterpret_cast<void*>(&guest_madvise)},
     {"mremap",reinterpret_cast<void*>(&guest_mremap)},
     {"munmap",reinterpret_cast<void*>(&guest_munmap)},
     {"mprotect",reinterpret_cast<void*>(&guest_mprotect)}
