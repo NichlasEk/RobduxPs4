@@ -13,7 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Interface index-to-name bridge (current increment)
+## ISO C _Exit and no-flush verification (current increment)
+
+_Exit now aliases the existing native _exit provider. The NDK fixture imports
+both names and invokes _Exit with a blocked worker still alive. Host and native
+emulator tests verify statuses 0/37/255/293/-1, no guest/native finalizers and an
+empty file despite pending userspace-buffered output. A normal-exit control runs
+both callback classes and flushes the marker, and is correctly rejected.
+
+See runtime/FINALIZERS.md and the ledger. The actual client next stops at
+**sched_getcpu**, before constructors/JNI_OnLoad. Inspect native CPU-number
+semantics and avoid confusing an emulator's host CPU with a physical PS4 CPU.
+No physical console or gameplay result is established.
+
+## Interface index-to-name bridge (previous increment)
 
 if_indextoname now performs bounded BSD interface enumeration plus the existing
 name-to-index query, with variable-size record validation and output committed

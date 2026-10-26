@@ -140,6 +140,7 @@ Symbols finalizer_symbols(){return {
     {"system",reinterpret_cast<void*>(&unavailable_system)},
     {"exit",reinterpret_cast<void*>(&std::exit)},
     {"_exit",reinterpret_cast<void*>(&::_exit)},
+    {"_Exit",reinterpret_cast<void*>(&::_exit)},
     {"abort",reinterpret_cast<void*>(&std::abort)},
     {"__assert",reinterpret_cast<void*>(&assertion)},
     {"__assert2",reinterpret_cast<void*>(&assertion2)}

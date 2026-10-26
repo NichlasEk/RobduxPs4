@@ -58,7 +58,8 @@ int main(int argc,char** argv) {
     }
 #endif
     linker::init();auto symbols=cordial::libc_symbols();
-    if(control) symbols["_exit"]=symbols.at("exit");
+    CHECK(symbols.at("_Exit")==symbols.at("_exit"));
+    if(control) symbols["_Exit"]=symbols.at("exit");
     symbols.emplace("cordial_finalizer_event",reinterpret_cast<void*>(&event));
     linker::load_library("libc.so",symbols);
     void* first=linker::dlopen(a,2);if(!first){std::fprintf(output,"FAIL C++ load %s\n",linker::dlerror());return 1;}
@@ -66,6 +67,17 @@ int main(int argc,char** argv) {
         auto terminate=reinterpret_cast<void(*)(int)>(linker::dlsym(first,"cordial_immediate_exit"));
         CHECK(terminate && expect({111,112}));
         CHECK(std::atexit(forbidden_exit)==0);
+        // Keep bytes in an explicit userspace buffer. The observer must find
+        // an empty file after _Exit, and flushed bytes under the exit control.
+#ifdef CORDIAL_ORBIS
+        const char* buffered_path="/data/cordial-unflushed.txt";
+#else
+        const char* buffered_path=std::getenv("CORDIAL_EXIT_BUFFER");
+#endif
+        CHECK(buffered_path);
+        FILE* buffered=std::fopen(buffered_path,"w");CHECK(buffered);
+        static char storage[4096];CHECK(std::setvbuf(buffered,storage,_IOFBF,sizeof(storage))==0);
+        CHECK(std::fputs("unflushed",buffered)>=0);
         immediate_mode=true;
         std::fprintf(output,"BEGIN Android immediate exit status=%d\n",status);
         terminate(status);

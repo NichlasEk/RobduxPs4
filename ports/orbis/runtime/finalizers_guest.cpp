@@ -142,5 +142,5 @@ extern "C" void cordial_immediate_exit(int status) {
     if(pthread_mutex_lock(&exit_lock) || pthread_create(&worker,nullptr,exit_waiter,nullptr))
         _exit(98);
     // A live, blocked worker must not keep the process alive.
-    _exit(status);
+    _Exit(status);
 }

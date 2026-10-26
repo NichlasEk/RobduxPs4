@@ -528,6 +528,8 @@ def main():
                 host += path.read_text(errors="replace")
             if args.immediate_exit is not None:
                 complete = marker in guest and process.poll() == args.immediate_exit % 256
+                buffered = profile / "shadPS4/data/cordial-unflushed.txt"
+                complete = complete and buffered.exists() and buffered.read_bytes() == b""
             else:
                 complete = marker in guest and "Exiting with status code 0" in host
             return complete and "FAIL" not in guest

@@ -98,3 +98,24 @@ runner requires the actual subprocess status before cleanup, the guest BEGIN
 marker and no FAIL lines. A marker alone is insufficient. Xvfb descendants can
 still require isolated group cleanup after the wrapper has already terminated.
 The negative control is deliberately a failed report, retained in the ledger.
+
+
+## ISO C _Exit alias and buffered-output check
+
+The Android provider now exports _Exit at exactly the same address as _exit.
+The probe checks pointer identity before loading the NDK fixture. The fixture
+imports both names, using _Exit for the requested termination and _exit for
+setup failure. This preserves the existing native process-wide exit path.
+
+The immediate-exit tests now keep a marker in an explicit 4096-byte stdio buffer
+on a separate file. External host and emulator observers require an empty file
+after termination. The normal-exit control binds _Exit to exit and must both run
+registered guest/native finalizers and flush the marker. Thus buffered flushing,
+previously untested above, is now covered for this native stdio stream. It does
+not add a claim about every Android buffered stream or invoking exit from a
+worker. Five statuses (0, 37, 255, 293, -1) cover process exit conversion while
+a live worker is blocked. Physical PS4 remains unverified.
+
+MCP cannot attach before relocation, so the independent NDK fixture plus an
+external process/file observer verifies the termination boundary. The actual
+client diagnostic and exact reports are in verification.json.

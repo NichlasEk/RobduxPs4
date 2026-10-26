@@ -531,8 +531,8 @@
       "bytes": 2855
     },
     "ports/orbis/run-emulator.py": {
-      "sha256": "5534ad3a430026d1be77d6ff713cea75519c80091c034e582cfaa4136c530cc3",
-      "bytes": 41638
+      "sha256": "99e394cf04ae931f0d01aff259de94d6d463b7076cedeaa9cd11e37975261991",
+      "bytes": 41803
     },
     "ports/orbis/epoll/host_nested.cpp": {
       "sha256": "cfdc4c4bd1d12e5d74d22ea5a05a0798e81f695905233a75b3eb5629acf38a3f",
@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-mjod8iaq/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-_tl2o1qj/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-enk1i2j0/results.json",
-    "expected_missing_symbol": "_Exit"
+    "previous_report": "build/orbis-loader/emulator-runs/run-mjod8iaq/results.json",
+    "expected_missing_symbol": "sched_getcpu"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-mjod8iaq/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-_tl2o1qj/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "if_indextoname",
+  "current_increment": "iso_exit",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10596,6 +10596,114 @@
       "No large-list growth/malformed-record injection/rename-race coverage",
       "Native enumeration capped at 1 MiB; ENOBUFS rather than false absence",
       "No client startup or physical PS4 gameplay"
+    ]
+  },
+  "iso_exit": {
+    "reports": {
+      "0": "build/orbis-loader/emulator-runs/run-a5ima3b3/results.json",
+      "37": "build/orbis-loader/emulator-runs/run-5gbve1nn/results.json",
+      "255": "build/orbis-loader/emulator-runs/run-6gublmu0/results.json",
+      "293": "build/orbis-loader/emulator-runs/run-pslfojv3/results.json",
+      "-1": "build/orbis-loader/emulator-runs/run-mglgtoom/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-0shbyjze/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-_tl2o1qj/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-9o_db5rg/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/finalizers_probe/eboot.bin": {
+        "sha256": "3a4cc4e6948330d805aaf07f5e1f5326f6a862a323e3f6f1a5257b8a9215dc6a",
+        "bytes": 2425904
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "4ae1f5645033e201cd3e9979f0eb867b4e2ed2c7fcc53d5bee6123867ada7816",
+        "bytes": 34827072
+      },
+      "build/orbis-loader/linker/libcordial_finalizers_a.so": {
+        "sha256": "c86e2dee0e57c33968a48f89bb048983a198d931f0f1f745bc8b9598d0bd345f",
+        "bytes": 14608
+      },
+      "build/orbis-loader/linker/libcordial_finalizers_b.so": {
+        "sha256": "265c0c9a07d21c11d8c728667ab648b374b3f8e01ae02375e4b4ba953ded48b5",
+        "bytes": 14608
+      },
+      "build/orbis-loader-host/linker/finalizers_probe": {
+        "sha256": "e26d1afbe88745e38c32daebbc5da4de19944969853189888f3248df2c4a8a12",
+        "bytes": 1872216
+      },
+      "ports/orbis/runtime/finalizers.cpp": {
+        "sha256": "c66e5d343bc8cfdd535fbbf601fc8786ca84c957bb03a79ec41fc1cdfae94210",
+        "bytes": 6412
+      },
+      "ports/orbis/runtime/finalizers_guest.cpp": {
+        "sha256": "d834a22ababc35ebab1509698d9deb4f74e4630328dd11a0b4cb0fab7ad7f708",
+        "bytes": 6880
+      },
+      "ports/orbis/runtime/finalizers_probe.cpp": {
+        "sha256": "98dbff25cda98164c602e60d45c1f515a449a809215c0fe0829919a1d74663d0",
+        "bytes": 7359
+      },
+      "ports/orbis/runtime/exit-test.py": {
+        "sha256": "4fcc763eec80a86f659adc5b85c6be92ae022df46d122b81cb9770bdd079f25a",
+        "bytes": 1235
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "b478ccd4c454abd1edb2fa630301ee566a88c85421ec5da703a2ec71e4dcd0ef",
+        "bytes": 4215
+      },
+      "ports/orbis/run-emulator.py": {
+        "sha256": "99e394cf04ae931f0d01aff259de94d6d463b7076cedeaa9cd11e37975261991",
+        "bytes": 41803
+      }
+    },
+    "buffered_output_observations": {
+      "0": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 0
+      },
+      "37": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 37
+      },
+      "255": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 255
+      },
+      "293": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 37
+      },
+      "-1": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exit": 255
+      },
+      "control": {
+        "bytes": 9,
+        "sha256": "b0070292531742be2323374b874222a5f8e70b86ff032f3b5a0327638e94cdba",
+        "exit": -15
+      }
+    },
+    "host_test": "build/iso-exit-host-test.log",
+    "host_tests_passed": 2,
+    "negative_control": "Bind _Exit to exit: native/guest finalizers and buffered marker observed; report rejected",
+    "client_missing_symbol": "sched_getcpu",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Exact _Exit/_exit provider pointer identity",
+      "NDK imports _Exit and _exit, live blocked worker at termination",
+      "Five exit statuses and low-byte conversion on host/emulator",
+      "No native/guest finalizers or native buffered stdio flush",
+      "Normal exit control proves callbacks and buffer marker were observable"
+    ],
+    "limits": [
+      "No physical PS4 execution",
+      "Does not establish every Android buffered stream or termination initiated by worker",
+      "Client still before constructors/JNI_OnLoad"
     ]
   }
 }
