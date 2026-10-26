@@ -188,3 +188,11 @@ The realpath increment makes lstat on /, /. and /.. reuse the existing virtual
 root stat metadata. This is the emulator's mount-namespace root, not a host
 mount. Host-backed lstat behavior is otherwise unchanged. The NDK realpath
 fixture exposed this mismatch between the emulator's stat and lstat paths.
+
+
+SIOCGIFCONF now routes to host getifaddrs with explicit BSD record encoding for
+IPv4, IPv6 and Linux link addresses. It emits only complete records within the
+caller's buffer and fails unsupported families. This supports independent
+index-to-name adapter verification; no interface configuration is changed.
+See ../runtime/INET.md for assumptions, the old-emulator failure and final
+reference-list comparison. Physical Orbis support is still unverified.

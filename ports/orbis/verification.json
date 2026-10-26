@@ -515,16 +515,16 @@
       "bytes": 137952
     },
     "build/emulator-fd-build/shadps4": {
-      "sha256": "c985c9dc4bc4826fcd0a4c619499fbf8c92d388c8fdaef592005fed8f1760349",
-      "bytes": 108469048
+      "sha256": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432",
+      "bytes": 108473144
     },
     "build/libkqueue-build/libkqueue.a": {
       "sha256": "d1645c78810ac0b99ec6a6e58562a1ab33c7ac59583764d581c07dfbfe19fd75",
       "bytes": 123268
     },
     "ports/orbis/emulator/fd-errors-e3ce810.patch": {
-      "sha256": "dae50ded88d2da8de9f6575816414e4c6bb99dfc847e26a8073d20b3a24dbdf7",
-      "bytes": 163460
+      "sha256": "98afc785a7f4e40e55e49f89698fcb908ea965ccacfe8611b586f45c7ae961fe",
+      "bytes": 167316
     },
     "ports/orbis/emulator/libkqueue-poll-46a3e130.patch": {
       "sha256": "5a950f267e5d5350a0f045fa45c96514dfc4c7108db2834ba4b94429f9661238",
@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-enk1i2j0/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-mjod8iaq/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-wdaayurr/results.json",
-    "expected_missing_symbol": "if_indextoname"
+    "previous_report": "build/orbis-loader/emulator-runs/run-enk1i2j0/results.json",
+    "expected_missing_symbol": "_Exit"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-enk1i2j0/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-mjod8iaq/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1363,7 +1363,7 @@
     "format_probe": "build/orbis-loader/emulator-runs/run-0n8pq4c_/results.json",
     "block_io_probe": "build/orbis-loader/emulator-runs/run-xijn31g5/results.json",
     "directories_probe": "build/orbis-loader/emulator-runs/run-vl1me57o/results.json",
-    "inet_probe": "build/orbis-loader/emulator-runs/run-cl_3kd3h/results.json",
+    "inet_probe": "build/orbis-loader/emulator-runs/run-6kzp0cew/results.json",
     "file_times_probe": "build/orbis-loader/emulator-runs/run-4c7ay7v_/results.json",
     "event_counter_probe": "build/orbis-loader/emulator-runs/run-aivu1arc/results.json",
     "realpath_probe": "build/orbis-loader/emulator-runs/run-lzuz0a2x/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "pthread_setschedparam",
+  "current_increment": "if_indextoname",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10497,6 +10497,105 @@
       "Emulator stores attrs with TODO scheduler enforcement; no fairness/performance proof",
       "No new registry for stale or invalid nonzero pthread handles",
       "No physical PS4 or client startup/gameplay"
+    ]
+  },
+  "if_indextoname": {
+    "reports": {
+      "inet": "build/orbis-loader/emulator-runs/run-6kzp0cew/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-mjod8iaq/results.json",
+      "control": "build/orbis-loader/emulator-runs/run-cfr2rihx/results.json",
+      "baseline": "build/orbis-loader/emulator-runs/run-6fle2wju/results.json",
+      "discovery": "build/orbis-loader/emulator-runs/run-cf68v5kh/results.json"
+    },
+    "emulator_hashes": {
+      "inet": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432",
+      "client": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432",
+      "control": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432",
+      "baseline": "c985c9dc4bc4826fcd0a4c619499fbf8c92d388c8fdaef592005fed8f1760349",
+      "discovery": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/inet_probe/eboot.bin": {
+        "sha256": "c933a6205294415a24c35d16065a05a45a4451a78164884d1607b2ab52b18bec",
+        "bytes": 2409408
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "b3f948988d5ac576e17c30d2de28cbe6c9fe1ce418eded51e56936b2c3478199",
+        "bytes": 34827072
+      },
+      "build/orbis-loader/linker/libcordial_inet_guest.so": {
+        "sha256": "3622ef0b3ffe167a304a5f335e5e79c19227058458e3e9cc436d9aca4f0b7694",
+        "bytes": 7376
+      },
+      "build/orbis-loader-host/linker/inet_probe": {
+        "sha256": "dba027b59e4fdc352139e599d77e7a9210094679694346aa55ff868a14a3fcf3",
+        "bytes": 1839952
+      },
+      "build/orbis-loader-host/linker/libcordial_inet_guest.so": {
+        "sha256": "3622ef0b3ffe167a304a5f335e5e79c19227058458e3e9cc436d9aca4f0b7694",
+        "bytes": 7376
+      },
+      "ports/orbis/runtime/inet.cpp": {
+        "sha256": "3087b1e8a279c3afc18a14d24241bb950c505068938dd6ba41056bf5aba6f154",
+        "bytes": 5983
+      },
+      "ports/orbis/runtime/inet_guest.c": {
+        "sha256": "52c195a64c21841bb8f6e68fbaee21d81b3cc4e34d24d980563893730c9a4ae2",
+        "bytes": 3156
+      },
+      "ports/orbis/linker/client_probe.cpp": {
+        "sha256": "c06c4c26f7e49fcaf0ec0f320d65758ab3659c127734a30a0a4b2022a312a5fc",
+        "bytes": 4208
+      },
+      "ports/orbis/emulator/fd-errors-e3ce810.patch": {
+        "sha256": "98afc785a7f4e40e55e49f89698fcb908ea965ccacfe8611b586f45c7ae961fe",
+        "bytes": 167316
+      },
+      "build/emulator-fd-build/shadps4": {
+        "sha256": "9f86976a9bae0096a524ba67a73dc09c316b26edf97e8eca58462c9f7fd78432",
+        "bytes": 108473144
+      }
+    },
+    "source_audit": {
+      "build/freebsd9-if_indextoname.c": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/9.0/lib/libc/net/if_indextoname.c",
+        "sha256": "1bc2f8ac17e8bd4011bd05aa3836c639d4141f7a7d2d7e4176828fb388d6003b"
+      },
+      "build/freebsd9-sockio.h": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/9.0/sys/sys/sockio.h",
+        "sha256": "4feefc13ce2567e872826de93096882f91b04d217fa9c9dfe438d30818573430"
+      },
+      "build/freebsd9-if.h": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/9.0/sys/net/if.h",
+        "sha256": "d8b65dcb338bcbac3169220a4faf2c86ec74eef6d5583455728498d293181189"
+      },
+      "build/freebsd9-if.c": {
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/releng/9.0/sys/net/if.c",
+        "sha256": "01496c03dfd4baa2544d0c412131bcef00147b29c41f5242652f066f875d231c"
+      }
+    },
+    "host_test": "build/interface-name-final-host-test.log",
+    "host_detail": "build/interface-name-final-host-detail.log",
+    "host_tests_passed": 1,
+    "interface_count": 4,
+    "negative_control": "Replace native returned name with wrong: fixture 40 fails; removed",
+    "patch_reverse_apply_checked": true,
+    "client_missing_symbol": "_Exit",
+    "client_started": false,
+    "physical_ps4_tested": false,
+    "coverage": [
+      "Actual four-interface independent reference list in both directions",
+      "Native variable-length IPv4/IPv6/link records",
+      "Pointer identity, name, canaries, untouched trailing output",
+      "Zero/UINT_MAX ENXIO, null EFAULT and errno isolation",
+      "Before/after descriptor counts unchanged"
+    ],
+    "limits": [
+      "Physical BSD ioctl availability INFERRED from FreeBSD9 sources",
+      "Emulator supports Linux IPv4/IPv6/packet address translation; other families fail",
+      "No large-list growth/malformed-record injection/rename-race coverage",
+      "Native enumeration capped at 1 MiB; ENOBUFS rather than false absence",
+      "No client startup or physical PS4 gameplay"
     ]
   }
 }

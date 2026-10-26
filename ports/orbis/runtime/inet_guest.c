@@ -35,6 +35,17 @@ int cordial_inet_test(void){
 
 #include <net/if.h>
 int cordial_interface_test(const char* name,unsigned expected){
+    struct {unsigned char before;char name[IF_NAMESIZE];unsigned char after;} out;
+    memset(&out,0xa5,sizeof(out));errno=77;
+    CHECK(if_indextoname(expected,out.name)==out.name && errno==77 && !strcmp(out.name,name));
+    CHECK(out.before==0xa5 && out.after==0xa5);
+    for(unsigned i=strlen(name)+1;i<IF_NAMESIZE;++i)CHECK((unsigned char)out.name[i]==0xa5);
+    const unsigned missing[]={0,0xffffffffu};
+    for(unsigned i=0;i<2;++i){memset(&out,0xa5,sizeof(out));errno=77;
+        CHECK(if_indextoname(missing[i],out.name)==0 && errno==ENXIO);
+        for(unsigned j=0;j<sizeof(out);++j)CHECK(((unsigned char*)&out)[j]==0xa5);
+    }
+    errno=77;CHECK(if_indextoname(expected,0)==0 && errno==EFAULT);
     errno=77;CHECK(if_nametoindex(name)==expected&&errno==77);
     errno=77;CHECK(if_nametoindex("cordial-missing")==0&&errno==ENODEV);
     errno=77;CHECK(if_nametoindex("")==0&&errno==ENODEV);

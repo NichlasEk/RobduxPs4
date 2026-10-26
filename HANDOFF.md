@@ -13,7 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## pthread_setschedparam target-thread bridge (current increment)
+## Interface index-to-name bridge (current increment)
+
+if_indextoname now performs bounded BSD interface enumeration plus the existing
+name-to-index query, with variable-size record validation and output committed
+only after success. Host and emulator lookup match four real reference
+interfaces in both directions, with errno, output canaries and fd counts intact.
+The wrong-name control fails fixture 40 and was removed.
+
+The emulator needed SIOCGIFCONF dispatch and host-getifaddrs-to-BSD record
+translation; the consolidated patch is updated and reverse-apply checked.
+Physical ioctl availability remains INFERRED from FreeBSD 9. Large-list growth,
+malformed-record injection and rename races remain untested. See runtime/INET.md
+and the ledger. The real client now stops at **_Exit**, before constructors and
+JNI_OnLoad; inspect the existing immediate-exit provider next. No gameplay or
+physical PS4 result is established.
+
+## pthread_setschedparam target-thread bridge (previous increment)
 
 The pthread provider now sets Android OTHER priority zero on a live native
 thread handle, preserving an existing native OTHER priority or selecting 900

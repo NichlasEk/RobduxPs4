@@ -57,3 +57,45 @@ run exposed a missing ioctl dispatch branch in the emulator; final runs include
 that dispatch and actual host-backed lookup. These are emulator results, not
 physical networking proof. The official client now stops at realpath before
 constructors/JNI_OnLoad; no call by Roblox into this lookup has been observed.
+
+
+## Interface index lookup
+
+if_indextoname uses native host lookup on Linux. On Orbis it enumerates BSD
+SIOCGIFCONF (0xc0106924, 16-byte ifconf with a pointer at offset 8), then queries
+SIOCGIFINDEX for each name using the already supported request. The SDK's musl
+if_indextoname uses Linux socket flags and ioctl 0x8910, so forwarding it would
+not be a valid Orbis implementation.
+
+The record parser advances by 16 + max(16, sa_len), validates name termination
+and record bounds, and publishes the name only after the entire list validates.
+A buffer starts at 4096 and doubles up to 1 MiB. Absence is concluded only when
+at least 271 bytes remain unused: the maximum record is 16 + a one-byte address
+length. Exhausting the bound returns Android ENOBUFS, never a fabricated absent
+interface. Native indices exceed neither the existing 16-bit index ABI nor its
+query format. Zero/absent indices return ENXIO; null output returns EFAULT.
+Output remains untouched on failure, native errno is preserved, and the
+CLOEXEC query socket is closed on all return paths. Allocation failure is ENOMEM.
+
+ABI/record/truncation evidence comes from FreeBSD 9 ifconf in
+https://raw.githubusercontent.com/freebsd/freebsd-src/releng/9.0/sys/net/if.c
+and its sys/sys/sockio.h and sys/net/if.h. Native PS4 ioctl availability is
+INFERRED, not hardware-proven. FreeBSD's libc if_indextoname uses getifaddrs;
+this port uses the bounded ioctl path to avoid importing another unavailable
+libc enumeration backend. No names or indices are invented.
+
+The separate emulator now handles SIOCGIFCONF using real host getifaddrs and
+encodes BSD IPv4, IPv6 and Linux AF_PACKET-to-AF_LINK records. Unsupported
+address families fail ENOTSUP. It returns a whole-record prefix when space is
+insufficient. This Linux test backend does not claim complete routing/address
+semantics on every platform. The initial old-emulator probe failed lookup;
+the patched emulator matches all four independently enumerated host interfaces.
+
+NDK calls verify both lookup directions, returned-pointer identity, names,
+canaries, untouched trailing bytes, zero/UINT_MAX errors, null output and errno.
+Before/after descriptor counts match. A control replacing the returned name
+with "wrong" fails fixture 40 and was removed. Host and final emulator reports
+are in verification.json. Malformed-record fault injection, buffer growth under
+a large interface population and concurrent renames are not covered by these
+runs. MCP cannot attach before relocation; independent NDK fixtures are used.
+The actual client next stops at _Exit, before constructors/JNI_OnLoad.
