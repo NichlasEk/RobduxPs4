@@ -35,6 +35,12 @@
 #include <atomic>
 #include <cstdint>
 #include <climits>
+#include <cstdlib>
+#include <cerrno>
+#include <unistd.h>
+#ifdef CORDIAL_ORBIS
+extern "C" int native_secure_random(void*,size_t) __asm__("sceRandomGetRandomNumber");
+#endif
 static_assert(sizeof(int)==4&&sizeof(unsigned)==4,"Android seed ABI");
 namespace {
 std::atomic_flag gate=ATOMIC_FLAG_INIT;
@@ -54,6 +60,22 @@ void seed(unsigned value){
     }
     front=3;rear=0;for(unsigned i=0;i<310;++i)step();initialized=true;
 }
+void guest_arc4random_buf(void* buffer,size_t length){
+    const int saved=errno;
+    auto* output=static_cast<unsigned char*>(buffer);
+    while(length){
+        const size_t count=length>64?64:length;
+#ifdef CORDIAL_ORBIS
+        int result=native_secure_random(output,count);
+#else
+        int result=::getentropy(output,count);
+#endif
+        // This void API cannot return a partial result or an entropy error.
+        if(result)std::abort();
+        output+=count;length-=count;
+    }
+    errno=saved;
+}
 long guest_random(){Guard guard;if(!initialized)seed(1);return step();}
 int guest_rand(){return static_cast<int>(guest_random());}
 void guest_srandom(unsigned value){Guard guard;seed(value);}
@@ -61,6 +83,7 @@ void guest_srand(unsigned value){guest_srandom(value);}
 }
 namespace cordial {
 Symbols random_symbols(){return {
+    {"arc4random_buf",reinterpret_cast<void*>(&guest_arc4random_buf)},
     {"rand",reinterpret_cast<void*>(&guest_rand)},
     {"srand",reinterpret_cast<void*>(&guest_srand)},
     {"random",reinterpret_cast<void*>(&guest_random)},

@@ -1003,13 +1003,13 @@
     "orbis_abort_cases_tested": false
   },
   "client_diagnostic": {
-    "report": "build/orbis-loader/emulator-runs/run-02ktqmdc/results.json",
+    "report": "build/orbis-loader/emulator-runs/run-9z_azh_v/results.json",
     "input_sha256": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338",
     "constructors_executed": false,
     "jni_onload_called": false,
     "diagnostic_pass_is_client_startup": false,
-    "previous_report": "build/orbis-loader/emulator-runs/run-ggsi_yd4/results.json",
-    "expected_missing_symbol": "arc4random_buf"
+    "previous_report": "build/orbis-loader/emulator-runs/run-02ktqmdc/results.json",
+    "expected_missing_symbol": "sysinfo"
   },
   "android_checks": {
     "exports": 15,
@@ -1313,7 +1313,7 @@
   },
   "current_probe_reports": {
     "socketpairs_probe": "build/orbis-loader/emulator-runs/run-sj9de1tc/results.json",
-    "client_probe": "build/orbis-loader/emulator-runs/run-02ktqmdc/results.json",
+    "client_probe": "build/orbis-loader/emulator-runs/run-9z_azh_v/results.json",
     "sockets_probe": "build/orbis-loader/emulator-runs/run-rskq0smk/results.json",
     "messages_probe": "build/orbis-loader/emulator-runs/run-nj65rejk/results.json",
     "ioctl_probe": "build/orbis-loader/emulator-runs/run-mav2khmi/results.json",
@@ -1349,7 +1349,7 @@
     "error_strings_probe": "build/orbis-loader/emulator-runs/run-5uqa01_8/results.json",
     "detach_probe": "build/orbis-loader/emulator-runs/run-etuw49x8/results.json",
     "scheduler_probe": "build/orbis-loader/emulator-runs/run-zk6uwj8l/results.json",
-    "random_probe": "build/orbis-loader/emulator-runs/run-ll0mv1_o/results.json",
+    "random_probe": "build/orbis-loader/emulator-runs/run-jia4pmmh/results.json",
     "process_control_probe": "build/orbis-loader/emulator-runs/run-w4_4jkph/results.json",
     "semaphores_probe": "build/orbis-loader/emulator-runs/run-efv9oimu/results.json",
     "wide_memory_probe": "build/orbis-loader/emulator-runs/run-m246cav5/results.json",
@@ -5844,7 +5844,7 @@
     "physical_ps4_tested": false,
     "client_started": false
   },
-  "current_increment": "msync",
+  "current_increment": "arc4random_buf",
   "terminal_host_foundation": {
     "client_registered": false,
     "android_ioctl_routed": false,
@@ -10977,6 +10977,48 @@
     "limitations": [
       "Only registered private anonymous mappings; no shared/file writeback",
       "Foreign mappings refused with ENOMEM",
+      "No physical PS4 or gameplay verification"
+    ]
+  },
+  "arc4random_buf": {
+    "reports": {
+      "random_probe": "build/orbis-loader/emulator-runs/run-jia4pmmh/results.json",
+      "client_probe": "build/orbis-loader/emulator-runs/run-9z_azh_v/results.json"
+    },
+    "artifacts": {
+      "ports/orbis/runtime/random.cpp": {
+        "sha256": "ed7b552c53db4da98b2c22f994dce30a1601898d15bd1aa60ee6f1a8e1c1d543",
+        "bytes": 4047
+      },
+      "build/orbis-loader/linker/libcordial_random_guest.so": {
+        "sha256": "ab39c758aeed0d18e1a80b90d2e24358aa0eadc6446991a20f289143727e92cd",
+        "bytes": 11944
+      },
+      "build/orbis-loader/linker/random_probe/eboot.bin": {
+        "sha256": "3a9f617b03c2c10b2cd7b61024f60b34b82d60d1ee48a1f7da1d6dfe3fec85e4",
+        "bytes": 2458912
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "e8cb6bf04c183527735ed6ac0a1b010652c247c59b4728884a9176c0ae193119",
+        "bytes": 34892880
+      }
+    },
+    "host_tests": {
+      "passed": 69,
+      "failed": 0,
+      "log": "build/arc4-final-host-test.log"
+    },
+    "negative_control": {
+      "report": "build/orbis-loader/emulator-runs/run-a2fd04ga/results.json",
+      "injection": "zero output without entropy backend",
+      "rejected_at_fixture": 25,
+      "removed": true
+    },
+    "earlier_pass": "build/orbis-loader/emulator-runs/run-dql9ampi/results.json",
+    "limitations": [
+      "Native abort on backend failure not independently executed; host SIGABRT verified",
+      "Real entropy samples detect constant output only, not cryptographic quality",
+      "64-byte native limit and typed signature inferred from pinned emulator",
       "No physical PS4 or gameplay verification"
     ]
   }

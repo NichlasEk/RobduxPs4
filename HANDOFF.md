@@ -13,7 +13,19 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## msync for owned anonymous memory (current increment)
+## arc4random_buf from system entropy (current increment)
+
+The buffer API now uses native random bytes in <=64-byte chunks, with errno
+preservation and abort on entropy failure. NDK tests verify exact controlled
+bytes, chunk counts, boundaries and a real backend sample; host failure injection
+verifies SIGABRT. A zero-output native control fails fixture 25 and was removed.
+See runtime/ARC4RANDOM.md and verification.json for final reports and limits.
+
+The actual client now stops at **sysinfo**, before constructors/JNI_OnLoad.
+System statistics need an Android ABI adapter and a real native/emulator data
+source. Roblox startup, frames and physical PS4 gameplay remain unverified.
+
+## msync for owned anonymous memory (previous increment)
 
 msync now validates flags, rounded ranges, holes and locked invalidation using
 the mapping registry. Only private anonymous mappings are currently supported;
