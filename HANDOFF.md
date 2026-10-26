@@ -13,7 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Timer-to-epoll integration (current increment)
+## Android monotonic timer exports (current increment)
+
+Shared libc now exports timerfd_create/settime/gettime. Android CLOCK_MONOTONIC
+maps to native Orbis clock 4; flags and errno are translated explicitly. The
+32-byte x86-64 itimerspec ABI is checked, and settime snapshots input before old
+value copyback so aliased arguments work. REALTIME/BOOTTIME/alarm clocks remain
+explicitly unsupported; this is not wall-clock jump or suspend support.
+
+Timer identity uses the pinned implementation's exact vtable. Shared read returns
+real 64-bit expiration counts; fcntl/FIONBIO change logical nonblocking state.
+Close removes epoll watches before descriptor release. Invalid write/positioned
+I/O and unsupported stat/stdio/ownership operations are rejected explicitly.
+Poll uses the existing managed queue translation; select uses that path when a
+timer or epoll descriptor is present, preserving per-set counts for mixed waits.
+The private poll adapter accepts the extra wake fd at the 65535-guest-fd limit.
+
+The NDK fixture in epoll_probe now checks timer ABI/flags/errno, periodic counts,
+alias copyback, past absolute deadlines, blocking read, poll/select, mixed
+socket/timer select, ioctl and pending-close. Dropping the interval must fail its
+count check. Evidence: verification.json android_timer_shared_export. Native
+emulator tests are not physical-console proof.
+
+The official client has advanced from timerfd_create to __system_property_get;
+it still refuses relocation before constructors/JNI_OnLoad. Next: implement the
+Android property provider based on actual platform facts and explicit absence,
+then continue real client relocation. No fabricated Android device properties.
+Concurrent close/reuse, bad non-null guest pointers, resource exhaustion and
+sub-millisecond timing are not certified. No playable client or game PKG yet.
+
+## Timer-to-epoll integration (previous increment)
 
 The retained timer_epoll_probe now passes on host and native Orbis emulator.
 The emulator supplies FreeBSD 9 kqueue_stat metadata (zeroed, S_IFIFO) and maps
@@ -36,9 +65,9 @@ enabling, it fell through into a filter modify that can fail without setting
 errno. A seeded-errno upstream regression fails before the narrow fix and passes
 after it. This is a host-verifier fix, not a console SDK change.
 
-Next: Android timerfd ABI, errno and shared descriptor read/flags/close routing,
-then production exports and the real client. CLOCK_REALTIME remains ENOTSUP;
-Android exports are still absent, client remains at timerfd_create. Simultaneous
+At this earlier stage Android timerfd exports were absent and the client stopped
+at timerfd_create; the increment above supersedes that status. CLOCK_REALTIME
+remains ENOTSUP. Simultaneous
 queue destruction/reuse, arbitrary cyclic/deep nesting, resource exhaustion and
 exact child-queue event counts remain unverified. No physical PS4/gameplay proof.
 

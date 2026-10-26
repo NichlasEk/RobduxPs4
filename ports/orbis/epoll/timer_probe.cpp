@@ -110,9 +110,9 @@ int main(){
  CHECK(cordial_shim_timerfd_settime(timer,0,&value,nullptr)==0);
  CHECK(epoll_shim_read(timer,&count,8)==8 && count==1 && epoll_shim_close(timer)==0);
 #ifdef TIMER_EPOLL_TEST
- fprintf(out,"PASS native timer epoll level/oneshot/rearm/count/disarm/pending-close; no Android timerfd exports\n");
+ fprintf(out,"PASS native timer epoll level/oneshot/rearm/count/disarm/pending-close; internal backend\n");
 #else
- fprintf(out,"PASS native monotonic timer create/relative/absolute/periodic/count/read/poll/disarm/close; no Android timerfd exports\n");
+ fprintf(out,"PASS native monotonic timer create/relative/absolute/periodic/count/read/poll/disarm/close; internal backend\n");
 #endif
  if(out!=stdout)fclose(out);return 0;
 }

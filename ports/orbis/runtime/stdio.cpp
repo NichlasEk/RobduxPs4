@@ -54,7 +54,7 @@ FILE* bridge_fdopen(int fd,const char* mode) {
     ErrnoScope error;
     // Native stdio bypasses the managed I/O providers. Refuse until its
     // buffering/ownership contract is implemented for counter/epoll descriptors.
-    if(cordial::events::owns(fd)||cordial_epoll_owned(fd)){errno=ENOTSUP;return nullptr;}
+    if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd)){errno=ENOTSUP;return nullptr;}
     return ::fdopen(fd,mode);
 }
 int bridge_fclose(FILE* f){ErrnoScope error;FILE* native=native_stream(f);cordial::net::forget_message_error(::fileno(native));return cordial_native_fclose(native);}

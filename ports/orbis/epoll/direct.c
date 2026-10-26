@@ -30,9 +30,10 @@ int real_fcntl(int fd,int cmd,...) {
 #ifndef CORDIAL_ORBIS
 extern int cordial_kqueue_poll_dup(int);
 #endif
+// Shared Android poll adds one private wake fd to its 65535 guest entries.
 int real_poll(struct pollfd* fds,nfds_t count,int timeout){
 #ifdef CORDIAL_ORBIS
-    if(count>65535){errno=EINVAL;return -1;}
+    if(count>65536){errno=EINVAL;return -1;}
     struct pollfd* native=calloc(count?count:1,sizeof(*native));
     if(!native)return -1;
     for(nfds_t i=0;i<count;++i) {
@@ -48,7 +49,7 @@ int real_poll(struct pollfd* fds,nfds_t count,int timeout){
     }
     free(native);errno=error;return result;
 #else
-    if(count>65535){errno=EINVAL;return -1;}
+    if(count>65536){errno=EINVAL;return -1;}
     struct pollfd* native=calloc(count?count:1,sizeof(*native));
     if(!native)return -1;
     memcpy(native,fds,count*sizeof(*native));

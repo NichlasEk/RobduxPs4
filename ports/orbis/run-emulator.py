@@ -98,8 +98,8 @@ def main():
     parser.add_argument("--epoll-bad-data", action="store_true", help="negative Android epoll payload control")
     parser.add_argument("--timer-drop-interval", action="store_true", help="negative native timer periodic control")
     args = parser.parse_args()
-    if args.timer_drop_interval and args.probe != "timer_native_probe":
-        parser.error("--timer-drop-interval requires timer_native_probe")
+    if args.timer_drop_interval and args.probe not in ("timer_native_probe", "epoll_probe"):
+        parser.error("--timer-drop-interval requires timer_native_probe or epoll_probe")
     if args.epoll_bad_data and args.probe != "epoll_probe":
         parser.error("--epoll-bad-data requires epoll_probe")
     if args.epoll_force_level and args.probe != "epoll_native_probe":
@@ -262,8 +262,8 @@ def main():
                   "PASS Android epoll packed events/flags/errno/edge/oneshot/eventfd/close; shared provider")]
     if args.probe in ("timer_native_probe", "timer_epoll_probe"):
         cases = [(args.probe, build / f"linker/epoll/{args.probe}/eboot.bin", "cordial-timer-native.log",
-                  "PASS native timer epoll level/oneshot/rearm/count/disarm/pending-close; no Android timerfd exports" if args.probe == "timer_epoll_probe" else
-                  "PASS native monotonic timer create/relative/absolute/periodic/count/read/poll/disarm/close; no Android timerfd exports")]
+                  "PASS native timer epoll level/oneshot/rearm/count/disarm/pending-close; internal backend" if args.probe == "timer_epoll_probe" else
+                  "PASS native monotonic timer create/relative/absolute/periodic/count/read/poll/disarm/close; internal backend")]
     if args.probe == "epoll_native_probe":
         cases = [("epoll_native_probe", build / "linker/epoll/epoll_native_probe/eboot.bin", "cordial-epoll-native.log",
                   "PASS isolated native epoll levels/edges/oneshot/token/wake/timeout/close; no Android provider yet")]
@@ -392,7 +392,7 @@ def main():
             shutil.copy2(build / "graphics/libcordial_egl_guest.so", stage)
         if name == "looper_probe":
             shutil.copy2(build / "linker/libcordial_looper_guest.so", stage)
-        if name == "timer_native_probe" and args.timer_drop_interval:
+        if name in ("timer_native_probe", "epoll_probe") and args.timer_drop_interval:
             (stage / "timer-drop-interval").write_text("1\n")
         if name == "epoll_probe":
             shutil.copy2(build / "linker/libcordial_epoll_guest.so", stage)

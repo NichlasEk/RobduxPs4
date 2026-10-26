@@ -13,8 +13,8 @@ shim-aware close, and links the ownership/stdio bridge for all callers. The NDK
 fixture uses those shared exports. F_GETFL/F_SETFL records O_APPEND/O_NONBLOCK
 under the descriptor mutex with O_RDWR access; FD_CLOEXEC remains native state.
 O_DIRECT fails EINVAL. Unsupported status flags fail ENOTSUP. The official client
-now stops at timerfd_create, still before constructors/JNI_OnLoad. Evidence:
-verification.json android_epoll_shared_export. The increment notes below retain
+now stops at __system_property_get, still before constructors/JNI_OnLoad. Evidence:
+verification.json android_timer_shared_export. The increment notes below retain
 historical isolated-stage scope; current integration does not imply physical PS4
 proof or complete concurrent close/reuse, nested-queue or synthetic-error support.
 
@@ -196,3 +196,25 @@ lifecycles; it is enabled as native_timer_epoll in CTest. Evidence is recorded i
 verification.json native_timer_epoll_integration. This does not certify arbitrary
 cyclic/deep nesting, simultaneous close/reuse, allocation failures or exact pending
 child-event counts. Android timerfd exports remain a separate next step.
+
+## Shared Android timer provider
+
+The shared libc table now exports timerfd_create, timerfd_settime and
+timerfd_gettime using the monotonic backend. Android clock/flag values and errno
+are translated; time structure layout is checked. Settime snapshots new input
+before optional old-value copyback. REALTIME, BOOTTIME and alarm clocks fail
+ENOTSUP, unknown clock ids fail EINVAL.
+
+Timers have distinct exact-vtable ownership. Shared read consumes expiration
+counts, status fcntl/FIONBIO operate on logical flags, and close removes watches.
+Write/positioned I/O, stat/stdio and ownership operations cannot accidentally act
+on the underlying kqueue. Poll and managed select preserve queue readiness;
+select retains per-set return counts with mixed sockets and timers. Managed
+select rounds positive waits upward to milliseconds. Concurrent descriptor
+closure/reuse and invalid non-null guest memory remain unverified.
+
+The Android-compiled timer_guest.c runs through the real Bionic loader in
+epoll_probe. --timer-drop-interval also applies to this probe, intercepting the
+registered Android settime function; its periodic-count assertion must fail.
+Evidence: verification.json android_timer_shared_export. Internal probe markers
+now say internal backend, since the production provider exports timerfd too.

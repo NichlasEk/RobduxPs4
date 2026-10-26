@@ -49,7 +49,7 @@ int bridge_lstat(const char* path,cordial::AndroidStat* out) {
 int bridge_fstat(int fd,cordial::AndroidStat* out) {
     Error error;
     // Backing socket/queue metadata is not the Android anonymous-inode contract.
-    if(cordial::events::owns(fd)||cordial_epoll_owned(fd)){errno=ENOTSUP;return error.fail();}
+    if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd)){errno=ENOTSUP;return error.fail();}
     if(!out){errno=EFAULT;return error.fail();}
     struct stat native{};
     if(cordial_loader_fstat(fd,&native)<0)return error.fail();

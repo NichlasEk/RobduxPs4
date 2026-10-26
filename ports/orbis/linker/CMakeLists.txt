@@ -1394,9 +1394,10 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so
     -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib
     -Wl,-z,max-page-size=16384,--hash-style=both,--pack-dyn-relocs=android
     "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/epoll_guest.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/timer_guest.c"
     "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
     -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so"
-  DEPENDS ../runtime/epoll_guest.c VERBATIM)
+  DEPENDS ../runtime/epoll_guest.c ../runtime/timer_guest.c VERBATIM)
 add_custom_target(epoll_guest ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libcordial_epoll_guest.so")
 add_executable(epoll_probe ../runtime/epoll_probe.cpp)
 target_compile_definitions(epoll_probe PRIVATE _GNU_SOURCE)

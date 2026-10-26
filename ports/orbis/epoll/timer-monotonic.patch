@@ -1,6 +1,12 @@
 --- timerfd.c
 +++ timerfd.c
-@@ -118,8 +118,8 @@
+@@ -115,0 +116,5 @@
++int cordial_timer_description_is_timer(const FileDescription *desc)
++{
++	return desc->vtable == &timerfd_vtable;
++}
++
+@@ -118,8 +123,8 @@
  {
  	errno_t ec;
  
@@ -11,7 +17,7 @@
  	}
  
  	if (flags & ~(TFD_CLOEXEC | TFD_NONBLOCK)) {
-@@ -137,7 +137,7 @@
+@@ -137,7 +142,7 @@
  	int fd;
  	FileDescription *desc;
  	ec = epoll_shim_ctx_create_desc(epoll_shim_ctx,

@@ -1,4 +1,6 @@
 #include "providers.h"
+#include "epoll_ownership.h"
+#include <fcntl.h>
 #include "event_counter.h"
 #include "terminals.h"
 #include "error.h"
@@ -16,6 +18,17 @@ int fail(int e){*cordial_guest_errno()=e;return -1;}
 int guest_ioctl(int fd,int request,...){
     Error error;unsigned long native;
     const uint32_t command=static_cast<uint32_t>(request);
+    if(cordial_timer_owned(fd)){
+        if(command==0x5450||command==0x5451)return error.finish(::fcntl(fd,F_SETFD,command==0x5451?FD_CLOEXEC:0));
+        if(command!=0x5421)return fail(25);
+        va_list args;va_start(args,request);const int* pointer=va_arg(args,const int*);va_end(args);
+        if(!pointer)return fail(14);
+        int flags;if(!cordial_epoll_status(fd,3,0,&flags))return fail(9);
+        if(flags<0)return -1;
+        flags=*pointer?(flags|0x800):(flags&~0x800);
+        int result;if(!cordial_epoll_status(fd,4,flags,&result))return fail(9);
+        return result;
+    }
     if(cordial::events::owns(fd)){
         // Only FIONBIO consumes an argument for a counter. Never expose the
         // socket's FIONREAD byte count or change its native nonblocking mode.

@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "epoll_ownership.h"
 #include "message_errors.h"
 #include "error.h"
 #include <poll.h>
@@ -17,6 +18,7 @@
 #include <array>
 #include <limits>
 extern "C" int* cordial_guest_errno();
+extern "C" __attribute__((weak)) int cordial_managed_poll(pollfd* fds,nfds_t count,int timeout){return ::poll(fds,count,timeout);}
 namespace {
 void check_set(int fd,size_t capacity){if(fd<0||fd>=1024||capacity<128)std::abort();}
 int checked_bit(int fd,const void* set,size_t capacity){
@@ -80,7 +82,7 @@ int guest_poll(void* array,uint32_t count,int timeout){
         if(timeout>0){int64_t now=now_millis();if(now<0)return fail(cordial::guest_error(errno?errno:EIO,false));wait=static_cast<int>(std::max<int64_t>(0,deadline-now));}
         for(uint32_t i=0;i<count;++i)if(cordial::net::has_message_error(native[i].fd)){wait=0;break;}
         if(any_invalid)wait=0;
-        errno=0;int rc=::poll(native.data(),static_cast<nfds_t>(count+1),wait);
+        errno=0;int rc=cordial_managed_poll(native.data(),static_cast<nfds_t>(count+1),wait);
         if(rc<0)return fail(cordial::guest_error(errno?errno:EIO,false));
         if(static_cast<uint32_t>(rc)>count+1)return fail(5);
         ready=0;
@@ -145,6 +147,7 @@ int guest_select(int count,void* reads,void* writes,void* exceptions,GuestTimeva
             if(::fcntl(fd,F_GETFD)<0){int e=cordial::guest_error(errno,false);update_timeout();return fail(e);}
             watched.push_back({fd,events,0});
         }
+        const bool managed=std::any_of(watched.begin(),watched.end(),[](const pollfd& fd){return cordial_timer_owned(fd.fd)||cordial_epoll_owned(fd.fd);});
         Wake wake;if(cordial::net::register_message_wake(wake.value,watched.data(),watched.size()))return fail(cordial::guest_error(errno,false));
         const int native_count=std::max(count,wake.value.read_fd+1);
         if(native_count>65536)return fail(24);
@@ -159,7 +162,29 @@ int guest_select(int count,void* reads,void* writes,void* exceptions,GuestTimeva
             int64_t left=timeout?remaining():0;timeval native_time{left/1000000,left%1000000};
             if(clock_failed)return fail(5);
             if(pending)native_time={0,0};
-            errno=0;int rc=::select(native_count,
+            errno=0;int rc;
+            if(managed){
+                // kqueue-backed anonymous descriptors need the managed readiness
+                // path. Preserve select's per-set count and ERR/HUP semantics.
+                auto polled=watched;polled.push_back({wake.value.read_fd,1,0});
+                int milliseconds=-1;
+                if(timeout||pending){
+                    int64_t micros=pending?0:left;
+                    milliseconds=micros>int64_t(INT32_MAX)*1000?INT32_MAX:static_cast<int>((micros+999)/1000);
+                }
+                rc=cordial_managed_poll(polled.data(),polled.size(),milliseconds);
+                if(rc>=0){
+                    for(auto& set:current)std::fill(set.begin(),set.end(),0);
+                    for(const auto& fd:polled){
+                        if(fd.fd<0)continue;
+                        if(fd.revents&0x20){errno=EBADF;rc=-1;break;}
+                        const uint64_t mask=uint64_t(1)<<(fd.fd%64);
+                        if(fd.revents&(1|8|16))current[0][fd.fd/64]|=mask;
+                        if(fd.revents&(4|8))current[1][fd.fd/64]|=mask;
+                        if(fd.revents&2)current[2][fd.fd/64]|=mask;
+                    }
+                }
+            }else rc=::select(native_count,
                 native_words?reinterpret_cast<fd_set*>(current[0].data()):nullptr,
                 native_words?reinterpret_cast<fd_set*>(current[1].data()):nullptr,
                 native_words?reinterpret_cast<fd_set*>(current[2].data()):nullptr,

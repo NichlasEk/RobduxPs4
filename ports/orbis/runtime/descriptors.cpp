@@ -20,6 +20,8 @@
 #endif
 extern "C" int* cordial_guest_errno();
 extern "C" __attribute__((weak)) int cordial_epoll_owned(int){return 0;}
+extern "C" __attribute__((weak)) int cordial_timer_owned(int){return 0;}
+extern "C" __attribute__((weak)) long cordial_timer_read(int,void*,unsigned long){return -1;}
 extern "C" __attribute__((weak)) int cordial_epoll_status(int,int,int,int*){return 0;}
 namespace {
 static_assert(sizeof(off_t)==8&&sizeof(ssize_t)==8&&sizeof(size_t)==8,"Android descriptor scalar ABI");
@@ -122,14 +124,14 @@ int bridge_fcntl(int fd,int command,...) {
     return flags;
 }
 int bridge_fchown(int fd,uid_t owner,gid_t group) {
-    if(cordial::events::owns(fd))return reject(95);
+    if(cordial::events::owns(fd)||cordial_timer_owned(fd))return reject(95);
     static_assert(sizeof(uid_t)==4&&sizeof(gid_t)==4,"Android ownership argument ABI");
     // The pinned Orbis SDK returns ENOSYS. Keep that real failure observable;
     // do not claim success or maintain ownership disconnected from the filesystem.
     Error error;return error.finish(::fchown(fd,owner,group));
 }
 int bridge_fchmod(int fd,mode_t mode) {
-    if(cordial::events::owns(fd))return reject(95);
+    if(cordial::events::owns(fd)||cordial_timer_owned(fd))return reject(95);
     static_assert(sizeof(mode_t)==4&&S_IRWXU==0700&&S_IRWXG==070&&S_IRWXO==07&&S_ISUID==04000&&S_ISGID==02000&&S_ISVTX==01000,"permission mode ABI");
     Error error;
 #ifdef CORDIAL_ORBIS
@@ -152,9 +154,9 @@ int bridge_chmod(const char* path,mode_t mode) {
 #endif
 }
 int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
-ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
-ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
-off_t bridge_lseek(int fd,off_t offset,int whence){if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return whence>=0&&whence<=4?0:reject(22);if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
+ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
+off_t bridge_lseek(int fd,off_t offset,int whence){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return whence>=0&&whence<=4?0:reject(22);if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
 ssize_t bridge___read_chk(int fd,void* buffer,size_t count,size_t available){
     if(count>SSIZE_MAX||count>available)std::abort();
     return bridge_read(fd,buffer,count);
@@ -163,10 +165,10 @@ ssize_t bridge___write_chk(int fd,const void* buffer,size_t count,size_t availab
     if(count>SSIZE_MAX||count>available)std::abort();
     return bridge_write(fd,buffer,count);
 }
-ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(29);Error e;return e.finish(::pread(fd,p,n,at));}
-ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(29);Error e;return e.finish(::pwrite(fd,p,n,at));}
-int bridge_ftruncate(int fd,off_t length){if(length<0||cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
-int bridge_fsync(int fd){if(cordial::events::owns(fd)||cordial_epoll_owned(fd))return reject(22);Error e;return e.finish(::fsync(fd));}
+ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;return e.finish(::pread(fd,p,n,at));}
+ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;return e.finish(::pwrite(fd,p,n,at));}
+int bridge_ftruncate(int fd,off_t length){if(length<0||cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
+int bridge_fsync(int fd){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::fsync(fd));}
 ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
     if(!size||size>SSIZE_MAX)return reject(22);
     if(!buffer)return reject(14);
