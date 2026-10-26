@@ -13,7 +13,47 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Formatted input (latest increment)
+## Native signal actions and mask ABI (latest verified increment)
+
+Android sigaction is still unresolved. New signal_action_probe exposes the old
+emulator query mutation and Linux SA_RESTORER leakage using raw Orbis records.
+The independent Linux backend now passes actual thread-directed delivery,
+replacement, old-handler queries, masks, NODEFER, reset, SIGINFO pid/code and
+blocking-read EINTR versus RESTART. Fault SEGV/BUS/ILL/context/FP/alternate stack
+and the SCE two-argument exception API remain unsupported or unverified; Core
+fault dispatch is preserved. See ports/orbis/runtime/SIGNALS.md for exact scope.
+
+Production fix: native_signals.h gives BSD mask operations 1/2/3 and USR1/2=30/31.
+The old SDK macros were Linux values, and the emulator matched that mistake.
+Jump save/restore and native fixtures now use raw values; cordial_jump's Orbis
+compile definition was also missing. The corrected emulator exposed jump case
+32 until that definition was added. pthread_sigmask now returns positive errors
+without changing errno; sigprocmask no longer returns stubbed success.
+
+The original emulator is unchanged; saved build/emulator-fd-build/
+shadps4-before-signal-actions is the negative baseline. The ignored source adds
+kernel/threads/signal_actions.inc (intent-to-add so the cumulative GPL patch
+includes it). Patch reverse-check passes. Published handler records remain
+immutable and retained until emulator shutdown; no concurrency/FP/context claim.
+
+All 56 host tests and 60 signal/action/jump repetitions pass; Cargo release and
+1885 Rust tests pass (38 ignored). All 47 final native probes and three repeats
+pass; both saved-emulator negative controls fail as expected with identical
+final guest artifacts. build/update-signal-actions-verification.py reconciles
+executed hashes, all reports, 20 descriptor readbacks and graphics mode 2.
+The regression completed; no emulator test remains running.
+
+Next: implement fault-context chaining and prove guest-owned register writeback before adding
+the Android sigaction adapter. build/signal-context-audit.md records the next
+fixture design and conflicting public context layouts. NDK sigaction flags/handler/mask/restorer offsets
+are 0/8/16/24; raw Orbis handler/flags/mask offsets are 0/8/12. Android and Orbis
+siginfo/ucontext are different; SDK's musl ucontext must not be used as raw Orbis.
+
+GitHub Actions currently refuses hosted jobs before execution; those failures
+are distinct from local test results. Inspect run 40275251134/40275251124 for
+the account-side annotation. No workflow settings were changed.
+
+## Formatted input (previous increment)
 
 sscanf/vsscanf/fscanf/vfscanf/scanf/vscanf now validate and copy the full format
 before any input or assignments, then use native scanning with va_copy. Scalar

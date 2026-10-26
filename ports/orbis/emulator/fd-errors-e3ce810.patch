@@ -892,6 +892,164 @@ index e72bd7b5..32060845 100644
      LIB_FUNCTION("6Z83sYWFlA8", "libkernel", 1, "libkernel", exit);
  }
  
+diff --git a/src/core/libraries/kernel/threads/exception.cpp b/src/core/libraries/kernel/threads/exception.cpp
+index ee04a48f..27cbddcb 100644
+--- a/src/core/libraries/kernel/threads/exception.cpp
++++ b/src/core/libraries/kernel/threads/exception.cpp
+@@ -17,6 +17,10 @@
+ #include <csignal>
+ #endif
+ #include <unordered_set>
++#include <atomic>
++#include <memory>
++#include <mutex>
++#include <vector>
+ 
+ namespace Libraries::Kernel {
+ 
+@@ -379,9 +383,11 @@ static void NativeSigsetToGuest(const sigset_t& native, Sigset& guest) {
+ }
+ #endif
+ 
++s32 PS4_SYSV_ABI posix_pthread_sigmask(s32 how, const Sigset* set, Sigset* oset);
+ s32 PS4_SYSV_ABI posix_sigprocmask(s32 how, const Sigset* set, Sigset* oset) {
+-    LOG_ERROR(Lib_Kernel, "(STUBBED) called, how = {}", how);
+-    return ORBIS_OK;
++    int result = posix_pthread_sigmask(how, set, oset);
++    if (result) {*__Error() = result;return -1;}
++    return 0;
+ }
+ 
+ constexpr s32 POSIX_SS_ONSTACK = 0x0001; /* take signal on alternate stack */
+@@ -438,7 +444,12 @@ s32 PS4_SYSV_ABI posix_sigaltstack(const OrbisKernelExceptionHandlerStack* ss,
+     return ret;
+ }
+ 
++#include "signal_actions.inc"
++
+ s32 PS4_SYSV_ABI posix_sigaction(s32 sig, Sigaction* act, Sigaction* oact) {
++#if defined(__linux__) && defined(ARCH_X86_64)
++    return LinuxSignalAction(sig, act, oact);
++#else
+     if (sig < 1 || sig > 128 || sig == POSIX_SIGTHR || sig == POSIX_SIGKILL ||
+         sig == POSIX_SIGSTOP) {
+         *__Error() = POSIX_EINVAL;
+@@ -526,48 +537,33 @@ s32 PS4_SYSV_ABI posix_sigaction(s32 sig, Sigaction* act, Sigaction* oact) {
+     }
+ #endif
+     return ORBIS_OK;
++#endif
+ }
+ 
+ s32 PS4_SYSV_ABI posix_pthread_sigmask(s32 how, const Sigset* set, Sigset* oset) {
+ #ifndef _WIN32
+-    sigset_t native_set{};
+-    sigset_t native_oset{};
+-
+-    sigset_t* native_set_ptr = nullptr;
++    const int guest_error = *__Error();
++    const int host_error = errno;
++    int native_how = SIG_SETMASK;
+     if (set) {
+-        sigemptyset(&native_set);
+-        for (s32 sig = 1; sig <= 128; sig++) {
+-            if (posix_sigismember(const_cast<Sigset*>(set), sig) != 0) {
+-                const s32 native_sig = OrbisToNativeSignal(sig);
+-                if (native_sig > 0 && native_sig <= 128) {
+-                    sigaddset(&native_set, native_sig);
+-                }
+-            }
+-        }
+-        native_set_ptr = &native_set;
+-    }
+-
+-    const int ret = pthread_sigmask(how, native_set_ptr, oset ? &native_oset : nullptr);
+-    if (ret != 0) {
+-        SetPosixErrno(errno);
+-        return ORBIS_FAIL;
+-    }
+-
+-    if (oset) {
+-        posix_sigemptyset(oset);
+-
+-        for (s32 sig = 1; sig <= 128; sig++) {
+-            const s32 native_sig = OrbisToNativeSignal(sig);
+-            if (native_sig > 0 && native_sig <= 128 && sigismember(&native_oset, native_sig) == 1) {
+-                posix_sigaddset(oset, sig);
+-            }
++        switch (how) {
++        case 1: native_how = SIG_BLOCK; break;
++        case 2: native_how = SIG_UNBLOCK; break;
++        case 3: native_how = SIG_SETMASK; break;
++        default: return POSIX_EINVAL;
+         }
+     }
+-
+-    return ORBIS_OK;
++    sigset_t native_set{}, native_old{};
++    if (set) GuestSigsetToNative(*set, native_set);
++    int result = pthread_sigmask(native_how, set ? &native_set : nullptr,
++                                 oset ? &native_old : nullptr);
++    if (!result && oset) NativeSigsetToGuest(native_old, *oset);
++    if (result) {SetPosixErrno(result);result = *__Error();}
++    *__Error() = guest_error;
++    errno = host_error;
++    return result;
+ #else
+-    LOG_ERROR(Lib_Kernel, "(STUBBED) called");
+-    return ORBIS_OK;
++    return POSIX_ENOTSUP;
+ #endif
+ }
+ 
+@@ -673,6 +669,10 @@ static std::unordered_set<s32> orbis_allowed_signals{
+ };
+ 
+ int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExceptionHandler handler) {
++#if defined(__linux__) && defined(ARCH_X86_64)
++    // The SCE two-argument callback is not a POSIX siginfo callback.
++    return ErrnoToSceKernelError(POSIX_ENOTSUP);
++#endif
+     if (!orbis_allowed_signals.contains(signum)) {
+         return ORBIS_KERNEL_ERROR_EINVAL;
+     }
+@@ -695,6 +695,10 @@ int PS4_SYSV_ABI sceKernelInstallExceptionHandler(s32 signum, OrbisKernelExcepti
+ }
+ 
+ int PS4_SYSV_ABI sceKernelRemoveExceptionHandler(s32 signum) {
++#if defined(__linux__) && defined(ARCH_X86_64)
++    // The SCE two-argument callback is not a POSIX siginfo callback.
++    return ErrnoToSceKernelError(POSIX_ENOTSUP);
++#endif
+     if (!orbis_allowed_signals.contains(signum)) {
+         return ORBIS_KERNEL_ERROR_EINVAL;
+     }
+diff --git a/src/core/libraries/kernel/threads/exception.h b/src/core/libraries/kernel/threads/exception.h
+index 720d6236..54973b6a 100644
+--- a/src/core/libraries/kernel/threads/exception.h
++++ b/src/core/libraries/kernel/threads/exception.h
+@@ -60,14 +60,13 @@ constexpr s32 _SIGEMT = SIGEMT;
+ constexpr s32 _SIGINFO = SIGINFO;
+ #endif
+ 
+-constexpr s32 POSIX_SA_NOCLDSTOP = 1;
+-constexpr s32 POSIX_SA_NOCLDWAIT = 2;
+-constexpr s32 POSIX_SA_SIGINFO = 4;
+-constexpr s32 POSIX_SA_ONSTACK = 0x08000000;
+-constexpr s32 POSIX_SA_RESTART = 0x10000000;
+-constexpr s32 POSIX_SA_NODEFER = 0x40000000;
+-constexpr s32 POSIX_SA_RESETHAND = 0x80000000;
+-constexpr s32 POSIX_SA_RESTORER = 0x04000000;
++constexpr s32 POSIX_SA_NOCLDSTOP = 0x0008;
++constexpr s32 POSIX_SA_NOCLDWAIT = 0x0020;
++constexpr s32 POSIX_SA_SIGINFO = 0x0040;
++constexpr s32 POSIX_SA_ONSTACK = 0x0001;
++constexpr s32 POSIX_SA_RESTART = 0x0002;
++constexpr s32 POSIX_SA_NODEFER = 0x0010;
++constexpr s32 POSIX_SA_RESETHAND = 0x0004;
+ 
+ struct Mcontext {
+     u64 mc_onstack;
 diff --git a/src/core/libraries/kernel/threads/pthread.h b/src/core/libraries/kernel/threads/pthread.h
 index 26707aec..3f8753c9 100644
 --- a/src/core/libraries/kernel/threads/pthread.h
@@ -1021,6 +1179,174 @@ index 8c4eebbc..58a81905 100644
      return ORBIS_OK;
  }
  
+diff --git a/src/core/libraries/kernel/threads/signal_actions.inc b/src/core/libraries/kernel/threads/signal_actions.inc
+new file mode 100644
+index 00000000..9c7be001
+--- /dev/null
++++ b/src/core/libraries/kernel/threads/signal_actions.inc
+@@ -0,0 +1,162 @@
++// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#if defined(__linux__) && defined(ARCH_X86_64)
++namespace {
++struct SignalActionRecord {Sigaction action;};
++static_assert(std::atomic<const SignalActionRecord*>::is_always_lock_free);
++std::array<std::atomic<const SignalActionRecord*>, 32> signal_actions{};
++std::mutex signal_actions_mutex;
++// Published records remain immutable and alive until emulator shutdown. Signal
++// delivery must never take the registration mutex or reclaim a record in use.
++std::vector<std::unique_ptr<SignalActionRecord>> signal_action_records;
++
++int ActionNativeSignal(int signal) {
++    if (signal < 1 || signal > 31 || signal == POSIX_SIGEMT || signal == POSIX_SIGINFO)
++        return -1;
++    int native = OrbisToNativeSignal(signal);
++    if (native == SIGVTALRM || IsPthreadCancelSignal(native)) return -1;
++    return native;
++}
++int ActionFlagsToNative(int flags) {
++    return ((flags & 1) ? SA_ONSTACK : 0) | ((flags & 2) ? SA_RESTART : 0) |
++           ((flags & 4) ? SA_RESETHAND : 0) | ((flags & 8) ? SA_NOCLDSTOP : 0) |
++           ((flags & 16) ? SA_NODEFER : 0) | ((flags & 32) ? SA_NOCLDWAIT : 0) |
++           ((flags & 64) ? SA_SIGINFO : 0);
++}
++int ActionFlagsToOrbis(int flags) {
++    return ((flags & SA_ONSTACK) ? 1 : 0) | ((flags & SA_RESTART) ? 2 : 0) |
++           ((flags & SA_RESETHAND) ? 4 : 0) | ((flags & SA_NOCLDSTOP) ? 8 : 0) |
++           ((flags & SA_NODEFER) ? 16 : 0) | ((flags & SA_NOCLDWAIT) ? 32 : 0) |
++           ((flags & SA_SIGINFO) ? 64 : 0);
++}
++int ActionCodeToOrbis(int code) {
++    switch (code) {
++    case SI_USER: return 0x10001;
++    case SI_QUEUE: return 0x10002;
++    case SI_TIMER: return 0x10003;
++    case SI_ASYNCIO: return 0x10004;
++    case SI_MESGQ: return 0x10005;
++    case SI_KERNEL: return 0x10006;
++    case SI_TKILL: return 0x10007;
++    default: return code;
++    }
++}
++void PosixActionHandler(int signal, siginfo_t* information, void* context) {
++    const int saved_errno = errno;
++    int number = NativeToOrbisSignal(signal);
++    const auto* record = signal_actions[number].load(std::memory_order_acquire);
++    if (!record) _exit(128 + signal);
++    const auto& action = record->action;
++    if (!(action.sa_flags & 64)) {
++        action.__sigaction_handler.handler(number);
++        errno = saved_errno;
++        return;
++    }
++    Siginfo info{};
++    info._si_signo = number;
++    info._si_errno = information->si_errno;
++    info._si_code = ActionCodeToOrbis(information->si_code);
++    if (information->si_code <= 0) {
++        info._si_pid = information->si_pid;
++        info._si_uid = information->si_uid;
++        info._si_value.sigval_ptr = information->si_value.sival_ptr;
++    } else if (signal == SIGCHLD) {
++        info._si_pid = information->si_pid;
++        info._si_uid = information->si_uid;
++        info._si_status = information->si_status;
++    } else {
++        info._si_addr = information->si_addr;
++    }
++    auto* host = static_cast<ucontext_t*>(context);
++    Ucontext guest{};
++    NativeSigsetToGuest(host->uc_sigmask, guest.uc_sigmask);
++    guest.uc_stack = {host->uc_stack.ss_sp, host->uc_stack.ss_size,
++                     (host->uc_stack.ss_flags & SS_ONSTACK ? 1 : 0) |
++                     (host->uc_stack.ss_flags & SS_DISABLE ? 4 : 0), 0};
++    auto& g = guest.uc_mcontext;
++    auto& h = host->uc_mcontext.gregs;
++#define COPY_IN(reg, name) g.mc_##name = h[REG_##reg]
++    COPY_IN(R8,r8); COPY_IN(R9,r9); COPY_IN(R10,r10); COPY_IN(R11,r11);
++    COPY_IN(R12,r12); COPY_IN(R13,r13); COPY_IN(R14,r14); COPY_IN(R15,r15);
++    COPY_IN(RDI,rdi); COPY_IN(RSI,rsi); COPY_IN(RBP,rbp); COPY_IN(RBX,rbx);
++    COPY_IN(RDX,rdx); COPY_IN(RAX,rax); COPY_IN(RCX,rcx); COPY_IN(RSP,rsp);
++    COPY_IN(RIP,rip); COPY_IN(EFL,rflags); COPY_IN(ERR,err); COPY_IN(TRAPNO,trapno);
++#undef COPY_IN
++    g.mc_len = sizeof(g);
++    g.mc_cs = h[REG_CSGSFS] & 0xffff;
++    g.mc_gs = (h[REG_CSGSFS] >> 16) & 0xffff;
++    g.mc_fs = (h[REG_CSGSFS] >> 32) & 0xffff;
++    g.mc_addr = h[REG_CR2];
++    action.__sigaction_handler.sigaction(number, &info, &guest);
++#define COPY_OUT(reg, name) h[REG_##reg] = g.mc_##name
++    COPY_OUT(R8,r8); COPY_OUT(R9,r9); COPY_OUT(R10,r10); COPY_OUT(R11,r11);
++    COPY_OUT(R12,r12); COPY_OUT(R13,r13); COPY_OUT(R14,r14); COPY_OUT(R15,r15);
++    COPY_OUT(RDI,rdi); COPY_OUT(RSI,rsi); COPY_OUT(RBP,rbp); COPY_OUT(RBX,rbx);
++    COPY_OUT(RDX,rdx); COPY_OUT(RAX,rax); COPY_OUT(RCX,rcx); COPY_OUT(RSP,rsp);
++    COPY_OUT(RIP,rip); COPY_OUT(EFL,rflags);
++#undef COPY_OUT
++    GuestSigsetToNative(guest.uc_sigmask, host->uc_sigmask);
++    errno = saved_errno;
++}
++int LinuxSignalAction(int signal, const Sigaction* action, Sigaction* previous) {
++    if (signal < 1 || signal > 128) { *__Error() = POSIX_EINVAL; return -1; }
++    int native = ActionNativeSignal(signal);
++    // Fault signals still belong to Core's HLE fault dispatcher. Do not replace
++    // it with a POSIX trampoline until mask/stack/context chaining is verified.
++    if (native < 0 || native == SIGSEGV || native == SIGBUS || native == SIGILL) {
++        *__Error() = POSIX_ENOTSUP; return -1;
++    }
++    if (action && (action->sa_flags & ~127)) { *__Error() = POSIX_ENOTSUP; return -1; }
++    std::lock_guard guard(signal_actions_mutex);
++    const auto* old = signal_actions[signal].load(std::memory_order_acquire);
++    struct sigaction installed{}, observed{}, existing{};
++    if (::sigaction(native, nullptr, &existing)) {SetPosixErrno(errno);return -1;}
++    if (reinterpret_cast<uintptr_t>(existing.sa_handler) > 1 && existing.sa_sigaction != PosixActionHandler) {
++        *__Error() = POSIX_ENOTSUP; return -1; // Preserve emulator-owned handlers.
++    }
++    const SignalActionRecord* published = old;
++    if (action) {
++        sigemptyset(&installed.sa_mask);
++        for (int bit = 1; bit <= 128; ++bit) {
++            if (!(action->sa_mask.bits[(bit-1)/32] & (1u << ((bit-1)%32)))) continue;
++            int mapped = ActionNativeSignal(bit);
++            if (mapped < 0) { *__Error() = POSIX_ENOTSUP; return -1; }
++            sigaddset(&installed.sa_mask, mapped);
++        }
++        installed.sa_flags = ActionFlagsToNative(action->sa_flags);
++        auto pointer = reinterpret_cast<uintptr_t>(action->__sigaction_handler.handler);
++        if (pointer <= 1) {
++            installed.sa_handler = reinterpret_cast<decltype(installed.sa_handler)>(pointer);
++        } else {
++            try {
++                auto record = std::make_unique<SignalActionRecord>();record->action = *action;
++                published = record.get();signal_action_records.push_back(std::move(record));
++            } catch (const std::bad_alloc&) { *__Error() = POSIX_ENOMEM; return -1; }
++            installed.sa_sigaction = PosixActionHandler;
++            installed.sa_flags |= SA_SIGINFO;
++            signal_actions[signal].store(published, std::memory_order_release);
++        }
++    }
++    if (::sigaction(native, action ? &installed : nullptr, previous ? &observed : nullptr)) {
++        signal_actions[signal].store(old, std::memory_order_release);
++        SetPosixErrno(errno);return -1;
++    }
++    if (previous) {
++        *previous = {};
++        const auto* selected = action ? old : published;
++        if (observed.sa_sigaction == PosixActionHandler && selected) {
++            previous->__sigaction_handler = selected->action.__sigaction_handler;
++            previous->sa_flags = selected->action.sa_flags;
++        } else {
++            previous->__sigaction_handler.handler = reinterpret_cast<SigHandler>(observed.sa_handler);
++            previous->sa_flags = ActionFlagsToOrbis(observed.sa_flags);
++            if (!observed.sa_handler && selected && (observed.sa_flags & SA_RESETHAND) &&
++                (selected->action.sa_flags & 4)) previous->sa_flags = selected->action.sa_flags;
++        }
++        NativeSigsetToGuest(observed.sa_mask, previous->sa_mask);
++    }
++    return 0;
++}
++} // namespace
++#endif
 diff --git a/src/core/libraries/kernel/time.cpp b/src/core/libraries/kernel/time.cpp
 index 2967dd4b..7391e015 100644
 --- a/src/core/libraries/kernel/time.cpp

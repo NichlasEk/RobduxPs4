@@ -449,6 +449,16 @@ else()
   add_test(NAME native_signal_mask COMMAND signal_probe)
 endif()
 
+add_executable(signal_action_probe ../runtime/signal_action_probe.cpp)
+if(CORDIAL_ORBIS)
+  target_link_libraries(signal_action_probe PRIVATE c++ c++abi m)
+  orbis_executable(signal_action_probe)
+else()
+  target_link_libraries(signal_action_probe PRIVATE Threads::Threads)
+  add_test(NAME native_signal_action COMMAND signal_action_probe)
+  set_tests_properties(native_signal_action PROPERTIES TIMEOUT 10)
+endif()
+
 # Assembly owns the returns-twice boundary; no C++ setjmp wrapper frame survives.
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cordial_jump.o"
   COMMAND "${CLANG}" -c -fPIC "${CMAKE_CURRENT_SOURCE_DIR}/../runtime/jump.S"
@@ -456,6 +466,9 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cordial_jump.o"
   DEPENDS ../runtime/jump.S VERBATIM)
 set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/cordial_jump.o" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
 add_library(cordial_jump STATIC ../runtime/jump.cpp "${CMAKE_CURRENT_BINARY_DIR}/cordial_jump.o")
+if(CORDIAL_ORBIS)
+  target_compile_definitions(cordial_jump PRIVATE CORDIAL_ORBIS=1)
+endif()
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libcordial_jump_guest.so"
   COMMAND "${CLANG}" --target=x86_64-linux-android26 "--sysroot=${CORDIAL_ANDROID_SYSROOT}"
     -fuse-ld=lld -fPIC -fno-stack-protector -fno-builtin -shared -nostdlib

@@ -1,3 +1,4 @@
+#include "native_signals.h"
 #include "jump.h"
 #include <signal.h>
 #include <pthread.h>
@@ -14,7 +15,7 @@ extern "C" void cordial_jump_save_mask(Jump* buffer,int save) {
     buffer->mask_saved=save!=0;std::memset(buffer->mask,0,sizeof(buffer->mask));
     if(save) {
         sigset_t current{};
-        if(pthread_sigmask(SIG_SETMASK,nullptr,&current))std::abort();
+        if(pthread_sigmask(cordial::native_signal::replace,nullptr,&current))std::abort();
         const auto* bytes=reinterpret_cast<const unsigned char*>(&current);
         // Refuse an unrepresentable native mask instead of silently truncating.
         for(size_t i=sizeof(buffer->mask);i<sizeof(current);++i)if(bytes[i])std::abort();
@@ -27,7 +28,7 @@ extern "C" void cordial_jump_restore_mask(const Jump* buffer) {
     if(buffer->mask_saved) {
         sigset_t saved{};
         std::memcpy(&saved,buffer->mask,sizeof(saved)<sizeof(buffer->mask)?sizeof(saved):sizeof(buffer->mask));
-        if(pthread_sigmask(SIG_SETMASK,&saved,nullptr))std::abort();
+        if(pthread_sigmask(cordial::native_signal::replace,&saved,nullptr))std::abort();
     }
     errno=error;
 }

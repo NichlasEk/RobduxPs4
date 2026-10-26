@@ -45,4 +45,12 @@ emulator runner and part of host CTest. Cordial MCP cannot exercise this ABI
 before client startup, so these standalone probes are necessary.
 
 These fixtures do not prove Roblox startup or physical PS4 behavior. Concurrent
-jumping guest threads and execution of signal handlers remain unverified.
+jumping guest threads and jumping from signal handlers remain unverified.
+
+
+The subsequent [native signal audit](SIGNALS.md) found that the SDK and emulator
+both used Linux mask-operation values. The adapter and probe now use explicit
+raw BSD operations 1/2/3 on Orbis; the emulator translates them independently.
+The cross-built cordial_jump target now defines CORDIAL_ORBIS so SETMASK=3 is
+actually selected. Earlier emulator-only mask results did not establish that
+physical ABI. Console testing is still pending.
