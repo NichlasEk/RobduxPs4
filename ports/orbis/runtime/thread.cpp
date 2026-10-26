@@ -8,6 +8,7 @@
 #include <pthread.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
+extern "C" int native_getschedparam(OrbisPthread,int*,int*) __asm__("scePthreadGetschedparam");
 #endif
 extern "C" int* cordial_guest_errno();
 using cordial::guest_error;
@@ -206,6 +207,27 @@ int cordial_guest_equal(uint64_t left, uint64_t right) {
 }
 
 extern "C" {
+int cordial_guest_getschedparam(uint64_t id,int* policy,int* priority) {
+    struct Preserve {int saved=errno;~Preserve(){errno=saved;}} preserve;
+    if(!policy||!priority)return 22;
+    if(!id)return 3;
+    int native_policy=0,native_priority=0,error=0;
+#ifdef CORDIAL_ORBIS
+    error=guest_error(native_getschedparam(host_thread(id),&native_policy,&native_priority));
+    if(error)return error;
+    // OTHER has no Linux real-time static priority. Orbis FIFO/RR use a
+    // different priority domain with no validated Android mapping yet.
+    if(native_policy!=2)return 95;
+    *policy=0;*priority=0;
+#else
+    struct sched_param parameter{};
+    error=guest_error(pthread_getschedparam(host_thread(id),&native_policy,&parameter),false);
+    if(error)return error;
+    if(native_policy!=SCHED_OTHER&&native_policy!=SCHED_FIFO&&native_policy!=SCHED_RR&&native_policy!=SCHED_BATCH&&native_policy!=SCHED_IDLE)return 95;
+    *policy=native_policy;*priority=parameter.sched_priority;
+#endif
+    return 0;
+}
 int cordial_guest_setname_np(uint64_t id, const char* name) {
     if (!name) return 22;
     // Android names include a terminator within 16 bytes. Do not truncate.

@@ -13,7 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## prctl task names (current increment)
+## pthread_getschedparam (current increment)
+
+The provider now reads native thread attributes before mapping Linux output.
+Host OTHER/FIFO/RR/BATCH/IDLE are returned directly. Orbis OTHER maps to Android
+OTHER/static priority zero; FIFO/RR/unknown policies return ENOTSUP without output
+writes because their priority-domain mapping remains unverified. Native default
+FIFO/700 is measured and explicitly refused, not reported as Linux scheduling.
+Null output/zero-thread errors and guest errno/output canaries are checked.
+
+64 host tests, 20 scheduler repetitions and five native emulator reports pass:
+scheduler twice, mutex, client twice. Linker wrapping proves ten native query
+calls (five provider, five independent references), alongside 1,024 yields.
+Bogus successful-query control fails result 13. Reports/hashes:
+verification.json native_pthread_sched_query; logs: build/sched-query-*.
+SDK/emulator unchanged; no live jobs or console deployment. No priorities were
+changed. Native OTHER conversion, cross-thread queries and termination races are
+not exercised here; emulator attributes do not prove scheduling enforcement.
+
+The official client advances to missing nan before constructors/JNI_OnLoad.
+Next: add the real native math NaN constructor with NDK ABI/classification,
+payload and floating-environment checks appropriate to its contract, then rerun
+the client. Physical PS4 execution and Roblox gameplay remain unverified.
+
+## prctl task names (previous increment)
 
 Production prctl implements SET_NAME/GET_NAME for the calling native thread.
 Names truncate to 15 bytes; GET_NAME writes a zero-padded 16-byte result from a

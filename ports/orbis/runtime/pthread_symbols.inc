@@ -46,3 +46,5 @@ PTHREAD_SYMBOL(rwlock_trywrlock)
 PTHREAD_SYMBOL(rwlock_unlock)
 PTHREAD_SYMBOL(rwlockattr_init)
 PTHREAD_SYMBOL(rwlockattr_destroy)
+
+PTHREAD_SYMBOL(getschedparam)
