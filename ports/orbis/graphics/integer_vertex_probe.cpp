@@ -421,6 +421,62 @@ static int buffer_mapping_test(FILE* out){
  glDeleteBuffers(4,buffers);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS buffer mapping read/write/flush/aliases/ranges/snapshots/reinit/deletion\n");return 0;
 }
+static int texture_storage_test(FILE* out){
+ auto storage=reinterpret_cast<void(*)(GLenum,GLsizei,GLenum,GLsizei,GLsizei)>(cordial_gl_proc("glTexStorage2D"));
+ auto get=reinterpret_cast<void(*)(GLenum,GLenum,GLint*)>(cordial_gl_proc("glGetTexParameteriv"));
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(storage&&get&&read);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform sampler2D tex;uniform float lod;layout(location=0) out vec4 result;void main(){result=textureLod(tex,vec2(0.5),lod);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);glUniform1i(glGetUniformLocation(program,"tex"),0);GLint lod=glGetUniformLocation(program,"lod");CHECK(lod>=0);
+ GLuint vao,buffer;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+ const float positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glActiveTexture(GL_TEXTURE0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+ auto draw=[&](float level){glUniform1f(lod,level);glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);};
+ auto sample=[&](const unsigned char* expected){unsigned char pixel[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);std::fprintf(out,"TEXTURE STORAGE rgba=%u,%u,%u,%u expected=%u,%u,%u,%u\n",pixel[0],pixel[1],pixel[2],pixel[3],expected[0],expected[1],expected[2],expected[3]);return glGetError()==GL_NO_ERROR&&!std::memcmp(pixel,expected,4)&&!cordial_gl_present();};
+ const GLenum formats[]={GL_R8,GL_RG8,GL_RGB8,GL_RGBA8},external[]={GL_RED,GL_RG,GL_RGB,GL_RGBA};
+ const unsigned dimensions[][3]={{4,4,3},{3,5,3},{8,4,2},{1,1,1}};
+ for(unsigned f=0;f<4;++f)for(const auto& dims:dimensions){
+  unsigned width=dims[0],height=dims[1],levels=dims[2];GLuint texture;size_t resident=ps4glCurrentContext()->texture_bytes;glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);
+  GLint value=-1;get(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_FORMAT,&value);CHECK(value==0);get(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_LEVELS,&value);CHECK(value==0);
+  // Replace existing mutable storage and generated mips, including their byte accounting.
+  const unsigned char old[16]={};glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,2,2,0,GL_RGBA,GL_UNSIGNED_BYTE,old);glGenerateMipmap(GL_TEXTURE_2D);CHECK(glGetError()==GL_NO_ERROR);
+  storage(GL_TEXTURE_2D,0,formats[f],width,height);CHECK(glGetError()==GL_INVALID_VALUE);
+  storage(GL_TEXTURE_2D,20,formats[f],width,height);CHECK(glGetError()==GL_INVALID_OPERATION);
+  storage(GL_TEXTURE_2D,levels,GL_RGBA,width,height);CHECK(glGetError()==GL_INVALID_ENUM);
+  get(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_FORMAT,&value);CHECK(value==0);
+  storage(GL_TEXTURE_2D,levels,formats[f],width,height);CHECK(glGetError()==GL_NO_ERROR);
+  get(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_FORMAT,&value);CHECK(value==1);get(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_LEVELS,&value);CHECK(value==(GLint)levels);
+  GLfloat immutable=0;glGetTexParameterfv(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_FORMAT,&immutable);CHECK(immutable==1.f);
+  GLint filter=GL_NEAREST_MIPMAP_NEAREST;glTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,&filter);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  unsigned char colors[3][4];size_t bytes=0;unsigned w=width,h=height;
+  for(unsigned level=0;level<levels;++level){
+   const unsigned char color[]={static_cast<unsigned char>(31+level*71),static_cast<unsigned char>(63+level*41),static_cast<unsigned char>(95+level*23),static_cast<unsigned char>(127+level*17)};
+   colors[level][0]=color[0];colors[level][1]=f>=1?color[1]:0;colors[level][2]=f>=2?color[2]:0;colors[level][3]=f==3?color[3]:255;
+   unsigned char pixels[128];for(unsigned i=0;i<w*h;++i)for(unsigned c=0;c<=f;++c)pixels[i*(f+1)+c]=color[c];
+   glTexSubImage2D(GL_TEXTURE_2D,level,0,0,w,h,external[f],GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==GL_NO_ERROR);bytes+=(size_t)w*h*4;w=w>1?w/2:1;h=h>1?h/2:1;
+  }
+  CHECK(ps4glCurrentContext()->texture_bytes==resident+bytes);
+  const auto* object=ps4glTextureAtUnit(ps4glCurrentContext(),0);uint64_t revision=object->revision;
+  storage(GL_TEXTURE_2D,levels,formats[f],width,height);CHECK(glGetError()==GL_INVALID_OPERATION);
+  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);
+  glCopyTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,0,0,1,1,0);CHECK(glGetError()==GL_INVALID_OPERATION);
+  unsigned char compressed[8]={};glCompressedTexImage2D(GL_TEXTURE_2D,0,0x83f0,4,4,0,8,compressed);CHECK(glGetError()==GL_INVALID_OPERATION);
+  glTexSubImage2D(GL_TEXTURE_2D,levels,0,0,1,1,external[f],GL_UNSIGNED_BYTE,old);CHECK(glGetError()==GL_INVALID_VALUE);
+  glTexSubImage2D(GL_TEXTURE_2D,0,width,0,1,1,external[f],GL_UNSIGNED_BYTE,old);CHECK(glGetError()==GL_INVALID_VALUE);CHECK(object->revision==revision);
+  for(unsigned level=0;level<levels;++level){draw(level);CHECK(sample(colors[level]));}
+  // A short immutable chain remains complete; sampling beyond it clamps to its last level.
+  draw(20);CHECK(sample(colors[levels-1]));
+  unsigned changed=levels>1?1:0;w=width>>changed;h=height>>changed;if(!w)w=1;if(!h)h=1;
+  const unsigned char replacement[]={211,77,33,201};unsigned char pixels[128],expected[4]={211,0,0,255};
+  for(unsigned c=1;c<=f;++c)expected[c]=replacement[c];for(unsigned i=0;i<w*h;++i)for(unsigned c=0;c<=f;++c)pixels[i*(f+1)+c]=replacement[c];
+  draw(changed);CHECK(glGetError()==GL_NO_ERROR);glTexSubImage2D(GL_TEXTURE_2D,changed,0,0,w,h,external[f],GL_UNSIGNED_BYTE,pixels);CHECK(sample(colors[changed]));draw(changed);CHECK(sample(expected));
+  if(width==8){glGenerateMipmap(GL_TEXTURE_2D);CHECK(glGetError()==GL_NO_ERROR);get(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_LEVELS,&value);CHECK(value==2);CHECK(object->mip_count==2&&ps4glCurrentContext()->texture_bytes==resident+bytes);draw(1);CHECK(sample(colors[0]));}
+  draw(0);CHECK(glGetError()==GL_NO_ERROR);glDeleteTextures(1,&texture);CHECK(sample(changed==0?expected:colors[0]));CHECK(ps4glCurrentContext()->texture_bytes==resident);
+ }
+ glBindTexture(GL_TEXTURE_2D,0);storage(GL_TEXTURE_2D,1,GL_RGBA8,1,1);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glPixelStorei(GL_UNPACK_ALIGNMENT,4);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS immutable storage formats/mip uploads/NPOT/short chains/guards/snapshots/deletion\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -498,6 +554,7 @@ int main(){
  CHECK(!integer_abs_test(out));
  CHECK(!buffer_copy_test(out));
  CHECK(!buffer_mapping_test(out));
+ CHECK(!texture_storage_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

@@ -13,14 +13,24 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Buffer mapping (latest increment)
+## Immutable 2D texture storage (latest increment)
+
+`glTexStorage2D` allocates fixed R8/RG8/RGB8/RGBA8 dimensions and mip levels.
+Byte uploads to individual levels now reach native GPU sampling, including NPOT
+sizes and short mip chains. Tests verify exact channel values, LOD clamping,
+redefinition guards, accounting, update/delete snapshot isolation and bounded
+mipmap generation. See `ports/orbis/graphics/TEXTURE_STORAGE.md` and
+verification.json `texture_storage`. Four more names are exported, not four
+unrestricted GLES implementations. Real-client GLES3 refusal remains unresolved.
+
+## Buffer mapping
 
 Read/write range mapping, unmapping, relative explicit flushes and map queries
 now work on the supported CPU-backed buffer targets. Draw/copy/subdata guards
 reject mapped stores. GPU tests cover snapshot isolation, partial flushes,
 reinitialization and deletion of mapped buffers retained by inactive VAOs.
 See `ports/orbis/graphics/BUFFER_MAPPING.md` and verification.json `buffer_mapping`.
-Pixel pack/unpack, transform feedback and immutable texture storage remain next
+Pixel pack/unpack, transform feedback and additional texture formats remain
 GLES gaps. No real Roblox image or GLES3 conformance is claimed.
 
 ## Buffer copies
@@ -46,7 +56,7 @@ patched verifier. The old verifier still fails the original control.
 
 Default-block integer uniforms remain covered in `INTEGER_UNIFORMS.md`. The
 underlying host/compiler cause of the SAbs pattern failure is not fully established.
-Next GLES work remains texture storage/formats, additional buffer targets and other
+Next GLES work remains additional texture formats/targets, buffer targets and other
 missing semantics; there is still no Roblox frame or GLES3 conformance claim.
 
 ## Sampler objects
@@ -67,7 +77,7 @@ from queried layout, checks against independent offsets, then verifies GPU pixel
 See `ports/orbis/graphics/UNIFORM_REFLECTION.md` and verification.json
 `uniform_reflection` for evidence and limits.
 
-Current name inventory is 169 mapped / 77 missing out of 246 GLES3 entries, not
+Current name inventory is 173 mapped / 73 missing out of 246 GLES3 entries, not
 conformance. Still no Roblox frame; additional shader/texture semantics remain.
 
 ## Scalar/vector uniform types and emulator compare fix (previous increment)

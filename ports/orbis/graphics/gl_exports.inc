@@ -205,3 +205,8 @@ GL_SYMBOL(glMapBufferRange)
 GL_SYMBOL(glUnmapBuffer)
 GL_SYMBOL(glFlushMappedBufferRange)
 GL_SYMBOL(glGetBufferPointerv)
+
+GL_SYMBOL(glTexStorage2D)
+GL_SYMBOL(glGetTexParameteriv)
+GL_SYMBOL(glGetTexParameterfv)
+GL_SYMBOL(glTexParameteriv)

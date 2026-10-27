@@ -863,6 +863,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
   PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
   PROC(glGenSamplers); PROC(glDeleteSamplers); PROC(glBindSampler); PROC(glSamplerParameteri); PROC(glSamplerParameteriv); PROC(glSamplerParameterf); PROC(glSamplerParameterfv); PROC(glGetSamplerParameteriv); PROC(glGetSamplerParameterfv); PROC(glIsSampler);
+  PROC(glTexStorage2D); PROC(glGetTexParameteriv); PROC(glGetTexParameterfv); PROC(glTexParameteriv);
   PROC(glGenTextures); PROC(glBindTexture); PROC(glDeleteTextures); PROC(glIsTexture);
   PROC(glTexEnvi); PROC(glTexEnvfv); PROC(glActiveTexture); PROC(glPixelStorei); PROC(glReadPixels); PROC(glTexParameteri); PROC(glCopyTexSubImage2D); PROC(glCopyTexImage2D); PROC(glTexImage1D); PROC(glTexImage2D); PROC(glTexSubImage2D);
   PROC(glUniform2i); PROC(glUniform2iv); PROC(glUniform3i); PROC(glUniform3iv); PROC(glUniform4i); PROC(glUniform4iv); PROC(glUniform1ui); PROC(glUniform1uiv); PROC(glUniform2ui); PROC(glUniform2uiv); PROC(glUniform3ui); PROC(glUniform3uiv); PROC(glUniform4ui); PROC(glUniform4uiv);
@@ -1066,7 +1067,7 @@ static void texture_copy(unsigned char *dst, size_t dst_stride, const void *pixe
     } else memcpy(out,src,3);
     if(format==GL_RGB || format==GL_RGBA) out[3]=bpp==4 ? src[3] : 255;
     if(rgb) out[3]=255;
-    if(internal==GL_RED || internal==GL_RG) {if(internal==GL_RED) out[1]=0;out[2]=0;out[3]=255;}
+    if(internal==GL_RED || internal==GL_RG || internal==GL_R8 || internal==GL_RG8) {if(internal==GL_RED || internal==GL_R8) out[1]=0;out[2]=0;out[3]=255;}
     if(internal==GL_ALPHA) out[0]=out[1]=out[2]=0;
     if(internal==GL_LUMINANCE || internal==GL_LUMINANCE_ALPHA) out[1]=out[2]=out[0];
     if(internal==GL_LUMINANCE) out[3]=255;
@@ -1077,8 +1078,9 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   if(!current) return;
   int face=target>=GL_TEXTURE_CUBE_MAP_POSITIVE_X && target<GL_TEXTURE_CUBE_MAP_POSITIVE_X+6 ? (int)(target-GL_TEXTURE_CUBE_MAP_POSITIVE_X) : -1;
   PS4GLTexture *t=bound_texture(face>=0 ? GL_TEXTURE_CUBE_MAP : target); if(!t) return;
+  if(t->immutable){error(GL_INVALID_OPERATION);return;}
   if(level || border || width<0 || height<0 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT) { error(GL_INVALID_VALUE); return; }
-  if(internal!=GL_RED && internal!=GL_RG && internal!=GL_RGB && internal!=GL_RGB8 && internal!=GL_RGBA && internal!=GL_RGBA8 && internal!=GL_ALPHA && internal!=GL_LUMINANCE && internal!=GL_LUMINANCE_ALPHA) { error(GL_INVALID_ENUM); return; }
+  if(internal!=GL_R8 && internal!=GL_RG8 && internal!=GL_RED && internal!=GL_RG && internal!=GL_RGB && internal!=GL_RGB8 && internal!=GL_RGBA && internal!=GL_RGBA8 && internal!=GL_ALPHA && internal!=GL_LUMINANCE && internal!=GL_LUMINANCE_ALPHA) { error(GL_INVALID_ENUM); return; }
   if(face>=0 && (width<=0 || width!=height || height>256 || (t->pixels && (t->width!=width || t->internal_format!=(GLenum)internal)))) {error(GL_INVALID_VALUE);return;}
   unsigned bpp=texture_pixel_bytes(format,type); if(!bpp) return;
   GLboolean rgb=internal==GL_RGB || internal==GL_RGB8;
@@ -1103,6 +1105,7 @@ void glTexImage2D(GLenum target, GLint level, GLint internal, GLsizei width, GLs
   if(target==GL_TEXTURE_1D || target==GL_TEXTURE_CUBE_MAP) {error(GL_INVALID_ENUM);return;}
   texture_image(target,level,internal,width,height,border,format,type,pixels);
 }
+#include "ps4gl-storage.inc"
 #include "ps4gl-mipmap.inc"
 /* Allocate and copy on the GPU using the same bounded RGBA path as subimages.
  * Other internal formats remain explicit errors until their conversion exists. */
@@ -1129,13 +1132,18 @@ void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width
   if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return; }
   PS4GLTexture *t=bound_texture(target); if(!t) return;
   unsigned bpp=texture_pixel_bytes(format,type); if(!bpp) return;
-  if(level || x<0 || y<0 || width<0 || height<0 || x>t->width || y>t->height || width>t->width-x || height>t->height-y) { error(GL_INVALID_VALUE); return; }
+  if(level<0 || (level && (!t->immutable || (unsigned)level>=t->immutable_levels))){error(GL_INVALID_VALUE);return;}
+  unsigned tw=t->width,th=t->height;size_t offset=0;
+  for(GLint i=1;i<=level;++i){tw=tw>1?tw/2:1;th=th>1?th/2:1;if(i<level)offset+=(size_t)tw*th*4;}
+  if(x<0 || y<0 || width<0 || height<0 || (unsigned)x>tw || (unsigned)y>th || (unsigned)width>tw-(unsigned)x || (unsigned)height>th-(unsigned)y){error(GL_INVALID_VALUE);return;}
+  if(t->immutable && (type!=GL_UNSIGNED_BYTE || format!=(t->internal_format==GL_R8?GL_RED:t->internal_format==GL_RG8?GL_RG:t->internal_format==GL_RGB8?GL_RGB:GL_RGBA))){error(GL_INVALID_OPERATION);return;}
   if(!width || !height) return;
   if(t->render_target) { error(GL_INVALID_OPERATION); return; }
   if(!pixels || !t->pixels) { error(GL_INVALID_OPERATION); return; }
   if(current->next_texture_revision==UINT64_MAX) { error(GL_OUT_OF_MEMORY); return; }
-  t->revision=++current->next_texture_revision; t->cpu_contents_defined=GL_TRUE;
-  texture_copy(t->pixels+((size_t)y*t->width+x)*4,(size_t)t->width*4,pixels,width,height,bpp,format,t->internal_format);
+  t->revision=++current->next_texture_revision; if(!level)t->cpu_contents_defined=GL_TRUE;
+  unsigned char *destination=level?t->mip_pixels+offset:t->pixels;
+  texture_copy(destination+((size_t)y*tw+x)*4,(size_t)tw*4,pixels,width,height,bpp,format,t->internal_format);
 }
 
 static PS4GLFramebuffer *framebuffer_name(PS4GLContext *ctx, GLuint name) {
@@ -1248,7 +1256,7 @@ GLenum glCheckFramebufferStatus(GLenum target) {
   // The native Vulkan pass currently requires color and a single DS image.
   if(!t || (f->depth_slot && f->stencil_slot && f->depth_slot!=f->stencil_slot))return GL_FRAMEBUFFER_UNSUPPORTED;
   /* RGB textures still need attachment alpha handling. */
-  return t->rgb_storage && !f->renderbuffer_slot ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE;
+  return (t->rgb_storage || t->internal_format==GL_R8 || t->internal_format==GL_RG8) && !f->renderbuffer_slot ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE;
 }
 void ps4glDestroyFramebuffers(PS4GLContext *ctx) {
   if(!ctx) return;

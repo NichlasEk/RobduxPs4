@@ -9,13 +9,14 @@ void glGenerateMipmap(GLenum target){
   if(faces==6 && (t->cube_faces!=63 || face_height!=(unsigned)t->width)){error(GL_INVALID_OPERATION);return;}
   if(!t->pixels || t->width<1 || t->height<1 || t->width>PS4GL_TEXTURE_LIMIT || t->height>PS4GL_TEXTURE_LIMIT || t->compressed_storage || (t->width&(t->width-1)) || (face_height&(face_height-1))){error(GL_INVALID_OPERATION);return;}
   if(t->render_target && (!current->sync_texture || !current->sync_texture(current,t))){error(GL_INVALID_OPERATION);return;}
+  unsigned limit=t->immutable?t->immutable_levels:PS4GL_MIP_LEVELS;
   unsigned count=1,w=t->width,h=face_height;size_t bytes=0;
-  while(w>1 || h>1){w=w>1?w/2:1;h=h>1?h/2:1;bytes+=(size_t)w*h*4*faces;++count;}
+  while(count<limit && (w>1 || h>1)){w=w>1?w/2:1;h=h>1?h/2:1;bytes+=(size_t)w*h*4*faces;++count;}
   if(current->next_texture_revision==UINT64_MAX || bytes>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-t->mip_bytes)){error(GL_OUT_OF_MEMORY);return;}
   unsigned char* chain=bytes?malloc(bytes):NULL;
   if(bytes&&!chain){error(GL_OUT_OF_MEMORY);return;}
   const unsigned char* src=t->pixels;unsigned char* dst=chain;w=t->width;h=face_height;
-  while(w>1 || h>1){
+  for(unsigned level=1;level<count;++level){
     unsigned nw=w>1?w/2:1,nh=h>1?h/2:1;
     for(unsigned face=0;face<faces;++face)for(unsigned y=0;y<nh;++y)for(unsigned x=0;x<nw;++x){
       unsigned x0=x*w/nw,x1=(x+1)*w/nw,y0=y*h/nh,y1=(y+1)*h/nh;

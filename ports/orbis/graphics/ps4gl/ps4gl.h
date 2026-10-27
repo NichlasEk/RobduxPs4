@@ -167,6 +167,10 @@ typedef struct PS4GLBlendVariant { PS4GLBlend state; PS4GLRaster raster; VkPipel
 #define GL_SAMPLER_BINDING 0x8919
 #define PS4GL_SAMPLER_OBJECTS 128
 #define GL_TEXTURE_BINDING_2D 0x8069
+#define GL_R8 0x8229
+#define GL_RG8 0x822b
+#define GL_TEXTURE_IMMUTABLE_FORMAT 0x912f
+#define GL_TEXTURE_IMMUTABLE_LEVELS 0x82df
 #define GL_TEXTURE_MIN_FILTER 0x2801
 #define GL_TEXTURE_MAG_FILTER 0x2800
 #define GL_TEXTURE_WRAP_S 0x2802
@@ -200,7 +204,8 @@ typedef struct PS4GLTexture {
   unsigned char *pixels;
   unsigned char *mip_pixels;
   size_t mip_bytes;
-  unsigned mip_count;
+  unsigned mip_count,immutable_levels;
+  GLboolean immutable;
   GLenum mip_internal_format;
   GLsizei mip_width,mip_height;
   GLsizei width,height;
@@ -768,6 +773,10 @@ GLboolean glIsTexture(GLuint);
 void glActiveTexture(GLenum);
 void glPixelStorei(GLenum, GLint);
 void glReadPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
+void glTexStorage2D(GLenum,GLsizei,GLenum,GLsizei,GLsizei);
+void glGetTexParameteriv(GLenum,GLenum,GLint*);
+void glGetTexParameterfv(GLenum,GLenum,GLfloat*);
+void glTexParameteriv(GLenum,GLenum,const GLint*);
 void glTexParameteri(GLenum, GLenum, GLint);
 void glCopyTexImage2D(GLenum, GLint, GLenum, GLint, GLint, GLsizei, GLsizei, GLint);
 void glCopyTexSubImage2D(GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei);

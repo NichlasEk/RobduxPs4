@@ -13615,5 +13615,97 @@
       "16 MiB per-buffer limit; mapping allocates an additional range-sized CPU block.",
       "Real-client GLES3 gate remains unresolved."
     ]
+  },
+  "texture_storage": {
+    "runs": {
+      "integer_vertex": {
+        "run": "run-08d2hkig",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "0100122966d754669d0cb1908c10fefc5b716b18a06770569e7004b4a6decd78",
+        "log_sha256": "585f438f57a22ac32539308d00de9bf448e3b36f4a13d38c3726cc214c130041"
+      },
+      "integer_varying_control": {
+        "run": "run-l73wjt79",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "0100122966d754669d0cb1908c10fefc5b716b18a06770569e7004b4a6decd78",
+        "log_sha256": "e039c7b2e78561c5727eb4f8a53fc0009398ad8ae6356f04ff4dd74ddb6db216"
+      },
+      "gl": {
+        "run": "run-lyhhivdb",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "a6ba44085b65177e0f3ee06ee839399886bbd138a86b67cc2d31bd47476dd63b",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-5mlbnl5v",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "fce834056da9b56596550e9e33b0ee18cfd0248d0eaf5a56ee80328f542e2a89",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-_g5_ggr4",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ce3a0609962ba3fa5eaed4dd82426ce984105568b70354d942b0d2c45d5d4461",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "new_exported_functions": [
+      "glTexStorage2D",
+      "glGetTexParameteriv",
+      "glGetTexParameterfv",
+      "glTexParameteriv"
+    ],
+    "mapped_gles3_names": 173,
+    "missing_gles3_names": 73,
+    "formats": [
+      "R8",
+      "RG8",
+      "RGB8",
+      "RGBA8"
+    ],
+    "npot_manual_mip_uploads_verified": true,
+    "short_chain_lod_clamping_verified": true,
+    "redefinition_guards_verified": true,
+    "snapshot_isolation_verified": true,
+    "cpu_texture_accounting_verified": true,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "2D normalized byte storage only, 2048 maximum dimension and 256 MiB total CPU texture budget.",
+      "No immutable cube/array/3D, compressed, sRGB, integer or float formats.",
+      "Subimage uploads require matching byte format; mutable nonzero mip uploads remain unsupported.",
+      "GenerateMipmap still requires power-of-two dimensions.",
+      "R8/RG8/RGB8 framebuffer attachments and nonzero-level rendering/copies remain unsupported.",
+      "CPU uploads after render-target promotion remain rejected.",
+      "Real-client GLES3 gate remains unresolved."
+    ]
   }
 }
