@@ -13,6 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Real-client GL diagnostics (latest increment)
+
+An explicit isolated version override gets past the GLES3 gate without changing
+production defaults. Two measured shader translator corrections now let 32 real
+Roblox shaders compile in shadPS4: discard validated unused struct declarations,
+and accept bounded std140 arrays up to 256 elements (the client needs 192).
+The larger block is covered by native pixel readback. No Roblox frame yet.
+
+First remaining shader failure: modern cube `textureLod` does not use the existing
+legacy cube-atlas rewrite. Later startup exhausts the 32 live shader slots;
+GL_OUT_OF_MEMORY originates at glCreateShader, not its subsequent source call.
+Do not hide this with successful stubs or turn the diagnostic override into the
+production version. See `ports/orbis/graphics/GL_DIAGNOSTICS.md` and
+verification.json `gl_client_diagnostics` for controls, hashes and remaining work.
+Captured client sources remain local under ignored build/emulator profiles.
+
 ## GPU fence objects (latest increment)
 
 Six GLES sync-object functions now use the verified synchronous GPU completion

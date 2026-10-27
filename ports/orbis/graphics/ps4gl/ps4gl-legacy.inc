@@ -26,6 +26,31 @@ static int legacy_token(const char *text, size_t *at, char *token, size_t capaci
   if(n>=capacity) return 0;
   memcpy(token,text+start,n); token[n]=0; return n!=0;
 }
+/* Original source has already passed glslang parsing. Drop only standalone
+ * type declarations whose exact name never appears elsewhere. This does not
+ * extend the ABI for used structures or suppress original-language errors. */
+static size_t legacy_unused_struct(const char* text,size_t at) {
+  char name[64],token[128];size_t end=at;
+  if(!legacy_token(text,&end,name,sizeof(name)) || !strncmp(name,"ps4gl_",6) ||
+     !legacy_token(text,&end,token,sizeof(token)) || strcmp(token,"{")) return 0;
+  unsigned depth=1;
+  while(depth) {
+    if(!legacy_token(text,&end,token,sizeof(token)))return 0;
+    if(!strcmp(token,"{"))++depth;
+    if(!strcmp(token,"}"))--depth;
+  }
+  if(!legacy_token(text,&end,token,sizeof(token)) || strcmp(token,";"))return 0;
+  size_t scan=0;unsigned uses=0;
+  while(text[scan]) {
+    if(!legacy_token(text,&scan,token,sizeof(token))) {
+      while(isspace((unsigned char)text[scan]))++scan;
+      if(text[scan])return 0;
+      break;
+    }
+    if(!strcmp(token,name) && ++uses>1)return 0;
+  }
+  return uses==1?end:0;
+}
 static int legacy_sampler(const char *type) {
   return !strcmp(type,"sampler2D") || !strcmp(type,"sampler2DRect") || !strcmp(type,"sampler1D") || !strcmp(type,"samplerCube");
 }
@@ -89,7 +114,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
     }
     line=*end ? end+1 : end;
   }
-  size_t at=0; int depth=0,parens=0; char token[128];
+  size_t at=0; unsigned discarded_structs=0; int depth=0,parens=0; char token[128];
   while(out->text[at]) {
     size_t begin=at;
     if(!legacy_token(out->text,&at,token,sizeof(token))) break;
@@ -114,6 +139,10 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
       }
     }
     if(!depth && !strcmp(token,"struct")) {
+      if(discarded_structs<64) {
+        size_t end=legacy_unused_struct(out->text,at);
+        if(end){memset(out->text+begin,' ',end-begin);at=end;++discarded_structs;continue;}
+      }
       if(out->struct_count==8) goto unsupported;
       LegacyStruct *st=&out->structs[out->struct_count]; st->begin=begin;
       if(!legacy_token(out->text,&at,st->name,sizeof(st->name)) ||
@@ -167,7 +196,9 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
              !legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
           if(!strcmp(t,"[")) {
             char *end;if(!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
-            unsigned long n=strtoul(t,&end,10);if(*end||!n||n>128)goto unsupported;f->count=(unsigned)n;
+            /* Covers observed 192-vec4 blocks; reflection still validates
+             * the independent 8 KiB storage/stride/overlap limits. */
+            unsigned long n=strtoul(t,&end,10);if(*end||!n||n>256)goto unsupported;f->count=(unsigned)n;
             if(!legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,"]")||!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
           }
           if(strcmp(t,";"))goto unsupported;

@@ -10,6 +10,7 @@ int cordial_gl_bind(int active);
 int cordial_gl_reset(void);
 int cordial_gl_present(void);
 unsigned cordial_gl_present_count(void);
+int cordial_gl_diagnostic(int override_version); /* Explicit standalone experiment only. */
 void* cordial_gl_proc(const char* name);
 #ifdef __cplusplus
 }

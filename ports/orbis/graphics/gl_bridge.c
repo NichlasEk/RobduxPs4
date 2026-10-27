@@ -6,6 +6,10 @@
 #include "vk_ps4_log.h"
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
 static PS4GLDisplayOwner display;
 static PS4GLFrameOwner frames;
 static PS4GLContext* context;
@@ -115,7 +119,7 @@ int cordial_gl_stop(void) {
     vk_ps4_log_close();
     return 0;
 }
-void* cordial_gl_proc(const char* name) {
+static void* cordial_gl_raw_proc(const char* name) {
     if (!strcmp(name,"glGetActiveUniform")) return (void*)&get_active_uniform;
     if (!strcmp(name,"glGetProgramiv")) return (void*)&get_program;
     if (!strcmp(name,"glClearDepthf")) return (void*)&clear_depth_float;
@@ -124,4 +128,61 @@ void* cordial_gl_proc(const char* name) {
     if (!strcmp(name,"glTexParameterfv")) return (void*)&texture_parameter_vector;
     if (!strcmp(name,"glReadPixels")) return (void*)&read_pixels;
     return (void*)ps4glGetProcAddress(name);
+}
+
+/* Private raw-fd trace avoids the shared FILE used by concurrent JNI logging.
+ * Configure once before publishing providers. First failed shader sources are
+ * captured separately in private diagnostic files, never in normal mode. */
+static int diagnostic_fd=-1,diagnostic_override;
+static unsigned char diagnostic_lock;
+static unsigned diagnostic_lines;
+static void diagnostic_log(const char* format,...){
+    if(diagnostic_fd<0)return;
+    int saved=errno;char buffer[1024];va_list args;va_start(args,format);
+    int length=vsnprintf(buffer,sizeof(buffer),format,args);va_end(args);
+    if(length<0){errno=saved;return;}
+    if(length>=(int)sizeof(buffer))length=sizeof(buffer)-1;
+    while(__atomic_test_and_set(&diagnostic_lock,__ATOMIC_ACQUIRE)){}
+    if(diagnostic_lines++<10000){
+        size_t offset=0;
+        while(offset<(size_t)length){ssize_t n=write(diagnostic_fd,buffer+offset,length-offset);if(n>0)offset+=n;else if(n<0&&errno==EINTR)continue;else break;}
+    }else if(diagnostic_lines==10001){const char limit[]="TRACE_LIMIT reached\n";write(diagnostic_fd,limit,sizeof(limit)-1);}
+    __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);errno=saved;
+}
+int cordial_gl_diagnostic(int override_version){
+    if(diagnostic_fd>=0 || (override_version!=0&&override_version!=1))return 1;
+    diagnostic_fd=open("/data/cordial-gl-diagnostic.log",O_WRONLY|O_CREAT|O_TRUNC,0600);
+    if(diagnostic_fd<0)return 1;
+    diagnostic_override=override_version;
+    diagnostic_log("DIAGNOSTIC version_override=%d GLES3_support_verified=0\n",override_version);
+    return 0;
+}
+static void diagnostic_shader(GLuint name){
+    static unsigned captured;
+    PS4GLContext* context=ps4glCurrentContext();
+    if(!context)return;
+    for(unsigned i=0;i<PS4GL_MAX_SHADERS;++i){
+        PS4GLShader* shader=&context->shaders[i];
+        if(shader->name!=name || !shader->source)continue;
+        diagnostic_log("SHADER_COMPILE name=%u stage=0x%x compiled=%d source_bytes=%llu\n",name,shader->type,shader->compiled,(unsigned long long)strlen(shader->source));
+        if(shader->compiled)return;
+        unsigned bit=shader->type==GL_FRAGMENT_SHADER?1:2;
+        if(captured&bit)return;
+        const char* path=bit==1?"/data/cordial-gl-first-fragment.glsl":"/data/cordial-gl-first-vertex.glsl";
+        int saved=errno,fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0600);
+        size_t size=strlen(shader->source),offset=0;
+        if(fd>=0){while(offset<size){ssize_t n=write(fd,shader->source+offset,size-offset);if(n>0)offset+=n;else if(n<0&&errno==EINTR)continue;else break;}close(fd);}
+        if(offset==size)captured|=bit;
+        diagnostic_log("FAILED_SHADER_CAPTURE stage=%u bytes=%llu saved=%d reason=%.256s\n",bit,(unsigned long long)size,offset==size,shader->log);
+        errno=saved;return;
+    }
+}
+#include "gl_diagnostic_wrappers.inc"
+void* cordial_gl_proc(const char* name){
+    if(!name)return NULL;
+    void* raw=cordial_gl_raw_proc(name);
+    if(diagnostic_fd<0)return raw;
+    void* traced=raw?diagnostic_proc(name):NULL;
+    diagnostic_log("LOOKUP %s available=%d traced=%d\n",name,raw!=NULL,traced!=NULL);
+    return traced?traced:raw;
 }

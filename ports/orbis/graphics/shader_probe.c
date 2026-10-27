@@ -83,7 +83,46 @@ static int block_test(FILE* out,const char* prefix){
  if(ps4glLinkLegacyGLSL(typed_v,mismatch,NULL,0,&v,&vb,&f,&fb,log,sizeof(log))||v||f||vb||fb||!log[0]){fprintf(out,"FAIL typed UBO signedness mismatch\n");return 0;}
  fprintf(out,"PASS UBO std140 shared block/matrix/array/layout rejection\n");return 1;
 }
+/* Independent fixtures: no captured client source belongs in the repository. */
+static int unused_struct_test(FILE* out) {
+    const char* sources[] = {
+        "#version 300 es\nprecision highp float;struct Unused {mat4 a[2];vec4 b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r;};out vec4 color;void main(){color=vec4(1);}",
+        "#version 300 es\nprecision highp float;struct Used {vec4 a[2];};uniform Used value;out vec4 color;void main(){color=value.a[0];}",
+        "#version 300 es\nprecision highp float;struct Invalid {missing_type a;};out vec4 color;void main(){color=vec4(1);}",
+        "#version 300 es\nprecision highp float;struct Used {vec4 a;};uniform Used value;out vec4 color;void main(){color=value.a;}",
+        "#version 300 es\nprecision highp float;layout(std140) uniform Large {vec4 values[192];};out vec4 color;void main(){color=values[191];}",
+        "#version 300 es\nprecision highp float;layout(std140) uniform TooLarge {vec4 values[257];};out vec4 color;void main(){color=values[256];}"
+    };
+    const int expected[] = {1,0,0,1,1,0};
+    for (unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        uint32_t* words=NULL;size_t bytes=0;char log[4096];
+        int ok=ps4glCompileLegacyGLSL(1,sources[i],&words,&bytes,log,sizeof(log));
+        int correct=ok==expected[i] && (ok?valid(words,bytes):!words&&!bytes&&log[0]);
+        free(words);
+        if(!correct){fprintf(out,"FAIL unused struct case=%u: %s\n",i,log);return 0;}
+    }
+    fprintf(out,"PASS unused struct elimination/original validation/used struct bounds\n");return 1;
+}
+static int compile_file(const char* stage,const char* path) {
+    int fragment;
+    if(!strcmp(stage,"fragment"))fragment=1;
+    else if(!strcmp(stage,"vertex"))fragment=0;
+    else return 2;
+    FILE* input=fopen(path,"rb");if(!input)return 2;
+    const size_t limit=256u*1024u;
+    char* source=malloc(limit+1);if(!source){fclose(input);return 2;}
+    size_t size=fread(source,1,limit+1,input);
+    int invalid=ferror(input)||!size||size>limit||memchr(source,0,size);
+    fclose(input);if(invalid){free(source);return 2;}source[size]=0;
+    if(!ps4glGLSLInitialize()){free(source);return 2;}
+    uint32_t* words=NULL;size_t bytes=0;char log[4096];
+    int ok=ps4glCompileLegacyGLSL(fragment,source,&words,&bytes,log,sizeof(log));
+    printf("%s compile-file stage=%s source_bytes=%zu spirv_bytes=%zu: %s\n",ok?"PASS":"FAIL",stage,size,bytes,ok?"compiled":log);
+    int result=ok&&valid(words,bytes)?0:1;
+    free(words);free(source);ps4glGLSLFinalize();return result;
+}
 int main(int argc, char** argv) {
+    if(argc==4&&!strcmp(argv[1],"--compile-file"))return compile_file(argv[2],argv[3]);
     FILE* out = stdout;
 #ifdef CORDIAL_ORBIS
     out = fopen("/data/cordial-shader-probe.log", "w");
@@ -109,6 +148,7 @@ int main(int argc, char** argv) {
         if (ps4glCompileLegacyGLSL(1, "#version 100\nthis is invalid", &fs, &fb, log, sizeof(log)) || fs || fb || !log[0]) return 1;
         const char* incompatible = "#version 100\nprecision mediump float; varying vec3 uv; void main(){gl_FragColor=vec4(uv,1.0);}";
         if (ps4glLinkLegacyGLSL(vertex, incompatible, bindings, 2, &vs, &vb, &fs, &fb, log, sizeof(log)) || vs || fs || vb || fb || !log[0]) return 1;
+        if(!unused_struct_test(out))return 1;
         if(!modern_test(out,argc>1&&round==0?argv[1]:NULL))return 1;
         if(!block_test(out,argc>1&&round==0?argv[1]:NULL))return 1;
         ps4glGLSLFinalize();

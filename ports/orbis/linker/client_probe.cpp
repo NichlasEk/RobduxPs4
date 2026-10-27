@@ -81,6 +81,13 @@ int main(int argc, char** argv) {
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     cordial::trace_large_mappings(stderr);
+#ifdef CORDIAL_NATIVE_GL
+    if(FILE* mode=std::fopen("/app0/client-gl-diagnostic","r")){
+        int override_version=-1;int read=std::fscanf(mode,"%d",&override_version);std::fclose(mode);
+        if(read!=1||cordial_gl_diagnostic(override_version)){std::fprintf(out,"FAIL GL diagnostic setup\n");return 1;}
+        std::fprintf(out,"DIAGNOSTIC GL version_override=%d; no GLES3 or rendering acceptance\n",override_version);
+    }
+#endif
 #ifdef CORDIAL_ORBIS
     if(FILE* direct=std::fopen("/app0/client-direct-memory","r")){
         std::fclose(direct);cordial::enable_direct_mappings(true);
