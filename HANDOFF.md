@@ -13,7 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Real-client GL diagnostics (latest increment)
+## Shader storage growth (latest increment)
+
+The 32-object startup barrier is removed: shader metadata now grows lazily to a
+bounded 4,096 objects, preserving names, attachments and deferred deletion. Native
+tests cover growth, retained compilation, exhaustion, reuse and teardown; a
+32-object negative control fails. The diagnostic real-client run now records
+244 successful compilations and continues to texture initialization.
+
+Next actual stop: an access violation at code address zero after rejected cube
+subimage updates and a rejected GL_TEXTURE_3D binding. A missing 3D texture entry
+point is a hypothesis; the exact null indirect call is not yet identified.
+Cube textureLod translation also remains incomplete. No Roblox image is verified.
+See `ports/orbis/graphics/SHADER_STORAGE.md` and verification.json
+`shader_storage_growth`. Production capability strings are unchanged.
+
+## Real-client GL diagnostics (previous increment)
 
 An explicit isolated version override gets past the GLES3 gate without changing
 production defaults. Two measured shader translator corrections now let 32 real

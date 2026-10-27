@@ -376,7 +376,7 @@ typedef struct PS4GLSnapshot {
 #define GL_SHADER_SOURCE_LENGTH 0x8b88
 #define GL_SHADER_TYPE 0x8b4f
 #define GL_ATTACHED_SHADERS 0x8b85
-#define PS4GL_MAX_SHADERS 32
+#define PS4GL_MAX_SHADERS 4096
 #define PS4GL_SHADER_SOURCE_LIMIT (256u*1024u)
 typedef int (*PS4GLCompileSource)(int, const char *, uint32_t **, size_t *, char *, size_t);
 typedef int (*PS4GLLinkSources)(const char *, const char *, const PS4GLAttributeBinding *, size_t, uint32_t **, size_t *, uint32_t **, size_t *, char *, size_t);
@@ -616,7 +616,8 @@ typedef struct PS4GLContext {
   int (*query_command)(struct PS4GLContext *, PS4GLQuery *, int);
   void (*complete_queries)(struct PS4GLContext *);
   PS4GLProgram programs[PS4GL_MAX_PROGRAMS];
-  PS4GLShader shaders[PS4GL_MAX_SHADERS];
+  PS4GLShader *shaders;
+  unsigned shader_capacity;
   GLuint next_shader, link_destination;
   PS4GLCompileSource compile_source;
   PS4GLLinkSources link_sources;

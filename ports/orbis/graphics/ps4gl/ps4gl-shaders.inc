@@ -1,7 +1,7 @@
 /* Shader names occupy a disjoint range; program names retain native slots.
  * Linked executables and their command references remain owned until teardown. */
 static PS4GLShader *shader(GLuint name) {
-  if(current) for(unsigned i=0;i<PS4GL_MAX_SHADERS;++i) if(current->shaders[i].name==name && name) return &current->shaders[i];
+  if(current) for(unsigned i=0;i<current->shader_capacity;++i) if(current->shaders[i].name==name && name) return &current->shaders[i];
   return NULL;
 }
 static void release_shader(PS4GLShader *s) {
@@ -25,10 +25,20 @@ GLuint glCreateShader(GLenum type) {
   if(!current) return 0;
   if(type!=GL_VERTEX_SHADER && type!=GL_FRAGMENT_SHADER) { error(GL_INVALID_ENUM); return 0; }
   if(!current->next_shader) { error(GL_OUT_OF_MEMORY); return 0; }
-  for(unsigned i=0;i<PS4GL_MAX_SHADERS;++i) if(!current->shaders[i].name) {
+  for(unsigned i=0;i<current->shader_capacity;++i) if(!current->shaders[i].name) {
     current->shaders[i]=(PS4GLShader){.name=current->next_shader++,.type=type}; return current->shaders[i].name;
   }
-  error(GL_OUT_OF_MEMORY); return 0;
+  if(current->shader_capacity==PS4GL_MAX_SHADERS) { error(GL_OUT_OF_MEMORY); return 0; }
+  unsigned old=current->shader_capacity,capacity=old?old*2:32;
+  if(capacity>PS4GL_MAX_SHADERS)capacity=PS4GL_MAX_SHADERS;
+  /* No persistent pointers into this table: programs attach by GL name.
+   * Publish capacity and consume a name only after allocation succeeds. */
+  PS4GLShader *grown=realloc(current->shaders,(size_t)capacity*sizeof(*grown));
+  if(!grown) { error(GL_OUT_OF_MEMORY); return 0; }
+  memset(grown+old,0,(capacity-old)*sizeof(*grown));
+  current->shaders=grown;current->shader_capacity=capacity;
+  grown[old]=(PS4GLShader){.name=current->next_shader++,.type=type};
+  return grown[old].name;
 }
 GLboolean glIsShader(GLuint name) { return shader(name)!=NULL; }
 void glShaderSource(GLuint name, GLsizei count, const char *const *strings, const GLint *lengths) {
@@ -158,9 +168,10 @@ void glLinkProgram(GLuint name) {
 void ps4glDestroyShaderObjects(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
-  for(unsigned i=0;i<PS4GL_MAX_SHADERS;++i) {
+  for(unsigned i=0;i<ctx->shader_capacity;++i) {
     free(ctx->shaders[i].source); free(ctx->shaders[i].compiled_source); ctx->shaders[i]=(PS4GLShader){0};
   }
+  free(ctx->shaders);ctx->shaders=NULL;ctx->shader_capacity=0;
   for(unsigned i=0;i<PS4GL_MAX_PROGRAMS;++i) ctx->programs[i].attached[0]=ctx->programs[i].attached[1]=0;
   ctx->compile_source=NULL; ctx->link_sources=NULL;
 }

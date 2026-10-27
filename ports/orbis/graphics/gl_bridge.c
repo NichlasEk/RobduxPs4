@@ -136,6 +136,7 @@ static void* cordial_gl_raw_proc(const char* name) {
 static int diagnostic_fd=-1,diagnostic_override;
 static unsigned char diagnostic_lock;
 static unsigned diagnostic_lines;
+enum { diagnostic_record_limit=65536 };
 static void diagnostic_log(const char* format,...){
     if(diagnostic_fd<0)return;
     int saved=errno;char buffer[1024];va_list args;va_start(args,format);
@@ -143,10 +144,10 @@ static void diagnostic_log(const char* format,...){
     if(length<0){errno=saved;return;}
     if(length>=(int)sizeof(buffer))length=sizeof(buffer)-1;
     while(__atomic_test_and_set(&diagnostic_lock,__ATOMIC_ACQUIRE)){}
-    if(diagnostic_lines++<10000){
+    if(diagnostic_lines++<diagnostic_record_limit){
         size_t offset=0;
         while(offset<(size_t)length){ssize_t n=write(diagnostic_fd,buffer+offset,length-offset);if(n>0)offset+=n;else if(n<0&&errno==EINTR)continue;else break;}
-    }else if(diagnostic_lines==10001){const char limit[]="TRACE_LIMIT reached\n";write(diagnostic_fd,limit,sizeof(limit)-1);}
+    }else if(diagnostic_lines==diagnostic_record_limit+1){const char limit[]="TRACE_LIMIT reached\n";write(diagnostic_fd,limit,sizeof(limit)-1);}
     __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);errno=saved;
 }
 int cordial_gl_diagnostic(int override_version){
@@ -161,7 +162,7 @@ static void diagnostic_shader(GLuint name){
     static unsigned captured;
     PS4GLContext* context=ps4glCurrentContext();
     if(!context)return;
-    for(unsigned i=0;i<PS4GL_MAX_SHADERS;++i){
+    for(unsigned i=0;i<context->shader_capacity;++i){
         PS4GLShader* shader=&context->shaders[i];
         if(shader->name!=name || !shader->source)continue;
         diagnostic_log("SHADER_COMPILE name=%u stage=0x%x compiled=%d source_bytes=%llu\n",name,shader->type,shader->compiled,(unsigned long long)strlen(shader->source));

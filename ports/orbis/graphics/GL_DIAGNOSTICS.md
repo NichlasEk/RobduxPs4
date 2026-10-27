@@ -25,7 +25,7 @@ LOOKUP records identify unwrapped legacy/extension entry points. BEGIN/END recor
 scalar arguments, pointer addresses and the current sticky GL error; tracing does
 not consume errors. These are per-call observations, not proof that each END
 error originated in that call. The separate raw-fd log is serialized, capped at
-10,000 records, and marked TRACE_LIMIT when capped. Shader compile records report
+65,536 records (initial experiments used 10,000), and marked TRACE_LIMIT when capped. Shader compile records report
 the actual compiled status. The first failed source per stage is saved separately
 for local replay. All captures stay in ignored build profiles; no client sources,
 APK or raw client logs are committed. Capture files are opened with mode 0600.
@@ -93,3 +93,7 @@ Release build retains warnings in untouched Rust code. A short integer deadline
 and a parallel renderbuffer run that lost its X connection failed; the longer
 integer run and isolated renderbuffer repeat passed. Those failures are retained
 in the evidence, without claiming their causes have been repaired.
+
+The later [shader storage increment](SHADER_STORAGE.md) supersedes the fixed
+32-object limitation and advances the real-client diagnostic run to texture
+initialization. The measurements above remain historical controls.

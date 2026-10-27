@@ -15045,5 +15045,235 @@
       "Parallel renderbuffer attempt lost X connection; isolated repeat passed; host failure cause not established",
       "Previously observed JNI log corruption is not fixed"
     ]
+  },
+  "shader_storage_growth": {
+    "date": "2026-10-27",
+    "baseline_commit": "749dfd4",
+    "runs": {
+      "negative_32_limit": {
+        "run": "run-bxf18xuu",
+        "results_sha256": "0b866f39f4a12c2a822db2d6ca0eb1779d40827a133293b3912e94bb1911b750",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "integer_vertex_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "0dd33c0758c7a32a157d5503c2be3d6b0654e48a718d94e7dfd908e7b6349473",
+        "observed_before_cleanup": false,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "de47e7a4928ab584e55f855e354b80ac12e394f13d9ccec94edf510ff1c8dbe8"
+      },
+      "native_integer": {
+        "run": "run-2tokw9kg",
+        "results_sha256": "33778204d2e36dc2085d000d13d7e31b1b6e38e9edf7c25c00f7020ec788ac27",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "integer_vertex_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "bbd9bfea68bbfeeca15a3c70d430e64dfb9d86888fef4c4c5f86a06539ed4632",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "210bad1497aca22588a841e59cfef9a6df7047177515b8b6aab8edc22b48b782"
+      },
+      "native_gl": {
+        "run": "run-ltzx0a0d",
+        "results_sha256": "69d37c88376f78c3e427a118c698bb2fccb99031c722bc0984c3774fc86d22db",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "gl_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "f6fc2dfe2d05cef09947502d9e6006abf8990089c1d6362e703e24bb1c73d49e",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "native_egl": {
+        "run": "run-54i71gyd",
+        "results_sha256": "2153c97091f919b80d5e4d75348adfee2a4da4e2e7c845f73b9c71b8c9a6d91f",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "egl_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "77818fd1be3b25d47da8db2fad462f26350deb36403450ed66583b5f4e950cfa",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "diagnostic_capped": {
+        "run": "run-wzc32y59",
+        "results_sha256": "c21fb0dec9885590fa70771fd494fb391d935de2924bf6a31a45f047cc64744e",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "client_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "c11b6a1e9dca2156b89000f48ae2368d56ac19c567f2845312fa05494aa24416",
+        "observed_before_cleanup": false,
+        "diagnostic_only": true,
+        "gl_diagnostic": {
+          "trace_present": true,
+          "sha256": "ce4f6068c80329d2e1d0128be48c692ad99fcd56d0f592f0081e0c3f94cf119d",
+          "bytes": 393487,
+          "lines": 10005,
+          "utf8_valid": true,
+          "trace_limit_reached": true,
+          "first_failed_shader_captures": {
+            "fragment": {
+              "bytes": 2621,
+              "sha256": "3e947239267787bac356747ea3825a22fc249d1859f94f7990968f40a9b8fe91"
+            },
+            "vertex": {
+              "bytes": 3502,
+              "sha256": "da006e81501c896603876a9e0216bf66c36faca6f12f2c6ef8da33c0eb39bd29"
+            }
+          }
+        },
+        "engine_gles3_required": false,
+        "engine_graphics_context_created": true,
+        "activity_teardown_completed": false,
+        "guest_finalizers_completed": false,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "log_sha256": "63845db70d880d54890479608843b4b1052f995696a8db379c0b8db567f0ca2f"
+      },
+      "diagnostic_full": {
+        "run": "run-syw9sr44",
+        "results_sha256": "08272d5e59c03f446a8ebdf44780ceac46ed110752f7d70c63e77d9a1783cefa",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "client_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "e664db51e1b95c09549e87c22595c1d0dd22aaa1f660fa727b24bc050613b9e0",
+        "observed_before_cleanup": false,
+        "diagnostic_only": true,
+        "gl_diagnostic": {
+          "trace_present": true,
+          "sha256": "83e221cec9f99774a56aad28e316014640a363b83bd7dd0b5880a8133ff149c1",
+          "bytes": 1470462,
+          "lines": 37830,
+          "utf8_valid": true,
+          "trace_limit_reached": false,
+          "first_failed_shader_captures": {
+            "fragment": {
+              "bytes": 2621,
+              "sha256": "3e947239267787bac356747ea3825a22fc249d1859f94f7990968f40a9b8fe91"
+            },
+            "vertex": {
+              "bytes": 3502,
+              "sha256": "da006e81501c896603876a9e0216bf66c36faca6f12f2c6ef8da33c0eb39bd29"
+            }
+          }
+        },
+        "engine_gles3_required": false,
+        "engine_graphics_context_created": true,
+        "activity_teardown_completed": false,
+        "guest_finalizers_completed": false,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "log_sha256": "0fb602ee48e539f3c2e70d3d635d54c0dc00e3c5b4066558d1e37d6730e3db72"
+      },
+      "production_control": {
+        "run": "run-73wj3ebf",
+        "results_sha256": "290459b88db1b19dbedb860174c2e47756af8f30ae24cb9271403f9ff60edc75",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "client_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "e664db51e1b95c09549e87c22595c1d0dd22aaa1f660fa727b24bc050613b9e0",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": true,
+        "engine_graphics_context_created": true,
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "log_sha256": "71afbf9066b53f8926cc93cc72a4c91c851c64398dfa6059831619b9bc5aa3e7"
+      }
+    },
+    "allocation": {
+      "initial_capacity": 32,
+      "maximum_objects": 4096,
+      "growth": "double on demand; reuse released slots first",
+      "allocation_failure_injected": false
+    },
+    "client_observations": {
+      "shader_create_calls": 1498,
+      "successful_compilations": 244,
+      "failed_compilations": 1254,
+      "shader_delete_calls": 1254,
+      "out_of_memory_errors": 0,
+      "program_links": 0,
+      "draw_calls": 0,
+      "trace_limit_reached": false,
+      "next_observed_stop": "access violation at code address zero after rejected cube subimages and GL_TEXTURE_3D binding",
+      "hypothesis": "missing 3D texture function pointer; exact indirect call not established"
+    },
+    "source_sha256": {
+      "ports/orbis/graphics/gl_bridge.c": "177b137df4cdc3424550162fc31cd868d5f10c77e344383a7e47499ef25e4f39",
+      "ports/orbis/graphics/integer_vertex_probe.cpp": "f4c30b4cdad0f31497f1379702e28e8ef8ec126176b332d802ca128245b7e78b",
+      "ports/orbis/graphics/ps4gl/ps4gl-shaders.inc": "68efec625e6352266193175af9dc0bf3cb8fbed68d6ecf214beeb42ec0b14523",
+      "ports/orbis/graphics/ps4gl/ps4gl.h": "c0800f0adf815d83bdd53d62edc2aa76c12b65dded1bc01e35ebc3915643b835"
+    },
+    "test_log_sha256": {
+      "build/shader-growth-host-tests.log": "8e845d03612dd1f98456e23f0eed85580ce2c2b32fd0d7716241b0ea9dabf669",
+      "build/shader-growth-rust-tests.log": "8664f6122c0f1e4931ba4204266ca06ddab6e846c93ee632496737814d68e930",
+      "build/shader-growth-release-build.log": "0bd8bd034e91ba7d7d86b73ea926da5ef1256f33db92045f2944f87c1d21bf04"
+    },
+    "host_tests": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "release_build_passed": true,
+    "release_existing_warnings": true,
+    "production_versions_changed": false,
+    "physical_ps4_tested": false,
+    "rendered_frame_verified": false,
+    "limitations": [
+      "4096 shader object ceiling; real allocation failure remains an error",
+      "Cube textureLod translation and cube subimage updates incomplete",
+      "3D texture providers missing; exact null call not proven",
+      "No linked real-client program or draw call observed",
+      "No injected allocator failure test; growth/exhaustion/deletion/teardown verified"
+    ]
   }
 }

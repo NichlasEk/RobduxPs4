@@ -71,6 +71,33 @@ static int vao_test(FILE* out){
  glDeleteVertexArrays(1,&vao[1]);glDeleteBuffers(5,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS VAO switching/global constants/deferred buffer deletion/name reuse/GPU pixels\n");return 0;
 }
+static int shader_growth_test(FILE* out){
+ PS4GLContext* owner=ps4glCurrentContext();
+ auto* test=static_cast<PS4GLContext*>(calloc(1,sizeof(PS4GLContext)));CHECK(test);
+ CHECK(ps4glInit(test,16,16));ps4glMakeCurrent(test);test->compile_source=owner->compile_source;
+ constexpr unsigned required=4096;
+ GLuint names[required];
+ names[0]=glCreateShader(GL_VERTEX_SHADER);CHECK(names[0]);
+ const char* source="#version 300 es\nvoid main(){gl_Position=vec4(0,0,0,1);}";
+ glShaderSource(names[0],1,&source,nullptr);glCompileShader(names[0]);
+ GLint value=0;glGetShaderiv(names[0],GL_COMPILE_STATUS,&value);CHECK(value==1);
+ GLuint program=glCreateProgram();CHECK(program);glAttachShader(program,names[0]);glDeleteShader(names[0]);
+ for(unsigned i=1;i<required;++i){names[i]=glCreateShader(GL_FRAGMENT_SHADER);CHECK(names[i]&&names[i]>names[i-1]);}
+ CHECK(test->shader_capacity==required);CHECK(glGetError()==GL_NO_ERROR);
+ CHECK(glCreateShader(GL_VERTEX_SHADER)==0);CHECK(glGetError()==GL_OUT_OF_MEMORY);
+ CHECK(glIsShader(names[0]));glGetShaderiv(names[0],GL_DELETE_STATUS,&value);CHECK(value==1);
+ glGetShaderiv(names[0],GL_COMPILE_STATUS,&value);CHECK(value==1);
+ char retained[128];glGetShaderSource(names[0],sizeof(retained),nullptr,retained);CHECK(!strcmp(retained,source));
+ glDetachShader(program,names[0]);CHECK(!glIsShader(names[0]));
+ GLuint replacement=glCreateShader(GL_VERTEX_SHADER);CHECK(replacement>names[required-1]);
+ CHECK(!glIsShader(names[0]));CHECK(glIsShader(names[required-1]));
+ glDeleteShader(replacement);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ ps4glDestroyShaderObjects(test);CHECK(!test->shaders&&!test->shader_capacity);
+ CHECK(!glIsShader(names[required-1]));CHECK(glCreateShader(GL_VERTEX_SHADER)>replacement);
+ ps4glDestroyShaderObjects(test);ps4glDestroyShaderObjects(test);
+ ps4glMakeCurrent(owner);free(test);
+ std::fprintf(out,"PASS shader table growth/4096 slots/retained compilation/deferred deletion/exhaustion/reuse/teardown\n");return 0;
+}
 static int ubo_test(FILE* out,unsigned elements=2){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
  const unsigned block_bytes=64+16*elements,range_offset=(block_bytes+255)&~255u;
@@ -670,6 +697,7 @@ static int continuation_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!shader_growth_test(out));
  for(const char* name:{"glGetUniformIndices","glGetActiveUniformsiv","glGetActiveUniform","glVertexAttribIPointer","glVertexAttribI4i","glVertexAttribI4ui","glVertexAttribI4iv","glVertexAttribI4uiv","glVertexAttribDivisor","glDrawArraysInstanced","glDrawElementsInstanced"})CHECK(cordial_gl_proc(name));
  auto pointer=reinterpret_cast<void(*)(GLuint,GLint,GLenum,GLsizei,const void*)>(cordial_gl_proc("glVertexAttribIPointer"));
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(pointer&&read);
