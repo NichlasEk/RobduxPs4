@@ -27,6 +27,33 @@ static int bound_locations(const uint32_t* words, size_t bytes) {
     }
     return seen == 3;
 }
+static int modern_test(FILE* out,const char* prefix){
+ const char* v="#version 300 es\nprecision highp float;precision highp int;layout(location=3) in vec2 position;layout(location=7) in uvec4 value;out vec4 color;vec2 move(in vec2 p){return p;}void main(){gl_Position=vec4(move(position),0,1);color=vec4(float(value.x+uint(gl_InstanceID)+uint(gl_VertexID)));}";
+ const char* f="#version 300 es\nprecision highp float;in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+ const char* bad[]={
+  "#version 300 es\nprecision highp float;in vec3 color;out vec4 result;void main(){result=vec4(color,1);}",
+  "#version 300 es\nprecision highp float;in vec4 missing;out vec4 result;void main(){result=missing;}",
+  "#version 300 es\nprecision highp float;in vec4 color;layout(location=1) out vec4 result;void main(){result=color;}",
+  "#version 300 es\nprecision highp float;flat in vec4 color;out vec4 result;void main(){result=color;}",
+  "#version 300 es\nprecision highp float;in vec4 color;uniform Block{vec4 x;} block;out vec4 result;void main(){result=color+block.x;}",
+  "#version 100\nprecision mediump float;varying vec4 color;void main(){gl_FragColor=color;}"
+ };
+ PS4GLAttributeBinding bindings[2]={{"position",0},{"value",1}};
+ uint32_t *vs=NULL,*fs=NULL;size_t vb=0,fb=0;char log[4096];
+ if(!ps4glLinkLegacyGLSL(v,f,bindings,2,&vs,&vb,&fs,&fb,log,sizeof(log))||!bound_locations(vs,vb)){
+  fprintf(out,"FAIL ES300 link/explicit locations: %s\n",log);return 0;
+ }
+ if(prefix){char path[4096];snprintf(path,sizeof(path),"%s.es300.vert.spv",prefix);FILE* file=fopen(path,"wb");if(!file||fwrite(vs,1,vb,file)!=vb||fclose(file))return 0;
+  snprintf(path,sizeof(path),"%s.es300.frag.spv",prefix);file=fopen(path,"wb");if(!file||fwrite(fs,1,fb,file)!=fb||fclose(file))return 0;}
+ free(vs);free(fs);
+ for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);++i){
+  vs=fs=NULL;vb=fb=0;
+  if(ps4glLinkLegacyGLSL(v,bad[i],bindings,2,&vs,&vb,&fs,&fb,log,sizeof(log))||vs||fs||vb||fb||!log[0]){
+   fprintf(out,"FAIL ES300 rejection case=%u\n",i);return 0;
+  }
+ }
+ fprintf(out,"PASS ES300 integer inputs/explicit locations/builtins/function parameters/link rejection\n");return 1;
+}
 int main(int argc, char** argv) {
     FILE* out = stdout;
 #ifdef CORDIAL_ORBIS
@@ -53,6 +80,7 @@ int main(int argc, char** argv) {
         if (ps4glCompileLegacyGLSL(1, "#version 100\nthis is invalid", &fs, &fb, log, sizeof(log)) || fs || fb || !log[0]) return 1;
         const char* incompatible = "#version 100\nprecision mediump float; varying vec3 uv; void main(){gl_FragColor=vec4(uv,1.0);}";
         if (ps4glLinkLegacyGLSL(vertex, incompatible, bindings, 2, &vs, &vb, &fs, &fb, log, sizeof(log)) || vs || fs || vb || fb || !log[0]) return 1;
+        if(!modern_test(out,argc>1&&round==0?argv[1]:NULL))return 1;
         ps4glGLSLFinalize();
     }
     fprintf(out, "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested\n");

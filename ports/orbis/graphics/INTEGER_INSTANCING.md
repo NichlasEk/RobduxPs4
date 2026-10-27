@@ -6,11 +6,11 @@ Eight additional dispatch entries now have implementations:
 `glDrawArraysInstanced`, and `glDrawElementsInstanced`.
 
 This is still a bounded experimental GL adapter, not GLES3 conformance.
-The advertised GL/shader versions remain unchanged. The native fixture uses
-explicit Vulkan GLSL compiled by the existing compiler, then imports that
-program through PS4GL. It does not establish GLSL ES 3.00 source translation or
-Roblox shader compatibility. Vertex arrays, uniform blocks, modern shader
-interfaces and other missing APIs still need implementation.
+The advertised GL/shader versions remain unchanged. The native fixture now
+uses GLSL ES 3.00 through `glShaderSource`, compile and link, followed by GPU
+readback. This verifies a bounded language subset, not Roblox shaders or full
+GLES3. See `ES300_TRANSLATION.md` for supported forms and explicit limits.
+Vertex arrays, uniform blocks and other missing APIs still need implementation.
 
 ## Reused and newly implemented parts
 
@@ -46,9 +46,9 @@ New PS4GL implementation:
 
 Existing limits remain: eight attribute locations, triangle lists/strips,
 bounded snapshot memory, one render owner, and no arbitrary context sharing.
-The GLSL source translator still needs modern-language work. The shader test
-uses Vulkan `gl_InstanceIndex` with firstInstance zero; GL `gl_InstanceID`
-translation is not asserted by this fixture.
+The shader test now uses GL `gl_InstanceID` and `gl_VertexID` through the
+bounded ES300 translator. GPU predicates check vertex ID against each input
+position; separate instance positions check instance ID.
 
 ## Evidence and reproduction
 

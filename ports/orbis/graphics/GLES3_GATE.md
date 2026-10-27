@@ -29,7 +29,9 @@ points, 125 matching exported names, 121 missing names. This is name coverage,
 The existing names also need semantic/format/limit checks.
 
 Integer attributes and instancing now have a bounded native implementation; see
-`INTEGER_INSTANCING.md` for reuse, tests and shader-language limits.
+`INTEGER_INSTANCING.md` for reuse and tests. A bounded GLSL ES 3.00 path now
+connects shader-source compilation to integer attributes and instancing; see
+`ES300_TRANSLATION.md`. This does not remove the real-client capability gate.
 
 Remaining groups include:
 

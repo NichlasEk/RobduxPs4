@@ -12678,5 +12678,86 @@
       "path": "build/orbis-loader/graphics/libvulkan_vertex.a",
       "sha256": "85f86385f6637bf556ea587b08733c845febf844fc0dc8f44805b76c6479639b"
     }
+  },
+  "es300_shader_translation": {
+    "date": "2026-10-27",
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "host_shader_probe": true,
+    "spirv_val_vulkan1_0": {
+      "legacy_modules": 2,
+      "es300_modules": 2,
+      "passed": true
+    },
+    "runs": {
+      "integer": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "8a405b880eab4a2a1491768055869f5f35d637a249c083fcbc4e5a4ddd654c4c",
+        "run": "run-kddfkhb3",
+        "log_sha256": "4bbc503cc66ee5949ac7de0270cf4e68fe5bfe921646de4141a834cb976d1573"
+      },
+      "negative_vertex_id": {
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "34771fda8c6fa445e12930ecec07ae9feef244de204ba43378c1b5bd3ce14296",
+        "run": "run-9cttwep3",
+        "log_sha256": "c54cb32ac8800bd4a23e3c0c9bbeb982fbbae791630eca17ddf592bb8fb917b6",
+        "failure": "vertex ID replaced with zero; first pixel rgba=203,52,0,255; expected green"
+      },
+      "shader": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "37c7185a60f65ca3fbb151d759898751c784ca44d1c014325dcc10748a7ec30f",
+        "run": "run-381zr9fb",
+        "log_sha256": "3dcf62fb41103e0735f9180e6076ff08525017db5c6b8284006b91fdb0d59348"
+      },
+      "gl": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "8c934f35fd12c52eef0b6d9aab1106b1505afe5afe2e00ee944df80d49d81fb5",
+        "run": "run-aswnyr7p",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "e82648e24c70b91b4679c59fc7282ab823067c662379c1e0cff29869d4cf5ae9",
+        "run": "run-ixr3zjgh",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "23ba3bb0017ac9d57af6123ac7a3a94a855c5f7af8ffdc7f488475364b4fb352",
+        "run": "run-6qb_zvvl",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "client_rerun": false,
+    "version_strings_changed": false,
+    "documentation": "ports/orbis/graphics/ES300_TRANSLATION.md",
+    "limitations": [
+      "Bounded ES300 interface translation; no full language or GLES3 claim.",
+      "No flat integer varyings, uniform blocks, multiple color outputs or modern sampler types.",
+      "Previous real-client GLES3 capability refusal remains unresolved."
+    ],
+    "cargo_release_build": true,
+    "cargo_workspace_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    }
   }
 }

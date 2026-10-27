@@ -9,6 +9,20 @@ extern "C" {
 #include <cstdint>
 #include <initializer_list>
 #define CHECK(x) do{if(!(x)){std::fprintf(out,"FAIL integer vertex line=%d error=%x\n",__LINE__,glGetError());return 1;}}while(0)
+static GLuint compile_program(FILE* out,const char* vertex,const char* fragment){
+ GLuint shaders[2]={glCreateShader(GL_VERTEX_SHADER),glCreateShader(GL_FRAGMENT_SHADER)};
+ const char* sources[]={vertex,fragment};char log[4096];
+ for(int i=0;i<2;++i){
+  glShaderSource(shaders[i],1,&sources[i],nullptr);glCompileShader(shaders[i]);GLint compiled=0;glGetShaderiv(shaders[i],GL_COMPILE_STATUS,&compiled);
+  if(!compiled){glGetShaderInfoLog(shaders[i],sizeof(log),nullptr,log);std::fprintf(out,"FAIL ES300 compile stage=%d: %s\n",i,log);return 0;}
+ }
+ GLuint program=glCreateProgram();glAttachShader(program,shaders[0]);glAttachShader(program,shaders[1]);
+ // Shader locations must win over these intentionally different API bindings.
+ glBindAttribLocation(program,2,"position");glBindAttribLocation(program,4,"value");glLinkProgram(program);
+ GLint linked=0;glGetProgramiv(program,GL_LINK_STATUS,&linked);
+ if(!linked){glGetProgramInfoLog(program,sizeof(log),nullptr,log);std::fprintf(out,"FAIL ES300 link: %s\n",log);return 0;}
+ glDeleteShader(shaders[0]);glDeleteShader(shaders[1]);return program;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -29,12 +43,9 @@ int main(){
   char vertex[2048],expected[256];bool sign=!(t&1);
   if(sign)std::snprintf(expected,sizeof(expected),"ivec4(%d,(-%d-1),%u,1)",int32_t(values[t][0]),int32_t(~values[t][1]),values[t][2]);
   else std::snprintf(expected,sizeof(expected),"uvec4(%uu,%uu,%uu,1u)",values[t][0],values[t][1],values[t][2]);
-  std::snprintf(vertex,sizeof(vertex),"#version 450\nlayout(location=0) in vec2 position;layout(location=1) in %svec4 value;layout(location=0) out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(equal(value,%s))?vec4(0,1,0,1):vec4(1,0,0,1);}",sign?"i":"u",expected);
-  const char* fragment="#version 450\nlayout(location=0) in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
-  uint32_t *vs=nullptr,*fs=nullptr;size_t vb=0,fb=0;char log[4096];
-  bool compiled=ps4glCompileVulkanGLSL(0,vertex,&vs,&vb,log,sizeof(log));if(!compiled)std::fprintf(out,"COMPILER %s\n",log);CHECK(compiled);
-  CHECK(ps4glCompileVulkanGLSL(1,fragment,&fs,&fb,log,sizeof(log)));
-  GLuint program=ctx->import_program(ctx->program_device,ctx->program_pass,vs,vb,fs,fb);std::free(vs);std::free(fs);CHECK(program);
+  std::snprintf(vertex,sizeof(vertex),"#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;layout(location=1) in %svec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=(gl_VertexID==0?position.x==-1.0:gl_VertexID==1?position.x==1.0:gl_VertexID==2&&position.y==1.0)&&all(equal(value,%s))?vec4(0,1,0,1):vec4(1,0,0,1);}",sign?"i":"u",expected);
+  const char* fragment="#version 300 es\nprecision highp float;precision highp int;in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+  GLuint program=compile_program(out,vertex,fragment);CHECK(program);CHECK(glGetAttribLocation(program,"position")==0&&glGetAttribLocation(program,"value")==1);
   glUseProgram(program);glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);
   unsigned char source[64];std::memset(source,0xa5,sizeof(source));unsigned stride=widths[t]*3+1;
   for(unsigned v=0;v<3;++v)for(unsigned c=0;c<3;++c)std::memcpy(source+1+v*stride+c*widths[t],&values[t][c],widths[t]);
@@ -57,11 +68,9 @@ int main(){
   glDeleteProgram(program);
  }
  {
-  const char* vertex="#version 450\nlayout(location=6) in ivec4 value;layout(location=3) in vec2 position;layout(location=0) out vec4 color;void main(){gl_Position=vec4(position*vec2(0.20,1)+vec2(-0.75+float(gl_InstanceIndex)*0.5,0),0,1);color=all(equal(value,ivec4(42+gl_InstanceIndex/2,0,0,1)))?vec4(0,1,0,1):vec4(1,0,0,1);}";
-  const char* fragment="#version 450\nlayout(location=0) in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
-  uint32_t *vs=nullptr,*fs=nullptr;size_t vb=0,fb=0;char log[4096];
-  CHECK(ps4glCompileVulkanGLSL(0,vertex,&vs,&vb,log,sizeof(log)));CHECK(ps4glCompileVulkanGLSL(1,fragment,&fs,&fb,log,sizeof(log)));
-  GLuint program=ctx->import_program(ctx->program_device,ctx->program_pass,vs,vb,fs,fb);std::free(vs);std::free(fs);CHECK(program);glUseProgram(program);
+  const char* vertex="#version 300 es\nprecision highp float;precision highp int;layout(location=6) in ivec4 value;layout(location=3) in vec2 position;out vec4 color;void main(){gl_Position=vec4(position*vec2(0.20,1)+vec2(-0.75+float(gl_InstanceID)*0.5,0),0,1);color=(gl_VertexID==0?position.x==-1.0:gl_VertexID==1?position.x==1.0:gl_VertexID==2&&position.y==1.0)&&all(equal(value,ivec4(42+gl_InstanceID/2,0,0,1)))?vec4(0,1,0,1):vec4(1,0,0,1);}";
+  const char* fragment="#version 300 es\nprecision highp float;precision highp int;in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+  GLuint program=compile_program(out,vertex,fragment);CHECK(program);CHECK(glGetAttribLocation(program,"position")==3&&glGetAttribLocation(program,"value")==6);glUseProgram(program);
   glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(3);
   const int values[]={42,43,44,45};glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,sizeof(values),values,GL_STATIC_DRAW);
   pointer(6,1,GL_INT,0,nullptr);glEnableVertexAttribArray(6);
@@ -85,5 +94,6 @@ int main(){
  }
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
+ std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");
  std::fprintf(out,"PASS integer vertex and instancing formats/constants/ranges/GPU pixels\n");std::fclose(out);return 0;
 }

@@ -13,7 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Sonic vertex/instancing reuse integrated (latest increment)
+## Bounded ES300 shader translation (latest increment)
+
+GLSL ES 3.00 integer vertex inputs, explicit attribute locations, float varyings,
+one vec4 fragment output and vertex/instance IDs now pass through the ordinary
+GL shader-source compile/link path. Native integer/instancing GPU readbacks pass;
+this replaces the previous fixture's direct Vulkan-GLSL import. Explicit shader
+locations take precedence over API bindings. Unsupported interface forms fail
+with diagnostics. See `ports/orbis/graphics/ES300_TRANSLATION.md` and
+verification.json `es300_shader_translation` for evidence and limits.
+
+**Still no Roblox image or full GLES3 support.** Version strings remain honest
+and unchanged. VAOs, uniform blocks, textures and other GLES semantics remain.
+
+## Sonic vertex/instancing reuse integrated (previous increment)
 
 Eight additional GL entries now provide integer attributes/constants, attribute
 divisors and instanced array/indexed drawing. Sonic's shader-semantic/binding
@@ -29,11 +42,10 @@ GPU colors. A divisor-ignore mutation fails; restored production passes.
 Existing GL/EGL/renderbuffer GPU probes pass. Exact evidence is in
 verification.json `integer_vertex_instancing_reuse`.
 
-**Still no Roblox image.** GL version remains experimental. The GPU fixture
-uses explicit Vulkan GLSL through the existing compiler/import path; it does
-not prove GLSL ES 3.00 source translation or Roblox shaders. The next major
-connection is modern GLSL/interface support, plus VAOs, uniform blocks, texture
-storage/arrays and remaining GLES semantics. There are now 125 matching names
+**Still no Roblox image.** GL version remains experimental. The original GPU fixture
+used explicit Vulkan GLSL; the latest increment above connects a bounded ES300
+source path. Remaining work includes modern interfaces, VAOs, uniform blocks,
+texture storage/arrays and remaining GLES semantics. There are now 125 matching names
 and 121 missing names out of 246 GLES3 core entries; this is not conformance.
 Read `ports/orbis/graphics/INTEGER_INSTANCING.md` before extending the renderer.
 
