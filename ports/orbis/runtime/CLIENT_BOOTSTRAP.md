@@ -63,3 +63,11 @@ of Manager/Record/Track with PipeWire capture/playback and RegisterNatives
 callbacks. Port those as a coherent audio path; registering empty classes or
 reporting successful init without usable buffers/devices is not a solution.
 See the current verification ledger for exact failed/passing runs and limits.
+
+The Orbis output foundation is now `audio_output.h`: 48-kHz S16 mono/stereo,
+480-frame writes repacked to 256 frames, explicit zero-padded drain, synchronous
+native output wait, error propagation and close/reopen. It is not yet connected
+to JNI. `audio_output_probe` tests sample order/ownership/error paths through an
+injected sink, then native silence through sceAudioOut in shadPS4. It does not
+verify audible playback. Next adapt Track callback and thread/buffer ownership
+against this backend; capture remains unavailable and must not claim success.

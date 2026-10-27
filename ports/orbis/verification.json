@@ -1375,7 +1375,8 @@
     "epoll_probe": "build/orbis-loader/emulator-runs/run-q7q48xzy/results.json",
     "timer_native_probe": "build/orbis-loader/emulator-runs/run-hgoq97re/results.json",
     "timer_epoll_probe": "build/orbis-loader/emulator-runs/run-yh5dzx87/results.json",
-    "renderbuffer_probe": "build/orbis-loader/emulator-runs/run-p3pmpou4/results.json"
+    "renderbuffer_probe": "build/orbis-loader/emulator-runs/run-p3pmpou4/results.json",
+    "audio_output_probe": "build/orbis-loader/emulator-runs/run-36l5bec3/results.json"
   },
   "native_stdio": {
     "reports": [
@@ -11949,6 +11950,63 @@
       "No completed JNI_OnLoad, Activity, login, frame, audio or gameplay",
       "No physical PS4 execution",
       "MCP unavailable before native framework startup; bounded probes used"
+    ]
+  },
+  "orbis_audio_output": {
+    "report": "build/orbis-loader/emulator-runs/run-36l5bec3/results.json",
+    "host_tests": {
+      "passed": 70,
+      "failed": 0,
+      "log": "build/audio-output-final-host-test.log"
+    },
+    "artifact": {
+      "path": "build/orbis-loader/audio_output_probe/eboot.bin",
+      "sha256": "e2d8dd943d060d54ca3a81d4d4586dc379251f8e29c06b090ae0b45b0cf624b7",
+      "bytes": 517824
+    },
+    "format": {
+      "sample_rate": 48000,
+      "channels": [
+        1,
+        2
+      ],
+      "sample_type": "S16",
+      "native_block_frames": 256,
+      "fixture_write_frames": 480
+    },
+    "fixture_checks": [
+      "exact mono/stereo sample order across three writes",
+      "zero padding final tail only",
+      "invalid format/null/overflow",
+      "init/open/output/close errors preserved",
+      "output error prevents further writes until close/reopen",
+      "close failure retains handle",
+      "destructor closes and discards undrained tail"
+    ],
+    "native_checks": [
+      "mono/stereo open",
+      "three silence writes per channel format",
+      "drain",
+      "close and reopen",
+      "already initialized audio accepted"
+    ],
+    "negative_control": {
+      "mutation": "replace input PCM with zero",
+      "scope": "host",
+      "result": "FAIL PCM fixture=38",
+      "log": "build/audio-output-negative-test.log",
+      "restored_and_retested": true
+    },
+    "jni_connected": false,
+    "capture_implemented": false,
+    "audible_output_verified": false,
+    "physical_ps4_tested": false,
+    "limits": [
+      "Injected sink validates PCM bytes; native run validates status/lifecycle with silence",
+      "Synchronous single-owner API; caller must serialize access",
+      "No WebRTC callbacks or worker thread yet",
+      "Real-client JNI remains blocked at missing WebRtcAudioManager",
+      "No completed JNI_OnLoad or gameplay"
     ]
   }
 }

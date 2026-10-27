@@ -1,4 +1,4 @@
-# Cordial / RobduxPs4 — 2026-10-26
+# Cordial / RobduxPs4 — 2026-10-27
 
 ## Current state
 
@@ -13,7 +13,39 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Strict bootstrap class loader and device data (current increment)
+## Orbis PCM output foundation (current increment)
+
+`runtime/audio_output.*` now implements a synchronous, single-owner S16 PCM
+stream for 48 kHz mono/stereo. WebRTC-sized 480-frame writes are repacked into
+256-frame Orbis blocks without dropping/reordering samples. Explicit drain pads
+only the final tail; close discards an undrained tail. Output errors poison the
+stream until close/reopen, and close failure retains ownership for retry.
+`audio_output_orbis.cpp` uses real sceAudioOutInit/Open/Output/Close. Each block
+is followed by Output(handle, nullptr) to wait before buffer reuse or closure.
+Already-initialized audio is accepted; other native errors are propagated.
+No microphone is opened and no unavailable capture capability is advertised.
+
+70/70 host tests pass. `run-36l5bec3` passes the same deterministic PCM/error
+fixture in shadPS4 and real native mono/stereo open/write/drain/close/reopen with
+silence. A host negative control replacing input samples with zero fails at
+fixture line 38. The production implementation was restored and retested.
+This proves the API boundary and PCM reblocking, **not audible output, physical
+PS4 audio or a working WebRTC session**. The fixture's exact PCM checks use an
+injected sink; the native backend run uses silence and checks returned statuses.
+
+**The client JNI blocker is unchanged:** WebRtcAudioManager is not registered.
+Next connect this backend to the upstream WebRtcAudioTrack's engine-registered
+nativeCacheDirectBufferAddress/nativeGetPlayoutData callbacks, with owned buffers
+and stop/join ordering. Manager and Record must report unavailable capture
+honestly; do not report full audio initialization merely because output works.
+Test missing callbacks, backend failure, shutdown and buffer lifetime before
+rerunning the real JNI client. No real-client rerun was needed for this isolated,
+not-yet-linked backend; the prior failed JNI report remains current.
+
+Command:
+`python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe audio_output_probe`
+
+## Strict bootstrap class loader and device data (previous increment)
 
 The real client's JNI_OnLoad now passes the NativeGLJavaInterface/class-loader
 assertion. `runtime/framework.cpp` registers a per-VM ClassLoader with real
