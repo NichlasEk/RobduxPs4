@@ -6,6 +6,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 
 spec = importlib.util.spec_from_file_location('runner', Path(__file__).with_name('run-emulator.py'))
 runner = importlib.util.module_from_spec(spec)
@@ -28,3 +29,13 @@ process = subprocess.Popen([sys.executable, '-c', 'pass'], start_new_session=Tru
 process.wait(timeout=5)
 assert runner.stop_process_group(process, grace=0.2) == (False, False, True)
 print('PASS already-exited group needs no signal')
+
+with tempfile.TemporaryDirectory() as directory:
+    log = Path(directory) / 'guest.log'
+    assert runner.read_guest_log(log) == ("", True)
+    log.write_bytes(b"PASS fixture\n\xcd")
+    text, valid = runner.read_guest_log(log)
+    assert "PASS fixture" in text and not valid
+    log.write_text("PASS fixture åäö\n")
+    assert runner.read_guest_log(log) == ("PASS fixture åäö\n", True)
+print('PASS malformed guest log stays diagnostic and cannot validate success')

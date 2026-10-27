@@ -23,6 +23,7 @@ public:
     ActivityBoundary& operator=(const ActivityBoundary&)=delete;
     bool initialize(void* fn,const char* internal,const char* obb,const char* external);
     bool start();
+    bool stop(); // Explicit lifecycle teardown; never called implicitly by destructor.
     bool attach_input();
     bool initialize_assets(void* fn);
     bool configure_storage(const std::array<void*,5>& exports,const char* files,const char* cache,const char* external);
@@ -48,7 +49,7 @@ private:
     jobject activity_=nullptr,assets_=nullptr,config_=nullptr,surface_=nullptr,input_=nullptr;
     jlong handle_=0;
     int width_=0,height_=0;
-    enum class State {fresh,initialized,started,failed} state_=State::fresh;
+    enum class State {fresh,initialized,started,stopped,failed} state_=State::fresh;
     const char* error_="";
 };
 jobject make_text_state(jnivm::ENV*,const EditorSnapshot&);

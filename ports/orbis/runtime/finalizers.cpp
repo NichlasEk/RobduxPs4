@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "finalizer_trace.h"
 #include "abort_message.h"
 #include <atomic>
 #include <cstring>
@@ -15,6 +16,8 @@
 extern "C" int* cordial_guest_errno();
 namespace {
 std::atomic<char*> saved_abort_message{nullptr};
+std::atomic<FILE*> finalizer_trace{nullptr};
+std::atomic<unsigned long> finalizer_sequence{0};
 static_assert(std::atomic<char*>::is_always_lock_free,"Crash diagnostic publication must not require a lock");
 void set_abort_message(const char* message){
     const int saved=errno;
@@ -47,7 +50,12 @@ struct Registry {
 Registry& registry(){static Registry value;return value;}
 struct NativeError {int saved=errno;~NativeError(){errno=saved;}};
 void finalize(void* dso);
-void process_exit(){finalize(nullptr);}
+void process_exit(){
+    finalize(nullptr);
+    if(auto* out=finalizer_trace.load()){
+        std::fprintf(out,"END guest process finalizers\n");std::fflush(out);
+    }
+}
 int register_finalizer(void (*function)(void*),void* argument,void* dso) {
     NativeError error;
     // Bionic permits a null callback and skips it during finalisation.
@@ -77,7 +85,11 @@ void finalize(void* dso) {
         if(!next.function)break;
         // Consume before the call and release the lock: destructors can register
         // more work or re-enter finalize, including from another thread.
+        auto* out=finalizer_trace.load();
+        const auto sequence=out?++finalizer_sequence:0;
+        if(out){std::fprintf(out,"BEGIN guest finalizer id=%lu callback=%p dso=%p\n",sequence,reinterpret_cast<void*>(next.function),next.dso);std::fflush(out);}
         next.function(next.argument);
+        if(out){std::fprintf(out,"END guest finalizer id=%lu\n",sequence);std::fflush(out);}
     }
     // Bionic removes atfork registrations only for a non-null DSO. Global
     // finalization alone does not unload libraries or remove their handlers.
@@ -154,6 +166,7 @@ int unavailable_fork() {
 }
 }
 namespace cordial {
+void set_finalizer_trace(FILE* stream){finalizer_trace.store(stream);}
 const char* abort_message(){return saved_abort_message.load(std::memory_order_acquire);}
 void write_abort_message(FILE* output){
     const int saved=errno;

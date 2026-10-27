@@ -95,7 +95,16 @@ void start_app(JNIEnv* e,jclass cls,jobject p){
     auto peer=from(e,surface);valid=valid&&peer==window;if(peer)cordial_window_release(peer);e->DeleteLocalRef(surface);
     valid=valid&&e->CallLongMethod(p,e->GetMethodID(c,"appUserId","()J"))==0&&!e->ExceptionCheck();
 }
-void focus(JNIEnv* e,jobject s,jlong h,jboolean focused){step(e,s,h,5);valid=valid&&focused;}
+void focus(JNIEnv* e,jobject s,jlong h,jboolean focused){step(e,s,h,focused?5:6);}
+void pause(JNIEnv* e,jobject s,jlong h){step(e,s,h,7);}
+void destroy_surface(JNIEnv* e,jobject s,jlong h){step(e,s,h,8);}
+void stop(JNIEnv* e,jobject s,jlong h){step(e,s,h,9);}
+void terminate(JNIEnv* e,jobject s,jlong h){step(e,s,h,10);}
+JNINativeMethod teardown[]={
+ {const_cast<char*>("onPauseNative"),const_cast<char*>("(J)V"),reinterpret_cast<void*>(pause)},
+ {const_cast<char*>("onSurfaceDestroyedNative"),const_cast<char*>("(J)V"),reinterpret_cast<void*>(destroy_surface)},
+ {const_cast<char*>("onStopNative"),const_cast<char*>("(J)V"),reinterpret_cast<void*>(stop)},
+ {const_cast<char*>("terminateNativeCode"),const_cast<char*>("(J)V"),reinterpret_cast<void*>(terminate)}};
 jlong init(JNIEnv* e,jobject self,jstring a,jstring b,jstring c,jobject assets,jbyteArray saved,jobject cfg){
     activity=self;valid=valid&&assets&&cfg&&!saved;
     for(auto pair:{std::make_pair(a,"/internal"),std::make_pair(b,"/obb"),std::make_pair(c,"/external")}){
@@ -290,6 +299,36 @@ int test_activity_boundary(){
         CHECK(cordial_window_references(window)==1);cordial_window_release(window);
     }
     storage_fail=-1;
+    for(int failure=-1;failure<5;++failure){
+        jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;
+        window=cordial_window_create(640,360,&owner);stage=0;fail_stage=-1;valid=true;
+        {
+            ActivityBoundary context(vm.GetEnv().get(),window,[]{return true;},"sv","SE");
+            CHECK(!context.stop());
+            CHECK(context.initialize(reinterpret_cast<void*>(init),"/internal","/obb","/external"));
+            CHECK(!context.stop());
+            auto cls=e->GetObjectClass(activity);
+            CHECK(e->RegisterNatives(cls,methods,6)==0&&context.start()&&stage==6);
+            CHECK(!context.stop()&&stage==6); // No callbacks before complete preflight.
+            CHECK(e->RegisterNatives(cls,teardown,3)==0&&!context.stop()&&stage==6);
+            auto wrong=teardown[3];wrong.signature=const_cast<char*>("(JZ)V");
+            CHECK(e->RegisterNatives(cls,&wrong,1)==0&&!context.stop()&&stage==6);
+            CHECK(e->RegisterNatives(cls,teardown+3,1)==0);
+            e->ThrowNew(e->FindClass("java/lang/Throwable"),"pending teardown error");
+            CHECK(!context.stop()&&stage==6);e->ExceptionClear();
+            // A requested finish must allow teardown, unlike startup.
+            e->CallVoidMethod(activity,e->GetMethodID(cls,"finish","()V"));
+            CHECK(context.finish_requested());
+            int begins=0,ends=0;context.set_trace([&](const char*,bool begin){if(begin)++begins;else ++ends;});
+            fail_stage=failure<0?-1:6+failure;
+            bool stopped=context.stop();CHECK(valid&&stopped==(failure<0));
+            if(failure<0){CHECK(stage==11&&context.handle()==0&&begins==5&&ends==5);}
+            else {CHECK(stage==7+failure&&e->ExceptionCheck()&&begins==failure+1&&ends==failure);e->ExceptionClear();}
+            int consumed=stage;CHECK(!context.stop()&&!context.start()&&stage==consumed);
+        }
+        CHECK(cordial_window_references(window)==1);cordial_window_release(window);
+    }
+    fail_stage=-1;
     return 0;
 }
 }

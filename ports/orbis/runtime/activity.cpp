@@ -385,4 +385,30 @@ bool ActivityBoundary::start(){
     }catch(...){error_="lifecycle callback threw";return false;}
     state_=State::started;return true;
 }
+bool ActivityBoundary::stop(){
+    if(state_!=State::started){error_="Activity not started or teardown already attempted";return false;}
+    auto* e=env_->GetJNIEnv();
+    if(e->ExceptionCheck()){error_="pending exception before teardown";return false;}
+    // Same explicit order as the Linux runtime's looper::teardown. Resolve all
+    // registered natives before side effects; missing callbacks are not success.
+    const char* methods[]={"onWindowFocusChangedNative","onPauseNative",
+        "onSurfaceDestroyedNative","onStopNative","terminateNativeCode"};
+    void* callbacks[5];
+    for(int i=0;i<5;++i){
+        callbacks[i]=native(env_,methods[i],i==0?"(JZ)V":"(J)V");
+        if(!callbacks[i]){error_=methods[i];return false;}
+    }
+    state_=State::failed; // Do not replay a partially completed teardown.
+    try{
+        for(int i=0;i<5;++i){
+            if(trace_)trace_(methods[i],true);
+            if(i==0)reinterpret_cast<void(*)(JNIEnv*,jobject,jlong,jboolean)>(callbacks[i])(e,activity_,handle_,JNI_FALSE);
+            else reinterpret_cast<void(*)(JNIEnv*,jobject,jlong)>(callbacks[i])(e,activity_,handle_);
+            if(e->ExceptionCheck()){error_=methods[i];return false;}
+            if(trace_)trace_(methods[i],false);
+        }
+    }catch(...){error_="teardown callback threw";return false;}
+    handle_=0;state_=State::stopped;return true;
+}
+
 }

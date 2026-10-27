@@ -20,6 +20,16 @@ import time
 from stage_assets import stage_assets
 
 
+def read_guest_log(path):
+    raw = path.read_bytes() if path.exists() else b""
+    try:
+        return raw.decode("utf-8"), True
+    except UnicodeDecodeError:
+        # Preserve diagnostics and cleanup/report generation, but never accept
+        # PASS markers from a malformed guest log as a successful run.
+        return raw.decode("utf-8", errors="replace"), False
+
+
 def group_running(group):
     # The wrapper may exit before shadPS4. Only inspect its isolated session,
     # and exclude zombies which can no longer consume memory or execute code.
@@ -589,7 +599,9 @@ def main():
                 stats.f_fsid, flags, stats.f_namemax))) + "\n")
         guest_log = profile / "shadPS4/data" / log_name
         def observe():
-            guest = guest_log.read_text() if guest_log.exists() else ""
+            guest, valid = read_guest_log(guest_log)
+            if not valid:
+                return False
             host = (stage / "emulator.log").read_text(errors="replace")
             for path in (profile / "shadPS4/log").glob("*.txt"):
                 host += path.read_text(errors="replace")
@@ -599,6 +611,8 @@ def main():
                 complete = complete and buffered.exists() and buffered.read_bytes() == b""
             else:
                 complete = marker in guest and "Exiting with status code 0" in host
+                if name == "client_probe" and args.client_activity:
+                    complete = complete and "END client Activity teardown" in guest and "END guest process finalizers" in guest
             return complete and "FAIL" not in guest
 
         observed = False
@@ -615,7 +629,7 @@ def main():
                     if name=="descriptors_probe" and host_identity is None:
                         host_identity=emulator_identity(process.pid,emulator)
                     if name=="descriptors_probe" and host_identity and guest_log.exists():
-                        requests=re.findall(r'^LOCK_CHECK seq=(\d+) delta_kib=(\d+)$',guest_log.read_text(),re.MULTILINE)
+                        requests=re.findall(r'^LOCK_CHECK seq=(\d+) delta_kib=(\d+)$',guest_log.read_text(errors="replace"),re.MULTILINE)
                         for seq_text,delta_text in requests[len(lock_readbacks):]:
                             seq,delta=int(seq_text),int(delta_text)
                             status=Path('/proc')/str(host_identity['pid'])/'status'
@@ -628,7 +642,7 @@ def main():
                     observed = observe()
                     if observed or process.poll() is not None:
                         break
-                    if guest_log.exists() and "FAIL" in guest_log.read_text():
+                    if guest_log.exists() and "FAIL" in guest_log.read_text(errors="replace"):
                         break
                     time.sleep(0.1)
             finally:
@@ -639,16 +653,17 @@ def main():
         passed = (observed or (not cleanup_requested and observe())) and cleanup_complete
         identity_verified = None
         if name=="descriptors_probe":
-            identity_verified=identity_matches(guest_log.read_text() if guest_log.exists() else "",host_identity)
+            identity_verified=identity_matches(guest_log.read_text(errors="replace") if guest_log.exists() else "",host_identity)
             passed=passed and identity_verified
-            if guest_log.exists() and 'LOCK_CHECK' in guest_log.read_text():
+            if guest_log.exists() and 'LOCK_CHECK' in guest_log.read_text(errors="replace"):
                 passed=passed and len(lock_readbacks)==20 and all(x['verified'] for x in lock_readbacks)
-        guest_text=guest_log.read_text() if guest_log.exists() else ""
+        guest_text, guest_log_utf8_valid = read_guest_log(guest_log)
+        passed = passed and guest_log_utf8_valid
         engine_logs=""
         if name=="client_probe" and args.client_activity:
             for engine_log in (profile/"shadPS4/data/cordial-activity/appData/logs").glob("*last.log"):
                 engine_logs+=engine_log.read_text(errors="replace")
-        results.append(dict(probe=name, guest_pass=passed,
+        results.append(dict(probe=name, guest_pass=passed, guest_log_utf8_valid=guest_log_utf8_valid,
                             engine_graphics_context_created=("Initialized EGL context" in engine_logs) if name=="client_probe" else None,
                             engine_gles3_required=("OpenGL ES 3.0 support or higher required" in engine_logs) if name=="client_probe" else None,
                             rendered_frame_verified=False if name=="client_probe" else None,
@@ -674,6 +689,9 @@ def main():
                             engine_appbridge_entered=("BEGIN client engine AppBridge start" in guest_text) if name=="client_probe" else None,
                             engine_appbridge_returned=("END client engine AppBridge start" in guest_text) if name=="client_probe" else None,
                             engine_asset_manager_initialized=("END client engine asset-manager initialization" in guest_text) if name=="client_probe" else None,
+                            guest_finalizers_completed=("END guest process finalizers" in guest_text) if name=="client_probe" else None,
+                            activity_teardown_entered=("BEGIN client Activity teardown" in guest_text) if name=="client_probe" else None,
+                            activity_teardown_completed=("END client Activity teardown" in guest_text) if name=="client_probe" else None,
                             activity_observation_completed=("END client main looper observation" in guest_text) if name=="client_probe" else None,
                             egl_presentations_advanced=("OBSERVED client EGL presentations;" in guest_text) if name=="client_probe" else None,
                             client_jni_requested=args.client_jni_onload if name=="client_probe" else None,

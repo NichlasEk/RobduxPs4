@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "finalizer_trace.h"
 #include "abort_message.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
@@ -53,7 +54,8 @@ int main(int argc,char** argv) {
 #else
     output=stdout;
 #endif
-    if(!output)return 1;std::setvbuf(output,nullptr,_IONBF,0);
+    if(!output)return 1;
+    cordial::set_finalizer_trace(output);std::setvbuf(output,nullptr,_IONBF,0);
     const char* a=argc>1?argv[1]:"/app0/libcordial_finalizers_a.so";
     const char* b=argc>2?argv[2]:"/app0/libcordial_finalizers_b.so";
     bool immediate=argc>3&&!std::strcmp(argv[3],"--immediate-exit");

@@ -13,7 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Real-client SQLite startup (latest increment)
+## Real-client teardown and clock correction (latest increment)
+
+The actual Android client now completes Activity teardown, all seven registered
+finalizers, and guest exit(0) in shadPS4. The missing lifecycle chain is connected;
+a separate futex bug compared Android monotonic deadlines with SDK CPU time.
+The probe's observation/grace windows now also use actual monotonic time.
+See `ports/orbis/runtime/ACTIVITY_TEARDOWN.md` and verification.json
+`activity_teardown_and_clock` for negative controls and final runs.
+The runner requires teardown/finalizer completion, then cleans up shadPS4's exit
+dialog after observing the guest's exit. This is not a physical-console result.
+**Still zero Roblox frames:** EGL starts and GLES3 capability rejection remains.
+The shutdown limitation described in earlier historical sections is superseded.
+One repeat produced malformed log bytes before teardown; its cause is unproven.
+The runner now retains diagnostics and rejects malformed logs as success evidence.
+
+## Real-client SQLite startup
 
 Fresh real-client runs exposed two earlier storage defects: missing st_nlink in
 the verifier and unsupported POSIX record locks in the Android/native bridge.

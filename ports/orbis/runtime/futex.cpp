@@ -1,4 +1,5 @@
 #include "futex.h"
+#include "monotonic_clock.h"
 #include <mutex>
 #include <condition_variable>
 #include <list>
@@ -66,13 +67,13 @@ long futex(uint32_t* word,int operation,int value,const FutexTime* timeout,uint3
         using Nanoseconds=std::chrono::nanoseconds;
         int64_t ns=timeout->seconds*1000000000+timeout->nanoseconds;
         if(command==0){
-            auto now=std::chrono::steady_clock::now();auto available=std::chrono::duration_cast<Nanoseconds>(std::chrono::steady_clock::time_point::max()-now).count();
+            auto now=MonotonicClock::now();auto available=std::chrono::duration_cast<Nanoseconds>(MonotonicClock::time_point::max()-now).count();
             auto end=now+Nanoseconds(ns>available?available:ns);
             return wait_until(waiter,lock,end);
         }
         // WAIT_BITSET uses an absolute deadline, monotonic unless REALTIME.
         if(realtime){auto end=std::chrono::system_clock::time_point(std::chrono::duration_cast<std::chrono::system_clock::duration>(Nanoseconds(ns)));return wait_until(waiter,lock,end);}
-        auto end=std::chrono::steady_clock::time_point(std::chrono::duration_cast<std::chrono::steady_clock::duration>(Nanoseconds(ns)));return wait_until(waiter,lock,end);
+        auto end=MonotonicClock::time_point(std::chrono::duration_cast<MonotonicClock::duration>(Nanoseconds(ns)));return wait_until(waiter,lock,end);
     }catch(const std::bad_alloc&){return fail(12);}
     catch(const std::system_error&){return fail(5);}
 }

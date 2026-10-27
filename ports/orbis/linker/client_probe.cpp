@@ -1,3 +1,5 @@
+#include "../runtime/finalizer_trace.h"
+#include "../runtime/monotonic_clock.h"
 #include <mcpelauncher/linker.h>
 #include "../runtime/providers.h"
 #include "../runtime/paths.h"
@@ -75,6 +77,7 @@ int main(int argc, char** argv) {
 #ifdef CORDIAL_ORBIS
     out = std::fopen("/data/cordial-client-probe.log", "w");
     if (!out) return 1;
+    cordial::set_finalizer_trace(out);
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     cordial::trace_large_mappings(stderr);
@@ -257,10 +260,10 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"END client engine AppBridge start; rendering unverified\n");
                     auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));
                     const unsigned before=cordial_egl_presentations();
-                    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+                    const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(5);
                     unsigned polls=0;
                     std::fprintf(out,"BEGIN client main looper observation presentations=%u duration_ms=5000\n",before);
-                    while(std::chrono::steady_clock::now()<deadline){
+                    while(cordial::MonotonicClock::now()<deadline){
                         if(poll(50,nullptr,nullptr,nullptr)==-4){std::fprintf(out,"FAIL client main looper poll\n");return 1;}
                         ++polls;
                     }
@@ -271,6 +274,12 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"PASS client Activity and bounded main looper observation; rendering unverified\n");
                     std::fprintf(out,after>before?"OBSERVED client EGL presentations; frame content unverified\n":"BLOCKED client EGL presentations remain unchanged; rendering unavailable\n");
 
+                    std::fprintf(out,"BEGIN client Activity teardown\n");
+                    if(!activity->stop()){std::fprintf(out,"FAIL client Activity teardown: %s\n",activity->error());return 1;}
+                    std::fprintf(out,"END client Activity teardown; process finalization unverified\n");
+                    const auto grace=cordial::MonotonicClock::now()+std::chrono::milliseconds(500);
+                    while(cordial::MonotonicClock::now()<grace)poll(50,nullptr,nullptr,nullptr);
+                    std::fprintf(out,"END client teardown looper grace\n");
 #endif
                 }
             } catch(const std::exception& error){std::fprintf(out,"FAIL client JNI_OnLoad exception: %s\n",error.what());return 1;}
@@ -279,7 +288,7 @@ int main(int argc, char** argv) {
 #endif
         // Native workers retain this diagnostic stream through finalization.
         // Closing it here would leave their JNI/Activity traces dangling.
-        std::fflush(out);return 0;
+        std::fprintf(out,"BEGIN client process finalization\n");std::fflush(out);return 0;
     }
     const char* error = linker::dlerror();
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");

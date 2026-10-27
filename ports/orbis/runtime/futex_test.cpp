@@ -1,4 +1,5 @@
 #include "futex.h"
+#include "monotonic_clock.h"
 #include "providers.h"
 #include <atomic>
 #include <thread>
@@ -27,25 +28,40 @@ int test_futex(){
     std::atomic<int> done{0},bad{0};FutexTime limit{3,0};
     std::thread a([&]{if(futex(&word,128,7,&limit,0)!=0)++bad;++done;});
     std::thread b([&]{if(futex(&word,128,7,&limit,0)!=0)++bad;++done;});
-    auto until=std::chrono::steady_clock::now()+std::chrono::seconds(2);
-    while(futex_waiters()!=2&&std::chrono::steady_clock::now()<until)std::this_thread::yield();
+    auto until=MonotonicClock::now()+std::chrono::seconds(2);
+    while(futex_waiters()!=2&&MonotonicClock::now()<until)std::this_thread::yield();
     bool queued=futex_waiters()==2;long first=futex(&word,129,1,nullptr,0);long second=futex(&word,129,100,nullptr,0);
     a.join();b.join();CHECK(queued&&first==1&&second==1&&done==2&&!bad&&futex_waiters()==0);
     // Different masks and addresses must not steal each other's wakeups.
     uint32_t other=7;done=0;bad=0;
-    auto now=std::chrono::steady_clock::now().time_since_epoch()+std::chrono::seconds(3);
+    auto now=MonotonicClock::now().time_since_epoch()+std::chrono::seconds(3);
     auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(now).count();FutexTime deadline{ns/1000000000,ns%1000000000};
     std::thread c([&]{if(syscall(202L,&word,137,7,&deadline,static_cast<void*>(nullptr),1u)!=0)++bad;++done;});
     std::thread d([&]{if(futex(&word,137,7,&deadline,2)!=0)++bad;++done;});
-    until=std::chrono::steady_clock::now()+std::chrono::seconds(2);
-    while(futex_waiters()!=2&&std::chrono::steady_clock::now()<until)std::this_thread::yield();
+    until=MonotonicClock::now()+std::chrono::seconds(2);
+    while(futex_waiters()!=2&&MonotonicClock::now()<until)std::this_thread::yield();
     queued=futex_waiters()==2;long unrelated=futex(&other,129,3,nullptr,0);
     first=syscall(202L,&word,138,10,static_cast<void*>(nullptr),static_cast<void*>(nullptr),1u);second=futex(&word,138,10,nullptr,2);
     c.join();d.join();CHECK(queued&&unrelated==0&&first==1&&second==1&&!bad&&done==2&&futex_waiters()==0);
-    FutexTime short_wait{0,20000000};auto began=std::chrono::steady_clock::now();
+    FutexTime short_wait{0,20000000};auto began=MonotonicClock::now();
     CHECK(futex(&word,128,7,&short_wait,0)==-1&&*cordial_guest_errno()==110);
-    auto elapsed=std::chrono::steady_clock::now()-began;CHECK(elapsed>=std::chrono::milliseconds(10)&&elapsed<std::chrono::seconds(2));
+    auto elapsed=MonotonicClock::now()-began;CHECK(elapsed>=std::chrono::milliseconds(10)&&elapsed<std::chrono::seconds(2));
     CHECK(word==7&&futex(&word,129,1,nullptr,0)==0);
+    // Absolute deadlines must use the guest clock's epoch, not SDK chrono's.
+    auto guest_clock=reinterpret_cast<int(*)(int,timespec*)>(clock_symbols().at("clock_gettime"));
+    for(int clock:{0,1}){
+        timespec now{};CHECK(guest_clock(clock,&now)==0);
+        FutexTime end{now.tv_sec,now.tv_nsec+20000000};
+        if(end.nanoseconds>=1000000000){++end.seconds;end.nanoseconds-=1000000000;}
+        // Rescue a wrong-clock implementation so the negative control is bounded.
+        std::thread rescue([&]{std::this_thread::sleep_for(std::chrono::milliseconds(200));futex(&word,129,1,nullptr,0);});
+        const long result=futex(&word,137|(clock==0?256:0),7,&end,UINT32_MAX);
+        const int error=*cordial_guest_errno();timespec after{};
+        const int sampled=guest_clock(clock,&after);rescue.join();
+        const int64_t elapsed=(after.tv_sec-now.tv_sec)*1000000000LL+after.tv_nsec-now.tv_nsec;
+        CHECK(sampled==0&&result==-1&&error==110&&futex_waiters()==0);
+        CHECK(elapsed>=10000000&&elapsed<150000000);
+    }
     return 0;
 }
 }

@@ -14389,5 +14389,212 @@
       "Cross-process lock contention verified on host backend only",
       "Native posix_fallocate remains unavailable"
     ]
+  },
+  "activity_teardown_and_clock": {
+    "runs": {
+      "lifecycle_only_client": {
+        "run": "run-t8oz8pd1",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "a9b931267c3621fd4d0afb33e885fbe08ff37b5cffb70172691d5d0d621c6488",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "6c4f124b1734d86865950bd57d3e5ce129ea3551afa209714e4d35d2fe0417f3",
+        "activity_teardown_entered": true,
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": null,
+        "guest_log_utf8_valid": null,
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "finalizer_entries": 0,
+        "finalizer_returns": 0
+      },
+      "traced_old_clock_client": {
+        "run": "run-eu_80h1d",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "b72018d6de85d912fe7d4eb5f8cbfe4701eaad75efe74d1a75296e326efc8719",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "1bcad23d49598a58820a6ff89e451759e7238e94bfa1a63e6d511ae6bb0cc6cc",
+        "activity_teardown_entered": true,
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": null,
+        "guest_log_utf8_valid": null,
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "finalizer_entries": 1,
+        "finalizer_returns": 0
+      },
+      "old_clock_deadline_control": {
+        "run": "run-b1cuj2bt",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "6468a9d5af46b271f559690b09a9382b2945d72266c09dec2c965018481db856",
+        "guest_libraries": {},
+        "log_sha256": "8ab4273cc83825c0259c26cf64d4adfab1f627b06d04585beb44c2d449029795"
+      },
+      "activity": {
+        "run": "run-b02djngg",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "6320949c952947dadf870545aa4efca3c4a6248ffc5a969c072e85be6798b8e8",
+        "guest_libraries": {},
+        "log_sha256": "d9c18dddb3f96bf1956731b81bb95240a1b666cbcedc12939dd14c429d698985"
+      },
+      "futex": {
+        "run": "run-1hkg8vy1",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "a04a6ff38b77d104d71e719428cb1655d54889586ce19c33a3e9f666e4d92d33",
+        "guest_libraries": {},
+        "log_sha256": "c18757ebddffee1772e633243613247e3d7ef9f103f2fa84359c1303dd85a54c"
+      },
+      "finalizers": {
+        "run": "run-9y5h1l93",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ad8b02ecde1b33042a669eaf1f2d6e5a26d3009a4fe089c2cc1ed10a3310dbdb",
+        "guest_libraries": {
+          "libcordial_finalizers_a.so": "911b04b60131f7374d5c2737945b8ce45b09e4659f734c6cec59d201e227c954",
+          "libcordial_finalizers_b.so": "4aa1a27418d1cb5d49a0fa96956959b363d40c2eb58e94de4e46c9f5654643ec"
+        },
+        "log_sha256": "f24ec0bb0bf85233a7d095b37d7f66694aa6c2f4937e0e1c50a6c2a12d84cb32"
+      },
+      "integer_vertex": {
+        "run": "run-h8i4aad_",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ad66f372a7d8c9eeb8addcdcd66700bdc9c32e617428f4875c9e069470d7a859",
+        "guest_libraries": {},
+        "log_sha256": "6e7a4f61ef0b7515a8c89880d6cea5af0199359fd2106b001c62af9c5ced82d6"
+      },
+      "client_corrected": {
+        "run": "run-qo4slt7m",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "45a4585834fb68470d018e861cafab822842670fe84639619454a096f4ea8069",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "f0df323cd8fb38da7d25565f1ab9cde872e81933fcae073887d827f25082d89c",
+        "activity_teardown_entered": true,
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": null,
+        "guest_log_utf8_valid": null,
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "finalizer_entries": 7,
+        "finalizer_returns": 7
+      },
+      "client_repeat": {
+        "run": "run-yjateyrt",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "45a4585834fb68470d018e861cafab822842670fe84639619454a096f4ea8069",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "e07572bc51cd1026a8630ca37c50644eccd8b6179e9aeda201f62777e861d1c2",
+        "activity_teardown_entered": true,
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": true,
+        "guest_log_utf8_valid": null,
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "finalizer_entries": 7,
+        "finalizer_returns": 7
+      },
+      "client_final": {
+        "run": "run-d61ylv0l",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "45a4585834fb68470d018e861cafab822842670fe84639619454a096f4ea8069",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "e07572bc51cd1026a8630ca37c50644eccd8b6179e9aeda201f62777e861d1c2",
+        "activity_teardown_entered": true,
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": true,
+        "guest_log_utf8_valid": true,
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "finalizer_entries": 7,
+        "finalizer_returns": 7
+      }
+    },
+    "source_sha256": {
+      "ports/orbis/runtime/activity.cpp": "74979c442bba2cc6823e262e7144e05cfc7ba8edd11f7946e10adb875399a42d",
+      "ports/orbis/runtime/activity.h": "a49eeb27b662f9fd8e7d34444912623bef2c6e8ca2821aebcb2956d06b1ec9a0",
+      "ports/orbis/runtime/activity_test.cpp": "9b0c7d1db22d20e3d4dbe879243e395c3818c2d6ba2dc6f5f8cb935d0a43c7b5",
+      "ports/orbis/runtime/futex.cpp": "ef658769923dbe6a0835fb275e425f6ee41d11a56f41f22e651c73c63626da54",
+      "ports/orbis/runtime/futex_test.cpp": "b41c646f0c634289b1bb7d208dc9a0d09c58302e630fa070d359266c6b5a23f6",
+      "ports/orbis/runtime/monotonic_clock.h": "86f9b9ae45917caedcf3f946abc11d74f23e8559f3177096df2840a56e9ac95b",
+      "ports/orbis/runtime/finalizers.cpp": "7a9bacda906e09f886e13929f2178820963c31066eadf2d334015e71e4ba7823",
+      "ports/orbis/runtime/finalizer_trace.h": "399311e5d494d196e1779f4981da92847255677cf9c13ced02f3e0e43ddd4f8f",
+      "ports/orbis/runtime/finalizers_probe.cpp": "dad059ac8ae44f2aaf464864171d10b5509222778c47f9363a1006006adee318",
+      "ports/orbis/linker/client_probe.cpp": "0913e20f8034542f83fef6f20e08c30b06926df118af7cf38e9f1baa30c6a534",
+      "ports/orbis/run-emulator.py": "dde62a52d1f37ce02e5d9653eeddd62e0fdafb528f7eb8acfbdddcf29de30957",
+      "ports/orbis/test-emulator-cleanup.py": "d2b9250acb8db9ab0fae78d87ed0d9433c47f1ea08e9e8102123578fddcf9f28"
+    },
+    "release_build_passed": true,
+    "cargo_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "host_tests": {
+      "passed": 76,
+      "failed": 0
+    },
+    "focused_final_host_tests": {
+      "passed": 3,
+      "failed": 0
+    },
+    "cleanup_and_malformed_log_tests_passed": true,
+    "interrupted_run": {
+      "run": "run-rltb92d2",
+      "reason": "Malformed guest log during AppBridge startup; old reader raised UnicodeDecodeError. Not a valid completed run. Cause unestablished."
+    },
+    "physical_ps4_tested": false,
+    "rendered_frame_verified": false,
+    "remaining": [
+      "GLES3 capability gate; zero presentations",
+      "Transient malformed log requires separate diagnosis",
+      "Other SDK chrono callers not globally audited"
+    ]
   }
 }

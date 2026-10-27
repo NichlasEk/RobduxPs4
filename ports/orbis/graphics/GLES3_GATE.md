@@ -88,3 +88,10 @@ lowering patch; see `../emulator/INTEGER_ABS.md`. This does not resolve the GLES
 
 Bounded buffer copies and 64-bit size/usage queries now operate on the supported
 CPU-backed stores; see `BUFFER_COPIES.md`. Mapping is now described in `BUFFER_MAPPING.md`; additional targets remain.
+
+## Startup/teardown separation
+
+The real-client startup probe now completes Activity teardown and guest exit(0)
+after the clock-epoch correction in ../runtime/ACTIVITY_TEARDOWN.md. Its PASS
+means the diagnostic lifecycle completed; graphics still rejects the subset
+and presents zero frames. Version strings and the graphics inventory are unchanged.
