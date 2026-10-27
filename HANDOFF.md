@@ -13,7 +13,54 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## WebRTC JNI output and completed JNI_OnLoad (current increment)
+## Activity lifecycle boundary and real initialization diagnostic (current increment)
+
+The optional `--client-activity` mode now installs the explicit private APK,
+creates private startup directories and a live native window/Java Surface, then
+calls the client's exported GameActivity.initializeNativeCode with one owned
+Activity object, asset-manager peer, populated Configuration and null cold-start
+saved state. JNI_OnLoad still returns JNI 1.6 with no pending exception first.
+The runner requires --client-jni-onload and --client-apk; the Activity verdict
+uses its own marker and cannot pass on the earlier JNI marker.
+
+**Actual Activity initialization is NOT complete.** Final run `run-g4fgnyu7`
+reaches AGDK registration, then aborts because
+`setImeEditorInfoFields (III)V` is absent. initializeNativeCode has not returned
+a handle; no real-client lifecycle or Surface callback has been delivered and
+there is no client frame. The native Vulkan display at 1280x720 is the adapter's
+window, not evidence of Roblox rendering. The process is cleaned up by the runner.
+
+Earlier real runs identified missing finish(), then setWindowFlags(), then a
+wrong getWindowInsets return descriptor. The client's lookup trace in
+`run-kb2ogon2` explicitly requests `(I)Landroidx/core/graphics/Insets;`, contrary
+to the older upstream Object-return binding. The port now returns the actual
+Insets type with zero edges (no Android bars/cutouts), implements finish as an
+observable cancellation request, and accepts only the existing undecorated
+fullscreen policy. Unsupported window flags throw instead of silently succeeding.
+
+The reusable ActivityBoundary preflights all six lifecycle callbacks and their
+JNI descriptors before emitting start/resume/surface-created/surface-changed/
+content-rect/focus. Exceptions stop the sequence and prohibit replay of a partial
+transition. One Activity identity and Surface ownership survive the whole path.
+The fixture validates arguments, order, missing/wrong descriptors, bootstrap
+failure, finish cancellation, insets, flags and reference cleanup. 72/72 host
+tests pass; `run-e1mb835u` passes the native fixture. Skipping resume fails the
+host negative control (fixture line 61 in that control's source revision).
+
+Next implement the IME/editor-state boundary from native/game_activity.cpp,
+including observable state and an explicit unavailable input/UI response where
+needed; do not copy its empty setter merely to satisfy GetMethodID. More AGDK
+methods may follow. Launch flags/InitParams are still unported: bootstrapTheApp
+currently calls a diagnostic handler that logs failure and raises a Java
+exception if reached. Configuration locales and full input are also absent.
+The boundary destructor releases JNI refs only; it does not claim native AGDK
+shutdown. The real-client diagnostic therefore retains it for process lifetime.
+MCP cannot attach before native Activity/control startup; bounded probes are used.
+
+Command (all private inputs remain ignored):
+`python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe client_probe --client-library build/roblox-input/libroblox.so --client-jni-onload --client-activity --client-apk build/roblox-input/candidate-0.apk`
+
+## WebRTC JNI output and completed JNI_OnLoad (previous increment)
 
 **The real client now returns from JNI_OnLoad with JNI 1.6 and no pending Java
 exception in shadPS4.** Final run `run-2b879cmo` repeats the result first seen in

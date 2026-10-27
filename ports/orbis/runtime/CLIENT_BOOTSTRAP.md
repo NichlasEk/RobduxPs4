@@ -88,3 +88,29 @@ passes the previous missing-manager assertion, not a voice session. The native
 fixture separately proves callback-to-Orbis output with silence, alongside
 injected-sink exact PCM and error tests. Full client startup still requires
 GameActivity/InitParams, surface delivery and remaining framework support.
+
+## Activity diagnostic gate
+
+`--client-activity` explicitly advances past JNI_OnLoad, requires the private
+APK, and uses a separate success marker. The installed asset manager, directory
+paths, Configuration, Activity and Java Surface are owned by a process-lifetime
+ActivityBoundary. It calls initializeNativeCode and only dispatches lifecycle
+callbacks after a valid handle with no pending exception or finish request.
+All six callbacks are preflighted for exact descriptors; partial transitions
+cannot be replayed. The standalone fixture exercises the full sequence against
+controlled native callbacks and the real Surface/native-window ownership layer.
+
+The real client now reaches AGDK method registration but stops at missing
+`setImeEditorInfoFields(III)V`. No Activity handle or real Surface delivery has
+been verified. Earlier misses for finish and setWindowFlags were addressed with
+observable cancellation and a bounded window policy. A real GetMethodID trace
+establishes getWindowInsets returns androidx.core.graphics.Insets, not Object;
+the exact descriptor and object identity are tested. Insets are zero because
+this window has no Android chrome. Unsupported window policies throw.
+
+Next port editor/input state, followed by the remaining AGDK lookup requirements
+and launch flags/InitParams. The bootstrap callback currently explicitly fails;
+it must not be replaced with an empty success handler. Configuration locales
+are not implemented. The wrapper releases JNI refs, not a running native AGDK
+instance; a production teardown protocol remains separate work. A Vulkan adapter
+window or a successful lifecycle fixture is not a rendered Roblox frame.

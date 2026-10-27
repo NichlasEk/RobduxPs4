@@ -5,6 +5,8 @@
 #include "../runtime/signals.h"
 #include "../runtime/android.h"
 #include "../runtime/framework.h"
+#include "../runtime/activity.h"
+#include <sys/stat.h>
 #include "../runtime/webrtc_audio.h"
 #include "../runtime/log.h"
 #include "../runtime/media.h"
@@ -43,6 +45,12 @@ JavaVM* invocation_vm(jnivm::VM* vm){
     public_invocation.AttachCurrentThread=invoke_attach;public_invocation.AttachCurrentThreadAsDaemon=invoke_daemon;
     public_invocation.DetachCurrentThread=invoke_detach;public_invocation.GetEnv=invoke_getenv;
     public_vm.functions=&public_invocation;return &public_vm;
+}
+auto real_get_method=jnivm::VM::GetNativeInterfaceTemplate<true>().GetMethodID;
+jmethodID traced_get_method(JNIEnv* env,jclass type,const char* name,const char* signature){
+    auto value=real_get_method(env,type,name,signature);
+    if(!value)std::fprintf(jni_report,"JNI missing instance method %s %s\n",name?name:"<null>",signature?signature:"<null>");
+    return value;
 }
 auto real_find_class=jnivm::VM::GetNativeInterfaceTemplate<true>().FindClass;
 jclass traced_find_class(JNIEnv* env,const char* name){
@@ -140,7 +148,7 @@ int main(int argc, char** argv) {
                 // Process lifetime: client worker threads may retain the VM.
                 // ReturnNull=true prevents fabricated missing class objects.
                 auto* vm=new jnivm::VM(true,true);
-                vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;});
+                vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;table.GetMethodID=traced_get_method;});
                 vm->initialize();
                 auto properties=cordial::property_symbols();auto property=reinterpret_cast<int(*)(const char*,char*)>(properties.at("__system_property_get"));
                 char model[92]={},manufacturer[92]={},device[92]={};
@@ -158,6 +166,30 @@ int main(int argc, char** argv) {
                 std::fprintf(out,"END client JNI_OnLoad version=0x%x pending_exception=%d\n",version,vm->GetJNIEnv()->ExceptionCheck());
                 if((version!=JNI_VERSION_1_6&&version!=JNI_VERSION_1_4&&version!=JNI_VERSION_1_2)||vm->GetJNIEnv()->ExceptionCheck())return 1;
                 std::fprintf(out,"PASS client JNI_OnLoad returned; framework/gameplay unverified\n");
+                FILE* activity_flag=std::fopen("/app0/client-activity","r");
+                if(activity_flag){
+                    std::fclose(activity_flag);
+#ifndef CORDIAL_NATIVE_GL
+                    std::fprintf(out,"FAIL Activity requires native graphics backend\n");return 1;
+#else
+                    if(!cordial::android_open_apk("/app0/assets.apk")){std::fprintf(out,"FAIL Activity APK install\n");return 1;}
+                    for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external"})
+                        if(mkdir(path,0700)&&errno!=EEXIST){std::fprintf(out,"FAIL Activity directory\n");return 1;}
+                    // Process lifetime: initializeNativeCode may retain references
+                    // and start workers even when it never returns a handle.
+                    auto* activity=new cordial::ActivityBoundary(vm->GetEnv().get(),cordial_egl_native_window(),[out]{
+                        std::fprintf(out,"FAIL Activity bootstrap: launch flags/InitParams not ported\n");return false;
+                    });
+                    auto init=linker::dlsym(guest,"Java_com_google_androidgamesdk_GameActivity_initializeNativeCode");
+                    std::fprintf(out,"BEGIN client Activity initializeNativeCode\n");
+                    if(!activity->initialize(init,"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external")){
+                        std::fprintf(out,"FAIL client Activity initialize: %s\n",activity->error());return 1;
+                    }
+                    std::fprintf(out,"END client Activity initializeNativeCode handle=%lld\n",(long long)activity->handle());
+                    if(!activity->start()){std::fprintf(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
+                    std::fprintf(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
+#endif
+                }
             } catch(const std::exception& error){std::fprintf(out,"FAIL client JNI_OnLoad exception: %s\n",error.what());return 1;}
             catch(...){std::fprintf(out,"FAIL client JNI_OnLoad unknown exception\n");return 1;}
         }

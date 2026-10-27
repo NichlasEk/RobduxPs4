@@ -1013,7 +1013,10 @@
     "constructors_completed": true,
     "jni_onload_returned": true,
     "jni_report": "build/orbis-loader/emulator-runs/run-2b879cmo/results.json",
-    "previous_jni_report": "build/orbis-loader/emulator-runs/run-9tpq23ak/results.json"
+    "previous_jni_report": "build/orbis-loader/emulator-runs/run-9tpq23ak/results.json",
+    "activity_report": "build/orbis-loader/emulator-runs/run-g4fgnyu7/results.json",
+    "activity_init_returned": false,
+    "activity_surface_delivered": false
   },
   "android_checks": {
     "exports": 15,
@@ -1378,7 +1381,8 @@
     "timer_epoll_probe": "build/orbis-loader/emulator-runs/run-yh5dzx87/results.json",
     "renderbuffer_probe": "build/orbis-loader/emulator-runs/run-p3pmpou4/results.json",
     "audio_output_probe": "build/orbis-loader/emulator-runs/run-36l5bec3/results.json",
-    "webrtc_audio_probe": "build/orbis-loader/emulator-runs/run-fz54h052/results.json"
+    "webrtc_audio_probe": "build/orbis-loader/emulator-runs/run-fz54h052/results.json",
+    "activity_probe": "build/orbis-loader/emulator-runs/run-e1mb835u/results.json"
   },
   "native_stdio": {
     "reports": [
@@ -12085,6 +12089,70 @@
       "Capture unavailable; partial Android audio surface only",
       "VM must outlive audio objects; backend stall can delay synchronous stop",
       "Repeated buffer init and non-unit buffer factors rejected"
+    ]
+  },
+  "activity_boundary": {
+    "reports": {
+      "fixture": "build/orbis-loader/emulator-runs/run-e1mb835u/results.json",
+      "real_client": "build/orbis-loader/emulator-runs/run-g4fgnyu7/results.json",
+      "missing_finish": "build/orbis-loader/emulator-runs/run-3g03sdn7/results.json",
+      "missing_window_flags": "build/orbis-loader/emulator-runs/run-ywum0ija/results.json",
+      "wrong_insets_descriptor": "build/orbis-loader/emulator-runs/run-bh5fnko5/results.json",
+      "observed_insets_descriptor": "build/orbis-loader/emulator-runs/run-kb2ogon2/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/activity_probe/eboot.bin": {
+        "sha256": "1caea56b2b3031aed97e4ea15f602f6a063b68693a35aaa7f66bf93335782758",
+        "bytes": 2153472
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "2a95c204e4e3032c2cafda893c6023710840f4da8f312cacde1cb2c7e4125801",
+        "bytes": 36366928
+      }
+    },
+    "host_tests": {
+      "passed": 72,
+      "failed": 0,
+      "log": "build/activity-final3-host-test.log"
+    },
+    "runner_validation": "build/activity-runner-validation.log",
+    "implemented": [
+      "Owned Activity, Configuration, asset peer and Surface",
+      "Strict initializeNativeCode arguments and handle/exception/finish gate",
+      "Six exact lifecycle callback descriptors preflighted before side effects",
+      "Stop on exception; forbid partial transition replay",
+      "Observable finish request",
+      "Only undecorated fullscreen window policy; other flags throw",
+      "Typed Insets return with zero Android chrome edges"
+    ],
+    "negative_control": {
+      "scope": "host",
+      "mutation": "skip onResumeNative callback",
+      "result": "FAIL Activity fixture=61",
+      "log": "build/activity-negative-test.log",
+      "restored_and_retested": true
+    },
+    "insets_evidence": {
+      "requested_descriptor": "(I)Landroidx/core/graphics/Insets;",
+      "source": "real client GetMethodID trace; upstream Object-return binding did not match"
+    },
+    "actual_client": {
+      "jni_onload_returned": true,
+      "jni_version": "0x10006",
+      "pending_exception_after_jni": false,
+      "activity_init_entered": true,
+      "activity_init_returned": false,
+      "surface_delivered": false,
+      "blocker": "AGDK Unable to find method setImeEditorInfoFields; requested descriptor (III)V"
+    },
+    "limits": [
+      "Lifecycle sequence tested with fixture callbacks only",
+      "No actual Activity handle, Surface delivery or client frame",
+      "1280x720 Vulkan display is the adapter window, not Roblox rendering",
+      "Launch flags/InitParams bootstrap explicitly unavailable",
+      "Configuration locales and IME/input incomplete",
+      "Destructor releases JNI refs only; native AGDK shutdown unimplemented",
+      "No physical PS4 proof; private APK remains local"
     ]
   }
 }
