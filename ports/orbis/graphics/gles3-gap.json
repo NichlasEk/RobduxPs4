@@ -1,7 +1,7 @@
 {
   "scope": "Name coverage only. Existing exports do not prove GLES semantics or conformance.",
   "header_sha256": "6c780120a8448b0f5f31b175e7dc2ed73b31400fc46d431c7513380095cf0ffe",
-  "exports_sha256": "ef4170998753bede68278c0ec05bb8fb0c05c1dfbe69328a6a3ca8bdef4fc7c6",
+  "exports_sha256": "96351542f20bbe32a415bfe202944bcd67b8fbe0ed8500467fedf7369cbea3be",
   "core_entry_points": 246,
   "mapped_names": [
     "glActiveTexture",
@@ -27,6 +27,7 @@
     "glClearColor",
     "glClearDepthf",
     "glClearStencil",
+    "glClientWaitSync",
     "glColorMask",
     "glCompileShader",
     "glCompressedTexImage2D",
@@ -44,6 +45,7 @@
     "glDeleteRenderbuffers",
     "glDeleteSamplers",
     "glDeleteShader",
+    "glDeleteSync",
     "glDeleteTextures",
     "glDeleteVertexArrays",
     "glDepthFunc",
@@ -59,6 +61,7 @@
     "glEnable",
     "glEnableVertexAttribArray",
     "glEndQuery",
+    "glFenceSync",
     "glFinish",
     "glFlush",
     "glFlushMappedBufferRange",
@@ -98,6 +101,7 @@
     "glGetShaderSource",
     "glGetShaderiv",
     "glGetString",
+    "glGetSynciv",
     "glGetTexParameterfv",
     "glGetTexParameteriv",
     "glGetUniformBlockIndex",
@@ -112,6 +116,7 @@
     "glIsRenderbuffer",
     "glIsSampler",
     "glIsShader",
+    "glIsSync",
     "glIsTexture",
     "glIsVertexArray",
     "glLinkProgram",
@@ -183,7 +188,8 @@
     "glVertexAttribI4uiv",
     "glVertexAttribIPointer",
     "glVertexAttribPointer",
-    "glViewport"
+    "glViewport",
+    "glWaitSync"
   ],
   "missing_names": [
     "glBeginTransformFeedback",
@@ -194,16 +200,13 @@
     "glClearBufferfv",
     "glClearBufferiv",
     "glClearBufferuiv",
-    "glClientWaitSync",
     "glCompressedTexImage3D",
     "glCompressedTexSubImage3D",
     "glCopyTexSubImage3D",
-    "glDeleteSync",
     "glDeleteTransformFeedbacks",
     "glDepthRangef",
     "glDrawBuffers",
     "glEndTransformFeedback",
-    "glFenceSync",
     "glFramebufferTextureLayer",
     "glGenTransformFeedbacks",
     "glGetActiveAttrib",
@@ -215,7 +218,6 @@
     "glGetQueryiv",
     "glGetShaderPrecisionFormat",
     "glGetStringi",
-    "glGetSynciv",
     "glGetTransformFeedbackVarying",
     "glGetUniformfv",
     "glGetUniformiv",
@@ -227,7 +229,6 @@
     "glGetVertexAttribiv",
     "glInvalidateFramebuffer",
     "glInvalidateSubFramebuffer",
-    "glIsSync",
     "glIsTransformFeedback",
     "glLineWidth",
     "glPauseTransformFeedback",
@@ -250,8 +251,7 @@
     "glUniformMatrix3x4fv",
     "glUniformMatrix4x2fv",
     "glUniformMatrix4x3fv",
-    "glValidateProgram",
-    "glWaitSync"
+    "glValidateProgram"
   ],
   "gles3_supported": false
 }

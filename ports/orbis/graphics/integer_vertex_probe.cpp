@@ -537,6 +537,68 @@ static int vertex_gap_test(FILE* out){
  glBindVertexArray(0);glDeleteVertexArrays(2,vaos);glDeleteBuffers(2,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS scalar vertex defaults/VAO constants/range indices/vertex IDs/guards/negative controls/snapshots\n");return 0;
 }
+static int sync_test(FILE* out){
+ auto fence=reinterpret_cast<GLsync(*)(GLenum,GLbitfield)>(cordial_gl_proc("glFenceSync"));
+ auto wait=reinterpret_cast<GLenum(*)(GLsync,GLbitfield,GLuint64)>(cordial_gl_proc("glClientWaitSync"));
+ auto server=reinterpret_cast<void(*)(GLsync,GLbitfield,GLuint64)>(cordial_gl_proc("glWaitSync"));
+ auto query=reinterpret_cast<void(*)(GLsync,GLenum,GLsizei,GLsizei*,GLint*)>(cordial_gl_proc("glGetSynciv"));
+ auto destroy=reinterpret_cast<void(*)(GLsync)>(cordial_gl_proc("glDeleteSync"));
+ auto is_sync=reinterpret_cast<GLboolean(*)(GLsync)>(cordial_gl_proc("glIsSync"));
+ CHECK(fence&&wait&&server&&query&&destroy&&is_sync);
+ auto* ctx=ps4glCurrentContext();CHECK(ctx&&ctx->finish_commands);
+ unsigned presents=cordial_gl_present_count();
+ glViewport(0,0,16,16);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(ctx->command);
+ GLsync first=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(first&&!ctx->command&&is_sync(first));
+ unsigned char pixel[4]={};glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+ CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==255&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
+ glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(ctx->command);
+ // Waiting on an old fence must not complete commands recorded after it.
+ CHECK(wait(first,0,0)==GL_ALREADY_SIGNALED&&ctx->command);
+ CHECK(wait(first,GL_SYNC_FLUSH_COMMANDS_BIT,UINT64_MAX)==GL_ALREADY_SIGNALED);
+ server(first,0,GL_TIMEOUT_IGNORED);CHECK(ctx->command&&cordial_gl_present_count()==presents);
+ auto owner=ctx->finish_commands;
+ ctx->finish_commands=nullptr;CHECK(!fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0)&&glGetError()==GL_INVALID_OPERATION&&ctx->command);
+ ctx->finish_commands=[](PS4GLContext*){return 0;};CHECK(!fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0)&&glGetError()==GL_INVALID_OPERATION);
+ ctx->finish_commands=[](PS4GLContext*){return 1;};CHECK(!fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0)&&glGetError()==GL_INVALID_OPERATION&&ctx->command);
+ ctx->finish_commands=owner;
+ // A previously recorded GL error must not prevent valid fence work.
+ CHECK(!fence(0,0));GLsync second=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+ CHECK(second&&second!=first&&!ctx->command&&glGetError()==GL_INVALID_ENUM);
+ glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+ CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==0&&pixel[1]==255&&pixel[2]==0&&pixel[3]==255);
+ CHECK(cordial_gl_present_count()==presents);
+ const GLenum names[]={GL_OBJECT_TYPE,GL_SYNC_CONDITION,GL_SYNC_STATUS,GL_SYNC_FLAGS};
+ const GLint expected[]={GL_SYNC_FENCE,GL_SYNC_GPU_COMMANDS_COMPLETE,GL_SIGNALED,0};
+ for(unsigned i=0;i<4;++i){
+  GLint values[]={-7,-9};GLsizei length=-1;query(second,names[i],2,&length,values);
+  CHECK(glGetError()==GL_NO_ERROR&&length==1&&values[0]==expected[i]&&values[1]==-9);
+ }
+ GLint value=123;GLsizei length=456;query(second,GL_SYNC_STATUS,0,&length,&value);CHECK(length==0&&value==123);
+ query(second,GL_SYNC_STATUS,1,nullptr,&value);CHECK(value==GL_SIGNALED);
+ value=123;length=456;query(second,0,1,&length,&value);CHECK(glGetError()==GL_INVALID_ENUM&&value==123&&length==456);
+ query(second,GL_SYNC_STATUS,-1,&length,&value);CHECK(glGetError()==GL_INVALID_VALUE&&value==123&&length==456);
+ query(second,GL_SYNC_STATUS,1,&length,nullptr);CHECK(glGetError()==GL_INVALID_VALUE&&length==456);
+ CHECK(!fence(GL_SYNC_GPU_COMMANDS_COMPLETE,1)&&glGetError()==GL_INVALID_VALUE);
+ CHECK(wait(second,2,0)==GL_WAIT_FAILED&&glGetError()==GL_INVALID_VALUE);
+ server(second,1,GL_TIMEOUT_IGNORED);CHECK(glGetError()==GL_INVALID_VALUE);
+ server(second,0,0);CHECK(glGetError()==GL_INVALID_VALUE);
+ CHECK(!is_sync(nullptr));destroy(nullptr);CHECK(glGetError()==GL_NO_ERROR);
+ destroy(first);CHECK(!is_sync(first));CHECK(wait(first,0,0)==GL_WAIT_FAILED&&glGetError()==GL_INVALID_VALUE);
+ destroy(first);CHECK(glGetError()==GL_INVALID_VALUE);
+ query(first,GL_SYNC_STATUS,1,&length,&value);CHECK(glGetError()==GL_INVALID_VALUE&&value==123&&length==456);
+ // Handles are context-owned and never resurrect after slot reuse or reset.
+ auto* other=static_cast<PS4GLContext*>(std::calloc(1,sizeof(PS4GLContext)));CHECK(other&&ps4glInit(other,16,16));
+ ps4glMakeCurrent(other);CHECK(!is_sync(second));GLsync temporary=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(temporary&&temporary!=first&&temporary!=second);
+ CHECK(ps4glInit(other,16,16)&&!is_sync(temporary));GLsync renewed=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(renewed&&renewed!=temporary);destroy(renewed);
+ ps4glMakeCurrent(ctx);std::free(other);CHECK(is_sync(second));destroy(second);
+ GLsync handles[PS4GL_SYNC_OBJECTS];
+ for(unsigned i=0;i<PS4GL_SYNC_OBJECTS;++i){handles[i]=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(handles[i]&&handles[i]!=first&&handles[i]!=second);}
+ CHECK(!fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0)&&glGetError()==GL_OUT_OF_MEMORY);
+ destroy(handles[0]);GLsync replacement=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(replacement&&replacement!=handles[0]&&!is_sync(handles[0]));destroy(replacement);
+ for(unsigned i=1;i<PS4GL_SYNC_OBJECTS;++i)destroy(handles[i]);
+ CHECK(glGetError()==GL_NO_ERROR&&!cordial_gl_present()&&cordial_gl_present_count()==presents+1);
+ std::fprintf(out,"PASS sync fences raw red/green GPU pixels/old fence ordering/no implicit present/owner failures/queries/invalid handles/context reset/capacity\n");return 0;
+}
 static int finish_test(FILE* out){
  auto finish=reinterpret_cast<void(*)()>(cordial_gl_proc("glFinish"));auto flush=reinterpret_cast<void(*)()>(cordial_gl_proc("glFlush"));CHECK(finish&&flush);
  auto* ctx=ps4glCurrentContext();CHECK(ctx&&ctx->finish_commands);
@@ -680,6 +742,7 @@ int main(){
  CHECK(!buffer_mapping_test(out));
  CHECK(!texture_storage_test(out));
  CHECK(!vertex_gap_test(out));
+ CHECK(!sync_test(out));
  CHECK(!finish_test(out));
  CHECK(!continuation_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);

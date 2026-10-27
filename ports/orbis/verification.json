@@ -14596,5 +14596,134 @@
       "Transient malformed log requires separate diagnosis",
       "Other SDK chrono callers not globally audited"
     ]
+  },
+  "sync_objects": {
+    "runs": {
+      "negative_without_completion": {
+        "run": "run-80dgdk1e",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "0d5e1886c807f52f4562400fd63778ec6aaf810d801dff1562eea1aab9874492",
+        "guest_libraries": {},
+        "log_sha256": "4ca582f4019d3d054760df93e53c41c22844280b77d08dd7099845757edd87c9"
+      },
+      "integer": {
+        "run": "run-fq3wj4wm",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "20f091b34153bdd9be5160430d8116cf076ee9a36638a53cdc71af6739d1ceb3",
+        "guest_libraries": {},
+        "log_sha256": "1002d81c02eb2fc75a3a9ddc869b900d3f814a1a3d3569ca8b7747bbd910ef28"
+      },
+      "varying": {
+        "run": "run-8xb4fmgx",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "20f091b34153bdd9be5160430d8116cf076ee9a36638a53cdc71af6739d1ceb3",
+        "guest_libraries": {},
+        "log_sha256": "41c95c53878da5a489b784b2d92dc28892988b87c12eb5280dd47bd337e3ef0d"
+      },
+      "renderbuffer": {
+        "run": "run-rdf38xmb",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "089ee04c148a30c27244ca3c2ff6c37c995b896d1434476759c3ae038e16b02d",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "71d43be1fd116d82ab2f92352f94e5b2b5cb5a7db873e6eea35ab177e75b1ebf"
+        },
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      },
+      "gl": {
+        "run": "run-l61o_83k",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "fb5c1fc3f6515d073def53f57a4ce50c7c9991c4f7dc885af38e471ba21b767b",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        },
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-otw_h_rq",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "1071c0ee01399d06f4899bcd2c9c40af2949cba34b77965acee1b2a32c35ebf2",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        },
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "client": {
+        "run": "run-3bwj0vx5",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "27acfc25b7d136c8a8372d081c4d37f255ea90c4a9edfcf2a6852b7f256ca338",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "b97572f6ca911ab1873681ad51a3ba3c3ccba9f5ff8b8fecf2302acf95252241",
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": true,
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false
+      }
+    },
+    "source_sha256": {
+      "ports/orbis/graphics/ps4gl/ps4gl.c": "bc5d76faa27bfc85ade92830808cc402ae5047b2ea70eeab9147af344e0508e3",
+      "ports/orbis/graphics/ps4gl/ps4gl.h": "8a6c5e62fe55726c1f5a3ed2e401259ba53a77331cb9514f653ec053a85806b3",
+      "ports/orbis/graphics/ps4gl/ps4gl-fixed.inc": "d013593f2dd280ac9ee22ec75953b3305f7bf7587af31512bbd3096b23cdb2a9",
+      "ports/orbis/graphics/ps4gl/ps4gl-sync.inc": "8af06c90d3598cec98a80d3b3d9b17968a4fa0ca7aea6189979bc8ca6c09f2be",
+      "ports/orbis/graphics/gl_exports.inc": "96351542f20bbe32a415bfe202944bcd67b8fbe0ed8500467fedf7369cbea3be",
+      "ports/orbis/graphics/integer_vertex_probe.cpp": "f923c65367462993a8afe47cfa4b3b8558c932bfb4ba77aaa09ef54f58922c40",
+      "ports/orbis/graphics/gles3-gap.json": "475945597f28871a2b33b25ac7052b0d0bd35f9bcae29556bf757bd7e2eee8c9"
+    },
+    "host_tests": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "release_build_passed": true,
+    "gles_core_names": {
+      "total": 246,
+      "mapped": 186,
+      "missing": 60,
+      "semantic_conformance": false
+    },
+    "physical_ps4_tested": false,
+    "rendered_frame_verified": false,
+    "limitations": [
+      "Synchronous completion; no CPU/GPU overlap for fence creation",
+      "One context owner; no shared-context synchronization",
+      "128 live sync objects per context",
+      "Broader GLES capability queries remain incomplete",
+      "Previously observed malformed client log remains unresolved; final smoke log valid"
+    ]
   }
 }

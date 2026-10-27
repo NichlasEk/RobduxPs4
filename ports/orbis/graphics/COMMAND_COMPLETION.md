@@ -41,8 +41,8 @@ the bounded emulator runner and raw guest GPU readback are used instead.
 
 ## Remaining limits
 
-This is the existing single-context, single-queue owner. It does not add GL sync
-objects, cross-context ordering or worker-thread submission. Finish/Flush itself
+This is the existing single-context, single-queue owner. Synchronous GL sync objects were subsequently added in SYNC_OBJECTS.md;
+cross-context ordering and worker-thread submission remain unsupported. Finish/Flush itself
 does not present. Same-frame continuation was subsequently implemented and GPU-tested in
 `FRAME_CONTINUATION.md`: a new recording retains the acquired image and retires
 completed snapshots without presenting. The original completion fixture still

@@ -37,6 +37,20 @@
 typedef ptrdiff_t GLsizeiptr;
 typedef ptrdiff_t GLintptr;
 typedef unsigned int GLuint;
+typedef struct PS4GLSyncOpaque* GLsync;
+typedef uint64_t GLuint64;
+#define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
+#define GL_SYNC_FENCE 0x9116
+#define GL_OBJECT_TYPE 0x9112
+#define GL_SYNC_CONDITION 0x9113
+#define GL_SYNC_STATUS 0x9114
+#define GL_SYNC_FLAGS 0x9115
+#define GL_SIGNALED 0x9119
+#define GL_ALREADY_SIGNALED 0x911A
+#define GL_WAIT_FAILED 0x911D
+#define GL_SYNC_FLUSH_COMMANDS_BIT 1
+#define GL_TIMEOUT_IGNORED UINT64_MAX
+#define PS4GL_SYNC_OBJECTS 128
 typedef unsigned int GLenum;
 const unsigned char *glGetString(GLenum);
 typedef unsigned int GLbitfield;
@@ -45,6 +59,13 @@ typedef int GLsizei;
 typedef float GLfloat;
 typedef char GLchar;
 typedef unsigned char GLboolean;
+GLsync glFenceSync(GLenum,GLbitfield);
+GLboolean glIsSync(GLsync);
+void glDeleteSync(GLsync);
+GLenum glClientWaitSync(GLsync,GLbitfield,GLuint64);
+void glWaitSync(GLsync,GLbitfield,GLuint64);
+void glGetSynciv(GLsync,GLenum,GLsizei,GLsizei*,GLint*);
+
 #define GL_FRAMEBUFFER 0x8d40
 #define GL_FRAMEBUFFER_BINDING 0x8ca6
 #define GL_COLOR_ATTACHMENT0 0x8ce0
@@ -650,6 +671,7 @@ typedef struct PS4GLContext {
   int (*copy_texture)(struct PS4GLContext *, PS4GLTexture *, GLint, GLint, GLint, GLint, GLsizei, GLsizei);
   int (*capture_texture)(struct PS4GLContext *, PS4GLTexture *, void *);
   int (*finish_commands)(struct PS4GLContext *);
+  uintptr_t sync_tokens[PS4GL_SYNC_OBJECTS];
   int (*sync_texture)(struct PS4GLContext *, PS4GLTexture *);
   int (*read_pixels)(struct PS4GLContext *, GLint, GLint, GLsizei, GLsizei, void *);
   int (*upload_vertices)(struct PS4GLContext *, const void *, size_t, size_t, GLenum);

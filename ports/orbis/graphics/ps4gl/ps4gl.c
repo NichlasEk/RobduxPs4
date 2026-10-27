@@ -856,6 +856,7 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices
   draw(mode,0,count,type,indices);
 }
 #include "ps4gl-fixed.inc"
+#include "ps4gl-sync.inc"
 #include "ps4gl-client.inc"
 #include "ps4gl-query.inc"
 
@@ -896,6 +897,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glUniform1fv); PROC(glUniform2fv); PROC(glUniform3fv); PROC(glUniform4fv); PROC(glUniformMatrix4fv);
   PROC(glGetProgramiv); PROC(glDrawArrays); PROC(glDrawElements);
   PROC(glGenBuffers); PROC(glBindBuffer); PROC(glDeleteBuffers); PROC(glIsBuffer);
+  PROC(glFenceSync); PROC(glIsSync); PROC(glDeleteSync); PROC(glClientWaitSync); PROC(glWaitSync); PROC(glGetSynciv);
   PROC(glMapBufferRange); PROC(glUnmapBuffer); PROC(glFlushMappedBufferRange); PROC(glGetBufferPointerv);
   PROC(glCopyBufferSubData); PROC(glGetBufferParameteri64v);
   PROC(glBufferData); PROC(glBufferSubData); PROC(glGetBufferParameteriv);

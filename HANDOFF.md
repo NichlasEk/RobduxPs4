@@ -13,7 +13,17 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Real-client teardown and clock correction (latest increment)
+## GPU fence objects (latest increment)
+
+Six GLES sync-object functions now use the verified synchronous GPU completion
+path. Native red/green pixel readback verifies fences, ordering and one explicit
+presentation; a deliberately false-completion implementation fails. Handle
+lifetime, context reset, queries, 128-slot limits and owner failures are covered.
+See `ports/orbis/graphics/SYNC_OBJECTS.md` and verification.json `sync_objects`.
+This adds bounded synchronous fences, not asynchronous or shared-context support.
+GLES3 capability rejection remains; no real Roblox image is established.
+
+## Real-client teardown and clock correction
 
 The actual Android client now completes Activity teardown, all seven registered
 finalizers, and guest exit(0) in shadPS4. The missing lifecycle chain is connected;

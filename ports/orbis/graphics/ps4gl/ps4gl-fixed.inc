@@ -87,12 +87,14 @@ void glFrontFace(GLenum mode) {
   if(mode!=GL_CW && mode!=GL_CCW) { error(GL_INVALID_ENUM); return; }
   current->fixed.front_face=mode;
 }
+static int finish_current_commands(void) {
+  if(current->finish_commands){
+    if(!current->finish_commands(current) || current->command){error(GL_INVALID_OPERATION);return 0;}
+  }else if(current->command){error(GL_INVALID_OPERATION);return 0;}
+  return 1;
+}
 void glFinish(void) {
-  if(!fixed_outside())return;
-  /* The owner must submit and wait, not just end recording. An unmanaged
-   * command buffer cannot be completed safely by this adapter. */
-  if(current->finish_commands){if(!current->finish_commands(current))error(GL_INVALID_OPERATION);}
-  else if(current->command)error(GL_INVALID_OPERATION);
+  if(fixed_outside())finish_current_commands();
 }
 void glFlush(void) {
   /* This single-queue backend submits synchronously. Waiting is stronger than

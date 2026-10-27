@@ -219,3 +219,10 @@ GL_SYMBOL(glVertexAttrib4f)
 GL_SYMBOL(glDrawRangeElements)
 
 GL_SYMBOL(glFinish)
+
+GL_SYMBOL(glFenceSync)
+GL_SYMBOL(glIsSync)
+GL_SYMBOL(glDeleteSync)
+GL_SYMBOL(glClientWaitSync)
+GL_SYMBOL(glWaitSync)
+GL_SYMBOL(glGetSynciv)
