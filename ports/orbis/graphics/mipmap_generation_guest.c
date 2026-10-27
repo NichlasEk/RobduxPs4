@@ -43,9 +43,9 @@ int cordial_mipmap_generation_test(void){
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,base);
  glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_INVALID_OPERATION);
  glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(0,255,0));
- // ES2 rejects non-power-of-two and compressed base images.
+ // The provider now generates NPOT 2D chains; compressed bases remain unsupported.
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,3,5,0,GL_RGBA,GL_UNSIGNED_BYTE,base);
- glGenerateMipmap(GL_TEXTURE_2D);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glGenerateMipmap(GL_TEXTURE_2D);CHECK(!glGetError());glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(0,255,0));
  const unsigned char block[8]={0,0xf8,0,0xf8,0,0,0,0};
  glCompressedTexImage2D(GL_TEXTURE_2D,0,0x83f1,4,4,0,sizeof(block),block);CHECK(!glGetError());
  glGenerateMipmap(GL_TEXTURE_2D);CHECK(glGetError()==GL_INVALID_OPERATION);

@@ -1,6 +1,37 @@
 # Mipmap integration
 
-## Shared generation and cube chains (current increment)
+## NPOT 2D generation (current increment)
+
+The existing CPU reducer now also accepts non-power-of-two 2D dimensions.
+Its integer source intervals include every edge texel when halving odd sizes;
+each level rounds its channel averages to the nearest byte. This is the local
+filter choice, not a claim that GLES requires these exact rounded values.
+Cube generation retains its power-of-two restriction because of its padded atlas.
+Compressed generation remains unsupported. No capability string changes.
+
+The integer/vertex fixture verifies 3x5 and transposed 5x3 sources, all four byte
+formats, mutable full chains and immutable full/short chains. Edge-only red and
+blue components detect dropped final columns/rows; unequal green rows detect
+incorrect reduction intervals. For RGBA8 the two first-level texels must read
+(30,20,0,100) and (30,90,85,100), then the final level (30,55,43,100).
+Other formats verify their missing-channel defaults. GPU readbacks also verify
+that base uploads preserve old lower levels, explicit regeneration replaces them,
+and a draw submitted before regeneration retains its previous snapshot. CPU
+allocation accounting is checked before and after deletion. The Android guest
+regression now samples a generated 3x5 chain rather than expecting its rejection.
+
+The expanded fixture fails with the original POT-only guard (run-_lcx0vl5)
+and passes after the guard is relaxed (run-mdpqemta). Exact hashes and regression
+results are in verification.json `npot_mip_generation`. Cordial MCP cannot attach
+to these standalone Orbis fixtures; the bounded runner and synchronized guest
+readback are used instead. This is shadPS4 evidence, not physical PS4 testing or
+a Roblox frame. The real-client GLES3 gate remains unresolved and was not rerun.
+
+Reference: [Khronos GLES3 GenerateMipmap](https://raw.githubusercontent.com/KhronosGroup/OpenGL-Refpages/main/es3.0/glGenerateMipmap.xml).
+The sections below retain earlier implementation stages and their then-current
+client blockers; their old NPOT restriction is superseded for 2D textures.
+
+## Shared generation and cube chains (previous increment)
 
 `glGenerateMipmap` is now in the ordinary GLES provider and proc lookup. The
 Android guest uses that shared export, not a candidate-only registration.

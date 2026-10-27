@@ -426,8 +426,8 @@ static int texture_storage_test(FILE* out){
  auto get=reinterpret_cast<void(*)(GLenum,GLenum,GLint*)>(cordial_gl_proc("glGetTexParameteriv"));
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(storage&&get&&read);
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
- const char* fs="#version 300 es\nprecision highp float;uniform sampler2D tex;uniform float lod;layout(location=0) out vec4 result;void main(){result=textureLod(tex,vec2(0.5),lod);}";
- GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);glUniform1i(glGetUniformLocation(program,"tex"),0);GLint lod=glGetUniformLocation(program,"lod");CHECK(lod>=0);
+ const char* fs="#version 300 es\nprecision highp float;uniform sampler2D tex;uniform float lod;uniform vec2 coord;layout(location=0) out vec4 result;void main(){result=textureLod(tex,coord,lod);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);glUniform1i(glGetUniformLocation(program,"tex"),0);GLint lod=glGetUniformLocation(program,"lod");CHECK(lod>=0);GLint coord=glGetUniformLocation(program,"coord");CHECK(coord>=0);glUniform2f(coord,0.5f,0.5f);
  GLuint vao,buffer;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);
  const float positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
  glActiveTexture(GL_TEXTURE0);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
@@ -473,6 +473,25 @@ static int texture_storage_test(FILE* out){
   if(width==8){glGenerateMipmap(GL_TEXTURE_2D);CHECK(glGetError()==GL_NO_ERROR);get(GL_TEXTURE_2D,GL_TEXTURE_IMMUTABLE_LEVELS,&value);CHECK(value==2);CHECK(object->mip_count==2&&ps4glCurrentContext()->texture_bytes==resident+bytes);draw(1);CHECK(sample(colors[0]));}
   draw(0);CHECK(glGetError()==GL_NO_ERROR);glDeleteTextures(1,&texture);CHECK(sample(changed==0?expected:colors[0]));CHECK(ps4glCurrentContext()->texture_bytes==resident);
  }
+ // Edge-only channels detect dropping the odd final row/column; transpose tests both axes.
+ for(unsigned f=0;f<4;++f)for(unsigned transpose=0;transpose<2;++transpose)for(unsigned mode=0;mode<3;++mode){
+  unsigned width=transpose?5:3,height=transpose?3:5,levels=mode==2?2:3;GLuint texture;size_t resident=ps4glCurrentContext()->texture_bytes;
+  glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);unsigned char pixels[60];const unsigned rows[]={10,30,70,90,110};
+  for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x){unsigned a=transpose?y:x,b=transpose?x:y;const unsigned char color[]={static_cast<unsigned char>(a==2?90:0),static_cast<unsigned char>(rows[b]),static_cast<unsigned char>(b==4?255:0),100};for(unsigned c=0;c<=f;++c)pixels[(y*width+x)*(f+1)+c]=color[c];}
+  if(mode){storage(GL_TEXTURE_2D,levels,formats[f],width,height);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,external[f],GL_UNSIGNED_BYTE,pixels);}
+  else glTexImage2D(GL_TEXTURE_2D,0,formats[f],width,height,0,external[f],GL_UNSIGNED_BYTE,pixels);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  glGenerateMipmap(GL_TEXTURE_2D);CHECK(glGetError()==GL_NO_ERROR);
+  const auto* object=ps4glTextureAtUnit(ps4glCurrentContext(),0);CHECK(object->mip_count==levels);CHECK(ps4glCurrentContext()->texture_bytes==resident+60+8+(levels==3?4:0));
+  const unsigned char expected[][4]={{30,20,0,100},{30,90,85,100},{30,55,43,100}};
+  for(unsigned i=0;i<(levels==3?3:2);++i){unsigned char normalized[4]={expected[i][0],0,0,255};for(unsigned c=1;c<=f;++c)normalized[c]=expected[i][c];float location=i==0?0.25f:0.75f;glUniform2f(coord,transpose?location:0.5f,transpose?0.5f:location);draw(i==2?2:1);CHECK(sample(normalized));}
+  // A base replacement cannot silently replace an already generated chain.
+  unsigned char zero[60]={};glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,external[f],GL_UNSIGNED_BYTE,zero);CHECK(glGetError()==GL_NO_ERROR);
+  unsigned char retained[4]={30,0,0,255};unsigned row=levels==3?2:1;for(unsigned c=1;c<=f;++c)retained[c]=expected[row][c];draw(levels-1);CHECK(sample(retained));
+  draw(levels-1);glGenerateMipmap(GL_TEXTURE_2D);CHECK(sample(retained));unsigned char cleared[4]={0,0,0,static_cast<unsigned char>(f==3?0:255)};draw(levels-1);CHECK(sample(cleared));
+  glDeleteTextures(1,&texture);CHECK(ps4glCurrentContext()->texture_bytes==resident);
+ }
+ glUniform2f(coord,0.5f,0.5f);std::fprintf(out,"PASS NPOT generated mips odd edges/transposition/formats/mutable/immutable/short chains/regeneration snapshots\n");
  glBindTexture(GL_TEXTURE_2D,0);storage(GL_TEXTURE_2D,1,GL_RGBA8,1,1);CHECK(glGetError()==GL_INVALID_OPERATION);
  glPixelStorei(GL_UNPACK_ALIGNMENT,4);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS immutable storage formats/mip uploads/NPOT/short chains/guards/snapshots/deletion\n");return 0;

@@ -21,8 +21,8 @@ bounded query/setter subsets, not complete GLES parameter coverage. Mutable
 TexImage2D also recognizes R8/RG8 using the same channel conversion.
 
 GenerateMipmap respects the immutable level count and replaces only those lower
-levels. Its existing power-of-two restriction remains. Manual NPOT mip uploads
-are supported. Mutable nonzero-level uploads remain unsupported. Cube, 3D/array,
+levels. NPOT 2D generation and manual mip uploads are supported; see
+`MIPMAPS.md` for edge-sensitive reduction tests. Mutable nonzero-level uploads remain unsupported. Cube, 3D/array,
 compressed, sRGB, integer and floating-point immutable storage are not provided.
 RGB8/R8/RG8 framebuffer attachments are explicitly unsupported; RGBA8 retains the
 existing level-zero attachment path. CPU uploads after native render-target

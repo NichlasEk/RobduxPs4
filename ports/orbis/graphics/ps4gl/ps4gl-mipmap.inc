@@ -7,7 +7,8 @@ void glGenerateMipmap(GLenum target){
   unsigned faces=target==GL_TEXTURE_CUBE_MAP?6:1;
   unsigned face_height=t->height/faces;
   if(faces==6 && (t->cube_faces!=63 || face_height!=(unsigned)t->width)){error(GL_INVALID_OPERATION);return;}
-  if(!t->pixels || t->width<1 || t->height<1 || t->width>PS4GL_TEXTURE_LIMIT || t->height>PS4GL_TEXTURE_LIMIT || t->compressed_storage || (t->width&(t->width-1)) || (face_height&(face_height-1))){error(GL_INVALID_OPERATION);return;}
+  /* 2D reduction includes odd edge texels; the padded cube atlas remains POT-only. */
+  if(!t->pixels || t->width<1 || t->height<1 || t->width>PS4GL_TEXTURE_LIMIT || t->height>PS4GL_TEXTURE_LIMIT || t->compressed_storage || (faces==6 && ((t->width&(t->width-1)) || (face_height&(face_height-1))))){error(GL_INVALID_OPERATION);return;}
   if(t->render_target && (!current->sync_texture || !current->sync_texture(current,t))){error(GL_INVALID_OPERATION);return;}
   unsigned limit=t->immutable?t->immutable_levels:PS4GL_MIP_LEVELS;
   unsigned count=1,w=t->width,h=face_height;size_t bytes=0;

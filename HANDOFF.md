@@ -13,7 +13,16 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Immutable 2D texture storage (latest increment)
+## NPOT 2D mip generation (latest increment)
+
+Automatic mip generation now accepts non-power-of-two 2D dimensions. GPU
+readbacks verify odd-edge inclusion, both axes, byte channel defaults, mutable
+and immutable chains, and old/new snapshots across regeneration. The old guard
+fails the expanded fixture; the new path passes. See `ports/orbis/graphics/MIPMAPS.md`
+and verification.json `npot_mip_generation`. Cubes retain the POT restriction.
+No new exported names or capability claims; Roblox still has no verified frame.
+
+## Immutable 2D texture storage
 
 `glTexStorage2D` allocates fixed R8/RG8/RGB8/RGBA8 dimensions and mip levels.
 Byte uploads to individual levels now reach native GPU sampling, including NPOT
