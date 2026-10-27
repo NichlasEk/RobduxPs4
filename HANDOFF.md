@@ -13,7 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Same-frame continuation (latest increment)
+## Real-client SQLite startup (latest increment)
+
+Fresh real-client runs exposed two earlier storage defects: missing st_nlink in
+the verifier and unsupported POSIX record locks in the Android/native bridge.
+Both are corrected separately and tested against old-verifier negative controls.
+The real client now initializes rbx-storage.db, with read-only integrity_check
+returning ok after cleanup; SQLite/cache-database error lines disappear.
+See `ports/orbis/runtime/RECORD_LOCKS.md` and verification.json `sqlite_startup`.
+The actual render blocker remains the GLES3 requirement: EGL context creation
+succeeds, presentations remain zero, and finalization still requires runner
+cleanup. Native allocation and /proc memory information remain missing.
+The active verifier is the record-lock build recorded in sqlite_startup; the
+older hash below describes the previous graphics milestone only.
+
+## Same-frame continuation
 
 Completed submissions now resume the same acquired image without an implicit
 presentation. GPU tests preserve colour/depth/stencil on default and offscreen

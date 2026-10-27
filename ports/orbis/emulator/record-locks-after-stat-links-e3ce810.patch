@@ -1,0 +1,45 @@
+--- a/src/core/libraries/kernel/file_system.cpp
++++ b/src/core/libraries/kernel/file_system.cpp
+@@ -615,7 +615,7 @@
+ #endif
+ }
+ 
+-s32 PS4_SYSV_ABI posix_fcntl(s32 fd, s32 command, s32 argument) {
++s32 PS4_SYSV_ABI posix_fcntl(s32 fd, s32 command, s64 argument) {
+     auto* table = Common::Singleton<Core::FileSys::HandleTable>::Instance();
+     auto* file = table->GetFile(fd);
+     if (!file) { *__Error() = POSIX_EBADF; return -1; }
+@@ -638,10 +638,23 @@
+     if (native_fd < 0) { *__Error() = POSIX_ENOTSUP; return -1; }
+     int result;
+     switch (command) {
++    case 11: case 12: case 13: {
++        struct KernelLock {s64 start,length;s32 pid;s16 type,whence;s32 sysid;};
++        static_assert(sizeof(KernelLock)==32&&offsetof(KernelLock,type)==20);
++        if(!argument){*__Error()=POSIX_EFAULT;return -1;}
++        auto* pointer=reinterpret_cast<KernelLock*>(argument);KernelLock input;
++        std::memcpy(&input,pointer,sizeof(input));
++        if(input.type<1||input.type>3||input.whence<0||input.whence>2||input.sysid){*__Error()=POSIX_EINVAL;return -1;}
++        struct flock lock{};lock.l_start=input.start;lock.l_len=input.length;lock.l_pid=input.pid;
++        lock.l_type=input.type==1?F_RDLCK:input.type==3?F_WRLCK:F_UNLCK;lock.l_whence=input.whence;
++        result=::fcntl(native_fd,command==11?F_GETLK:command==12?F_SETLK:F_SETLKW,&lock);
++        if(result>=0&&command==11){input.start=lock.l_start;input.length=lock.l_len;input.pid=lock.l_pid;input.type=lock.l_type==F_RDLCK?1:lock.l_type==F_WRLCK?3:2;input.whence=lock.l_whence;std::memcpy(pointer,&input,sizeof(input));}
++        break;
++    }
+     case 1: result = ::fcntl(native_fd, F_GETFD); break;
+     case 2:
+         if (argument & ~1) { *__Error() = POSIX_EINVAL; return -1; }
+-        result = ::fcntl(native_fd, F_SETFD, argument); break;
++        result = ::fcntl(native_fd, F_SETFD, static_cast<int>(argument)); break;
+     case 3:
+         result = ::fcntl(native_fd, F_GETFL);
+         if (result >= 0) {
+@@ -672,7 +685,7 @@
+     *__Error() = POSIX_ENOTSUP; return -1;
+ #endif
+ }
+-s32 PS4_SYSV_ABI sceKernelFcntl(s32 fd, s32 command, s32 argument) {
++s32 PS4_SYSV_ABI sceKernelFcntl(s32 fd, s32 command, s64 argument) {
+     const int result = posix_fcntl(fd, command, argument);
+     return result < 0 ? ErrnoToSceKernelError(*__Error()) : result;
+ }

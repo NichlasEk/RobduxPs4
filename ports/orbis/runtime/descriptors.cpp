@@ -84,6 +84,19 @@ char* bridge_getcwd(char* buffer,size_t size) {
     std::memcpy(buffer,directory.c_str(),needed);return buffer;
 }
 int bridge_fcntl(int fd,int command,...) {
+    if(command>=5&&command<=7){
+        struct GuestLock {int16_t type,whence;int32_t pad;int64_t start,length;int32_t pid,tail;};
+        static_assert(sizeof(GuestLock)==32&&offsetof(GuestLock,start)==8,"Android x86-64 flock");
+        va_list args;va_start(args,command);void* pointer=va_arg(args,void*);va_end(args);
+        if(!pointer)return reject(14);
+        GuestLock input;std::memcpy(&input,pointer,sizeof(input));
+        if(input.type<0||input.type>2||input.whence<0||input.whence>2)return reject(22);
+        struct flock native{};native.l_type=input.type==0?F_RDLCK:input.type==1?F_WRLCK:F_UNLCK;
+        native.l_whence=input.whence;native.l_start=input.start;native.l_len=input.length;native.l_pid=input.pid;
+        Error error;int result=error.finish(cordial_loader_fcntl(fd,command==5?F_GETLK:command==6?F_SETLK:F_SETLKW,&native));
+        if(result==0&&command==5){input.type=native.l_type==F_RDLCK?0:native.l_type==F_WRLCK?1:2;input.whence=native.l_whence;input.start=native.l_start;input.length=native.l_len;input.pid=native.l_pid;std::memcpy(pointer,&input,sizeof(input));}
+        return result;
+    }
     int argument=0;
     if(command==2||command==4){va_list args;va_start(args,command);argument=va_arg(args,int);va_end(args);}
     else if(command!=1&&command!=3)return reject(95);

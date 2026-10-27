@@ -123,7 +123,22 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     CHECK(lseek(fd,0,SEEK_CUR)==big+1);
     errno=77;CHECK(fstat(fd,&metadata.value)==0&&S_ISREG(metadata.value.st_mode)&&metadata.value.st_size==big+1&&errno==77);
     CHECK(lseek(fd,0,SEEK_CUR)==big+1);
+    // Lock offsets exceed 32 bits; all calls traverse the Android/native ABI boundary.
+    struct {uint64_t before;struct flock lock;uint64_t after;} region={0x123456789abcdef0ULL,{0},0xfedcba9876543210ULL};
+    region.lock.l_type=F_WRLCK;region.lock.l_whence=SEEK_SET;region.lock.l_start=big+7;region.lock.l_len=16;
+    errno=77;CHECK(fcntl(fd,F_SETLK,&region.lock)==0&&errno==77);
+    CHECK(fcntl(fd,F_GETLK,&region.lock)==0&&region.lock.l_type==F_UNLCK);
+    region.lock.l_type=F_UNLCK;CHECK(fcntl(fd,F_SETLK,&region.lock)==0);
+    region.lock.l_type=F_RDLCK;CHECK(fcntl(fd,F_SETLKW,&region.lock)==0);
+    region.lock.l_type=F_UNLCK;region.lock.l_len=0;CHECK(fcntl(fd,F_SETLK,&region.lock)==0);
+    region.lock.l_type=99;errno=0;CHECK(fcntl(fd,F_SETLK,&region.lock)==-1&&errno==EINVAL);
+    region.lock.l_type=F_WRLCK;region.lock.l_whence=99;errno=0;CHECK(fcntl(fd,F_SETLK,&region.lock)==-1&&errno==EINVAL);
+    region.lock.l_whence=SEEK_SET;errno=0;CHECK(fcntl(-1,F_SETLK,&region.lock)==-1&&errno==EBADF);
+    errno=0;CHECK(fcntl(fd,F_GETLK,(void*)0)==-1&&errno==EFAULT);
+    CHECK(region.before==0x123456789abcdef0ULL&&region.after==0xfedcba9876543210ULL);
+    errno=77;
     struct stat named;CHECK(stat("work/payload",&named)==0&&named.st_size==metadata.value.st_size);
+    CHECK(named.st_nlink==1&&metadata.value.st_nlink==1&&named.st_ino==metadata.value.st_ino&&named.st_dev==metadata.value.st_dev);
     CHECK(named.st_mtim.tv_sec==metadata.value.st_mtim.tv_sec&&named.st_mtim.tv_nsec==metadata.value.st_mtim.tv_nsec);
     CHECK(metadata.value.st_atim.tv_nsec>=0&&metadata.value.st_atim.tv_nsec<1000000000);
     CHECK(metadata.before==0x123456789abcdef0ULL&&metadata.after==0xfedcba9876543210ULL);
@@ -171,7 +186,7 @@ int cordial_descriptors_test(const char* dir,const char* path,const char* moved)
     fd=open("work/renamed",O_RDONLY);CHECK(fd>=0);
     CHECK(unlink("work/renamed")==0);
     errno=77;CHECK(fchmod(fd,0700)==0&&errno==77);
-    CHECK(fstat(fd,&metadata.value)==0&&(metadata.value.st_mode&07777)==0700&&metadata.value.st_size==6);
+    CHECK(fstat(fd,&metadata.value)==0&&(metadata.value.st_mode&07777)==0700&&metadata.value.st_size==6&&metadata.value.st_nlink==0);
     CHECK(close(fd)==0&&rmdir("work")==0);
     errno=0;CHECK(unlink(moved)==-1&&errno==ENOENT);
     return 0;

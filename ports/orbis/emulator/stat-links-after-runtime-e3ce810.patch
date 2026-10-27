@@ -1,0 +1,10 @@
+--- a/src/core/libraries/kernel/file_system.cpp
++++ b/src/core/libraries/kernel/file_system.cpp
+@@ -755,6 +755,7 @@
+ static void copy_host_file_metadata(OrbisKernelStat* out, const struct stat& value) {
+     // Orbis exposes a 32-bit inode; use the same narrowing as getdents.
+     out->st_ino = static_cast<u32>(value.st_ino);
++    out->st_nlink = static_cast<u16>(value.st_nlink);
+     out->st_uid = value.st_uid;
+     out->st_gid = value.st_gid;
+     out->st_mode = value.st_mode;

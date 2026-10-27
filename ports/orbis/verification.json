@@ -14199,5 +14199,195 @@
       "Real-client GLES3 capability gate remains unresolved."
     ],
     "supersedes": "command_completion same-frame continuation limitation"
+  },
+  "sqlite_startup": {
+    "runs": {
+      "old_stat_control": {
+        "run": "run-b9u8xohz",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "ed8989f1ab622ba23622903ac8550ae02d28d6942771bf63aacd6a3fe74ae309",
+        "guest_libraries": {
+          "libcordial_descriptors_guest.so": "39e52f36c2b444b3795d16e62276e1f10be3189b358f670f49c721a478f5a69c"
+        },
+        "log_sha256": "d7f10e01cf5d4a71aff7b53df1c6e31da4596318cffea956231c17e85c98159a"
+      },
+      "fixed_stat": {
+        "run": "run-1p7y3f7j",
+        "emulator_sha256": "85b032ec0ce27092b2c3b6a4429fd80b0710cc00a969ff9c9c8f1e4868022c19",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ed8989f1ab622ba23622903ac8550ae02d28d6942771bf63aacd6a3fe74ae309",
+        "guest_libraries": {
+          "libcordial_descriptors_guest.so": "39e52f36c2b444b3795d16e62276e1f10be3189b358f670f49c721a478f5a69c"
+        },
+        "log_sha256": "b50227bb709cb5501773334ae4b8cb2101ceb4ac23a4e6e1d37ad9afbcb82cac"
+      },
+      "old_lock_control": {
+        "run": "run-tw9huqa1",
+        "emulator_sha256": "85b032ec0ce27092b2c3b6a4429fd80b0710cc00a969ff9c9c8f1e4868022c19",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "95524995aef781bc9f4deac49df5cd0a7c664534f59f0ab9a9aaac652ca83bc0",
+        "guest_libraries": {
+          "libcordial_descriptors_guest.so": "1ba9bd17b35b2f64e8efdce721a0260f0055313a78d5833ac1dd698ab903d517"
+        },
+        "log_sha256": "126efc543a76153cd6625609d47f449818b0b9e21513166b2343dd45bbdb38b7"
+      },
+      "fixed_lock": {
+        "run": "run-wj9nuzt1",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "95524995aef781bc9f4deac49df5cd0a7c664534f59f0ab9a9aaac652ca83bc0",
+        "guest_libraries": {
+          "libcordial_descriptors_guest.so": "1ba9bd17b35b2f64e8efdce721a0260f0055313a78d5833ac1dd698ab903d517"
+        },
+        "log_sha256": "6775c2fa4f7f8f7042dfcc67c3edfb8e222cd7972af866851c51c965da77c212"
+      },
+      "integer_vertex": {
+        "run": "run-80h4bufd",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ad66f372a7d8c9eeb8addcdcd66700bdc9c32e617428f4875c9e069470d7a859",
+        "guest_libraries": {},
+        "log_sha256": "6e7a4f61ef0b7515a8c89880d6cea5af0199359fd2106b001c62af9c5ced82d6"
+      },
+      "client_baseline": {
+        "run": "run-n6ov6i3z",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "fafe751f32bf34b1a18efc843ffd50f628bc2fe498dc5871240646c7b9b836d4",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "6fd838e8c260f43a98cde90e001ab3b3d57796802abf5809cdb12a141beb36ff",
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "activity_observation_completed": true,
+        "egl_presentations_advanced": false,
+        "rendered_frame_verified": false,
+        "engine_log_counts": {
+          "file unlinked while open": 4,
+          "SQLite": 22,
+          "cache database": 2,
+          "OpenGL ES 3.0": 1
+        }
+      },
+      "client_stat_only": {
+        "run": "run-efi_7aee",
+        "emulator_sha256": "85b032ec0ce27092b2c3b6a4429fd80b0710cc00a969ff9c9c8f1e4868022c19",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "fafe751f32bf34b1a18efc843ffd50f628bc2fe498dc5871240646c7b9b836d4",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "5ca31097971998f9d673d00e01cbc506de8a35cec1eb48146bf6f01c1cc6195c",
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "activity_observation_completed": true,
+        "egl_presentations_advanced": false,
+        "rendered_frame_verified": false,
+        "engine_log_counts": {
+          "file unlinked while open": 0,
+          "SQLite": 18,
+          "cache database": 2,
+          "OpenGL ES 3.0": 1
+        }
+      },
+      "client_locks": {
+        "run": "run-wlm8arc5",
+        "emulator_sha256": "4be64752936a56c357945e3291e27a25a222cd68377ae752f45808b81d4951d7",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "db66d5ad5a6b5d67e2a898fcd511a4e609aced6513037c9e05203fd881b88adc",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "9c4103e53a1455e5d9ca52b5e857124f849110fd65a482c30d6a0b9cc98756ca",
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "activity_observation_completed": true,
+        "egl_presentations_advanced": false,
+        "rendered_frame_verified": false,
+        "engine_log_counts": {
+          "file unlinked while open": 0,
+          "SQLite": 0,
+          "cache database": 0,
+          "OpenGL ES 3.0": 1
+        },
+        "database": {
+          "bytes": 4096,
+          "integrity_check": "ok",
+          "table_count": 1
+        }
+      },
+      "client_final": {
+        "run": "run-pj3xwnnj",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "db66d5ad5a6b5d67e2a898fcd511a4e609aced6513037c9e05203fd881b88adc",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "log_sha256": "6fd838e8c260f43a98cde90e001ab3b3d57796802abf5809cdb12a141beb36ff",
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "activity_observation_completed": true,
+        "egl_presentations_advanced": false,
+        "rendered_frame_verified": false,
+        "engine_log_counts": {
+          "file unlinked while open": 0,
+          "SQLite": 0,
+          "cache database": 0,
+          "OpenGL ES 3.0": 1
+        },
+        "database": {
+          "bytes": 4096,
+          "integrity_check": "ok",
+          "table_count": 1
+        }
+      }
+    },
+    "source_sha256": {
+      "ports/orbis/runtime/descriptors.cpp": "a9009ba6d0d64220655c2d7b3314928f304b09b1ccfa88a9fcff6366644bbc78",
+      "ports/orbis/runtime/descriptors_guest.c": "9edbb0961ee534361ee7d566330b4af58a45a1433e8e1e1ee377ffd0dfc21857",
+      "ports/orbis/linker/io.c": "bd33325e14eee45bff1fa0052e9e65bacb8cb0c274fd26b8c68384be923b1ffc",
+      "ports/orbis/linker/io_test.c": "105990571263a0db546f8fe90058507e2263110e59136708eb7c23a0daaaace4",
+      "ports/orbis/emulator/stat-links-after-runtime-e3ce810.patch": "34d991b7591e1eb6b036183ca501c8432b0762e1a4b6c6f8ed0529db35464fb7",
+      "ports/orbis/emulator/record-locks-after-stat-links-e3ce810.patch": "bc24fa1ea9cdd9e997d0a2503b583d1187dbebc9514789667f46847a8f601796"
+    },
+    "host_tests": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "release_build_passed": true,
+    "physical_ps4_tested": false,
+    "rendered_frame_verified": false,
+    "limitations": [
+      "GLES3 capability gate unchanged",
+      "Client finalization still times out",
+      "Cross-process lock contention verified on host backend only",
+      "Native posix_fallocate remains unavailable"
+    ]
   }
 }

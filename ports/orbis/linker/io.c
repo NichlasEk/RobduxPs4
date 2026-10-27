@@ -110,6 +110,23 @@ int __wrap_lstat(const char *path, struct stat *value) {
 #endif
 
 int cordial_loader_fcntl(int fd, int command, ...) {
+    if(command==F_GETLK||command==F_SETLK||command==F_SETLKW){
+        va_list args;va_start(args,command);struct flock* value=va_arg(args,struct flock*);va_end(args);
+        if(!value){errno=EFAULT;return -1;}
+#ifdef CORDIAL_ORBIS
+        /* SDK musl flock is Linux-shaped; the kernel consumes the BSD layout. */
+        struct kernel_lock {int64_t start,length;int32_t pid;int16_t type,whence;int32_t sysid;};
+        _Static_assert(sizeof(struct kernel_lock)==32&&offsetof(struct kernel_lock,type)==20,"Orbis flock ABI");
+        if(value->l_type!=F_RDLCK&&value->l_type!=F_WRLCK&&value->l_type!=F_UNLCK){errno=EINVAL;return -1;}
+        struct kernel_lock lock={.start=value->l_start,.length=value->l_len,.pid=value->l_pid,
+            .type=value->l_type==F_RDLCK?1:value->l_type==F_WRLCK?3:2,.whence=value->l_whence};
+        int result=posix_result(sceKernelFcntl(fd,command==F_GETLK?11:command==F_SETLK?12:13,&lock));
+        if(!result&&command==F_GETLK){value->l_start=lock.start;value->l_len=lock.length;value->l_pid=lock.pid;value->l_whence=lock.whence;value->l_type=lock.type==1?F_RDLCK:lock.type==3?F_WRLCK:F_UNLCK;}
+        return result;
+#else
+        return fcntl(fd,command,value);
+#endif
+    }
     int argument = 0;
     switch (command) {
     case F_GETFD:

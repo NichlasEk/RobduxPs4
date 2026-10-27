@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/wait.h>
+#include <poll.h>
 
 #define REQUIRE(x) do { if (!(x)) { \
     fprintf(stderr, "FAIL line=%d: %s (errno=%d)\n", __LINE__, #x, errno); \
@@ -25,6 +27,22 @@ int main(void) {
     REQUIRE(cordial_loader_fcntl(fd, F_SETFD, FD_CLOEXEC) == 0);
     REQUIRE(cordial_loader_fcntl(fd, F_GETFD) & FD_CLOEXEC);
     REQUIRE(cordial_loader_fcntl(fd, -123) == -1 && errno == ENOTSUP);
+
+    /* A real second process distinguishes kernel locks from successful no-ops. */
+    struct flock lock={.l_type=F_WRLCK,.l_whence=SEEK_SET,.l_start=((off_t)1<<33)+7,.l_len=16};
+    REQUIRE(cordial_loader_fcntl(fd,F_SETLK,&lock)==0);
+    int ready[2],done[2];REQUIRE(pipe(ready)==0&&pipe(done)==0);pid_t child=fork();REQUIRE(child>=0);
+    if(!child){
+        close(ready[0]);close(done[0]);struct flock conflict=lock;
+        REQUIRE(cordial_loader_fcntl(fd,F_GETLK,&conflict)==0&&conflict.l_type==F_WRLCK&&conflict.l_pid==getppid()&&conflict.l_start==lock.l_start&&conflict.l_len==16);
+        REQUIRE(cordial_loader_fcntl(fd,F_SETLK,&lock)==-1&&(errno==EAGAIN||errno==EACCES));
+        struct flock separate=lock;separate.l_start+=16;REQUIRE(cordial_loader_fcntl(fd,F_SETLK,&separate)==0);
+        REQUIRE(write(ready[1],"r",1)==1);REQUIRE(cordial_loader_fcntl(fd,F_SETLKW,&lock)==0);REQUIRE(write(done[1],"d",1)==1);_exit(0);
+    }
+    close(ready[1]);close(done[1]);char signal;REQUIRE(read(ready[0],&signal,1)==1);
+    struct pollfd pending={.fd=done[0],.events=POLLIN};REQUIRE(poll(&pending,1,30)==0);
+    lock.l_type=F_UNLCK;REQUIRE(cordial_loader_fcntl(fd,F_SETLK,&lock)==0);REQUIRE(poll(&pending,1,3000)==1&&read(done[0],&signal,1)==1);
+    int status;REQUIRE(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0);close(ready[0]);close(done[0]);
 
     unsigned char *mapped = cordial_loader_mmap(NULL, 79, PROT_READ | PROT_WRITE,
                                                MAP_PRIVATE, fd, 16384);
