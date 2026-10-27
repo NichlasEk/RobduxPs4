@@ -1,7 +1,9 @@
 # Bounded std140 uniform buffers
 
 The native path now accepts explicit ES300 `layout(std140) uniform` blocks
-containing `vec4`, column-major `mat4`, and fixed numeric arrays of those types.
+containing float/int/uint scalars, float/signed/unsigned vectors (2..4 components),
+column-major `mat4`, and fixed numeric arrays of those types. Member precision
+qualifiers are accepted.
 Blocks can have an instance name. Matching blocks across shader stages must
 have identical member names, types and array lengths. Four distinct blocks per
 program, sixteen members per block, arrays up to 128 elements, eight GL binding
@@ -33,8 +35,8 @@ Block size/name/binding/stage queries and program block-count/name-length querie
 are supported. Full member-index/offset reflection APIs
 are still missing; applications requiring those need further work.
 
-Shared/packed/row-major layouts, nested structures, block arrays, scalar/integer
-members, and other matrix sizes remain unsupported. Shader/link errors expose
+Shared/packed/row-major layouts, nested structures, block arrays, boolean members
+and other matrix sizes remain unsupported. Shader/link errors expose
 those limits instead of manufacturing layouts. Existing live-program relinking
 restrictions remain. Version strings are unchanged. The last verified Roblox
 GLES3 capability gate remains unresolved, and no new real-client run or physical
@@ -73,3 +75,27 @@ with `deno is not on PATH`. Sandbox tests mutate process-global PATH. The writer
 test passed alone; the full workspace passed with `--test-threads=1`. This is
 consistent with an environment race, not proof that the unrelated issue is fixed.
 No plugin source changed; both failure and serial result are retained locally.
+
+## Scalar/vector extension and emulator comparison fix
+
+The extended probe packs 13 mixed members in a 192-byte std140 block. CPU bytes
+use independently specified offsets, including a scalar at byte 12 after vec3,
+ivec2/uvec2 alignment, 16-byte scalar/vec2 array strides, and signed/unsigned
+3- and 4-component vectors. Padding is poisoned. Values include INT_MIN,
+INT_MAX, UINT_MAX and integers beyond exact float precision. Baseline and restored
+GPU reads are green; 32 separate one-bit data mutations each produce red.
+A host link test also rejects an otherwise identical block with signedness changed.
+
+This exposed a test-emulator defect: unsigned SOPK immediate comparisons sign
+extended 0xffff to 0xffffffff. A diagnostic shader read the actual uniform as
+bytes 255,255,0,0 while equality against 65535 failed. The correction zero-extends
+unsigned immediates and retains signed behavior, matching the
+[AMD Sea Islands ISA](https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/sea-islands-instruction-set-architecture_0.pdf).
+The **same guest binary hash** fails with the old emulator and passes all 34
+mixed-type readbacks with the corrected emulator. This is emulator proof, not
+physical-console proof. The correction is separately pushed to
+[NichlasEk/shadPS4](https://github.com/NichlasEk/shadPS4/commit/f46f75a6), branch
+`fix/unsigned-sopk-immediate`. Its newer main base was not independently rebuilt;
+the identical source fix was built/tested in the existing e3ce810 verifier.
+See `../emulator/unsigned-sopk-e3ce810.patch` and verification.json
+`uniform_scalar_vector_types` for hashes and exact run evidence.

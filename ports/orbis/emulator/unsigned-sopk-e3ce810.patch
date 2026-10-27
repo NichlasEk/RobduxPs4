@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-2.0-or-later
+Base: e3ce810f3a653f43ac64ebab63023de281a4103a
+Copyright 2026 shadPS4 Emulator Project
+Purpose: correct unsigned 16-bit immediate extension; native GPU regression evidence.
+
+diff --git a/src/shader_recompiler/frontend/translate/scalar_alu.cpp b/src/shader_recompiler/frontend/translate/scalar_alu.cpp
+index 5ac8a5d8..80f7d1c5 100644
+--- a/src/shader_recompiler/frontend/translate/scalar_alu.cpp
++++ b/src/shader_recompiler/frontend/translate/scalar_alu.cpp
+@@ -467,7 +467,9 @@ void Translator::S_MOVK(const GcnInst& inst, bool is_conditional) {
+ }
+ 
+ void Translator::S_CMPK(ConditionOp cond, bool is_signed, const GcnInst& inst) {
+-    const s32 simm16 = inst.control.sopk.simm;
++    // Unsigned comparisons zero-extend the immediate; 0xffff must remain 65535.
++    const u32 simm16 = is_signed ? static_cast<u32>(static_cast<s32>(inst.control.sopk.simm))
++                                : static_cast<u16>(inst.control.sopk.simm);
+     const IR::U32 lhs = GetSrc(inst.dst[0]);
+     const IR::U32 rhs = ir.Imm32(simm16);
+     const IR::U1 result = [&] {

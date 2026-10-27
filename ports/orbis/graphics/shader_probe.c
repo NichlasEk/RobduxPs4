@@ -61,7 +61,7 @@ static int block_test(FILE* out,const char* prefix){
  "#version 300 es\nprecision highp float;layout(std140) uniform Params{mat4 transform;vec4 tint[3];} params;out vec4 color;void main(){color=params.tint[1];}",
  "#version 300 es\nprecision highp float;layout(std140) uniform Params{vec4 transform;vec4 tint[2];} params;out vec4 color;void main(){color=params.tint[1];}",
  "#version 300 es\nprecision highp float;layout(shared) uniform Params{mat4 transform;vec4 tint[2];} params;out vec4 color;void main(){color=params.tint[1];}",
- "#version 300 es\nprecision highp float;layout(std140) uniform Unsupported{vec3 tint;} params;out vec4 color;void main(){color=vec4(params.tint,1);}",
+ "#version 300 es\nprecision highp float;layout(std140) uniform Unsupported{mat3 tint;} params;out vec4 color;void main(){color=vec4(params.tint[0],1);}",
  "#version 300 es\nprecision highp float;layout(std140,row_major) uniform Params{mat4 transform;vec4 tint[2];} params;out vec4 color;void main(){color=params.tint[1];}"
  };
  uint32_t *v=NULL,*f=NULL;size_t vb=0,fb=0;char log[4096];
@@ -72,6 +72,15 @@ static int block_test(FILE* out,const char* prefix){
  for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);++i){v=f=NULL;vb=fb=0;
   if(ps4glLinkLegacyGLSL(vs,bad[i],NULL,0,&v,&vb,&f,&fb,log,sizeof(log))||v||f||vb||fb||!log[0]){fprintf(out,"FAIL UBO rejection case=%u\n",i);return 0;}
  }
+ const char* typed_v="#version 300 es\nprecision highp float;precision highp int;layout(std140) uniform Types{highp vec3 v;float f;ivec2 s;uvec2 u;uint a[2];} t;void main(){gl_Position=vec4(t.v*t.f,1);}";
+ const char* typed_f="#version 300 es\nprecision highp float;precision highp int;layout(std140) uniform Types{highp vec3 v;float f;ivec2 s;uvec2 u;uint a[2];} t;out vec4 color;void main(){color=vec4(t.v*t.f,float(t.u.x+t.a[1]+uint(t.s.x)));}";
+ v=f=NULL;vb=fb=0;
+ if(!ps4glLinkLegacyGLSL(typed_v,typed_f,NULL,0,&v,&vb,&f,&fb,log,sizeof(log))){fprintf(out,"FAIL typed UBO pair: %s\n",log);return 0;}
+ if(prefix){char path[4096];snprintf(path,sizeof(path),"%s.types.vert.spv",prefix);FILE* file=fopen(path,"wb");if(!file||fwrite(v,1,vb,file)!=vb||fclose(file))return 0;
+  snprintf(path,sizeof(path),"%s.types.frag.spv",prefix);file=fopen(path,"wb");if(!file||fwrite(f,1,fb,file)!=fb||fclose(file))return 0;}
+ free(v);free(f);v=f=NULL;vb=fb=0;
+ char mismatch[1024];strcpy(mismatch,typed_f);char *kind=strstr(mismatch,"uvec2 u");if(!kind)return 0;*kind='i';
+ if(ps4glLinkLegacyGLSL(typed_v,mismatch,NULL,0,&v,&vb,&f,&fb,log,sizeof(log))||v||f||vb||fb||!log[0]){fprintf(out,"FAIL typed UBO signedness mismatch\n");return 0;}
  fprintf(out,"PASS UBO std140 shared block/matrix/array/layout rejection\n");return 1;
 }
 int main(int argc, char** argv) {

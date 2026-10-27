@@ -12924,5 +12924,96 @@
       "Full member reflection and other GLSL types/layouts remain unsupported.",
       "Real client GLES3 gate remains unresolved."
     ]
+  },
+  "uniform_scalar_vector_types": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/UNIFORM_BLOCKS.md",
+    "runs": {
+      "old_emulator": {
+        "run": "run-du6kfcpr",
+        "emulator_sha256": "4379450df6db4f5c3e6a1a408eb1bcdba30ae7ff936633bd6a2ec0081934a0b6",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "f4d83863d05b5e0c0659d9f1ff039d8142999d89faafaa5aa7f7e11a37df5624",
+        "log_sha256": "ebf5c9ceb285815860208288f3aca4088d9981b65172287293c84ce4b30b1a81"
+      },
+      "fixed_emulator": {
+        "run": "run-_jzun1sy",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "f4d83863d05b5e0c0659d9f1ff039d8142999d89faafaa5aa7f7e11a37df5624",
+        "log_sha256": "f5bc5cddd46a5739c8032fea7d48ea06f713be46aa8c2efa879c7d8ab473022f"
+      },
+      "shader": {
+        "run": "run-i_d39sfm",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "cd3f16cca327dcf21a8168e0408597870279e9a1e42574d49f5b1f1598ef9bef",
+        "log_sha256": "e63bdd2bcbaaac1c783f3ed18df6070e74b5aaa5e008d00e56ec4e6212e4bfe2"
+      },
+      "gl": {
+        "run": "run-jk14g1uk",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "e7fe792b71c0cce27d073689f50f05b817647bd36b865e63897d04b06c5591d2",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-6eqrt0qi",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "da657d25beb030542cf194d6cfbcdfe43625ba8ddfa4e18e1def3aa22d0d327f",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-n16_jp47",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "2789dc40717a1c3b41c71f85f07033892e3a59b752e71d2764ce4d9438675894",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "mixed_block_bytes": 192,
+    "gpu_samples": 34,
+    "single_bit_corruption_controls": 32,
+    "spirv_val_vulkan1_0_modules": 8,
+    "patch": "ports/orbis/emulator/unsigned-sopk-e3ce810.patch",
+    "patch_sha256": "f40fb78f26e9da357e9dca090f5de9261a7e2efbe80b237a264b1c28cf8da381",
+    "fork_commit": "https://github.com/NichlasEk/shadPS4/commit/f46f75a6",
+    "fork_branch": "fix/unsigned-sopk-immediate",
+    "newer_fork_base_built": false,
+    "same_guest_binary_before_after": true,
+    "diagnosis": "Uniform byte readback gives 65535, but unsigned SOPK sign extension changes immediate to 0xffffffff; zero-extension fixes comparison.",
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "limitations": [
+      "No boolean/nested block members or matrix types other than mat4.",
+      "Full member reflection and broader GLES3 shader/texture support remain incomplete.",
+      "Test emulator fix is not physical-console proof."
+    ],
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    }
   }
 }

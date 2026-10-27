@@ -74,8 +74,10 @@ static int gl_reflect_uniforms(const uint32_t *s, size_t bytes, unsigned stage, 
       if(mat) { if(!vec || width!=4) return 0; width=16; }
       const uint32_t *f=gl_spv_type(s,n,22,scalar);
       const uint32_t *integer=gl_spv_type(s,n,21,scalar);
-      unsigned is_integer=integer && (integer[0]>>16)==4 && integer[2]==32 && integer[3]==1;
-      if(is_integer) { if(width!=1 || mat || vec) return 0; }
+      unsigned is_integer=0;
+      if(integer && (integer[0]>>16)==4 && integer[2]==32 && integer[3]<=1)
+        is_integer=integer[3] ? 1 : 3;
+      if(is_integer) { if(mat || (!named && (width!=1 || vec || is_integer!=1))) return 0; }
       else if(!f || (f[0]>>16)!=3 || f[2]!=32) return 0;
       if(array) alignment=16;
       if(array && (stride<width*4 || stride>PS4GL_UNIFORM_BYTES/length)) return 0;

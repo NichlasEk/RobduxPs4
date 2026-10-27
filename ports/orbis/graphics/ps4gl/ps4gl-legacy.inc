@@ -159,7 +159,9 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
         while(legacy_token(out->text,&probe,t,sizeof(t))&&strcmp(t,"}")) {
           if(b->count==16)goto unsupported;
           LegacyDecl *f=&b->fields[b->count++];
-          if(strcmp(t,"vec4")&&strcmp(t,"mat4"))goto unsupported;
+          if(!strcmp(t,"highp")||!strcmp(t,"mediump")||!strcmp(t,"lowp"))
+            if(!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
+          if(strcmp(t,"float")&&strcmp(t,"vec2")&&strcmp(t,"vec3")&&strcmp(t,"vec4")&&strcmp(t,"mat4")&&!modern_integer_input(t))goto unsupported;
           strcpy(f->type,t);
           if(!legacy_token(out->text,&probe,f->name,sizeof(f->name))||
              !legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;

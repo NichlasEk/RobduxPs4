@@ -390,7 +390,7 @@ void glGetActiveUniformBlockName(GLuint,GLuint,GLsizei,GLsizei*,GLchar*);
 typedef struct PS4GLUniform {
   char name[64];
   unsigned width; /* 1..4 floats or 16 for column-major mat4 */
-  unsigned integer; /* 0=float, 1=signed int32, 2=translated scalar bool */
+  unsigned integer; /* 0=float, 1=signed int32, 2=translated scalar bool, 3=uint32 block member */
   int offset[2];
   unsigned block; /* zero=default, otherwise named block index plus one */
   unsigned sampler_binding; /* 0 for block uniforms, 2..9 for texture samplers */

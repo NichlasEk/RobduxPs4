@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Bounded std140 uniform blocks (latest increment)
+## Scalar/vector uniform types and emulator compare fix (latest increment)
+
+Uniform blocks now accept float/int/uint scalars, vec2/3/4, ivec2/3/4,
+uvec2/3/4, precision qualifiers and fixed arrays alongside mat4. A mixed 192-byte
+block verifies vec3/scalar packing, array strides and exact integer bits. Baseline,
+32 single-bit corruptions and restored data are checked by GPU readback.
+
+A real shadPS4 bug was exposed: unsigned SOPK comparisons sign-extended their
+16-bit immediate. The same guest binary fails on the old emulator and passes
+with zero extension restored. Source patch is under `ports/orbis/emulator/`;
+old binary is retained as `build/emulator-fd-build/shadps4-before-unsigned-sopk`.
+The updated test binary is still `build/emulator-fd-build/shadps4`; use the hash
+recorded in verification.json `uniform_scalar_vector_types`. Fix also pushed to
+NichlasEk/shadPS4, branch `fix/unsigned-sopk-immediate`, commit `f46f75a6`.
+
+Still no Roblox frame or full GLES3. Full member reflection, more shader and
+texture forms remain. See `ports/orbis/graphics/UNIFORM_BLOCKS.md`.
+
+## Bounded std140 uniform blocks (previous increment)
 
 ES300 named blocks with vec4/mat4 and fixed arrays now reach native GPU uniform
 buffers. Shared-stage reflection, block queries, indexed base/range binding,

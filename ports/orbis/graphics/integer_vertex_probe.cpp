@@ -108,6 +108,40 @@ static int ubo_test(FILE* out){
  glDeleteVertexArrays(1,&vao);glDeleteBuffers(3,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS std140 UBO matrix/array/shared stages/range/default uniform/snapshot/deletion/GPU pixels\n");return 0;
 }
+static int ubo_types_test(FILE* out){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ const char* block="layout(std140) uniform Types{highp vec3 v;float f;ivec2 si;uvec2 ui;int ia[2];uint ua[2];vec2 fa[2];ivec3 s3;int scalar;uvec3 u3;uint us;ivec4 s4;uvec4 u4;} data;";
+ char vs[2048],fs[4096];
+ std::snprintf(vs,sizeof(vs),"#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;%s void main(){gl_Position=vec4(position*data.f,0,1);}",block);
+ std::snprintf(fs,sizeof(fs),"#version 300 es\nprecision highp float;precision highp int;%s out vec4 result;void main(){bool ok=all(equal(data.v,vec3(0.25,0.5,0.75)))&&data.f==1.0&&all(equal(data.si,ivec2(-7,16777217)))&&all(equal(data.ui,uvec2(4294967295u,2147483648u)))&&data.ia[0]==(-2147483647-1)&&data.ia[1]==16777217&&data.ua[0]==4294967295u&&data.ua[1]==16777217u&&all(equal(data.fa[0],vec2(0.25,0.5)))&&all(equal(data.fa[1],vec2(0.75,1)))&&all(equal(data.s3,ivec3(-1,-128,-32768)))&&data.scalar==-7&&all(equal(data.u3,uvec3(1u,65535u,2147483648u)))&&data.us==4294967295u&&all(equal(data.s4,ivec4((-2147483647-1),2147483647,16777217,-16777217)))&&all(equal(data.u4,uvec4(0u,4294967295u,16777217u,2147483648u)));result=ok?vec4(0,1,0,1):vec4(1,0,0,1);}",block);
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint block_index=glGetUniformBlockIndex(program,"Types");CHECK(block_index!=GL_INVALID_INDEX);GLint size=0;glGetActiveUniformBlockiv(program,block_index,GL_UNIFORM_BLOCK_DATA_SIZE,&size);CHECK(size==192);
+ GLuint vao,buffers[2];glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(2,buffers);
+ const float positions[]={-1,-1,1,-1,0,1};glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ // Independent std140 offsets: vec3's fourth word belongs to the next scalar;
+ // scalar/vec2 array elements each occupy a 16-byte slot, with padding poisoned.
+ uint32_t words[48];for(auto& w:words)w=0xa5a5a5a5;
+ const float v[]={.25f,.5f,.75f,1.f};std::memcpy(words,v,16);
+ words[4]=uint32_t(-7);words[5]=16777217;words[6]=0xffffffffu;words[7]=0x80000000u;
+ words[8]=0x80000000u;words[12]=16777217;words[16]=0xffffffffu;words[20]=16777217;
+ std::memcpy(words+24,v,8);std::memcpy(words+28,v+2,8);
+ words[32]=uint32_t(-1);words[33]=uint32_t(-128);words[34]=uint32_t(-32768);words[35]=uint32_t(-7);
+ words[36]=1;words[37]=65535;words[38]=0x80000000u;words[39]=0xffffffffu;
+ words[40]=0x80000000u;words[41]=0x7fffffffu;words[42]=16777217;words[43]=uint32_t(-16777217);
+ words[44]=0;words[45]=0xffffffffu;words[46]=16777217;words[47]=0x80000000u;
+ glBindBuffer(GL_UNIFORM_BUFFER,buffers[1]);glBufferData(GL_UNIFORM_BUFFER,sizeof(words),words,GL_DYNAMIC_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,0,buffers[1]);
+ const int fields[]={0,1,2,3,4,5,6,7,8,12,16,20,24,25,28,29,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47};
+ for(int trial=-1;trial<33;++trial){
+  uint32_t mutated[48];std::memcpy(mutated,words,sizeof(words));if(trial>=0&&trial<32)mutated[fields[trial]]^=1u;
+  glBufferSubData(GL_UNIFORM_BUFFER,0,sizeof(mutated),mutated);
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR);
+  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);bool bad=trial>=0&&trial<32;
+  std::fprintf(out,"UBO TYPES trial=%d rgba=%u,%u,%u,%u\n",trial,pixel[0],pixel[1],pixel[2],pixel[3]);
+  CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==(bad?255:0)&&pixel[1]==(bad?0:255)&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
+ }
+ glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS UBO scalar/vector signed/unsigned exact bits/vec3 tail/array strides/32 corruption controls/GPU pixels\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -179,6 +213,7 @@ int main(){
  }
  CHECK(!vao_test(out));
  CHECK(!ubo_test(out));
+ CHECK(!ubo_types_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

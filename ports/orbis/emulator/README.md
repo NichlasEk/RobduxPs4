@@ -203,3 +203,17 @@ real host statvfs counters into the BSD statistics prefix. Regular files use
 the open host descriptor; directories use their host pathname. Mount names,
 filesystem type and activity counters remain unmodelled/zero. See
 ../runtime/STATVFS.md for the independent reference, ABI assumptions and limits.
+
+## Unsigned SOPK immediate comparisons
+
+`unsigned-sopk-e3ce810.patch` is an additional GPL-2.0-or-later shader-recompiler
+patch for this verifier. Apply it after the runtime patch. It keeps unsigned
+16-bit constants unsigned in S_CMPK_*_U32; the signed comparison path still sign
+extends. GPU uniform tests exposed 65535 comparing as if the constant were
+0xffffffff. Identical guest bytes fail before and pass after this correction.
+The original binary is retained at
+`build/emulator-fd-build/shadps4-before-unsigned-sopk`. Exact old/new hashes and
+GPU run IDs are in verification.json `uniform_scalar_vector_types`.
+The fix is also pushed to `NichlasEk/shadPS4` on `fix/unsigned-sopk-immediate`
+(commit `f46f75a6`); that branch is based on newer fork main, not this verifier.
+Neither the newer fork build nor physical PS4 execution is claimed here.
