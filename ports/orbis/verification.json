@@ -13072,8 +13072,8 @@
       "glGetActiveUniformsiv",
       "glGetActiveUniform"
     ],
-    "mapped_gles3_names": 140,
-    "missing_gles3_names": 106,
+    "mapped_gles3_names": 139,
+    "missing_gles3_names": 107,
     "checked_mixed_block_members": 13,
     "hidden_helper_test": {
       "internal_uniforms": 5,
@@ -13154,8 +13154,8 @@
       "glGetSamplerParameteriv",
       "glGetSamplerParameterfv"
     ],
-    "mapped_gles3_names": 150,
-    "missing_gles3_names": 96,
+    "mapped_gles3_names": 149,
+    "missing_gles3_names": 97,
     "sampler_pixel_rg": [
       [
         255,
@@ -13273,8 +13273,8 @@
       "glUniform4ui",
       "glUniform4uiv"
     ],
-    "mapped_gles3_names": 164,
-    "missing_gles3_names": 82,
+    "mapped_gles3_names": 163,
+    "missing_gles3_names": 83,
     "both_stages_and_snapshot_isolation_verified": true,
     "conditional_varying_defect_resolved": false,
     "conditional_varying_expected_rgba": [
@@ -13401,6 +13401,133 @@
       "Host/compiler/vendor root cause of the SAbs pattern is not independently established.",
       "Newer fork branch not separately built; test evidence is for the patched local e3ce810 verifier.",
       "Real Roblox GLES3 gate remains unresolved."
+    ]
+  },
+  "buffer_copies": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/BUFFER_COPIES.md",
+    "runs": {
+      "integer_copy": {
+        "run": "run-2pfeqo2s",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "5090d1a4ba6fbae374b3fe933ad43d3c9d8d8bb8b9f95970b0419b19b04e318b",
+        "log_sha256": "5036bd4ddedb4356f88e3116afd3998f7e97b3d03792870a2e3fb3383a01f81d"
+      },
+      "varying_control": {
+        "run": "run-_p_ihie1",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "5090d1a4ba6fbae374b3fe933ad43d3c9d8d8bb8b9f95970b0419b19b04e318b",
+        "log_sha256": "ae8ede6f9cca6bef58d5d9949a884111cf8021afed63a326d84b49e79df8f396"
+      },
+      "gl": {
+        "run": "run-c3vy4v7e",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "4553cdfad5633dec87673cb8e82c664c18860d06bef42a97ddd619f227147751",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-ngb__ysd",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "2f88bea79b2ad66b7bd0b7727c0f1060c98a3f1c715b00945285b352b8dfa85f",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-txzaagv1",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ce15c10e535192c657867a3de18e4523617fe61f7670ad47ca5534da0cef5a9f",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "new_exported_functions": [
+      "glCopyBufferSubData",
+      "glGetBufferParameteri64v"
+    ],
+    "mapped_gles3_names": 165,
+    "missing_gles3_names": 81,
+    "historical_inventory_corrections": [
+      {
+        "entry": "uniform_reflection",
+        "revision": "9c074ba",
+        "previous_mapped_report": 140,
+        "actual_mapped": 139
+      },
+      {
+        "entry": "sampler_objects",
+        "revision": "853e3cf",
+        "previous_mapped_report": 150,
+        "actual_mapped": 149
+      },
+      {
+        "entry": "integer_uniforms",
+        "revision": "d5fcfda",
+        "previous_mapped_report": 164,
+        "actual_mapped": 163
+      }
+    ],
+    "copy_pixel_rgba": [
+      [
+        0,
+        255,
+        0,
+        255
+      ],
+      [
+        255,
+        0,
+        0,
+        255
+      ],
+      [
+        0,
+        255,
+        0,
+        255
+      ],
+      [
+        0,
+        255,
+        0,
+        255
+      ]
+    ],
+    "source_unaligned_slices_verified": true,
+    "overlap_and_overflow_rejected": true,
+    "snapshot_and_deletion_verified": true,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Synchronous CPU-backed copies, not native GPU DMA.",
+      "Mapping, pixel pack/unpack and transform-feedback buffers remain unsupported.",
+      "64-bit query covers size and usage within the existing 16 MiB allocation cap.",
+      "Real-client GLES3 gate remains unresolved."
     ]
   }
 }

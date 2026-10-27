@@ -312,6 +312,54 @@ static int integer_abs_test(FILE* out){
  glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
  std::fprintf(out,"PASS integer abs both stages/zero/sign/extrema/one-bit controls\n");return 0;
 }
+static int buffer_copy_test(FILE* out){
+ auto copy=reinterpret_cast<void(*)(GLenum,GLenum,GLintptr,GLintptr,GLsizeiptr)>(cordial_gl_proc("glCopyBufferSubData"));
+ auto query=reinterpret_cast<void(*)(GLenum,GLenum,int64_t*)>(cordial_gl_proc("glGetBufferParameteri64v"));
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(copy&&query&&read);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;layout(std140) uniform Color{vec4 tint;} data;layout(location=0) out vec4 result;void main(){result=data.tint;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);glUniformBlockBinding(program,glGetUniformBlockIndex(program,"Color"),0);
+ GLuint vaos[2],buffers[4];glGenVertexArrays(2,vaos);glBindVertexArray(vaos[0]);glGenBuffers(4,buffers);
+ unsigned char source[128];std::memset(source,0xa5,sizeof(source));const float positions[]={-1,-1,3,-1,-1,3},green[]={0,1,0,1},red[]={1,0,0,1};const uint16_t indices[]={0,1,2};
+ std::memcpy(source+3,positions,sizeof(positions));std::memcpy(source+35,indices,sizeof(indices));std::memcpy(source+65,green,16);std::memcpy(source+81,red,16);
+ glBindBuffer(GL_COPY_READ_BUFFER,buffers[0]);CHECK(glIsBuffer(buffers[0]));
+ const GLenum usages[]={GL_STREAM_DRAW,GL_STREAM_READ,GL_STREAM_COPY,GL_STATIC_DRAW,GL_STATIC_READ,GL_STATIC_COPY,GL_DYNAMIC_DRAW,GL_DYNAMIC_READ,GL_DYNAMIC_COPY};
+ for(GLenum usage:usages){glBufferData(GL_COPY_READ_BUFFER,sizeof(source),source,usage);int64_t value=-1;query(GL_COPY_READ_BUFFER,GL_BUFFER_SIZE,&value);CHECK(value==sizeof(source));query(GL_COPY_READ_BUFFER,GL_BUFFER_USAGE,&value);CHECK(value==usage);}
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),nullptr,GL_STATIC_DRAW);copy(GL_COPY_READ_BUFFER,GL_ARRAY_BUFFER,3,0,sizeof(positions));
+ glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[2]);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),nullptr,GL_STATIC_DRAW);copy(GL_COPY_READ_BUFFER,GL_ELEMENT_ARRAY_BUFFER,35,0,sizeof(indices));
+ unsigned char guard[48];std::memset(guard,0xa5,sizeof(guard));
+ glBindBuffer(GL_COPY_WRITE_BUFFER,buffers[3]);glBufferData(GL_COPY_WRITE_BUFFER,sizeof(guard),guard,GL_DYNAMIC_COPY);copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,65,0,16);copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,65,32,16);
+ glBindBufferBase(GL_UNIFORM_BUFFER,0,buffers[3]);
+ GLint binding=0;glBindVertexArray(vaos[1]);glGetIntegerv(GL_COPY_READ_BUFFER_BINDING,&binding);CHECK(binding==(GLint)buffers[0]);glGetIntegerv(GL_COPY_WRITE_BUFFER_BINDING,&binding);CHECK(binding==(GLint)buffers[3]);glBindVertexArray(vaos[0]);
+ auto* ctx=ps4glCurrentContext();PS4GLBuffer* dest=nullptr;for(auto& b:ctx->buffers)if(b.name==buffers[3]&&!b.deleted)dest=&b;CHECK(dest);unsigned char before[48];std::memcpy(before,dest->data,48);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,-1,0,1);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,-1,1);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,0,-1);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,INT64_MAX,0,1);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,INT64_MAX,INT64_MAX);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,128,48,0);CHECK(glGetError()==GL_NO_ERROR);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,128,0,1);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,48,1);CHECK(glGetError()==GL_INVALID_VALUE);
+ // Different binding points naming the same object must still reject overlap.
+ copy(GL_UNIFORM_BUFFER,GL_COPY_WRITE_BUFFER,0,4,16);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_WRITE_BUFFER,GL_UNIFORM_BUFFER,4,0,16);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_WRITE_BUFFER,GL_COPY_WRITE_BUFFER,0,0,16);CHECK(glGetError()==GL_INVALID_VALUE);
+ copy(GL_COPY_WRITE_BUFFER,GL_COPY_WRITE_BUFFER,0,0,0);CHECK(glGetError()==GL_NO_ERROR);
+ copy(GL_TEXTURE_2D,GL_COPY_WRITE_BUFFER,0,0,1);CHECK(glGetError()==GL_INVALID_ENUM);
+ CHECK(!std::memcmp(before,dest->data,48));
+ for(unsigned mode=0;mode<4;++mode){
+  if(mode==2){copy(GL_COPY_WRITE_BUFFER,GL_UNIFORM_BUFFER,32,0,16);CHECK(glGetError()==GL_NO_ERROR);}
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_NO_ERROR);
+  if(mode==0)copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,81,0,16);
+  if(mode==3){glDeleteBuffers(1,&buffers[0]);glDeleteBuffers(1,&buffers[3]);glGetIntegerv(GL_COPY_READ_BUFFER_BINDING,&binding);CHECK(binding==0);glGetIntegerv(GL_COPY_WRITE_BUFFER_BINDING,&binding);CHECK(binding==0);copy(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,0,0);CHECK(glGetError()==GL_INVALID_OPERATION);}
+  unsigned char pixel[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);bool is_red=mode==1;
+  std::fprintf(out,"BUFFER COPY mode=%u rgba=%u,%u,%u,%u\n",mode,pixel[0],pixel[1],pixel[2],pixel[3]);CHECK(pixel[0]==(is_red?255:0)&&pixel[1]==(is_red?0:255)&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
+  if(mode<3)CHECK(!std::memcmp(dest->data+16,guard+16,16));
+ }
+ glDeleteBuffers(4,buffers);glBindVertexArray(0);glDeleteVertexArrays(2,vaos);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS buffer copies vertices/indices/UBO/alias/ranges/guards/snapshot/deletion\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -387,6 +435,7 @@ int main(){
  CHECK(!sampler_test(out));
  CHECK(!integer_uniform_test(out));
  CHECK(!integer_abs_test(out));
+ CHECK(!buffer_copy_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

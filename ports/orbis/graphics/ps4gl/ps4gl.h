@@ -260,6 +260,16 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_UNSIGNED_INT 0x1405
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_ARRAY_BUFFER_BINDING 0x8894
+#define GL_COPY_READ_BUFFER 0x8f36
+#define GL_COPY_WRITE_BUFFER 0x8f37
+#define GL_COPY_READ_BUFFER_BINDING GL_COPY_READ_BUFFER
+#define GL_COPY_WRITE_BUFFER_BINDING GL_COPY_WRITE_BUFFER
+#define GL_STREAM_READ 0x88e1
+#define GL_STREAM_COPY 0x88e2
+#define GL_STATIC_READ 0x88e5
+#define GL_STATIC_COPY 0x88e6
+#define GL_DYNAMIC_READ 0x88e9
+#define GL_DYNAMIC_COPY 0x88ea
 #define GL_BUFFER_SIZE 0x8764
 #define GL_BUFFER_USAGE 0x8765
 #define GL_STATIC_DRAW 0x88e4
@@ -572,7 +582,7 @@ typedef struct PS4GLContext {
   GLuint (*import_program)(VkDevice, VkRenderPass, const uint32_t *, size_t, const uint32_t *, size_t);
   PS4GLBuffer buffers[PS4GL_MAX_BUFFERS];
   PS4GLAttrib attribs[PS4GL_MAX_ATTRIBS];
-  GLuint array_buffer, element_buffer, next_buffer, uniform_buffer;
+  GLuint array_buffer, element_buffer, next_buffer, uniform_buffer, copy_read_buffer, copy_write_buffer;
   PS4GLUniformRange uniform_ranges[PS4GL_UNIFORM_BINDINGS];
   PS4GLBuffer *element_object;
   PS4GLVertexArray vertex_arrays[PS4GL_MAX_VERTEX_ARRAYS+1];
@@ -679,6 +689,8 @@ void glDeleteBuffers(GLsizei, const GLuint *);
 GLboolean glIsBuffer(GLuint);
 void glBufferData(GLenum, GLsizeiptr, const void *, GLenum);
 void glBufferSubData(GLenum, GLintptr, GLsizeiptr, const void *);
+void glCopyBufferSubData(GLenum,GLenum,GLintptr,GLintptr,GLsizeiptr);
+void glGetBufferParameteri64v(GLenum,GLenum,int64_t*);
 void glGetBufferParameteriv(GLenum, GLenum, GLint *);
 void glVertexAttribPointer(GLuint, GLint, GLenum, GLboolean, GLsizei, const void *);
 void glVertexAttribDivisor(GLuint,GLuint);

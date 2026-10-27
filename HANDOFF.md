@@ -13,7 +13,17 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Integer absolute-value lowering (latest increment)
+## Buffer copies (latest increment)
+
+Copy-read/write bindings and `glCopyBufferSubData` now handle bounded copies into
+vertex, index and uniform stores, including checked disjoint self-copies.
+GPU checks verify copied data, later mutations, deletion and snapshot isolation;
+range/alias errors preserve destination canaries. All nine buffer usage hints and
+64-bit size/usage queries are supported. See `ports/orbis/graphics/BUFFER_COPIES.md`
+and verification.json `buffer_copies`. Mapping and additional buffer targets remain
+unsupported. The real Roblox GLES3 gate is still unresolved.
+
+## Integer absolute-value lowering
 
 The former yellow-instead-of-green varying control now passes with the same
 guest binary after changing the verifier's IAbs32 backend to arithmetic shift,
@@ -26,7 +36,7 @@ patched verifier. The old verifier still fails the original control.
 
 Default-block integer uniforms remain covered in `INTEGER_UNIFORMS.md`. The
 underlying host/compiler cause of the SAbs pattern failure is not fully established.
-Next GLES work remains texture storage/formats, buffer mapping/copying and other
+Next GLES work remains texture storage/formats, buffer mapping and other
 missing semantics; there is still no Roblox frame or GLES3 conformance claim.
 
 ## Sampler objects
@@ -47,7 +57,7 @@ from queried layout, checks against independent offsets, then verifies GPU pixel
 See `ports/orbis/graphics/UNIFORM_REFLECTION.md` and verification.json
 `uniform_reflection` for evidence and limits.
 
-Current name inventory is 164 mapped / 82 missing out of 246 GLES3 entries, not
+Current name inventory is 165 mapped / 81 missing out of 246 GLES3 entries, not
 conformance. Still no Roblox frame; additional shader/texture semantics remain.
 
 ## Scalar/vector uniform types and emulator compare fix (previous increment)

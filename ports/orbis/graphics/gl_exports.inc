@@ -197,3 +197,6 @@ GL_SYMBOL(glUniform3ui)
 GL_SYMBOL(glUniform3uiv)
 GL_SYMBOL(glUniform4ui)
 GL_SYMBOL(glUniform4uiv)
+
+GL_SYMBOL(glCopyBufferSubData)
+GL_SYMBOL(glGetBufferParameteri64v)

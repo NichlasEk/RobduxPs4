@@ -204,6 +204,8 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_UNPACK_ALIGNMENT) *values=current->unpack_alignment;
   else if(pname==GL_PACK_ALIGNMENT) *values=current->pack_alignment;
   else if(fixed_disabled_cap(pname)) *values=GL_FALSE;
+  else if(pname==GL_COPY_READ_BUFFER_BINDING) *values=current->copy_read_buffer;
+  else if(pname==GL_COPY_WRITE_BUFFER_BINDING) *values=current->copy_write_buffer;
   else if(pname==GL_UNIFORM_BUFFER_BINDING) *values=current->uniform_buffer;
   else if(pname==GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT) *values=256;
   else if(pname==GL_MAX_UNIFORM_BUFFER_BINDINGS) *values=PS4GL_UNIFORM_BINDINGS;
@@ -329,7 +331,7 @@ void glGenBuffers(GLsizei n, GLuint *names) {
 }
 void glBindBuffer(GLenum target, GLuint name) {
   if(!current) return;
-  if(target!=GL_ARRAY_BUFFER && target!=GL_ELEMENT_ARRAY_BUFFER && target!=GL_UNIFORM_BUFFER) { error(GL_INVALID_ENUM); return; }
+  if(target!=GL_ARRAY_BUFFER && target!=GL_ELEMENT_ARRAY_BUFFER && target!=GL_UNIFORM_BUFFER && target!=GL_COPY_READ_BUFFER && target!=GL_COPY_WRITE_BUFFER) { error(GL_INVALID_ENUM); return; }
   if(name) {
     PS4GLBuffer *b=find_buffer(current,name);
     if(!b) for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) if(!current->buffers[i].name) {
@@ -338,7 +340,9 @@ void glBindBuffer(GLenum target, GLuint name) {
     if(!b) { error(GL_OUT_OF_MEMORY); return; }
     b->created=GL_TRUE;
   }
-  if(target==GL_UNIFORM_BUFFER) current->uniform_buffer=name;
+  if(target==GL_COPY_READ_BUFFER) current->copy_read_buffer=name;
+  else if(target==GL_COPY_WRITE_BUFFER) current->copy_write_buffer=name;
+  else if(target==GL_UNIFORM_BUFFER) current->uniform_buffer=name;
   else if(target==GL_ARRAY_BUFFER) current->array_buffer=name;
   else {current->element_buffer=name;current->element_object=find_buffer(current,name);}
 }
@@ -352,6 +356,8 @@ void glDeleteBuffers(GLsizei n, const GLuint *names) {
   for(GLsizei j=0;j<n;++j) {
     PS4GLBuffer *b=find_buffer(current,names[j]);
     if(!b) continue;
+    if(current->copy_read_buffer==names[j])current->copy_read_buffer=0;
+    if(current->copy_write_buffer==names[j])current->copy_write_buffer=0;
     if(current->uniform_buffer==names[j])current->uniform_buffer=0;
     for(unsigned u=0;u<PS4GL_UNIFORM_BINDINGS;++u)if(current->uniform_ranges[u].object==b)current->uniform_ranges[u]=(PS4GLUniformRange){0};
     if(current->array_buffer==names[j]) current->array_buffer=0;
@@ -363,8 +369,8 @@ void glDeleteBuffers(GLsizei n, const GLuint *names) {
   }
 }
 static PS4GLBuffer *bound_buffer(GLenum target) {
-  if(target!=GL_ARRAY_BUFFER && target!=GL_ELEMENT_ARRAY_BUFFER && target!=GL_UNIFORM_BUFFER) { error(GL_INVALID_ENUM); return NULL; }
-  PS4GLBuffer *b=target==GL_UNIFORM_BUFFER ? find_buffer(current,current->uniform_buffer) : target==GL_ARRAY_BUFFER ? find_buffer(current,current->array_buffer) : current->element_object;
+  if(target!=GL_ARRAY_BUFFER && target!=GL_ELEMENT_ARRAY_BUFFER && target!=GL_UNIFORM_BUFFER && target!=GL_COPY_READ_BUFFER && target!=GL_COPY_WRITE_BUFFER) { error(GL_INVALID_ENUM); return NULL; }
+  PS4GLBuffer *b=target==GL_COPY_READ_BUFFER ? find_buffer(current,current->copy_read_buffer) : target==GL_COPY_WRITE_BUFFER ? find_buffer(current,current->copy_write_buffer) : target==GL_UNIFORM_BUFFER ? find_buffer(current,current->uniform_buffer) : target==GL_ARRAY_BUFFER ? find_buffer(current,current->array_buffer) : current->element_object;
   if(!b || !b->created) { error(GL_INVALID_OPERATION); return NULL; }
   return b;
 }
@@ -372,7 +378,7 @@ void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage
   if(!current) return;
   PS4GLBuffer *b=bound_buffer(target); if(!b) return;
   if(size<0) { error(GL_INVALID_VALUE); return; }
-  if(usage!=GL_STATIC_DRAW && usage!=GL_DYNAMIC_DRAW && usage!=GL_STREAM_DRAW) { error(GL_INVALID_ENUM); return; }
+  if(!((usage>=GL_STREAM_DRAW && usage<=GL_STREAM_COPY) || (usage>=GL_STATIC_DRAW && usage<=GL_STATIC_COPY) || (usage>=GL_DYNAMIC_DRAW && usage<=GL_DYNAMIC_COPY))) { error(GL_INVALID_ENUM); return; }
   if((size_t)size>PS4GL_MAX_BUFFER_BYTES) { error(GL_OUT_OF_MEMORY); return; }
   unsigned char *copy=size ? malloc((size_t)size) : NULL;
   if(size && !copy) { error(GL_OUT_OF_MEMORY); return; }
@@ -385,6 +391,26 @@ void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void
   if(offset<0 || size<0 || (size && !data) || (size_t)offset>b->size ||
      (size_t)size>b->size-(size_t)offset) { error(GL_INVALID_VALUE); return; }
   if(size) memcpy(b->data+(size_t)offset,data,(size_t)size);
+}
+void glCopyBufferSubData(GLenum read_target,GLenum write_target,GLintptr read_offset,GLintptr write_offset,GLsizeiptr size){
+  if(!current)return;
+  PS4GLBuffer *source=bound_buffer(read_target);if(!source)return;
+  PS4GLBuffer *destination=bound_buffer(write_target);if(!destination)return;
+  if(read_offset<0 || write_offset<0 || size<0 || (size_t)read_offset>source->size ||
+     (size_t)write_offset>destination->size || (size_t)size>source->size-(size_t)read_offset ||
+     (size_t)size>destination->size-(size_t)write_offset){error(GL_INVALID_VALUE);return;}
+  // Check half-open intervals only after validating both bounds without addition overflow.
+  if(source==destination && size && (size_t)read_offset<(size_t)write_offset+(size_t)size &&
+     (size_t)write_offset<(size_t)read_offset+(size_t)size){error(GL_INVALID_VALUE);return;}
+  if(size)memcpy(destination->data+(size_t)write_offset,source->data+(size_t)read_offset,(size_t)size);
+}
+void glGetBufferParameteri64v(GLenum target,GLenum pname,int64_t *value){
+  if(!current)return;
+  PS4GLBuffer *b=bound_buffer(target);if(!b)return;
+  if(!value){error(GL_INVALID_VALUE);return;}
+  if(pname==GL_BUFFER_SIZE)*value=(int64_t)b->size;
+  else if(pname==GL_BUFFER_USAGE)*value=(int64_t)b->usage;
+  else error(GL_INVALID_ENUM);
 }
 void glGetBufferParameteriv(GLenum target, GLenum pname, GLint *value) {
   if(!current) return;
@@ -498,6 +524,7 @@ void glVertexAttribDivisor(GLuint index,GLuint divisor){if(!current)return;if(in
 void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { free(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
+  ctx->copy_read_buffer=ctx->copy_write_buffer=0;
   ctx->uniform_buffer=0;memset(ctx->uniform_ranges,0,sizeof(ctx->uniform_ranges));
   ctx->array_buffer=ctx->element_buffer=0;ctx->element_object=NULL;
   memset(ctx->vertex_arrays,0,sizeof(ctx->vertex_arrays));ctx->vertex_array=0;
@@ -830,6 +857,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glUniform1fv); PROC(glUniform2fv); PROC(glUniform3fv); PROC(glUniform4fv); PROC(glUniformMatrix4fv);
   PROC(glGetProgramiv); PROC(glDrawArrays); PROC(glDrawElements);
   PROC(glGenBuffers); PROC(glBindBuffer); PROC(glDeleteBuffers); PROC(glIsBuffer);
+  PROC(glCopyBufferSubData); PROC(glGetBufferParameteri64v);
   PROC(glBufferData); PROC(glBufferSubData); PROC(glGetBufferParameteriv);
   PROC(glVertexAttrib2fv); PROC(glVertexAttrib3fv); PROC(glVertexAttrib4fv);
   PROC(glBindBufferBase); PROC(glBindBufferRange); PROC(glGetIntegeri_v); PROC(glGetInteger64i_v); PROC(glGetUniformIndices); PROC(glGetActiveUniformsiv); PROC(glGetActiveUniform); PROC(glGetUniformBlockIndex); PROC(glUniformBlockBinding); PROC(glGetActiveUniformBlockiv); PROC(glGetActiveUniformBlockName);
