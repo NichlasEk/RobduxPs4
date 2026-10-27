@@ -13707,5 +13707,125 @@
       "CPU uploads after render-target promotion remain rejected.",
       "Real-client GLES3 gate remains unresolved."
     ]
+  },
+  "npot_mip_generation": {
+    "runs": {
+      "old_guard_control": {
+        "run": "run-_lcx0vl5",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "d066fe2190f00c0f1e4946dbb3a9f651ab384a6e45a6ebd2b6c866e891babed7",
+        "guest_libraries": {},
+        "log_sha256": "887b67ab3d22da92e5f8a2a3df5e0a2670961d8e0b0a8470b4d5465a7c8e536f"
+      },
+      "integer_vertex": {
+        "run": "run-mdpqemta",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "6c61b97660d82be7955fb7dcc81e2f716d41edb40c7fe5bd4642d9119e02acda",
+        "guest_libraries": {},
+        "log_sha256": "dd056cf1667bbd463c35f0456618c07ff3c5a05d0c7bf37280f14052e93e1488"
+      },
+      "integer_varying_control": {
+        "run": "run-w30esllq",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "6c61b97660d82be7955fb7dcc81e2f716d41edb40c7fe5bd4642d9119e02acda",
+        "guest_libraries": {},
+        "log_sha256": "23c329274bb700c5b9895020a1aaa18c123e68c5ed0344a56d5ca96dc9a528fc"
+      },
+      "renderbuffer": {
+        "run": "run-mkf34n_h",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "74c153b6a79904b54ef69a5bb21f9515b9317a8dd12480c02ba435770482a2c7",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "71d43be1fd116d82ab2f92352f94e5b2b5cb5a7db873e6eea35ab177e75b1ebf"
+        },
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      },
+      "gl": {
+        "run": "run-7mvmql7w",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "7f101248201dda23c77f42bb229833bff4200fcf5f09d02d0e8b7a2ca39b0478",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        },
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-opyhg064",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "edca83a85bc73807cc8a148a9c5d09fbc2321a6cef581cb960a042a63b20afba",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        },
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      }
+    },
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "dimensions": [
+      [
+        3,
+        5
+      ],
+      [
+        5,
+        3
+      ]
+    ],
+    "formats": [
+      "R8",
+      "RG8",
+      "RGB8",
+      "RGBA8"
+    ],
+    "storage_modes": [
+      "mutable full chain",
+      "immutable full chain",
+      "immutable short chain"
+    ],
+    "odd_edge_pixel_readback_verified": true,
+    "base_update_preserves_tail_verified": true,
+    "regeneration_snapshot_isolation_verified": true,
+    "cpu_accounting_verified": true,
+    "old_pot_guard_control_failed": true,
+    "mapped_gles3_names": 173,
+    "missing_gles3_names": 73,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Cube generation remains power-of-two only.",
+      "Compressed generation and additional texture targets/formats remain unsupported.",
+      "Exact rounded filter output is a local implementation choice, not required GLES output.",
+      "Real-client GLES3 capability gate remains unresolved."
+    ],
+    "supersedes": "texture_storage limitation requiring power-of-two dimensions for 2D GenerateMipmap"
   }
 }
