@@ -77,7 +77,7 @@ static int gl_reflect_uniforms(const uint32_t *s, size_t bytes, unsigned stage, 
       unsigned is_integer=0;
       if(integer && (integer[0]>>16)==4 && integer[2]==32 && integer[3]<=1)
         is_integer=integer[3] ? 1 : 3;
-      if(is_integer) { if(mat || (!named && (width!=1 || vec || is_integer!=1))) return 0; }
+      if(is_integer) { if(mat) return 0; }
       else if(!f || (f[0]>>16)!=3 || f[2]!=32) return 0;
       if(array) alignment=16;
       if(array && (stride<width*4 || stride>PS4GL_UNIFORM_BYTES/length)) return 0;

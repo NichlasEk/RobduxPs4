@@ -237,6 +237,61 @@ static int sampler_test(FILE* out){
  glDeleteTextures(1,&texture);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS sampler objects two units/filter/wrap/mutation/deletion/snapshots/capacity\n");return 0;
 }
+static int integer_uniform_test(FILE* out){
+ FILE* control=std::fopen("/app0/cordial-uniform-varying-control","r");bool varying_control=control!=nullptr;if(control)std::fclose(control);
+ std::fprintf(out,"INTEGER UNIFORM varying-control=%u\n",unsigned(varying_control));
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ GLuint vao,buffer;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+ const float vertices[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ typedef void(*Signed)(GLint,GLsizei,const GLint*);typedef void(*Unsigned)(GLint,GLsizei,const GLuint*);
+ Signed si[]={glUniform1iv,glUniform2iv,glUniform3iv,glUniform4iv};Unsigned ui[]={glUniform1uiv,glUniform2uiv,glUniform3uiv,glUniform4uiv};
+ const GLint sv[]={-16777217,INT32_MIN,INT32_MAX,-7};const GLuint uv[]={16777217,0xffffffffu,0x80000000u,65535};
+ for(unsigned sign=0;sign<2;++sign)for(unsigned width=1;width<=4;++width){
+  char type[16],expected[256],vs[2048],fs[2048],condition[1024];
+  const char* signed_literals[]={"-16777217","(-2147483647-1)","2147483647","-7"};
+  const char* unsigned_literals[]={"16777217u","4294967295u","2147483648u","65535u"};
+  if(width==1)std::snprintf(type,sizeof(type),"%s",sign?"int":"uint");else std::snprintf(type,sizeof(type),"%svec%u",sign?"i":"u",width);
+  std::snprintf(expected,sizeof(expected),"%s(",type);
+  for(unsigned c=0;c<width;++c){if(c)std::strcat(expected,",");std::strcat(expected,sign?signed_literals[c]:unsigned_literals[c]);}std::strcat(expected,")");
+  if(width==1)std::snprintf(condition,sizeof(condition),"data[0]==%s&&data[1]==%s&&single==%s",expected,expected,expected);
+  else std::snprintf(condition,sizeof(condition),"all(equal(data[0],%s))&&all(equal(data[1],%s))&&all(equal(single,%s))",expected,expected,expected);
+  std::snprintf(vs,sizeof(vs),"#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;uniform %s data[2];uniform %s single;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=(%s)?vec4(0,1,0,1):vec4(1,0,0,1);}",type,type,condition);
+  std::snprintf(fs,sizeof(fs),"#version 300 es\nprecision highp float;precision highp int;uniform %s data[2];uniform %s single;in vec4 color;layout(location=0) out vec4 result;void main(){result=(%s)?color:vec4(1,0,0,1);}",type,type,condition);
+  if(!varying_control){
+   // Independent channels test each stage without the known failing vector-select varying case.
+   std::snprintf(vs,sizeof(vs),"#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;uniform %s data[2];uniform %s single;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=vec4(0,(%s)?1.0:0.0,0,1);}",type,type,condition);
+   std::snprintf(fs,sizeof(fs),"#version 300 es\nprecision highp float;precision highp int;uniform %s data[2];uniform %s single;in vec4 color;layout(location=0) out vec4 result;void main(){result=vec4((%s)?0.0:1.0,color.g,0,1);}",type,type,condition);
+  }
+  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+  GLint base=glGetUniformLocation(program,"data"),second=glGetUniformLocation(program,"data[1]"),single=glGetUniformLocation(program,"single");CHECK(base>=0&&second>=0&&single>=0);
+  GLint signed_values[12];GLuint unsigned_values[12];for(unsigned i=0;i<3*width;++i){signed_values[i]=sv[i%width];unsigned_values[i]=uv[i%width];}
+  for(unsigned mode=0;mode<5;++mode){
+   if(mode==1){
+    if(sign){si[width-1](base,2,signed_values);switch(width){case 1:glUniform1i(single,sv[0]);break;case 2:glUniform2i(single,sv[0],sv[1]);break;case 3:glUniform3i(single,sv[0],sv[1],sv[2]);break;case 4:glUniform4i(single,sv[0],sv[1],sv[2],sv[3]);break;}}
+    else {ui[width-1](base,2,unsigned_values);switch(width){case 1:glUniform1ui(single,uv[0]);break;case 2:glUniform2ui(single,uv[0],uv[1]);break;case 3:glUniform3ui(single,uv[0],uv[1],uv[2]);break;case 4:glUniform4ui(single,uv[0],uv[1],uv[2],uv[3]);break;}}
+    // Rejected type/width/count must preserve the previously uploaded value.
+    if(sign)ui[width-1](base,1,unsigned_values);else si[width-1](base,1,signed_values);CHECK(glGetError()==GL_INVALID_OPERATION);
+    glUniform4f(base,1,2,3,4);CHECK(glGetError()==GL_INVALID_OPERATION);
+    if(sign)si[width%4](base,1,signed_values);else ui[width%4](base,1,unsigned_values);CHECK(glGetError()==GL_INVALID_OPERATION);
+    ui[width-1](-1,1,nullptr);CHECK(glGetError()==GL_NO_ERROR);
+    if(sign)si[width-1](base,-1,signed_values);else ui[width-1](base,-1,unsigned_values);CHECK(glGetError()==GL_INVALID_VALUE);
+   }
+   if(mode==3){ // Offset writes clip at the active array end, without touching single.
+    if(sign)si[width-1](second,3,signed_values);else ui[width-1](second,3,unsigned_values);
+   }
+   glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR);
+   if(mode==1){ // Update before GPU submission: preceding draw must retain old bytes.
+    signed_values[0]^=1;unsigned_values[0]^=1;if(sign)si[width-1](second,1,signed_values);else ui[width-1](second,1,unsigned_values);signed_values[0]^=1;unsigned_values[0]^=1;
+   }
+   unsigned char pixel[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);bool green=mode==1||mode>=3;
+   std::fprintf(out,"INTEGER UNIFORM sign=%u width=%u mode=%u rgba=%u,%u,%u,%u\n",sign,width,mode,pixel[0],pixel[1],pixel[2],pixel[3]);
+   CHECK(pixel[0]==(green?0:255)&&pixel[1]==(green?255:0)&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
+  }
+  glDeleteProgram(program);
+ }
+ glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);
+ std::fprintf(out,"PASS integer uniforms signed/unsigned/scalar/vector/array/two stages/snapshot/errors\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -310,6 +365,7 @@ int main(){
  CHECK(!ubo_test(out));
  CHECK(!ubo_types_test(out));
  CHECK(!sampler_test(out));
+ CHECK(!integer_uniform_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

@@ -199,7 +199,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
     if(!legacy_token(out->text,&at,d->type,sizeof(d->type))) goto unsupported;
     if(!strcmp(d->type,"highp") || !strcmp(d->type,"mediump") || !strcmp(d->type,"lowp"))
       if(!legacy_token(out->text,&at,d->type,sizeof(d->type))) goto unsupported;
-    if((!legacy_type(d->type) && !legacy_struct(out,d->type) && !(out->es300&&!strcmp(d->kind,"attribute")&&modern_integer_input(d->type))) || !legacy_token(out->text,&at,d->name,sizeof(d->name)) ||
+    if((!legacy_type(d->type) && !legacy_struct(out,d->type) && !(out->es300&&(!strcmp(d->kind,"attribute")||!strcmp(d->kind,"uniform"))&&modern_integer_input(d->type))) || !legacy_token(out->text,&at,d->name,sizeof(d->name)) ||
        !strncmp(d->name,"ps4gl_",6) || !(isalpha((unsigned char)d->name[0]) || d->name[0]=='_')) goto unsupported;
     if(!legacy_token(out->text,&at,token,sizeof(token))) goto unsupported;
     if(!strcmp(token,"[")) {

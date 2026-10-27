@@ -13,7 +13,18 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Sampler objects (latest increment)
+## Integer uniforms and open varying defect (latest increment)
+
+Default-block signed vectors and unsigned scalars/vectors now have typed uploads
+and ES300 translation/reflection. Forty independent-channel GPU checks verify
+both stages, arrays, exact integer bits, snapshot isolation and rejection paths.
+The original vector-conditional varying test still fails (yellow instead of green)
+and is retained behind `--integer-uniform-varying-control`. That rendering defect
+is the next investigation; see `ports/orbis/graphics/INTEGER_UNIFORMS.md` and
+verification.json `integer_uniforms`. The emulator experiment was reverted.
+No Roblox frame or GLES3 conformance is claimed.
+
+## Sampler objects
 
 Bounded 2D sampler objects now override filtering/wrapping independently per
 texture unit. GPU readbacks verify two units sharing one texture, swapped bindings,
@@ -31,7 +42,7 @@ from queried layout, checks against independent offsets, then verifies GPU pixel
 See `ports/orbis/graphics/UNIFORM_REFLECTION.md` and verification.json
 `uniform_reflection` for evidence and limits.
 
-Name inventory is 140 mapped / 106 missing out of 246 GLES3 entries, not
+Current name inventory is 164 mapped / 82 missing out of 246 GLES3 entries, not
 conformance. Still no Roblox frame; additional shader/texture semantics remain.
 
 ## Scalar/vector uniform types and emulator compare fix (previous increment)

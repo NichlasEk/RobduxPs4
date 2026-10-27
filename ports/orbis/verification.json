@@ -13195,5 +13195,113 @@
       "Cross-frame cache retention can discard sampler override uploads.",
       "Real client GLES3 capability refusal remains unresolved."
     ]
+  },
+  "integer_uniforms": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/INTEGER_UNIFORMS.md",
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "runs": {
+      "integer_uniform": {
+        "run": "run-c6q333b3",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "b4a8c263f3d50db9939982ee3e9e2e4f04530e65b6efae73ef70e658551eba6f",
+        "log_sha256": "06422e504336f3207260ab01fdecf43555873161dcfbdbb1f88977ee29c2b297"
+      },
+      "conditional_varying_open_defect": {
+        "run": "run-7ouz0q2r",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "b4a8c263f3d50db9939982ee3e9e2e4f04530e65b6efae73ef70e658551eba6f",
+        "log_sha256": "17c30c4d680fdbfdc8fa4ed8341e4b0ffcca3439fb48ec857bfe24b7a449c4ec"
+      },
+      "gl": {
+        "run": "run-kje7f7qk",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "cc1e8d4ab85391615af5816166fecfe1bf06b19bf5134c96ab08f2b2f0684d5b",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-eyj8jym_",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "4341a920647944d4cd8d694b724deb339a3875e0eb1ca7ae840b3b5d5ee1cb52",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-w719wzqw",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "b7aa06a9094d6745fd2581cc6c5de12215a40124e7e489e479a140428d185fb0",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "integer_uniform_pixel_checks": 40,
+    "new_exported_functions": [
+      "glUniform2i",
+      "glUniform2iv",
+      "glUniform3i",
+      "glUniform3iv",
+      "glUniform4i",
+      "glUniform4iv",
+      "glUniform1ui",
+      "glUniform1uiv",
+      "glUniform2ui",
+      "glUniform2uiv",
+      "glUniform3ui",
+      "glUniform3uiv",
+      "glUniform4ui",
+      "glUniform4uiv"
+    ],
+    "mapped_gles3_names": 164,
+    "missing_gles3_names": 82,
+    "both_stages_and_snapshot_isolation_verified": true,
+    "conditional_varying_defect_resolved": false,
+    "conditional_varying_expected_rgba": [
+      0,
+      255,
+      0,
+      255
+    ],
+    "conditional_varying_actual_rgba": [
+      255,
+      255,
+      0,
+      255
+    ],
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "The original vector-select varying shader still fails and remains an explicit runner control. Root cause not isolated.",
+      "Boolean vectors, integer varyings/samplers, other matrix types and uniform value getters remain outside this increment.",
+      "Real-client GLES3 gate remains unresolved."
+    ],
+    "diagnostic_abs_trial": {
+      "run": "run-d9mv9vtt",
+      "result": "Failed to fix original varying case; emulator source and binary restored."
+    }
   }
 }

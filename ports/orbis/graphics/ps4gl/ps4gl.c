@@ -620,6 +620,20 @@ void glUniform1f(GLint l, GLfloat x) { glUniform1fv(l,1,&x); }
 void glUniform2f(GLint l, GLfloat x, GLfloat y) { float v[]={x,y}; glUniform2fv(l,1,v); }
 void glUniform3f(GLint l, GLfloat x, GLfloat y, GLfloat z) { float v[]={x,y,z}; glUniform3fv(l,1,v); }
 void glUniform4f(GLint l, GLfloat x, GLfloat y, GLfloat z, GLfloat w) { float v[]={x,y,z,w}; glUniform4fv(l,1,v); }
+void glUniform2iv(GLint l,GLsizei n,const GLint *v){uniform(l,n,2,0,v,1);}
+void glUniform2i(GLint l,GLint v0,GLint v1){const GLint v[]={v0,v1};glUniform2iv(l,1,v);}
+void glUniform3iv(GLint l,GLsizei n,const GLint *v){uniform(l,n,3,0,v,1);}
+void glUniform3i(GLint l,GLint v0,GLint v1,GLint v2){const GLint v[]={v0,v1,v2};glUniform3iv(l,1,v);}
+void glUniform4iv(GLint l,GLsizei n,const GLint *v){uniform(l,n,4,0,v,1);}
+void glUniform4i(GLint l,GLint v0,GLint v1,GLint v2,GLint v3){const GLint v[]={v0,v1,v2,v3};glUniform4iv(l,1,v);}
+void glUniform1uiv(GLint l,GLsizei n,const GLuint *v){uniform(l,n,1,0,v,3);}
+void glUniform1ui(GLint l,GLuint v0){const GLuint v[]={v0};glUniform1uiv(l,1,v);}
+void glUniform2uiv(GLint l,GLsizei n,const GLuint *v){uniform(l,n,2,0,v,3);}
+void glUniform2ui(GLint l,GLuint v0,GLuint v1){const GLuint v[]={v0,v1};glUniform2uiv(l,1,v);}
+void glUniform3uiv(GLint l,GLsizei n,const GLuint *v){uniform(l,n,3,0,v,3);}
+void glUniform3ui(GLint l,GLuint v0,GLuint v1,GLuint v2){const GLuint v[]={v0,v1,v2};glUniform3uiv(l,1,v);}
+void glUniform4uiv(GLint l,GLsizei n,const GLuint *v){uniform(l,n,4,0,v,3);}
+void glUniform4ui(GLint l,GLuint v0,GLuint v1,GLuint v2,GLuint v3){const GLuint v[]={v0,v1,v2,v3};glUniform4uiv(l,1,v);}
 static uint32_t element_index(const unsigned char *data, GLenum type, uint32_t i) {
   if(!type) return i;
   if(type==GL_UNSIGNED_BYTE)return data[i];
@@ -809,6 +823,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glGenSamplers); PROC(glDeleteSamplers); PROC(glBindSampler); PROC(glSamplerParameteri); PROC(glSamplerParameteriv); PROC(glSamplerParameterf); PROC(glSamplerParameterfv); PROC(glGetSamplerParameteriv); PROC(glGetSamplerParameterfv); PROC(glIsSampler);
   PROC(glGenTextures); PROC(glBindTexture); PROC(glDeleteTextures); PROC(glIsTexture);
   PROC(glTexEnvi); PROC(glTexEnvfv); PROC(glActiveTexture); PROC(glPixelStorei); PROC(glReadPixels); PROC(glTexParameteri); PROC(glCopyTexSubImage2D); PROC(glCopyTexImage2D); PROC(glTexImage1D); PROC(glTexImage2D); PROC(glTexSubImage2D);
+  PROC(glUniform2i); PROC(glUniform2iv); PROC(glUniform3i); PROC(glUniform3iv); PROC(glUniform4i); PROC(glUniform4iv); PROC(glUniform1ui); PROC(glUniform1uiv); PROC(glUniform2ui); PROC(glUniform2uiv); PROC(glUniform3ui); PROC(glUniform3uiv); PROC(glUniform4ui); PROC(glUniform4uiv);
   PROC(glUniform1i); PROC(glUniform1iv);
   PROC(glColorMask); PROC(glClearDepth); PROC(glClearStencil); PROC(glDepthFunc); PROC(glStencilFunc); PROC(glStencilOp); PROC(glStencilMask); PROC(glStencilFuncSeparate); PROC(glStencilOpSeparate); PROC(glStencilMaskSeparate);
   PROC(glGetUniformLocation); PROC(glUniform1f); PROC(glUniform2f); PROC(glUniform3f); PROC(glUniform4f);

@@ -420,7 +420,7 @@ void glGetActiveUniformBlockName(GLuint,GLuint,GLsizei,GLsizei*,GLchar*);
 typedef struct PS4GLUniform {
   char name[64];
   unsigned width; /* 1..4 floats or 16 for column-major mat4 */
-  unsigned integer; /* 0=float, 1=signed int32, 2=translated scalar bool, 3=uint32 block member */
+  unsigned integer; /* 0=float, 1=signed int32, 2=translated scalar bool, 3=uint32 */
   int offset[2];
   unsigned block; /* zero=default, otherwise named block index plus one */
   unsigned sampler_binding; /* 0 for block uniforms, 2..9 for texture samplers */
@@ -705,6 +705,20 @@ void glDeleteProgram(GLuint);
 GLboolean glIsProgram(GLuint);
 void glGetProgramiv(GLuint, GLenum, GLint *);
 GLint glGetUniformLocation(GLuint, const char *);
+void glUniform2iv(GLint,GLsizei,const GLint*);
+void glUniform2i(GLint,GLint,GLint);
+void glUniform3iv(GLint,GLsizei,const GLint*);
+void glUniform3i(GLint,GLint,GLint,GLint);
+void glUniform4iv(GLint,GLsizei,const GLint*);
+void glUniform4i(GLint,GLint,GLint,GLint,GLint);
+void glUniform1uiv(GLint,GLsizei,const GLuint*);
+void glUniform1ui(GLint,GLuint);
+void glUniform2uiv(GLint,GLsizei,const GLuint*);
+void glUniform2ui(GLint,GLuint,GLuint);
+void glUniform3uiv(GLint,GLsizei,const GLuint*);
+void glUniform3ui(GLint,GLuint,GLuint,GLuint);
+void glUniform4uiv(GLint,GLsizei,const GLuint*);
+void glUniform4ui(GLint,GLuint,GLuint,GLuint,GLuint);
 void glUniform1i(GLint, GLint);
 void glUniform1iv(GLint, GLsizei, const GLint *);
 void glGenSamplers(GLsizei,GLuint*);

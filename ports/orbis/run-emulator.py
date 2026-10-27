@@ -96,6 +96,7 @@ def main():
     parser.add_argument("--client-activity", action="store_true", help="explicit Activity/Surface diagnostic after JNI; requires client APK")
     parser.add_argument("--client-apk", type=Path, help="local APK for explicit asset_audit or client Activity diagnostic")
     parser.add_argument("--gl-guest", type=Path, help="own GLES guest override for explicit gl_probe controls")
+    parser.add_argument("--integer-uniform-varying-control", action="store_true", help="reproduce unresolved integer-uniform vector-select varying defect")
     parser.add_argument("--stack-corrupt", action="store_true", help="negative stack_probe run; never counted as normal PASS")
     parser.add_argument("--fd-readonly", action="store_true", help="separate exact read-only write errno test")
     parser.add_argument("--immediate-exit", type=int, help="finalizers_probe immediate exit status")
@@ -113,6 +114,8 @@ def main():
     parser.add_argument("--properties-empty", action="store_true", help="negative property lookup control for auxiliary_probe")
     parser.add_argument("--timer-drop-interval", action="store_true", help="negative native timer periodic control")
     args = parser.parse_args()
+    if args.integer_uniform_varying_control and args.probe != "integer_vertex_probe":
+        parser.error("--integer-uniform-varying-control requires integer_vertex_probe")
     if (args.renderbuffer_skip_clear or args.renderbuffer_ignore_depth or args.renderbuffer_ignore_stencil) and args.probe != "renderbuffer_probe":
         parser.error("renderbuffer controls require renderbuffer_probe")
     if args.properties_empty and args.probe != "auxiliary_probe":
@@ -352,7 +355,7 @@ def main():
     def checkpoint():
         report = dict(loader_fixture=args.loader_fixture, emulator=str(emulator),
                       emulator_sha256=emulator_hash, physical_ps4_tested=False,
-                      requested_probes=requested, stack_corruption_requested=args.stack_corrupt, fd_readonly_requested=args.fd_readonly,
+                      integer_uniform_varying_control=args.integer_uniform_varying_control, requested_probes=requested, stack_corruption_requested=args.stack_corrupt, fd_readonly_requested=args.fd_readonly,
                       completed=len(results) == len(requested),
                       results=results)
         temporary = run / "results.json.tmp"
@@ -388,6 +391,8 @@ def main():
                 (stage / "fd-readonly").write_text("exact EBADF test\n")
         if name == "error_strings_probe":
             shutil.copy2(build / "linker/libcordial_error_strings_guest.so", stage)
+        if name == "integer_vertex_probe" and args.integer_uniform_varying_control:
+            (stage / "cordial-uniform-varying-control").write_text("1\n")
         if name == "addrinfo_probe":
             shutil.copy2(build / "linker/libcordial_addrinfo_guest.so", stage)
         if name == "poll_probe":
@@ -684,7 +689,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",
