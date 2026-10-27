@@ -10,7 +10,10 @@ All strong static imports are registered. The native probe now separates:
    framework is registered (ClassLoader, NativeGL device data and partial
    WebRTC audio). JNI_OnLoad now returns JNI 1.6 without a pending exception
    in shadPS4; this is not Activity startup.
-3. Remaining framework registration, Activity/surface creation, login/network, actual
+3. Explicit --client-activity now returns a real Activity handle and delivers all
+   six lifecycle/Surface callbacks when --client-settings supplies official settings.
+   The five-second main-loop observation completes with zero EGL presentations.
+4. Engine InitParams/AppBridge startup, remaining framework, login/network, actual
    rendering/audio/input and physical PS4 execution remain separate later gates.
 
 The first all-imports run stayed inside dlopen and enumerated CPU frequency paths
@@ -100,17 +103,30 @@ All six callbacks are preflighted for exact descriptors; partial transitions
 cannot be replayed. The standalone fixture exercises the full sequence against
 controlled native callbacks and the real Surface/native-window ownership layer.
 
-The real client now reaches AGDK method registration but stops at missing
-`setImeEditorInfoFields(III)V`. No Activity handle or real Surface delivery has
-been verified. Earlier misses for finish and setWindowFlags were addressed with
-observable cancellation and a bounded window policy. A real GetMethodID trace
-establishes getWindowInsets returns androidx.core.graphics.Insets, not Object;
-the exact descriptor and object identity are tested. Insets are zero because
-this window has no Android chrome. Unsupported window policies throw.
+The real client now returns from initializeNativeCode, attaches InputConnection,
+accepts the explicitly supplied official settings JSON (native result 0), caches
+139 traced flags and returns from all six callbacks. `run-cvn3wfhe` additionally
+polls the prepared main ALooper for five seconds (23 polls). EGL counts remain
+0 -> 0; no frame content or gameplay is verified. The runner waits for the final
+observation marker and records lifecycle, observation and presentations separately.
 
-Next port editor/input state, followed by the remaining AGDK lookup requirements
-and launch flags/InitParams. The bootstrap callback currently explicitly fails;
-it must not be replaced with an empty success handler. Configuration locales
-are not implemented. The wrapper releases JNI refs, not a running native AGDK
-instance; a production teardown protocol remains separate work. A Vulkan adapter
-window or a successful lifecycle fixture is not a rendered Roblox frame.
+Editor metadata and text state are observable; keyboard APIs record requests,
+not a displayed keyboard. Locale, LocaleList, Resources and DisplayMetrics use
+owned Configuration/Assets peers. Input events expose supplied data and reject
+invalid pointer/history access. NativeHelper stores notifications; it does not
+persist flags. The density is a diagnostic policy. Unknown Java APIs stay absent.
+
+ClientBootstrap invokes nativeInitClientSettings and nativeInitializeNativeFlags,
+validates results/exceptions, and serializes concurrent calls exactly once.
+Failure is terminal; a worker attached here is detached here, while a caller's
+existing VM attachment and exceptions are preserved. No-settings mode still
+explicitly refuses bootstrap. The bootstrap module does not yet implement engine
+InitParams or AppBridge startup. Follow upstream load.rs ordering and use an
+actual extracted content directory for PlatformParams.assetFolderPath. Reuse the
+real Surface for StartAppParams; do not use an empty placeholder.
+
+73 host tests pass. Separate native Activity/bootstrap fixtures exercise callback
+arguments, state, concurrency and failures. Negative controls that suppress editor
+metadata or accept settings failure both fail. See verification.json for runs and
+hashes. Lifecycle/fixture success is not client-rendering proof. AGDK shutdown is
+still absent; the diagnostic keeps owned peers alive until process exit.

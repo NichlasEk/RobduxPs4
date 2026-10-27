@@ -55,7 +55,7 @@ static int collect(void) {
 }
 int cordial_egl_attach(FILE* log) {
     if (attached || scePthreadKeyCreate(&error_key,NULL)) return 1;
-    output=log; owner=scePthreadSelf(); attached=1; presentations=0; return 0;
+    output=log; owner=scePthreadSelf(); attached=1; __atomic_store_n(&presentations,0,__ATOMIC_RELAXED); return 0;
 }
 int cordial_egl_detach(void) {
     if (!owned() || bound || context_handle || surface_handle || backend) return 1;
@@ -64,7 +64,7 @@ int cordial_egl_detach(void) {
     cordial_window_release(native_window);native_window=NULL;
     attached=initialized=0; output=NULL; return 0;
 }
-unsigned cordial_egl_presentations(void) { return presentations; }
+unsigned cordial_egl_presentations(void) { return __atomic_load_n(&presentations,__ATOMIC_RELAXED); }
 static int start_backend(void) {
     if(!backend){
         if(cordial_gl_start(output))return fail(EGL_NOT_INITIALIZED);
@@ -232,7 +232,7 @@ static EGLBoolean egl_swap(EGLDisplay display, EGLSurface surface) {
     if(!bound) return fail(EGL_BAD_SURFACE);
     unsigned before=cordial_gl_present_count();
     if(cordial_gl_present()) return fail(EGL_BAD_SURFACE);
-    presentations += cordial_gl_present_count()-before;
+    __atomic_fetch_add(&presentations,cordial_gl_present_count()-before,__ATOMIC_RELAXED);
     return EGL_TRUE;
 }
 static EGLBoolean egl_interval(EGLDisplay display, EGLint interval) {

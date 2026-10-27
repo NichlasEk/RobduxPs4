@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-26",
+  "date": "2026-10-27",
   "base_commit": "cf8aa92fe0055e652ff0aa8dc01d146979d20d6b",
   "working_tree": "Orbis bring-up milestone; see Git history",
   "physical_ps4_tested": false,
@@ -12092,6 +12092,91 @@
     ]
   },
   "activity_boundary": {
+    "reports": {
+      "activity_fixture": "build/orbis-loader/emulator-runs/run-u2gzf438/results.json",
+      "bootstrap_fixture": "build/orbis-loader/emulator-runs/run-mme3vo07/results.json",
+      "egl_fixture": "build/orbis-loader/emulator-runs/run-c8w9tdyt/results.json",
+      "real_client": "build/orbis-loader/emulator-runs/run-cvn3wfhe/results.json"
+    },
+    "artifacts": {
+      "build/orbis-loader/linker/activity_probe/eboot.bin": {
+        "sha256": "455a11f6a019983a317925c9304f53133d1b106b98d443e99343cb69507f51a8",
+        "bytes": 2982272
+      },
+      "build/orbis-loader/linker/bootstrap_probe/eboot.bin": {
+        "sha256": "22a31a55908e6adb0c6382d59810f428c05e544b1517cbf0a44c54b7952a2a92",
+        "bytes": 2056192
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "e6a2a65ed191c5b5079d609487f966a6252af496cdf39f61a63095bb93110d7b",
+        "bytes": 37388576
+      }
+    },
+    "host_tests": {
+      "passed": 73,
+      "failed": 0,
+      "log": "build/activity-final-host-test.log"
+    },
+    "negative_controls": [
+      {
+        "mutation": "discard editor metadata",
+        "result": "FAIL Activity fixture=103",
+        "log": "build/editor-write-negative-test.log",
+        "restored_and_retested": true
+      },
+      {
+        "mutation": "ignore rejected settings code",
+        "result": "FAIL bootstrap fixture=45",
+        "log": "build/bootstrap-reject-negative-test.log",
+        "restored_and_retested": true
+      }
+    ],
+    "actual_client": {
+      "jni_onload_returned": true,
+      "jni_version": "0x10006",
+      "pending_exception_after_jni": false,
+      "activity_init_returned": true,
+      "input_connection_attached": true,
+      "settings_code": 0,
+      "cached_native_flags": 139,
+      "native_flag_provider": 0,
+      "six_lifecycle_callbacks_returned": true,
+      "surface_delivered": true,
+      "observation_ms": 5000,
+      "looper_polls": 23,
+      "egl_presentations_before": 0,
+      "egl_presentations_after": 0,
+      "frame_content_verified": false,
+      "gameplay_verified": false,
+      "physical_ps4_tested": false
+    },
+    "settings": {
+      "source": "https://clientsettingscdn.roblox.com/v2/settings/application/AndroidApp",
+      "bytes": 1419874,
+      "applicationSettings_entries": 23747,
+      "sha256": "a499d8eebeb87763c1931170988572b038e923ff7679ecc1997a336347875628",
+      "private_local_only": true
+    },
+    "implemented": [
+      "Observable editor metadata, text, selection, composition and keyboard requests",
+      "Locale/LocaleList and Resources/DisplayMetrics with owned Configuration and Assets",
+      "MotionEvent/KeyEvent values; invalid pointer/history access rejected",
+      "Main-thread ALooper preparation and bounded polling",
+      "NativeHelper notification state, not payload persistence",
+      "Real native settings and flag registration, concurrent exactly-once and terminal failure",
+      "Atomic EGL presentation observation; lifecycle and observation verdicts separated"
+    ],
+    "limits": [
+      "Engine InitParams and nativeAppBridgeV2StartAppWithParams still unported",
+      "Asset content extraction and JNIAAssetManagerSetup needed for app startup",
+      "No actual Roblox image, login or gameplay",
+      "No physical keyboard UI or PS4 controller event delivery",
+      "Density is diagnostic policy, not measured display DPI",
+      "Native AGDK shutdown unimplemented; peers retained for process lifetime",
+      "No physical PS4 proof; proprietary inputs not committed"
+    ]
+  },
+  "activity_boundary_previous_5dcf413": {
     "reports": {
       "fixture": "build/orbis-loader/emulator-runs/run-e1mb835u/results.json",
       "real_client": "build/orbis-loader/emulator-runs/run-g4fgnyu7/results.json",

@@ -13,52 +13,63 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Activity lifecycle boundary and real initialization diagnostic (current increment)
+## Activity initialization, settings and Surface delivery (current increment)
 
-The optional `--client-activity` mode now installs the explicit private APK,
-creates private startup directories and a live native window/Java Surface, then
-calls the client's exported GameActivity.initializeNativeCode with one owned
-Activity object, asset-manager peer, populated Configuration and null cold-start
-saved state. JNI_OnLoad still returns JNI 1.6 with no pending exception first.
-The runner requires --client-jni-onload and --client-apk; the Activity verdict
-uses its own marker and cannot pass on the earlier JNI marker.
+**Real client run `run-cvn3wfhe` returns a nonzero Activity handle, attaches
+InputConnection, accepts the official settings snapshot (code 0), registers
+139 traced native flags, and returns from all six lifecycle/Surface callbacks.**
+JNI_OnLoad returns JNI 1.6 without a pending exception. The main looper then
+runs for five seconds: 23 polls, EGL presentations 0 -> 0. This is startup
+plumbing, **not a Roblox frame, login, gameplay or physical-console proof**.
+The runner waits for the observation-completion marker, not the earlier lifecycle
+marker; cleanup completed without forced killing. Native EGL presentation counts
+use atomic loads/increments so observation does not race with a renderer.
 
-**Actual Activity initialization is NOT complete.** Final run `run-g4fgnyu7`
-reaches AGDK registration, then aborts because
-`setImeEditorInfoFields (III)V` is absent. initializeNativeCode has not returned
-a handle; no real-client lifecycle or Surface callback has been delivered and
-there is no client frame. The native Vulkan display at 1280x720 is the adapter's
-window, not evidence of Roblox rendering. The process is cleaned up by the runner.
+This increment cleared the observed editor metadata, Configuration.locale,
+WindowInsetsCompat.Type, MotionEvent/KeyEvent, missing main ALooper, text State/
+InputConnection, Resources/DisplayMetrics and NativeHelper requirements.
+Locale and resources preserve Configuration/Assets identity. Editor metadata,
+text/selection/composition and keyboard requests are retained under a mutex;
+there is no physical keyboard UI or controller delivery yet. Invalid pointer
+indices and unavailable event history throw instead of inventing coordinates.
+Display density 1 / 160 dpi is a diagnostic policy, not a physical measurement.
+NativeHelper records notifications and byte lengths; no flag payload persistence
+is implemented. Unknown Java APIs remain absent.
 
-Earlier real runs identified missing finish(), then setWindowFlags(), then a
-wrong getWindowInsets return descriptor. The client's lookup trace in
-`run-kb2ogon2` explicitly requests `(I)Landroidx/core/graphics/Insets;`, contrary
-to the older upstream Object-return binding. The port now returns the actual
-Insets type with zero edges (no Android bars/cutouts), implements finish as an
-observable cancellation request, and accepts only the existing undecorated
-fullscreen policy. Unsupported window flags throw instead of silently succeeding.
+`ClientBootstrap` delivers explicitly staged official settings and native flag
+names to actual client exports. It serializes concurrent callers, preserves
+caller exceptions, attaches/detaches only threads it owns, and never retries
+partly executed native work after failure. This completes settings/flags only,
+not the entire application bootstrap. Missing settings still explicitly fails.
+The optional file is downloaded from the existing Cordial default endpoint:
+`https://clientsettingscdn.roblox.com/v2/settings/application/AndroidApp`.
+Local snapshot: 1,419,874 bytes, 23,747 applicationSettings entries, SHA256
+`a499d8eebeb87763c1931170988572b038e923ff7679ecc1997a336347875628`.
+Private APK/ELF/settings remain ignored; only their hashes are recorded.
 
-The reusable ActivityBoundary preflights all six lifecycle callbacks and their
-JNI descriptors before emitting start/resume/surface-created/surface-changed/
-content-rect/focus. Exceptions stop the sequence and prohibit replay of a partial
-transition. One Activity identity and Surface ownership survive the whole path.
-The fixture validates arguments, order, missing/wrong descriptors, bootstrap
-failure, finish cancellation, insets, flags and reference cleanup. 72/72 host
-tests pass; `run-e1mb835u` passes the native fixture. Skipping resume fails the
-host negative control (fixture line 61 in that control's source revision).
+73/73 host tests pass (`build/activity-final-host-test.log`). Negative controls
+removing settings rejection and discarding editor metadata fail at bootstrap
+fixture line 45 and Activity fixture line 103 respectively; production sources
+were restored and the full suite rerun. Native fixtures and artifact hashes are
+recorded in `ports/orbis/verification.json`. MCP cannot attach before the native
+app/control surface exists; bounded fixtures and real-client probes cover this
+stage. No client disassembly was used.
 
-Next implement the IME/editor-state boundary from native/game_activity.cpp,
-including observable state and an explicit unavailable input/UI response where
-needed; do not copy its empty setter merely to satisfy GetMethodID. More AGDK
-methods may follow. Launch flags/InitParams are still unported: bootstrapTheApp
-currently calls a diagnostic handler that logs failure and raises a Java
-exception if reached. Configuration locales and full input are also absent.
-The boundary destructor releases JNI refs only; it does not claim native AGDK
-shutdown. The real-client diagnostic therefore retains it for process lifetime.
-MCP cannot attach before native Activity/control startup; bounded probes are used.
+Next implement the separate engine app startup in small verified stages:
+- Follow `native/init_params.cpp` and the call order in
+  `crates/cordial-runtime/src/bin/load.rs` (setInitParams near 3660, startApp near
+  4650), checking `docs/traces/` before any binary investigation.
+- Stage an actually unpacked APK content directory: PlatformParams.assetFolderPath
+  is not the APK filename. Validate archive paths and keep extracted assets local.
+- Implement InitParams/PlatformParams and JNIAAssetManagerSetup using owned peers;
+  then StartAppParams/nativeAppBridgeV2StartAppWithParams with the real Surface.
+  Do not copy upstream's empty AppSurface or report success for missing services.
+- Keep lifecycle/observation success separate from presentations and actual frame
+  content. Current five-second zero count alone does not diagnose a renderer bug.
+Native AGDK teardown is still unimplemented; objects live until probe exit.
 
-Command (all private inputs remain ignored):
-`python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe client_probe --client-library build/roblox-input/libroblox.so --client-jni-onload --client-activity --client-apk build/roblox-input/candidate-0.apk`
+Reproduce (private inputs stay local):
+`python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe client_probe --client-library build/roblox-input/libroblox.so --client-jni-onload --client-activity --client-apk build/roblox-input/candidate-0.apk --client-settings build/roblox-input/client-settings.json`
 
 ## WebRTC JNI output and completed JNI_OnLoad (previous increment)
 

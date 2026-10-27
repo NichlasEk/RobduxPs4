@@ -6,6 +6,10 @@
 #include "../runtime/android.h"
 #include "../runtime/framework.h"
 #include "../runtime/activity.h"
+#include "../runtime/client_bootstrap.h"
+#include <chrono>
+#include <fstream>
+#include <sstream>
 #include <sys/stat.h>
 #include "../runtime/webrtc_audio.h"
 #include "../runtime/log.h"
@@ -45,6 +49,11 @@ JavaVM* invocation_vm(jnivm::VM* vm){
     public_invocation.AttachCurrentThread=invoke_attach;public_invocation.AttachCurrentThreadAsDaemon=invoke_daemon;
     public_invocation.DetachCurrentThread=invoke_detach;public_invocation.GetEnv=invoke_getenv;
     public_vm.functions=&public_invocation;return &public_vm;
+}
+auto real_get_field=jnivm::VM::GetNativeInterfaceTemplate<true>().GetFieldID;
+jfieldID traced_get_field(JNIEnv* env,jclass type,const char* name,const char* signature){
+    auto value=real_get_field(env,type,name,signature);
+    if(!value)std::fprintf(jni_report,"JNI missing instance field %s %s\n",name?name:"<null>",signature?signature:"<null>");return value;
 }
 auto real_get_method=jnivm::VM::GetNativeInterfaceTemplate<true>().GetMethodID;
 jmethodID traced_get_method(JNIEnv* env,jclass type,const char* name,const char* signature){
@@ -148,7 +157,7 @@ int main(int argc, char** argv) {
                 // Process lifetime: client worker threads may retain the VM.
                 // ReturnNull=true prevents fabricated missing class objects.
                 auto* vm=new jnivm::VM(true,true);
-                vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;table.GetMethodID=traced_get_method;});
+                vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;table.GetMethodID=traced_get_method;table.GetFieldID=traced_get_field;});
                 vm->initialize();
                 auto properties=cordial::property_symbols();auto property=reinterpret_cast<int(*)(const char*,char*)>(properties.at("__system_property_get"));
                 char model[92]={},manufacturer[92]={},device[92]={};
@@ -172,22 +181,56 @@ int main(int argc, char** argv) {
 #ifndef CORDIAL_NATIVE_GL
                     std::fprintf(out,"FAIL Activity requires native graphics backend\n");return 1;
 #else
-                    if(!cordial::android_open_apk("/app0/assets.apk")){std::fprintf(out,"FAIL Activity APK install\n");return 1;}
+                    if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk("/app0/assets.apk")){std::fprintf(out,"FAIL Activity APK install\n");return 1;}
                     for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external"})
                         if(mkdir(path,0700)&&errno!=EEXIST){std::fprintf(out,"FAIL Activity directory\n");return 1;}
                     // Process lifetime: initializeNativeCode may retain references
                     // and start workers even when it never returns a handle.
-                    auto* activity=new cordial::ActivityBoundary(vm->GetEnv().get(),cordial_egl_native_window(),[out]{
+                    cordial::ClientBootstrap* bootstrap=nullptr;
+                    std::ifstream settings_file("/app0/client-settings.json");
+                    if(settings_file){
+                        auto read=[](std::istream& file){std::ostringstream buffer;buffer<<file.rdbuf();return buffer.str();};
+                        auto settings=read(settings_file);std::ifstream names_file("/app0/native-flag-names.txt");auto names=read(names_file);
+                        void* settings_fn=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeInitClientSettings");
+                        void* flags_fn=linker::dlsym(guest,"Java_com_roblox_client_flags_FlagJniInterface_nativeInitializeNativeFlags");
+                        bootstrap=new cordial::ClientBootstrap(vm,settings_fn,flags_fn,std::move(settings),std::move(names),out);
+                    }
+                    auto* activity=new cordial::ActivityBoundary(vm->GetEnv().get(),cordial_egl_native_window(),[out,bootstrap]{
+                        if(bootstrap)return bootstrap->run();
                         std::fprintf(out,"FAIL Activity bootstrap: launch flags/InitParams not ported\n");return false;
                     });
+                    activity->set_trace([out](const char* method,bool begin){std::fprintf(out,"%s client Activity callback %s\n",begin?"BEGIN":"END",method);});
                     auto init=linker::dlsym(guest,"Java_com_google_androidgamesdk_GameActivity_initializeNativeCode");
+                    auto loopers=cordial::looper_symbols();
+                    auto prepare=reinterpret_cast<void*(*)(int)>(loopers.at("ALooper_prepare"));
+                    auto current=reinterpret_cast<void*(*)()>(loopers.at("ALooper_forThread"));
+                    void* main_looper=prepare(0);
+                    if(!main_looper||current()!=main_looper){std::fprintf(out,"FAIL Activity main-thread looper prepare\n");return 1;}
+                    std::fprintf(out,"PASS Activity main-thread looper prepared\n");
                     std::fprintf(out,"BEGIN client Activity initializeNativeCode\n");
                     if(!activity->initialize(init,"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external")){
                         std::fprintf(out,"FAIL client Activity initialize: %s\n",activity->error());return 1;
                     }
                     std::fprintf(out,"END client Activity initializeNativeCode handle=%lld\n",(long long)activity->handle());
+                    if(!activity->attach_input()){std::fprintf(out,"FAIL client Activity input attachment: %s\n",activity->error());return 1;}
+                    std::fprintf(out,"PASS client Activity input connection attached\n");
                     if(!activity->start()){std::fprintf(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     std::fprintf(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
+                    auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));
+                    const unsigned before=cordial_egl_presentations();
+                    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+                    unsigned polls=0;
+                    std::fprintf(out,"BEGIN client main looper observation presentations=%u duration_ms=5000\n",before);
+                    while(std::chrono::steady_clock::now()<deadline){
+                        if(poll(50,nullptr,nullptr,nullptr)==-4){std::fprintf(out,"FAIL client main looper poll\n");return 1;}
+                        ++polls;
+                    }
+                    const unsigned after=cordial_egl_presentations();
+                    const auto helper=activity->helper_snapshot();
+                    std::fprintf(out,"END client main looper observation polls=%u presentations_before=%u presentations_after=%u flags_loaded=%u flags_failed=%u app_ready_bytes=%zu\n",polls,before,after,helper.flags_loaded,helper.flags_failed,helper.app_ready.size());
+                    std::fprintf(out,"PASS client Activity and bounded main looper observation; rendering unverified\n");
+                    std::fprintf(out,after>before?"OBSERVED client EGL presentations; frame content unverified\n":"BLOCKED client EGL presentations remain unchanged; app bridge startup still required\n");
+
 #endif
                 }
             } catch(const std::exception& error){std::fprintf(out,"FAIL client JNI_OnLoad exception: %s\n",error.what());return 1;}

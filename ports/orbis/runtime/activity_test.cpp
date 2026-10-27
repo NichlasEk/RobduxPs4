@@ -20,6 +20,10 @@ void changed(JNIEnv* e,jobject s,jlong h,jobject value,jint format,jint w,jint h
     step(e,s,h,3);valid=valid&&value&&format==1&&w==640&&height==360;
 }
 void rect(JNIEnv* e,jobject s,jlong h,jint x,jint y,jint w,jint height){step(e,s,h,4);valid=valid&&!x&&!y&&w==640&&height==360;}
+void attach(JNIEnv* e,jobject self,jlong h,jobject input){
+    valid=valid&&e->IsSameObject(self,activity)&&h==1234&&input;
+    e->CallVoidMethod(input,e->GetMethodID(e->GetObjectClass(input),"restartInput","()V"));
+}
 void focus(JNIEnv* e,jobject s,jlong h,jboolean focused){step(e,s,h,5);valid=valid&&focused;}
 jlong init(JNIEnv* e,jobject self,jstring a,jstring b,jstring c,jobject assets,jbyteArray saved,jobject cfg){
     activity=self;valid=valid&&assets&&cfg&&!saved;
@@ -27,6 +31,25 @@ jlong init(JNIEnv* e,jobject self,jstring a,jstring b,jstring c,jobject assets,j
         auto bytes=e->GetStringUTFChars(pair.first,nullptr);valid=valid&&bytes&&!std::strcmp(bytes,pair.second);e->ReleaseStringUTFChars(pair.first,bytes);
     }
     auto cc=e->GetObjectClass(cfg);valid=valid&&e->GetIntField(cfg,e->GetFieldID(cc,"screenWidthDp","I"))==640;
+    auto field=e->GetFieldID(cc,"locale","Ljava/util/Locale;");valid=valid&&field;
+    auto locale=e->GetObjectField(cfg,field);auto lc=e->GetObjectClass(locale);
+    for(auto pair:{std::make_pair("getLanguage","sv"),std::make_pair("getCountry","SE"),std::make_pair("getScript",""),std::make_pair("getVariant",""),std::make_pair("toString","sv_SE")}){
+        auto str=(jstring)e->CallObjectMethod(locale,e->GetMethodID(lc,pair.first,"()Ljava/lang/String;"));
+        auto bytes=e->GetStringUTFChars(str,nullptr);valid=valid&&bytes&&!std::strcmp(bytes,pair.second);e->ReleaseStringUTFChars(str,bytes);e->DeleteLocalRef(str);
+    }
+    auto list=e->CallObjectMethod(cfg,e->GetMethodID(cc,"getLocales","()Landroid/os/LocaleList;"));auto ll=e->GetObjectClass(list);
+    valid=valid&&e->CallIntMethod(list,e->GetMethodID(ll,"size","()I"))==1&&!e->CallBooleanMethod(list,e->GetMethodID(ll,"isEmpty","()Z"));
+    auto get=e->GetMethodID(ll,"get","(I)Ljava/util/Locale;");valid=valid&&e->IsSameObject(locale,e->CallObjectMethod(list,get,0));
+    for(int index:{-1,1}){
+        valid=valid&&!e->CallObjectMethod(list,get,index)&&e->ExceptionCheck();
+        auto error=e->ExceptionOccurred();valid=valid&&e->IsSameObject(e->GetObjectClass(error),e->FindClass("java/lang/IndexOutOfBoundsException"));e->ExceptionClear();
+    }
+    auto resources=e->CallObjectMethod(self,e->GetMethodID(e->GetObjectClass(self),"getResources","()Landroid/content/res/Resources;"));
+    auto rc=e->GetObjectClass(resources);
+    valid=valid&&e->IsSameObject(cfg,e->CallObjectMethod(resources,e->GetMethodID(rc,"getConfiguration","()Landroid/content/res/Configuration;")));
+    valid=valid&&e->IsSameObject(assets,e->CallObjectMethod(resources,e->GetMethodID(rc,"getAssets","()Landroid/content/res/AssetManager;")));
+    auto metrics=e->CallObjectMethod(resources,e->GetMethodID(rc,"getDisplayMetrics","()Landroid/util/DisplayMetrics;"));auto mc=e->GetObjectClass(metrics);
+    valid=valid&&e->GetIntField(metrics,e->GetFieldID(mc,"widthPixels","I"))==640&&e->GetIntField(metrics,e->GetFieldID(mc,"heightPixels","I"))==360&&e->GetFloatField(metrics,e->GetFieldID(mc,"density","F"))==1;
     auto ac=e->GetObjectClass(self);e->CallVoidMethod(self,e->GetMethodID(ac,"bootstrapTheApp","()V"));
     return 1234;
 }
@@ -43,8 +66,12 @@ int test_activity_boundary(){
         jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;window=cordial_window_create(640,360,&owner);CHECK(window);
         stage=0;valid=true;fail_stage=mode==2?1:-1;int bootstraps=0;
         {
-            ActivityBoundary context(vm.GetEnv().get(),window,[&]{++bootstraps;return mode!=1;});
+            ActivityBoundary context(vm.GetEnv().get(),window,[&]{++bootstraps;return mode!=1;},"sv","SE");
             CHECK(cordial_window_references(window)==2&&!context.start());
+            auto type=e->FindClass("androidx/core/view/WindowInsetsCompat$Type");CHECK(type);
+            const char* types[]={"statusBars","navigationBars","captionBar","ime","systemGestures","mandatorySystemGestures","tappableElement","displayCutout","systemBars"};
+            const int masks[]={1,2,4,8,16,32,64,128,7};
+            for(int n=0;n<9;++n){auto method=e->GetStaticMethodID(type,types[n],"()I");CHECK(method&&e->CallStaticIntMethod(type,method)==masks[n]);}
             CHECK(!context.initialize(nullptr,"/internal","/obb","/external")&&bootstraps==0);
             const bool initialized=context.initialize(reinterpret_cast<void*>(init),"/internal","/obb","/external");
             CHECK(bootstraps==1&&valid);
@@ -53,6 +80,28 @@ int test_activity_boundary(){
                 CHECK(initialized&&context.handle()==1234&&!e->ExceptionCheck());
                 CHECK(!context.start()&&stage==0);
                 auto cls=e->FindClass("com/google/androidgamesdk/GameActivity");
+                auto helper=e->CallObjectMethod(activity,e->GetMethodID(cls,"getNativeHelper","()Lcom/roblox/client/startup/NativeHelper;"));CHECK(helper);
+                auto hc=e->GetObjectClass(helper);e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onFlagsFailed","()V"));
+                unsigned char bytes[]={1,2,3};auto buffer=e->NewDirectByteBuffer(bytes,3);
+                e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onFlagsLoaded","(Ljava/nio/ByteBuffer;)V"),buffer);
+                e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onAppReady","(Ljava/lang/String;)V"),e->NewStringUTF("fixture-stage"));
+                auto notification=context.helper_snapshot();CHECK(notification.flags_failed==1&&notification.flags_loaded==1&&notification.flag_bytes==3&&notification.app_ready=="fixture-stage");
+                auto setter=e->GetMethodID(cls,"setImeEditorInfoFields","(III)V");CHECK(setter);
+                CHECK(context.editor_snapshot().generation==0);
+                auto connection=context.input_connection();auto conclass=e->GetObjectClass(connection);
+                auto stateclass=e->FindClass("com/google/androidgamesdk/gametextinput/State");
+                auto state=make_text_state(vm.GetEnv().get(),EditorSnapshot{});CHECK(state);
+                e->SetObjectField(state,e->GetFieldID(stateclass,"text","Ljava/lang/String;"),e->NewStringUTF("åäö"));
+                e->SetIntField(state,e->GetFieldID(stateclass,"selectionStart","I"),1);e->SetIntField(state,e->GetFieldID(stateclass,"selectionEnd","I"),3);
+                auto set=e->GetMethodID(conclass,"setState","(Lcom/google/androidgamesdk/gametextinput/State;)V");CHECK(set);
+                e->CallVoidMethod(connection,set,state);
+                auto snapshot=context.editor_snapshot();CHECK(snapshot.text=="åäö"&&snapshot.selectionStart==1&&snapshot.selectionEnd==3&&snapshot.composingStart==-1);
+                e->CallVoidMethod(connection,set,(jobject)nullptr);CHECK(e->ExceptionCheck());e->ExceptionClear();
+                e->CallVoidMethod(connection,e->GetMethodID(conclass,"setSoftKeyboardActive","(ZI)V"),JNI_TRUE,4);
+                e->CallVoidMethod(connection,e->GetMethodID(conclass,"restartInput","()V"));snapshot=context.editor_snapshot();CHECK(snapshot.keyboard_requested&&snapshot.keyboard_flags==4&&snapshot.restart_requests==1&&snapshot.generation==3);
+                e->CallVoidMethod(activity,setter,17,-6,8192);
+                auto editor=context.editor_snapshot();CHECK(editor.generation==4&&editor.fields[0]==17&&editor.fields[1]==-6&&editor.fields[2]==8192);
+                e->CallVoidMethod(activity,setter,0,0,0);editor=context.editor_snapshot();CHECK(editor.generation==5&&!editor.fields[0]&&!editor.fields[1]&&!editor.fields[2]);
                 auto flags=e->GetMethodID(cls,"setWindowFlags","(II)V");CHECK(flags);
                 e->CallVoidMethod(activity,flags,0x400,0x400);CHECK(!e->ExceptionCheck());
                 e->CallVoidMethod(activity,flags,0x80,0x80);CHECK(e->ExceptionCheck());e->ExceptionClear();
@@ -69,6 +118,10 @@ int test_activity_boundary(){
                 auto wrong=methods[5];wrong.signature=const_cast<char*>("(J)V");
                 CHECK(e->RegisterNatives(cls,&wrong,1)==0&&!context.start()&&stage==0);
                 CHECK(e->RegisterNatives(cls,methods+5,1)==0);
+                CHECK(!context.attach_input());
+                JNINativeMethod im={const_cast<char*>("setInputConnectionNative"),const_cast<char*>("(JLcom/google/androidgamesdk/gametextinput/InputConnection;)V"),reinterpret_cast<void*>(attach)};
+                CHECK(e->RegisterNatives(cls,&im,1)==0&&context.attach_input()&&!context.attach_input());
+                CHECK(context.editor_snapshot().restart_requests==2&&valid);
                 if(mode==3){
                     e->CallVoidMethod(activity,e->GetMethodID(cls,"finish","()V"));
                     CHECK(context.finish_requested()&&!context.start()&&stage==0);

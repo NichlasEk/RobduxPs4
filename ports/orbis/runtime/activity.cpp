@@ -1,4 +1,5 @@
 #include "activity.h"
+#include "activity_input.h"
 #include "surface.h"
 #include "window.h"
 #include <algorithm>
@@ -9,9 +10,57 @@ constexpr const char* name="com/google/androidgamesdk/GameActivity";
 class Insets:public Object {
 public:jint left=0,top=0,right=0,bottom=0;
 };
+class WindowInsetsCompatType : public Object {
+public:
+    static jint statusBars(ENV*, Class*)              { return 1 << 0; }
+    static jint navigationBars(ENV*, Class*)          { return 1 << 1; }
+    static jint captionBar(ENV*, Class*)              { return 1 << 2; }
+    static jint ime(ENV*, Class*)                     { return 1 << 3; }
+    static jint systemGestures(ENV*, Class*)          { return 1 << 4; }
+    static jint mandatorySystemGestures(ENV*, Class*) { return 1 << 5; }
+    static jint tappableElement(ENV*, Class*)         { return 1 << 6; }
+    static jint displayCutout(ENV*, Class*)           { return 1 << 7; }
+    static jint systemBars(ENV*, Class*)              { return (1 << 0) | (1 << 1) | (1 << 2); }
+
+    static void Register(ENV* env) {
+        env->GetClass<WindowInsetsCompatType>("androidx/core/view/WindowInsetsCompat$Type");
+        auto c = env->GetClass("androidx/core/view/WindowInsetsCompat$Type");
+#define M(name) c->Hook(env, #name, &WindowInsetsCompatType::name)
+        M(statusBars); M(navigationBars); M(captionBar); M(ime);
+        M(systemGestures); M(mandatorySystemGestures); M(tappableElement);
+        M(displayCutout); M(systemBars);
+#undef M
+    }
+};
+
+
+class NativeHelper:public Object {
+public:
+    std::shared_ptr<cordial::HelperState> state;
+    void onFlagsFailed(){if(!state)throw std::logic_error("unowned NativeHelper");std::lock_guard<std::mutex> lock(state->mutex);++state->value.flags_failed;}
+    void onFlagsLoaded(std::shared_ptr<ByteBuffer> bytes){
+        if(!state||!bytes||bytes->capacity<0)throw std::invalid_argument("invalid flag notification");
+        std::lock_guard<std::mutex> lock(state->mutex);++state->value.flags_loaded;state->value.flag_bytes=bytes->capacity;
+    }
+    void onAppReady(std::shared_ptr<String> stage){
+        if(!state||!stage)throw std::invalid_argument("invalid app-ready notification");
+        std::lock_guard<std::mutex> lock(state->mutex);state->value.app_ready=*stage;
+    }
+};
+class Resources;
 class Activity:public Object {
 public:
     std::function<bool()> bootstrap;
+    std::shared_ptr<NativeHelper> helper;
+    std::shared_ptr<NativeHelper> getNativeHelper(){return helper;}
+    std::shared_ptr<Resources> resources;
+    std::shared_ptr<Resources> getResources(){return resources;}
+    std::shared_ptr<cordial::EditorState> editor;
+    void setImeEditorInfoFields(jint a,jint b,jint c){
+        if(!editor)throw std::logic_error("unowned Activity editor");
+        std::lock_guard<std::mutex> lock(editor->mutex);
+        editor->value.fields[0]=a;editor->value.fields[1]=b;editor->value.fields[2]=c;++editor->value.generation;
+    }
     std::shared_ptr<std::atomic<bool>> finish_request;
     void finish(){if(finish_request)*finish_request=true;}
     void setWindowFlags(ENV* env,jint flags,jint mask){
@@ -29,8 +78,31 @@ public:
 };
 // Asset access uses the installed archive via AAssetManager_fromJava.
 class Assets:public Object {};
+class JavaLocale:public Object {
+public:
+    std::string language,country;
+    std::shared_ptr<String> getLanguage(){return std::make_shared<String>(language);}
+    std::shared_ptr<String> getCountry(){return std::make_shared<String>(country);}
+    std::shared_ptr<String> getScript(){return std::make_shared<String>("");}
+    std::shared_ptr<String> getVariant(){return std::make_shared<String>("");}
+    std::shared_ptr<String> toString(){return std::make_shared<String>(language+"_"+country);}
+};
+class IndexError:public Throwable {};
+class LocaleList:public Object {
+public:
+    std::shared_ptr<JavaLocale> locale;
+    jint size(){return 1;}
+    jboolean isEmpty(){return false;}
+    std::shared_ptr<JavaLocale> get(ENV* env,jint index){
+        if(index==0)return locale;
+        auto error=std::make_shared<Throwable>();error->clazz=env->GetVM()->classes.at("java/lang/IndexOutOfBoundsException");
+        error->except=std::make_exception_ptr(std::out_of_range("locale index"));env->current_exception=error;return nullptr;
+    }
+};
 class Configuration:public Object {
 public:
+    std::shared_ptr<JavaLocale> locale;
+    std::shared_ptr<LocaleList> getLocales(){auto list=std::make_shared<LocaleList>();list->locale=locale;return list;}
     jfloat fontScale=1.0f;
     // Explicit diagnostic display policy: one dp per pixel, no touch/keyboard,
     // no SIM, no claimed Android version or user appearance preference.
@@ -38,6 +110,42 @@ public:
     jint orientation=0,screenLayout=0,uiMode=0,colorMode=0,touchscreen=1;
     jint keyboard=1,keyboardHidden=0,hardKeyboardHidden=0,navigation=1,navigationHidden=0;
     jint mcc=0,mnc=0,fontWeightAdjustment=0;
+};
+class DisplayMetrics:public Object {
+public:
+    jint widthPixels=0,heightPixels=0,densityDpi=160;
+    jfloat density=1,scaledDensity=1,xdpi=160,ydpi=160;
+};
+class Resources:public Object {
+public:
+    std::shared_ptr<Configuration> configuration;
+    std::shared_ptr<DisplayMetrics> metrics;
+    std::shared_ptr<Assets> assets;
+    std::shared_ptr<Configuration> getConfiguration(){return configuration;}
+    std::shared_ptr<DisplayMetrics> getDisplayMetrics(){return metrics;}
+    std::shared_ptr<Assets> getAssets(){return assets;}
+};
+class TextState:public Object {
+public:
+    std::shared_ptr<String> text=std::make_shared<String>("");
+    jint selectionStart=0,selectionEnd=0,composingRegionStart=-1,composingRegionEnd=-1;
+};
+class InputConnection:public Object {
+public:
+    std::shared_ptr<cordial::EditorState> editor;
+    void setState(ENV* env,std::shared_ptr<TextState> state){
+        if(!editor)throw std::logic_error("unowned input connection");
+        if(!state||!state->text){env->GetJNIEnv()->ThrowNew(env->GetJNIEnv()->FindClass("java/lang/Throwable"),"null text input state");return;}
+        std::lock_guard<std::mutex> lock(editor->mutex);auto& value=editor->value;
+        value.text=*state->text;value.selectionStart=state->selectionStart;value.selectionEnd=state->selectionEnd;
+        value.composingStart=state->composingRegionStart;value.composingEnd=state->composingRegionEnd;++value.generation;
+    }
+    void setSoftKeyboardActive(jboolean active,jint flags){
+        if(!editor)throw std::logic_error("unowned input connection");
+        std::lock_guard<std::mutex> lock(editor->mutex);auto& value=editor->value;
+        value.keyboard_requested=active;value.keyboard_flags=flags;++value.generation;
+    }
+    void restartInput(){if(!editor)throw std::logic_error("unowned input connection");std::lock_guard<std::mutex> lock(editor->mutex);++editor->value.restart_requests;++editor->value.generation;}
 };
 void* native(ENV* env,const char* method,const char* signature){
     auto c=env->GetVM()->classes.at(name);std::lock_guard<std::mutex> lock(c->mtx);
@@ -47,12 +155,22 @@ void* native(ENV* env,const char* method,const char* signature){
 }
 }
 namespace cordial {
-ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> bootstrap):env_(env){
+jobject make_text_state(ENV* env,const EditorSnapshot& value){
+    auto state=std::make_shared<TextState>();state->text=std::make_shared<String>(value.text);
+    state->selectionStart=value.selectionStart;state->selectionEnd=value.selectionEnd;
+    state->composingRegionStart=value.composingStart;state->composingRegionEnd=value.composingEnd;
+    return JNITypes<std::shared_ptr<TextState>>::ToJNIType(env,state);
+}
+ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> bootstrap,const char* language,const char* country):env_(env){
+    if(!language||!country||std::string(language).size()!=2||std::string(country).size()!=2)throw std::runtime_error("diagnostic locale requires two-letter language/country");
     width_=cordial_window_width(window);height_=cordial_window_height(window);
     if(width_<=0||height_<=0)throw std::runtime_error("Activity requires a live native window");
     if(env->GetVM()->classes.count(name))throw std::runtime_error("Activity already registered");
     auto c=env->GetClass<Activity>(name);c->Hook(env,"bootstrapTheApp",&Activity::bootstrapTheApp);
     c->Hook(env,"finish",&Activity::finish);
+    c->Hook(env,"setImeEditorInfoFields",&Activity::setImeEditorInfoFields);
+    WindowInsetsCompatType::Register(env);
+    register_activity_input(env);
     auto insets=env->GetClass<Insets>("androidx/core/graphics/Insets");
     insets->HookInstance(env,"left",&Insets::left);insets->HookInstance(env,"top",&Insets::top);
     insets->HookInstance(env,"right",&Insets::right);insets->HookInstance(env,"bottom",&Insets::bottom);
@@ -60,25 +178,59 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     c->Hook(env,"getWindowInsets",&Activity::getWindowInsets);
     c->Hook(env,"getWaterfallInsets",&Activity::getWaterfallInsets);
     env->GetClass<Assets>("android/content/res/AssetManager");
+    auto lc=env->GetClass<JavaLocale>("java/util/Locale");
+    lc->Hook(env,"getLanguage",&JavaLocale::getLanguage);lc->Hook(env,"getCountry",&JavaLocale::getCountry);
+    lc->Hook(env,"getScript",&JavaLocale::getScript);lc->Hook(env,"getVariant",&JavaLocale::getVariant);lc->Hook(env,"toString",&JavaLocale::toString);
+    env->GetClass<IndexError>("java/lang/IndexOutOfBoundsException");
+    auto ll=env->GetClass<LocaleList>("android/os/LocaleList");
+    ll->Hook(env,"size",&LocaleList::size);ll->Hook(env,"isEmpty",&LocaleList::isEmpty);ll->Hook(env,"get",&LocaleList::get);
     auto config=env->GetClass<Configuration>("android/content/res/Configuration");
+    config->HookInstance(env,"locale",&Configuration::locale);config->Hook(env,"getLocales",&Configuration::getLocales);
 #define FIELD(f) config->HookInstance(env,#f,&Configuration::f)
     FIELD(fontScale);FIELD(densityDpi);FIELD(screenWidthDp);FIELD(screenHeightDp);FIELD(smallestScreenWidthDp);FIELD(orientation);
     FIELD(screenLayout);FIELD(uiMode);FIELD(colorMode);FIELD(touchscreen);FIELD(keyboard);FIELD(keyboardHidden);FIELD(hardKeyboardHidden);
     FIELD(navigation);FIELD(navigationHidden);FIELD(mcc);FIELD(mnc);FIELD(fontWeightAdjustment);
 #undef FIELD
-    auto a=std::make_shared<Activity>();a->bootstrap=std::move(bootstrap);a->finish_request=finish_;
-    auto cfg=std::make_shared<Configuration>();cfg->screenWidthDp=width_;cfg->screenHeightDp=height_;
+    auto metrics=env->GetClass<DisplayMetrics>("android/util/DisplayMetrics");
+#define M(f) metrics->HookInstance(env,#f,&DisplayMetrics::f)
+    M(widthPixels);M(heightPixels);M(densityDpi);M(density);M(scaledDensity);M(xdpi);M(ydpi);
+#undef M
+    auto res=env->GetClass<Resources>("android/content/res/Resources");
+    res->Hook(env,"getConfiguration",&Resources::getConfiguration);res->Hook(env,"getDisplayMetrics",&Resources::getDisplayMetrics);res->Hook(env,"getAssets",&Resources::getAssets);
+    c->Hook(env,"getResources",&Activity::getResources);
+    auto nh=env->GetClass<NativeHelper>("com/roblox/client/startup/NativeHelper");
+    nh->Hook(env,"gameActivity_onFlagsFailed",&NativeHelper::onFlagsFailed);nh->Hook(env,"gameActivity_onFlagsLoaded",&NativeHelper::onFlagsLoaded);nh->Hook(env,"gameActivity_onAppReady",&NativeHelper::onAppReady);
+    c->Hook(env,"getNativeHelper",&Activity::getNativeHelper);
+    auto ts=env->GetClass<TextState>("com/google/androidgamesdk/gametextinput/State");
+#define T(f) ts->HookInstance(env,#f,&TextState::f)
+    T(text);T(selectionStart);T(selectionEnd);T(composingRegionStart);T(composingRegionEnd);
+#undef T
+    auto input=env->GetClass<InputConnection>("com/google/androidgamesdk/gametextinput/InputConnection");
+    input->Hook(env,"setState",&InputConnection::setState);input->Hook(env,"setSoftKeyboardActive",&InputConnection::setSoftKeyboardActive);input->Hook(env,"restartInput",&InputConnection::restartInput);
+    auto a=std::make_shared<Activity>();a->bootstrap=std::move(bootstrap);a->finish_request=finish_;a->editor=editor_;a->helper=std::make_shared<NativeHelper>();a->helper->state=helper_;
+    auto cfg=std::make_shared<Configuration>();cfg->locale=std::make_shared<JavaLocale>();cfg->locale->language=language;cfg->locale->country=country;cfg->screenWidthDp=width_;cfg->screenHeightDp=height_;
     cfg->smallestScreenWidthDp=std::min(width_,height_);cfg->orientation=width_>=height_?2:1;
+    auto res_instance=std::make_shared<Resources>();res_instance->configuration=cfg;res_instance->assets=std::make_shared<Assets>();
+    res_instance->metrics=std::make_shared<DisplayMetrics>();res_instance->metrics->widthPixels=width_;res_instance->metrics->heightPixels=height_;a->resources=res_instance;
+    auto input_instance=std::make_shared<InputConnection>();input_instance->editor=editor_;
     auto* e=env->GetJNIEnv();
     auto retain=[e](jobject local){auto global=e->NewGlobalRef(local);e->DeleteLocalRef(local);return global;};
     activity_=retain(JNITypes<std::shared_ptr<Activity>>::ToJNIType(env,a));
-    assets_=retain(JNITypes<std::shared_ptr<Assets>>::ToJNIType(env,std::make_shared<Assets>()));
+    assets_=retain(JNITypes<std::shared_ptr<Assets>>::ToJNIType(env,res_instance->assets));
+    input_=retain(JNITypes<std::shared_ptr<InputConnection>>::ToJNIType(env,input_instance));
     config_=retain(JNITypes<std::shared_ptr<Configuration>>::ToJNIType(env,cfg));
     surface_=retain(create_surface(e,window));
-    if(!activity_||!assets_||!config_||!surface_){state_=State::failed;error_="Activity JNI allocation failed";}
+    if(!activity_||!assets_||!config_||!surface_||!input_){state_=State::failed;error_="Activity JNI allocation failed";}
+}
+HelperSnapshot ActivityBoundary::helper_snapshot()const{
+    std::lock_guard<std::mutex> lock(helper_->mutex);return helper_->value;
+}
+EditorSnapshot ActivityBoundary::editor_snapshot()const{
+    std::lock_guard<std::mutex> lock(editor_->mutex);
+    return editor_->value;
 }
 ActivityBoundary::~ActivityBoundary(){
-    auto* e=env_->GetJNIEnv();for(auto ref:{surface_,config_,assets_,activity_})if(ref)e->DeleteGlobalRef(ref);
+    auto* e=env_->GetJNIEnv();for(auto ref:{input_,surface_,config_,assets_,activity_})if(ref)e->DeleteGlobalRef(ref);
 }
 bool ActivityBoundary::initialize(void* fn,const char* internal,const char* obb,const char* external){
     if(state_!=State::fresh||!fn||!internal||!obb||!external){error_="invalid Activity init state/arguments";return false;}
@@ -92,6 +244,18 @@ bool ActivityBoundary::initialize(void* fn,const char* internal,const char* obb,
     if(e->ExceptionCheck()||!handle_||finish_requested()){error_="Activity initializer returned no handle, a pending exception, or requested finish";return false;}
     state_=State::initialized;return true;
 }
+bool ActivityBoundary::attach_input(){
+    if(state_!=State::initialized||finish_requested()||input_attached_){error_="invalid input attachment state";return false;}
+    auto* e=env_->GetJNIEnv();
+    auto fn=native(env_,"setInputConnectionNative","(JLcom/google/androidgamesdk/gametextinput/InputConnection;)V");
+    if(!fn||e->ExceptionCheck()){error_="input attachment callback missing or pending exception";return false;}
+    // Once invoked, do not replay a potentially partial native attachment.
+    input_attached_=true;
+    try{reinterpret_cast<void(*)(JNIEnv*,jobject,jlong,jobject)>(fn)(e,activity_,handle_,input_);}
+    catch(...){state_=State::failed;error_="input attachment threw";return false;}
+    if(e->ExceptionCheck()){state_=State::failed;error_="input attachment exception";return false;}
+    return true;
+}
 bool ActivityBoundary::start(){
     if(state_!=State::initialized||finish_requested()){error_="Activity not initialized or already advanced";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before lifecycle";return false;}
@@ -104,6 +268,7 @@ bool ActivityBoundary::start(){
     state_=State::failed;
     try{
         for(int i=0;i<6;++i){
+            if(trace_)trace_(methods[i],true);
             switch(i){
             case 0:case 1:reinterpret_cast<void(*)(JNIEnv*,jobject,jlong)>(callbacks[i])(e,activity_,handle_);break;
             case 2:reinterpret_cast<void(*)(JNIEnv*,jobject,jlong,jobject)>(callbacks[i])(e,activity_,handle_,surface_);break;
@@ -111,6 +276,7 @@ bool ActivityBoundary::start(){
             case 4:reinterpret_cast<void(*)(JNIEnv*,jobject,jlong,jint,jint,jint,jint)>(callbacks[i])(e,activity_,handle_,0,0,width_,height_);break;
             case 5:reinterpret_cast<void(*)(JNIEnv*,jobject,jlong,jboolean)>(callbacks[i])(e,activity_,handle_,JNI_TRUE);break;
             }
+            if(trace_)trace_(methods[i],false);
             if(e->ExceptionCheck()||finish_requested()){error_=methods[i];return false;}
         }
     }catch(...){error_="lifecycle callback threw";return false;}

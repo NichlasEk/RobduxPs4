@@ -3,27 +3,46 @@
 #include <functional>
 #include <atomic>
 namespace cordial {
+struct EditorSnapshot {
+    jint fields[3]={};unsigned generation=0;
+    std::string text;
+    jint selectionStart=0,selectionEnd=0,composingStart=-1,composingEnd=-1;
+    bool keyboard_requested=false;jint keyboard_flags=0;unsigned restart_requests=0;
+};
+struct HelperSnapshot {unsigned flags_loaded=0,flags_failed=0;jlong flag_bytes=0;std::string app_ready;};
+struct HelperState {std::mutex mutex;HelperSnapshot value;};
+struct EditorState {std::mutex mutex;EditorSnapshot value;};
 // Single controlling thread; VM and platform window outlive this boundary.
 // This is not a full Android Activity implementation. Unknown APIs stay absent.
 class ActivityBoundary {
 public:
-    ActivityBoundary(jnivm::ENV*,void* window,std::function<bool()> bootstrap);
+    ActivityBoundary(jnivm::ENV*,void* window,std::function<bool()> bootstrap,const char* language="en",const char* country="US");
     ~ActivityBoundary();
     ActivityBoundary(const ActivityBoundary&)=delete;
     ActivityBoundary& operator=(const ActivityBoundary&)=delete;
     bool initialize(void* fn,const char* internal,const char* obb,const char* external);
     bool start();
+    bool attach_input();
+    void set_trace(std::function<void(const char*,bool)> trace){trace_=std::move(trace);}
+    HelperSnapshot helper_snapshot()const;
+    jobject input_connection()const{return input_;} // borrowed JNI reference; owner lifetime
     jlong handle()const{return handle_;}
+    EditorSnapshot editor_snapshot()const;
     bool finish_requested()const{return finish_->load();}
     const char* error()const{return error_;}
 private:
     jnivm::ENV* env_;
+    std::function<void(const char*,bool)> trace_;
+    bool input_attached_=false;
+    std::shared_ptr<HelperState> helper_=std::make_shared<HelperState>();
+    std::shared_ptr<EditorState> editor_=std::make_shared<EditorState>();
     std::shared_ptr<std::atomic<bool>> finish_=std::make_shared<std::atomic<bool>>(false);
-    jobject activity_=nullptr,assets_=nullptr,config_=nullptr,surface_=nullptr;
+    jobject activity_=nullptr,assets_=nullptr,config_=nullptr,surface_=nullptr,input_=nullptr;
     jlong handle_=0;
     int width_=0,height_=0;
     enum class State {fresh,initialized,started,failed} state_=State::fresh;
     const char* error_="";
 };
+jobject make_text_state(jnivm::ENV*,const EditorSnapshot&);
 int test_activity_boundary();
 }
