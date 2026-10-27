@@ -1,8 +1,11 @@
 #pragma once
 #include <string>
+#include <cstdio>
 #include <unordered_map>
 namespace cordial {
 using Symbols = std::unordered_map<std::string, void*>;
+// Diagnostic stream must outlive all guest workers; nullptr disables tracing.
+void trace_large_mappings(FILE* report);
 Symbols pthread_symbols();
 Symbols libc_symbols();
 Symbols heap_symbols();

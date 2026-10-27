@@ -45,6 +45,17 @@ void init_params(JNIEnv* e,jobject self,jobject p){
     auto dc=e->GetObjectClass(device);valid=valid&&e->GetIntField(device,e->GetFieldID(dc,"displayPhysicalWidthPixels","I"))==640;
     valid=valid&&!e->CallBooleanMethod(p,e->GetMethodID(c,"isVrDevice","()Z"))&&!e->ExceptionCheck();
 }
+int prep_stage=0,prep_fail=-1;
+void prep(JNIEnv* e,jclass cls,int expected){
+    valid=valid&&prep_stage==expected&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"));++prep_stage;
+    if(prep_fail==expected)e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected preparation error");
+}
+void bridge_init(JNIEnv* e,jclass cls,jobject params){check_content(e,params);prep(e,cls,0);}
+void bridge_lua(JNIEnv* e,jclass cls){prep(e,cls,1);}
+void foreground(JNIEnv* e,jclass cls,jboolean background,jstring context){
+    auto text=e->GetStringUTFChars(context,nullptr);valid=valid&&!background&&text&&!std::strcmp(text,"ASMA.start");e->ReleaseStringUTFChars(context,text);prep(e,cls,2);
+}
+bool prepare(ActivityBoundary& c){return c.prepare_app(reinterpret_cast<void*>(bridge_init),reinterpret_cast<void*>(bridge_lua),reinterpret_cast<void*>(foreground));}
 void start_app(JNIEnv* e,jclass cls,jobject p){
     if(app_error){++app_calls;e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected AppBridge error");return;}
     ++app_calls;valid=valid&&stage==6&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"));check_content(e,p);
@@ -169,6 +180,9 @@ int test_activity_boundary(){
                 }
                 else if(mode==2){CHECK(!context.start()&&stage==2&&e->ExceptionCheck());e->ExceptionClear();CHECK(!context.start()&&stage==2);}
                 else {CHECK(context.start()&&stage==6&&valid);CHECK(!context.start()&&stage==6);
+                    prep_stage=0;CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==0);
+                    CHECK(!context.prepare_app(reinterpret_cast<void*>(bridge_init),nullptr,reinterpret_cast<void*>(foreground))&&prep_stage==0);
+                    CHECK(prepare(context)&&prep_stage==3&&valid);CHECK(!prepare(context)&&prep_stage==3);
                     CHECK(context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1&&valid);
                     CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
                 }
@@ -199,12 +213,28 @@ int test_activity_boundary(){
             if(fail_params){CHECK(e->ExceptionCheck());e->ExceptionClear();CHECK(!context.set_app_params(reinterpret_cast<void*>(init_params),"/")&&!context.start());}
             else {
                 CHECK(e->RegisterNatives(e->GetObjectClass(activity),methods,6)==0&&context.start());
+                prep_stage=0;CHECK(prepare(context)&&prep_stage==3);
                 CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&e->ExceptionCheck()&&app_calls==1);e->ExceptionClear();
                 CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
             }
         }
         CHECK(cordial_window_references(window)==1);cordial_window_release(window);
     }
+    params_error=app_error=false;
+    for(prep_fail=0;prep_fail<3;++prep_fail){
+        jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;window=cordial_window_create(640,360,&owner);
+        stage=prep_stage=0;valid=true;asset_throws=false;
+        {
+            ActivityBoundary context(vm.GetEnv().get(),window,[]{return true;},"sv","SE");vm.GetEnv()->GetClass("com/roblox/engine/jni/NativeGLInterface");
+            CHECK(context.initialize(reinterpret_cast<void*>(init),"/internal","/obb","/external")&&context.initialize_assets(reinterpret_cast<void*>(setup_assets)));
+            CHECK(context.set_app_params(reinterpret_cast<void*>(init_params),"/"));
+            CHECK(e->RegisterNatives(e->GetObjectClass(activity),methods,6)==0&&context.start());
+            CHECK(!prepare(context)&&e->ExceptionCheck()&&prep_stage==prep_fail+1&&valid);e->ExceptionClear();
+            CHECK(!prepare(context)&&!context.start_app(reinterpret_cast<void*>(start_app))&&prep_stage==prep_fail+1);
+        }
+        CHECK(cordial_window_references(window)==1);cordial_window_release(window);
+    }
+    prep_fail=-1;
     params_error=app_error=false;
     return 0;
 }

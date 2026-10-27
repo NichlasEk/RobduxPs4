@@ -25,6 +25,7 @@ public:
     bool attach_input();
     bool initialize_assets(void* fn);
     bool set_app_params(void* fn,const char* content);
+    bool prepare_app(void* init,void* lua,void* foreground);
     bool start_app(void* fn);
     void set_trace(std::function<void(const char*,bool)> trace){trace_=std::move(trace);}
     HelperSnapshot helper_snapshot()const;
@@ -37,7 +38,7 @@ private:
     jnivm::ENV* env_;
     std::function<void(const char*,bool)> trace_;
     std::string content_;
-    bool params_called_=false,params_ready_=false,app_called_=false;
+    bool params_called_=false,params_ready_=false,app_called_=false,prepare_called_=false,app_ready_=false;
     bool input_attached_=false,assets_initialized_=false;
     std::shared_ptr<HelperState> helper_=std::make_shared<HelperState>();
     std::shared_ptr<EditorState> editor_=std::make_shared<EditorState>();

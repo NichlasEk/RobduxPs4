@@ -167,3 +167,20 @@ Both fail the bounded diagnostic and are cleaned up. The real AppBridge call
 is reached, but successful app startup and rendering are not established.
 Mapping source/reservation semantics and remaining upstream startup prerequisites
 need investigation before choosing a fix.
+
+## Bridge preparation order correction
+
+Before StartApp, prepare_app now calls nativeAppBridgeV2InitWithParams,
+nativeAppBridgeStartLuaAppDM and setTaskSchedulerBackgroundMode(false,
+"ASMA.start"). MainGameActivity's setInitParams alone does not initialize this
+bridge. Exports are preflighted, exceptions/finish stop later calls, and partial
+preparation cannot be replayed. The fixture covers order, arguments and failures
+at all three stages; the 74-test host suite passes.
+
+Real runs run-301lv9fq and run-p5yqufjn enter bridge initialization but hit
+RSL panic 7179168-Kernel,2090 before return. Lua/foreground/StartApp are not reached.
+Optional large-mmap tracing establishes that 0x40010000-byte requests pass through
+our guest adapter with protection 3 and flags 0x4022. Native anonymous mmap uses
+the flexible pool and refuses them. No allocation behavior was changed; whether
+these refusals cause the panic remains unresolved. The runner records each stage
+separately and fails this incomplete startup.

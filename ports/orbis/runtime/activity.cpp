@@ -279,8 +279,30 @@ bool ActivityBoundary::set_app_params(void* fn,const char* content){
         params_ready_=true;return true;
     }catch(...){state_=State::failed;error_="InitParams threw";return false;}
 }
+bool ActivityBoundary::prepare_app(void* init,void* lua,void* foreground){
+    if(state_!=State::started||!params_ready_||prepare_called_||!init||!lua||!foreground||finish_requested()){error_="invalid AppBridge preparation state/arguments";return false;}
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before AppBridge preparation";return false;}
+    prepare_called_=true;
+    try{
+        AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
+        if(!cls){state_=State::failed;error_="NativeGLInterface missing";return false;}
+        auto params=make_init_params(env_,content_.c_str(),width_,height_);
+        auto context=e->NewStringUTF("ASMA.start");
+        if(!params||!context||e->ExceptionCheck()){state_=State::failed;error_="AppBridge parameter allocation failed";return false;}
+        const char* names[]={"nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM","setTaskSchedulerBackgroundMode"};
+        for(int i=0;i<3;++i){
+            if(trace_)trace_(names[i],true);
+            if(i==0)reinterpret_cast<void(*)(JNIEnv*,jclass,jobject)>(init)(e,cls,params);
+            else if(i==1)reinterpret_cast<void(*)(JNIEnv*,jclass)>(lua)(e,cls);
+            else reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jstring)>(foreground)(e,cls,JNI_FALSE,context);
+            if(e->ExceptionCheck()||finish_requested()){state_=State::failed;error_=names[i];return false;}
+            if(trace_)trace_(names[i],false);
+        }
+        app_ready_=true;return true;
+    }catch(...){state_=State::failed;error_="AppBridge preparation threw";return false;}
+}
 bool ActivityBoundary::start_app(void* fn){
-    if(state_!=State::started||!params_ready_||app_called_||!fn||finish_requested()){error_="invalid AppBridge start state/arguments";return false;}
+    if(state_!=State::started||!app_ready_||app_called_||!fn||finish_requested()){error_="invalid AppBridge start state/arguments";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before AppBridge";return false;}
     app_called_=true;
     try{

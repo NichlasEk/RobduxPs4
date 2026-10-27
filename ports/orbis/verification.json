@@ -12323,5 +12323,57 @@
         "sha256": "07381ac8a00d63fa09e34469eb742ecbd540fed650076df52713c0998d490533"
       }
     }
+  },
+  "bridge_preparation": {
+    "reports": {
+      "fixture": "build/orbis-loader/emulator-runs/run-p6hsozhr/results.json",
+      "client": "build/orbis-loader/emulator-runs/run-p5yqufjn/results.json",
+      "client_without_mapping_trace": "build/orbis-loader/emulator-runs/run-301lv9fq/results.json"
+    },
+    "host_tests": {
+      "passed": 74,
+      "failed": 0,
+      "log": "build/bridge-map-host-test.log"
+    },
+    "sequence": [
+      "nativeAppBridgeV2InitWithParams",
+      "nativeAppBridgeStartLuaAppDM",
+      "setTaskSchedulerBackgroundMode(false, ASMA.start)",
+      "nativeAppBridgeV2StartAppWithParams"
+    ],
+    "actual_client": {
+      "bridge_init_entered": true,
+      "bridge_init_returned": false,
+      "lua_started": false,
+      "scheduler_foregrounded": false,
+      "start_app_entered": false,
+      "guest_pass": false,
+      "cleanup_complete": true,
+      "blocker": "RBXCRASH: FatalRuntimeError (RSL - panic: 7179168-Kernel,2090)",
+      "large_guest_mmap_trace_count": 418,
+      "large_guest_mmap_bytes": 1073807360,
+      "large_guest_mmap_protection": 3,
+      "large_guest_mmap_flags": "0x4022",
+      "memory_refusal_causes_panic": "unestablished",
+      "frame_verified": false
+    },
+    "fixture_verified": [
+      "Exact preparation order and scheduler context",
+      "All exports preflighted",
+      "Exception at each preparation stage stops later calls",
+      "Partial failure prevents retries and StartApp",
+      "StartApp requires completed preparation"
+    ],
+    "physical_ps4_tested": false,
+    "artifacts": {
+      "build/orbis-loader/linker/activity_probe/eboot.bin": {
+        "bytes": 3853312,
+        "sha256": "864d21e69b78b2fbfe2164182099bc5d99579663e1a39a3cbe68a193d2b18edb"
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "bytes": 38236576,
+        "sha256": "7ff02801455a5ed347caddaf7ac78f366cc56c9e395a95341a7ed6071fa75e18"
+      }
+    }
   }
 }

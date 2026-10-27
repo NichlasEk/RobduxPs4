@@ -13,7 +13,40 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## InitParams/AppBridge wired; real client enters AppBridge then faults (latest increment)
+## Correct bridge initialization order; repeated RSL panic (latest increment)
+
+The previous revision skipped `nativeAppBridgeV2InitWithParams`: setting
+MainGameActivity's InitParams is not equivalent to initializing the engine's
+bridge. `prepare_app` now preflights all three exports and orders bridge init,
+StartLuaAppDM and scheduler foreground (`false`, `ASMA.start`) before StartApp.
+This follows upstream load.rs and docs/traces/render-bringup-sequence.log.
+Unknown APIs are not stubbed. Exceptions/finish stop the sequence immediately;
+partly executed preparation cannot be replayed or advance to StartApp.
+
+Actual runs `run-301lv9fq` and `run-p5yqufjn` enter V2InitWithParams after settings
+and lifecycle, then emit `RBXCRASH: FatalRuntimeError (RSL - panic:
+7179168-Kernel,2090)` before returning. Lua, foreground and StartApp are therefore
+not reached. The prior null read is not the current stopping point. Both bounded
+runs fail and clean up. No frame or gameplay is verified.
+
+The second run enables large-mapping diagnostics without changing allocation
+semantics or errno. It confirms the repeated 1 GiB + 64 KiB requests reach
+our Android raw_mmap with protection=3 and flags=0x4022 (PRIVATE|ANONYMOUS|
+NORESERVE). They are not purely internal SDK allocator calls. Our Orbis branch
+maps ordinary anonymous memory and shadPS4 rejects it against the flexible pool.
+The emulator's Void reservation path is NoAccess, so blindly substituting it
+for a read/write mapping would be wrong. Map requests still fail honestly.
+The causal relationship between these refusals and RSL panic remains unknown.
+Next investigate real reservation/commit/trim needs and remaining startup
+prerequisites; do not shrink mappings, fake success, or disable engine checks.
+
+74 host tests pass including all three preparation-stage exception paths,
+exact order/context, duplicate rejection and prevention of StartApp before
+preparation completes. Native fixture and current artifact hashes are recorded
+in verification.json. MCP cannot attach before app/control startup, so bounded
+fixtures and real-client diagnostics remain necessary. No client disassembly.
+
+## InitParams/AppBridge wired; real client enters AppBridge then faults (previous increment)
 
 The parameter bridge is implemented in `runtime/app_params.cpp`. InitParams
 uses `/app0/assets/content`, actual diagnostic window dimensions, and the same

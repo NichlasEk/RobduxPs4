@@ -76,6 +76,7 @@ int main(int argc, char** argv) {
     if (!out) return 1;
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
+    cordial::trace_large_mappings(stderr);
     const char* path = argc > 1 ? argv[1] : "/app0/libroblox.so";
     linker::init();
     std::map<std::string,std::set<std::string>> providers;
@@ -224,6 +225,10 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"END client engine InitParams\n");
                     if(!activity->start()){std::fprintf(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     std::fprintf(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
+                    auto bridge_init=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2InitWithParams");
+                    auto bridge_lua=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeStartLuaAppDM");
+                    auto foreground=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_setTaskSchedulerBackgroundMode");
+                    if(!activity->prepare_app(bridge_init,bridge_lua,foreground)){std::fprintf(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
                     std::fprintf(out,"BEGIN client engine AppBridge start\n");
                     auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
                     if(!activity->start_app(start_app)){std::fprintf(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}

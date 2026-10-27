@@ -11,8 +11,11 @@
 #include <cstring>
 #include <new>
 #include <cstdlib>
+#include <atomic>
+#include <cstdio>
 extern "C" int* cordial_guest_errno();
 namespace {
+std::atomic<FILE*> mapping_report{nullptr};
 constexpr size_t page=CORDIAL_ORBIS_PAGE_SIZE;
 static_assert(PROT_READ==1 && PROT_WRITE==2 && PROT_EXEC==4,"Android/native protection bits");
 struct Error {
@@ -28,6 +31,12 @@ bool rounded(size_t length,size_t& bytes) {
 }
 bool aligned(const void* address){return !(reinterpret_cast<uintptr_t>(address)&(page-1));}
 void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64_t offset) {
+    // Diagnostic only; never changes allocation size, flags or errno.
+    if(length>=256u*1024u*1024u){
+        int saved=errno;int guest_saved=*cordial_guest_errno();
+        if(auto* report=mapping_report.load())std::fprintf(report,"GUEST mmap large bytes=%zu protection=%d flags=0x%x\n",length,protection,flags);
+        errno=saved;*cordial_guest_errno()=guest_saved;
+    }
     constexpr int shared=1,priv=2,fixed=0x10,anon=0x20,noreserve=0x4000;
     size_t bytes;
     if(!rounded(length,bytes) || (protection&~7) || offset<0 || (offset&(page-1)) ||
@@ -311,3 +320,5 @@ Symbols mapping_symbols(){return {
     {"mprotect",reinterpret_cast<void*>(&guest_mprotect)}
 };}
 }
+
+namespace cordial { void trace_large_mappings(FILE* report){mapping_report.store(report);} }
