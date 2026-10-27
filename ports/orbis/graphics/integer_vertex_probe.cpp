@@ -496,6 +496,47 @@ static int texture_storage_test(FILE* out){
  glPixelStorei(GL_UNPACK_ALIGNMENT,4);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS immutable storage formats/mip uploads/NPOT/short chains/guards/snapshots/deletion\n");return 0;
 }
+static int vertex_gap_test(FILE* out){
+ for(const char* name:{"glVertexAttrib1f","glVertexAttrib1fv","glVertexAttrib2f","glVertexAttrib3f","glVertexAttrib4f","glDrawRangeElements"})CHECK(cordial_gl_proc(name));
+ auto range=reinterpret_cast<void(*)(GLenum,GLuint,GLuint,GLsizei,GLenum,const void*)>(cordial_gl_proc("glDrawRangeElements"));
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(location=1) in vec4 value;uniform vec4 expected;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(equal(value,expected))&&gl_VertexID>=2&&gl_VertexID<=4?vec4(0,1,0,1):vec4(1,0,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);GLint expected=glGetUniformLocation(program,"expected");CHECK(expected>=0);
+ GLuint vaos[2],buffers[2];glGenVertexArrays(2,vaos);glGenBuffers(2,buffers);glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);
+ const float vertices[]={99,99,99,99,-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);
+ for(GLuint vao:vaos){glBindVertexArray(vao);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);glDisableVertexAttribArray(1);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[1]);}
+ auto clear=[&](){glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);};
+ auto pixel=[&](unsigned r,unsigned g,unsigned b){unsigned char p[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,p);std::fprintf(out,"VERTEX GAP rgba=%u,%u,%u,%u expected=%u,%u,%u,255\n",p[0],p[1],p[2],p[3],r,g,b);return glGetError()==GL_NO_ERROR&&p[0]==r&&p[1]==g&&p[2]==b&&p[3]==255&&!cordial_gl_present();};
+ const GLfloat values[][4]={{-0.5f,0,0,1},{0.25f,0,0,1},{-0.5f,0.25f,0,1},{-0.5f,0.25f,2,1},{-0.5f,0.25f,2,-3}};
+ auto set=[&](unsigned n){switch(n){case 0:glVertexAttrib1f(1,values[n][0]);break;case 1:glVertexAttrib1fv(1,values[n]);break;case 2:glVertexAttrib2f(1,values[n][0],values[n][1]);break;case 3:glVertexAttrib3f(1,values[n][0],values[n][1],values[n][2]);break;default:glVertexAttrib4f(1,values[n][0],values[n][1],values[n][2],values[n][3]);break;}};
+ const GLenum types[]={GL_UNSIGNED_BYTE,GL_UNSIGNED_SHORT,GL_UNSIGNED_INT};
+ for(unsigned n=0;n<5;++n)for(unsigned t=0;t<3;++t)for(unsigned strip=0;strip<2;++strip){
+  glBindVertexArray(vaos[0]);set(n);glUniform4fv(expected,1,values[n]);glBindVertexArray(vaos[1]);
+  // Nonzero offset and start ensure range hints do not rebase gl_VertexID.
+  unsigned char packed[16]={};unsigned width=1u<<t;for(unsigned i=0;i<3;++i){uint32_t v=i+2;std::memcpy(packed+width*(i+1),&v,width);}glBufferData(GL_ELEMENT_ARRAY_BUFFER,width*4,packed,GL_STATIC_DRAW);
+  GLenum mode=strip?GL_TRIANGLE_STRIP:GL_TRIANGLES;clear();range(mode,2,4,3,types[t],(void*)(uintptr_t)width);CHECK(pixel(0,255,0));
+  // The intentionally wrong constant is a GPU control, then a snapshot lifetime check.
+  clear();range(mode,2,UINT32_MAX,3,types[t],(void*)(uintptr_t)width);glVertexAttrib4f(1,9,9,9,9);CHECK(pixel(0,255,0));clear();range(mode,2,4,3,types[t],(void*)(uintptr_t)width);CHECK(pixel(255,0,0));set(n);
+ }
+ const uint16_t indices[]={2,3,4};glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
+ set(4);glUniform4fv(expected,1,values[4]);
+ glVertexAttrib1f(PS4GL_MAX_ATTRIBS,1);CHECK(glGetError()==GL_INVALID_VALUE);glVertexAttrib1fv(1,nullptr);CHECK(glGetError()==GL_INVALID_VALUE);
+ clear();range(GL_TRIANGLES,4,2,3,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_VALUE);CHECK(pixel(0,0,255));
+ clear();range(GL_TRIANGLES,2,4,-1,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_VALUE);CHECK(pixel(0,0,255));
+ clear();range(GL_TRIANGLES,3,4,3,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);CHECK(pixel(0,0,255));
+ clear();range(GL_TRIANGLES,2,3,3,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);CHECK(pixel(0,0,255));
+ clear();range(GL_TRIANGLES,2,4,3,GL_FLOAT,nullptr);CHECK(glGetError()==GL_INVALID_ENUM);CHECK(pixel(0,0,255));
+ clear();range(0xffff,2,4,3,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_ENUM);CHECK(pixel(0,0,255));
+ clear();range(GL_TRIANGLES,2,4,3,GL_UNSIGNED_SHORT,(void*)UINTPTR_MAX);CHECK(glGetError()==GL_INVALID_OPERATION);CHECK(pixel(0,0,255));
+ clear();range(GL_TRIANGLES,2,4,4,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);CHECK(pixel(0,0,255));
+ clear();range(GL_TRIANGLES,2,4,0,GL_UNSIGNED_SHORT,nullptr);CHECK(pixel(0,0,255));
+ CHECK(glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(indices),GL_MAP_READ_BIT));clear();range(GL_TRIANGLES,2,4,3,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);CHECK(pixel(0,0,255));CHECK(glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER));
+ glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,0);clear();range(GL_TRIANGLES,2,4,3,GL_UNSIGNED_SHORT,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);CHECK(pixel(0,0,255));glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[1]);
+ clear();range(GL_TRIANGLES,2,4,3,GL_UNSIGNED_SHORT,nullptr);CHECK(pixel(0,255,0));
+ glBindVertexArray(0);glDeleteVertexArrays(2,vaos);glDeleteBuffers(2,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS scalar vertex defaults/VAO constants/range indices/vertex IDs/guards/negative controls/snapshots\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -574,6 +615,7 @@ int main(){
  CHECK(!buffer_copy_test(out));
  CHECK(!buffer_mapping_test(out));
  CHECK(!texture_storage_test(out));
+ CHECK(!vertex_gap_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

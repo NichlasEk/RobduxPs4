@@ -13827,5 +13827,113 @@
       "Real-client GLES3 capability gate remains unresolved."
     ],
     "supersedes": "texture_storage limitation requiring power-of-two dimensions for 2D GenerateMipmap"
+  },
+  "vertex_constants_ranges": {
+    "runs": {
+      "integer_vertex": {
+        "run": "run-9yz78w7l",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "aaeda944110be67129566824cfc5deae6a39b1595e0c2ffccd5be15ced4b238b",
+        "guest_libraries": {},
+        "log_sha256": "c472320115c06b2cb4917064cc384bca223ff4b97197e948e7a3b4949be1c901"
+      },
+      "integer_varying_control": {
+        "run": "run-3ao0wkch",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "aaeda944110be67129566824cfc5deae6a39b1595e0c2ffccd5be15ced4b238b",
+        "guest_libraries": {},
+        "log_sha256": "7df665b2174e8e5b74cab471ab085cda6ffee30e223369468e0bc34633a9d32c"
+      },
+      "renderbuffer": {
+        "run": "run-v7qbtd1w",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "84c50d83c7f752a1e99ab2e9579bece7d8372dd61ae949d319cde614a8151c5e",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "71d43be1fd116d82ab2f92352f94e5b2b5cb5a7db873e6eea35ab177e75b1ebf"
+        },
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      },
+      "gl": {
+        "run": "run-u8fn2qj3",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "7020cdbf18161651fc1dbf5a04c66d35c401a04570f73bd57f43101454471866",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        },
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-_w1f6n1q",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "5587d04cb580265644c8f8b0a30b82d4556b1b91af1b59cc8114119a4cd3ecdc",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        },
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      }
+    },
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "new_exported_functions": [
+      "glVertexAttrib1f",
+      "glVertexAttrib1fv",
+      "glVertexAttrib2f",
+      "glVertexAttrib3f",
+      "glVertexAttrib4f",
+      "glDrawRangeElements"
+    ],
+    "mapped_gles3_names": 179,
+    "missing_gles3_names": 67,
+    "index_types": [
+      "UNSIGNED_BYTE",
+      "UNSIGNED_SHORT",
+      "UNSIGNED_INT"
+    ],
+    "primitive_modes": [
+      "TRIANGLES",
+      "TRIANGLE_STRIP"
+    ],
+    "constant_defaults_verified": true,
+    "vao_constant_persistence_verified": true,
+    "nonzero_range_vertex_ids_verified": true,
+    "uint_max_end_hint_verified": true,
+    "negative_constant_red_controls_verified": true,
+    "snapshot_isolation_verified": true,
+    "invalid_range_bounds_mapping_and_zero_draw_guards_verified": true,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Element-buffer indices and triangle lists/strips only; no client-memory indices or additional primitive modes.",
+      "No primitive restart or range-performance-limit queries added.",
+      "Actual indices still use the existing bounded dense-prefix packing path.",
+      "Out-of-declared-range INVALID_OPERATION is defensive local policy, not a required GLES error.",
+      "Real-client GLES3 capability gate remains unresolved."
+    ]
   }
 }

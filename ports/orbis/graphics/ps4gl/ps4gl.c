@@ -452,6 +452,11 @@ static void constant_attrib(GLuint index, const GLfloat *value, unsigned size) {
   memcpy(copy,value,size*sizeof(*value));
   memcpy(current->attribs[index].constant,copy,sizeof(copy));
 }
+void glVertexAttrib1f(GLuint index,GLfloat x){constant_attrib(index,&x,1);}
+void glVertexAttrib1fv(GLuint index,const GLfloat *v){constant_attrib(index,v,1);}
+void glVertexAttrib2f(GLuint index,GLfloat x,GLfloat y){const GLfloat v[]={x,y};constant_attrib(index,v,2);}
+void glVertexAttrib3f(GLuint index,GLfloat x,GLfloat y,GLfloat z){const GLfloat v[]={x,y,z};constant_attrib(index,v,3);}
+void glVertexAttrib4f(GLuint index,GLfloat x,GLfloat y,GLfloat z,GLfloat w){const GLfloat v[]={x,y,z,w};constant_attrib(index,v,4);}
 void glVertexAttrib2fv(GLuint index, const GLfloat *value) { constant_attrib(index,value,2); }
 void glVertexAttrib3fv(GLuint index, const GLfloat *value) { constant_attrib(index,value,3); }
 void glVertexAttrib4fv(GLuint index, const GLfloat *value) { constant_attrib(index,value,4); }
@@ -819,6 +824,24 @@ void glDrawElementsInstanced(GLenum mode,GLsizei count,GLenum type,const void* i
   if(type!=GL_UNSIGNED_BYTE&&type!=GL_UNSIGNED_SHORT&&type!=GL_UNSIGNED_INT){error(GL_INVALID_ENUM);return;}
   draw_instances(mode,0,count,type,indices,instances);
 }
+/* Validate the range without allocating end-start+1 vertices: a legal hint may
+ * include unused indices up to UINT_MAX. Actual indices determine the upload. */
+void glDrawRangeElements(GLenum mode,GLuint start,GLuint end,GLsizei count,GLenum type,const void *indices){
+  if(!current)return;
+  if(mode!=GL_TRIANGLES && mode!=GL_TRIANGLE_STRIP){error(GL_INVALID_ENUM);return;}
+  if(type!=GL_UNSIGNED_BYTE && type!=GL_UNSIGNED_SHORT && type!=GL_UNSIGNED_INT){error(GL_INVALID_ENUM);return;}
+  if(end<start || count<0){error(GL_INVALID_VALUE);return;}
+  if(count){
+    PS4GLBuffer *b=bound_buffer(GL_ELEMENT_ARRAY_BUFFER);if(!b)return;
+    if(b->map_data){error(GL_INVALID_OPERATION);return;}
+    size_t width=type==GL_UNSIGNED_BYTE?1:type==GL_UNSIGNED_SHORT?2:4;uintptr_t offset=(uintptr_t)indices;
+    if(offset>b->size || (size_t)count>(b->size-offset)/width){error(GL_INVALID_OPERATION);return;}
+    for(GLsizei i=0;i<count;++i){uint32_t index=element_index(b->data+offset,type,(uint32_t)i);
+      if(index<start || index>end){error(GL_INVALID_OPERATION);return;}
+    }
+  }
+  draw_instances(mode,0,count,type,indices,1);
+}
 static void client_draw(GLenum, GLint, GLsizei, GLenum, const void *);
 static int client_uses_arrays(void);
 static void client_shader_draw(GLenum, GLint, GLsizei, GLenum, const unsigned char *);
@@ -876,6 +899,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glMapBufferRange); PROC(glUnmapBuffer); PROC(glFlushMappedBufferRange); PROC(glGetBufferPointerv);
   PROC(glCopyBufferSubData); PROC(glGetBufferParameteri64v);
   PROC(glBufferData); PROC(glBufferSubData); PROC(glGetBufferParameteriv);
+  PROC(glDrawRangeElements); PROC(glVertexAttrib1f); PROC(glVertexAttrib1fv); PROC(glVertexAttrib2f); PROC(glVertexAttrib3f); PROC(glVertexAttrib4f);
   PROC(glVertexAttrib2fv); PROC(glVertexAttrib3fv); PROC(glVertexAttrib4fv);
   PROC(glBindBufferBase); PROC(glBindBufferRange); PROC(glGetIntegeri_v); PROC(glGetInteger64i_v); PROC(glGetUniformIndices); PROC(glGetActiveUniformsiv); PROC(glGetActiveUniform); PROC(glGetUniformBlockIndex); PROC(glUniformBlockBinding); PROC(glGetActiveUniformBlockiv); PROC(glGetActiveUniformBlockName);
   PROC(glGenVertexArrays); PROC(glBindVertexArray); PROC(glDeleteVertexArrays); PROC(glIsVertexArray);

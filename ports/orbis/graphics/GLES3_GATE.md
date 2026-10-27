@@ -24,8 +24,8 @@ python3 ports/orbis/graphics/audit-gles.py \
 ```
 
 `gles3-gap.json` records input hashes and complete lists: 246 GLES3 core entry
-points, 173 matching exported names, 73 missing names. This is name coverage,
-**not** 173 verified GLES3 implementations or a count of calls needed by Roblox.
+points, 179 matching exported names, 67 missing names. This is name coverage,
+**not** 179 verified GLES3 implementations or a count of calls needed by Roblox.
 The existing names also need semantic/format/limit checks.
 Earlier prose counts overstated coverage by one; current counts are computed
 directly from the checked-in inventory, and affected verification entries are corrected.
@@ -46,6 +46,9 @@ Uniform/member reflection for the supported layout subset is implemented; see
 
 Bounded immutable 2D byte storage and mip uploads are now supported; see
 `TEXTURE_STORAGE.md` for formats, GPU evidence and remaining restrictions.
+
+Float constant setters and ranged indexed triangles/strips are now connected;
+see `VERTEX_RANGES.md` for GPU tests and bounded input/primitive support.
 
 Remaining groups include:
 

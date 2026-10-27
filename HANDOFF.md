@@ -13,7 +13,18 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## NPOT 2D mip generation (latest increment)
+## Constant vertex setters and ranged draws (latest increment)
+
+Five missing float constant setters and `glDrawRangeElements` now use the
+existing vertex packing/snapshot path. GPU tests cover default components,
+context constants across VAOs, all index widths, nonzero starts/offsets,
+vertex IDs, invalid inputs, red negative controls and snapshot isolation.
+See `ports/orbis/graphics/VERTEX_RANGES.md` and verification.json
+`vertex_constants_ranges`. Triangle lists/strips and element-buffer input only;
+other primitive modes and client-memory indices remain unsupported.
+The real-client capability gate remains unresolved; no Roblox frame is verified.
+
+## NPOT 2D mip generation
 
 Automatic mip generation now accepts non-power-of-two 2D dimensions. GPU
 readbacks verify odd-edge inclusion, both axes, byte channel defaults, mutable
@@ -86,7 +97,7 @@ from queried layout, checks against independent offsets, then verifies GPU pixel
 See `ports/orbis/graphics/UNIFORM_REFLECTION.md` and verification.json
 `uniform_reflection` for evidence and limits.
 
-Current name inventory is 173 mapped / 73 missing out of 246 GLES3 entries, not
+Current name inventory is 179 mapped / 67 missing out of 246 GLES3 entries, not
 conformance. Still no Roblox frame; additional shader/texture semantics remain.
 
 ## Scalar/vector uniform types and emulator compare fix (previous increment)
