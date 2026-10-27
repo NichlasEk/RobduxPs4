@@ -5,6 +5,7 @@
 #include "../runtime/signals.h"
 #include "../runtime/android.h"
 #include "../runtime/framework.h"
+#include "../runtime/webrtc_audio.h"
 #include "../runtime/log.h"
 #include "../runtime/media.h"
 #ifdef CORDIAL_NATIVE_GL
@@ -145,6 +146,7 @@ int main(int argc, char** argv) {
                 char model[92]={},manufacturer[92]={},device[92]={};
                 property("ro.product.model",model);property("ro.product.manufacturer",manufacturer);property("ro.product.device",device);
                 cordial::register_bootstrap_framework(vm->GetEnv().get(),{model,manufacturer,device});
+                cordial::register_webrtc_audio(vm->GetEnv().get(),cordial::orbis_audio_output_api());
                 auto onload=reinterpret_cast<jint(*)(JavaVM*,void*)>(entry);
                 JavaVM* exposed=invocation_vm(vm);
                 JNIInvokeInterface copied=*exposed->functions;copied.reserved0=nullptr;

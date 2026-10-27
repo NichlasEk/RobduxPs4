@@ -13,7 +13,45 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Orbis PCM output foundation (current increment)
+## WebRTC JNI output and completed JNI_OnLoad (current increment)
+
+**The real client now returns from JNI_OnLoad with JNI 1.6 and no pending Java
+exception in shadPS4.** Final run `run-2b879cmo` repeats the result first seen in
+`run-l5mf61x3`. This is JNI initialization, not Activity, a rendered frame,
+login, gameplay, or client-produced audio. The prior missing-manager assertion
+is passed. Other unregistered framework classes remain in the lookup log.
+
+`runtime/webrtc_audio.cpp` registers the Track JNI constructor, buffer setup,
+start/stop/release and frame-count methods against the real Orbis PCM backend.
+It checks engine-registered native callback descriptors before calling them,
+retains the direct buffer, attaches the worker to the owned VM, pulls 10-ms
+frames, and closes the output on errors/stop. Worker state has separate lifetime
+from the Java wrapper; external stop joins before reusing resources. Start/stop
+from within the callback are rejected/stopped without self-joining. The VM must
+outlive these objects. A stalled synchronous backend can still delay join.
+Only 48 kHz mono/stereo and buffer factor 1 are accepted. Reinitializing an
+already-cached buffer is rejected; stop/start may reuse that buffer.
+
+Manager and Record explicitly report unavailable full-duplex/capture init;
+they open no device and fabricate no captured samples. Remaining Android audio
+methods are absent rather than successful no-ops. The real client's successful
+JNI_OnLoad does not prove it invoked Track playback or a voice session.
+
+71/71 host tests pass. `run-fz54h052` passes JNI callback/signature/PCM/worker
+and failure fixtures in shadPS4, then the same JNI path with the real Orbis
+output API and silence. Fixtures cover missing and wrong-signature callbacks,
+invalid format/factor, retained buffer addresses, backend open/write failures,
+callback exceptions, stop/restart and unavailable capture. Removing the actual
+playout callback makes the host fixture fail at line 68; source was restored,
+rebuilt and retested. No audible-output or physical-PS4 claim.
+
+Next: adapt native/game_activity.cpp lifecycle and native/init_params.cpp launch
+state, with the existing native window/EGL adapters. Activity creation and
+surface delivery need their own explicit diagnostic gate; successful JNI_OnLoad
+must not be labeled full client startup. Keep the strict missing-class behavior.
+MCP still has no native framework/control socket; bounded probes remain required.
+
+## Orbis PCM output foundation (previous increment)
 
 `runtime/audio_output.*` now implements a synchronous, single-owner S16 PCM
 stream for 48 kHz mono/stereo. WebRTC-sized 480-frame writes are repacked into

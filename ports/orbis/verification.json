@@ -1011,8 +1011,9 @@
     "previous_report": "build/orbis-loader/emulator-runs/run-emr1tlqp/results.json",
     "expected_missing_symbol": null,
     "constructors_completed": true,
-    "jni_onload_returned": false,
-    "jni_report": "build/orbis-loader/emulator-runs/run-9tpq23ak/results.json"
+    "jni_onload_returned": true,
+    "jni_report": "build/orbis-loader/emulator-runs/run-2b879cmo/results.json",
+    "previous_jni_report": "build/orbis-loader/emulator-runs/run-9tpq23ak/results.json"
   },
   "android_checks": {
     "exports": 15,
@@ -1376,7 +1377,8 @@
     "timer_native_probe": "build/orbis-loader/emulator-runs/run-hgoq97re/results.json",
     "timer_epoll_probe": "build/orbis-loader/emulator-runs/run-yh5dzx87/results.json",
     "renderbuffer_probe": "build/orbis-loader/emulator-runs/run-p3pmpou4/results.json",
-    "audio_output_probe": "build/orbis-loader/emulator-runs/run-36l5bec3/results.json"
+    "audio_output_probe": "build/orbis-loader/emulator-runs/run-36l5bec3/results.json",
+    "webrtc_audio_probe": "build/orbis-loader/emulator-runs/run-fz54h052/results.json"
   },
   "native_stdio": {
     "reports": [
@@ -12007,6 +12009,82 @@
       "No WebRTC callbacks or worker thread yet",
       "Real-client JNI remains blocked at missing WebRtcAudioManager",
       "No completed JNI_OnLoad or gameplay"
+    ]
+  },
+  "webrtc_jni_output": {
+    "reports": {
+      "fixture": "build/orbis-loader/emulator-runs/run-fz54h052/results.json",
+      "real_client_jni": "build/orbis-loader/emulator-runs/run-2b879cmo/results.json",
+      "first_jni_success": "build/orbis-loader/emulator-runs/run-l5mf61x3/results.json"
+    },
+    "host_tests": {
+      "passed": 71,
+      "failed": 0,
+      "log": "build/webrtc-final-host-test.log"
+    },
+    "artifacts": {
+      "build/orbis-loader/webrtc_audio_probe/eboot.bin": {
+        "sha256": "bcef9ab70d819497252f3b5ef8604fcea779216faa651e5c286ba35fc5436055",
+        "bytes": 2180144
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "sha256": "8732874d4cca0c4608e686b245d0f923ee2748b747161fbd368987e5e6c57961",
+        "bytes": 36096176
+      }
+    },
+    "jni_onload": {
+      "entered": true,
+      "returned": true,
+      "version": "0x10006",
+      "pending_exception": false,
+      "remaining_missing_classes": [
+        "Invalid",
+        "com/roblox/audio/AppRtcDeviceWrapper",
+        "com/roblox/engine/jni/locale/NativeLocaleJavaInterface",
+        "com/roblox/engine/jni/memstorage/Connection",
+        "com/roblox/engine/jni/model/NativeTextBoxInfo",
+        "com/roblox/engine/jni/reporter/SessionReporterJavaInterface",
+        "com/roblox/engine/jni/user/NativeUserJavaInterface",
+        "com/roblox/engine/jni/util/NetworkUtils",
+        "com/roblox/engine/jni/video/MediaCodecInfoUtils",
+        "com/roblox/universalapp/logging/LoggingProtocol",
+        "com/roblox/universalapp/messagebus/Connection",
+        "com/snapchat/djinni/NativeObjectManager",
+        "org/fmod/AudioDevice"
+      ]
+    },
+    "implemented": [
+      "Track constructor/initPlayout/startPlayout/stopPlayout/releaseAudioResources/getBufferSizeInFrames",
+      "native callback signature verification",
+      "owned direct PCM buffer",
+      "VM-attached output worker and stop/join cleanup",
+      "Record unavailable capture contracts; Manager full-duplex init fails explicitly"
+    ],
+    "tests": [
+      "missing/wrong callback signatures",
+      "exact PCM mono/stereo callback delivery",
+      "unsupported format/factor",
+      "no cached-buffer replacement",
+      "backend open/output failures",
+      "cache/pull callback exceptions",
+      "stop/restart and repeated stop",
+      "Record init/start fail; Manager init fails",
+      "native JNI to real Orbis output with silence"
+    ],
+    "negative_control": {
+      "mutation": "omit nativeGetPlayoutData invocation",
+      "scope": "host",
+      "result": "FAIL WebRTC JNI fixture=68",
+      "log": "build/webrtc-negative-test.log",
+      "restored_and_retested": true
+    },
+    "limits": [
+      "No Activity, Surface, login, client-produced audio or gameplay",
+      "No audible or physical PS4 playback proof",
+      "Client JNI success does not prove Track playback was invoked",
+      "Capture unavailable; partial Android audio surface only",
+      "VM must outlive audio objects; backend stall can delay synchronous stop",
+      "Repeated buffer init and non-unit buffer factors rejected"
     ]
   }
 }

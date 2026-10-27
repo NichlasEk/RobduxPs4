@@ -7,7 +7,9 @@ All strong static imports are registered. The native probe now separates:
 2. Explicit --client-jni-onload creates a process-lifetime libjnivm VM and calls
    JNI_OnLoad. ReturnNull=true prevents invented missing-class objects. FindClass
    is logged before/after delegation. A strict bootstrap subset of the Android
-   framework is registered (ClassLoader and NativeGL device data).
+   framework is registered (ClassLoader, NativeGL device data and partial
+   WebRTC audio). JNI_OnLoad now returns JNI 1.6 without a pending exception
+   in shadPS4; this is not Activity startup.
 3. Remaining framework registration, Activity/surface creation, login/network, actual
    rendering/audio/input and physical PS4 execution remain separate later gates.
 
@@ -56,9 +58,9 @@ are still missing. Host and native fixtures exercise identity, missing names,
 exception classes, all device fields, duplicate registration and VM isolation.
 The host negative control that auto-creates absent classes fails.
 
-The real client now passes that class-loader assertion, then aborts in WebRTC
-helpers_android.cc:75 because WebRtcAudioManager is absent. JNI_OnLoad still
-has not returned successfully. native/audio_classes.cpp has a Linux implementation
+Before the WebRTC increment, the client passed that class-loader assertion,
+then aborted in helpers_android.cc:75 because WebRtcAudioManager was absent.
+That run had not returned successfully from JNI_OnLoad. native/audio_classes.cpp has a Linux implementation
 of Manager/Record/Track with PipeWire capture/playback and RegisterNatives
 callbacks. Port those as a coherent audio path; registering empty classes or
 reporting successful init without usable buffers/devices is not a solution.
@@ -66,8 +68,23 @@ See the current verification ledger for exact failed/passing runs and limits.
 
 The Orbis output foundation is now `audio_output.h`: 48-kHz S16 mono/stereo,
 480-frame writes repacked to 256 frames, explicit zero-padded drain, synchronous
-native output wait, error propagation and close/reopen. It is not yet connected
-to JNI. `audio_output_probe` tests sample order/ownership/error paths through an
+native output wait, error propagation and close/reopen. It was initially tested separately from JNI. `audio_output_probe` tests sample order/ownership/error paths through an
 injected sink, then native silence through sceAudioOut in shadPS4. It does not
-verify audible playback. Next adapt Track callback and thread/buffer ownership
-against this backend; capture remains unavailable and must not claim success.
+verify audible playback. The Track callback/thread integration described below uses this backend;
+capture remains unavailable and must not claim success.
+
+The next increment connects Track JNI callbacks to that output foundation in
+`webrtc_audio.cpp`. Callback signatures are checked against RegisterNatives,
+PCM storage remains owned for the object's lifetime, and the worker attaches to
+the VM and closes output on stop/failure. Stop joins before reuse; the VM must
+outlive its audio objects. A stalled backend can still delay stop. 48-kHz
+mono/stereo, factor 1 and same-buffer stop/start are supported; repeated init
+is rejected to preserve the cached address. Unknown audio APIs remain absent.
+Manager init returns false and Record init/start return -1/false because capture
+is unavailable. No native capture callback or fake microphone data is provided.
+
+The final real-client run now returns JNI 1.6 with no pending exception. This
+passes the previous missing-manager assertion, not a voice session. The native
+fixture separately proves callback-to-Orbis output with silence, alongside
+injected-sink exact PCM and error tests. Full client startup still requires
+GameActivity/InitParams, surface delivery and remaining framework support.
