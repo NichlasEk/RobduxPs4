@@ -13,7 +13,19 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Scalar/vector uniform types and emulator compare fix (latest increment)
+## Uniform reflection (latest increment)
+
+Uniform indices, active-uniform queries and member offset/type/stride reflection
+are now exported. Public indices exclude compiler helpers and match block member
+lists; default-block offsets/strides report -1. The mixed UBO probe packs data
+from queried layout, checks against independent offsets, then verifies GPU pixels.
+See `ports/orbis/graphics/UNIFORM_REFLECTION.md` and verification.json
+`uniform_reflection` for evidence and limits.
+
+Name inventory is 140 mapped / 106 missing out of 246 GLES3 entries, not
+conformance. Still no Roblox frame; additional shader/texture semantics remain.
+
+## Scalar/vector uniform types and emulator compare fix (previous increment)
 
 Uniform blocks now accept float/int/uint scalars, vec2/3/4, ivec2/3/4,
 uvec2/3/4, precision qualifiers and fixed arrays alongside mat4. A mixed 192-byte

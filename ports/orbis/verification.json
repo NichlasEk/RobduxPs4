@@ -13015,5 +13015,80 @@
       "passed": 76,
       "failed": 0
     }
+  },
+  "uniform_reflection": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/UNIFORM_REFLECTION.md",
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "runs": {
+      "integer_ubo_reflection": {
+        "run": "run-sao3828l",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "6fc8c059ae13d14f1c88388555789cc326e3402df0d03889856624d2ad1a5bd2",
+        "log_sha256": "0a2c6bcdf980597b4bd1f7d4b7d8a7fa3eabfdf5b181c00f7e4107152fd4b02b"
+      },
+      "gl": {
+        "run": "run-v6g8fibf",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "2a31ebcb00121a337676aab1ad83a164d9b71e024bcf618c44c3bb25be096499",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-_yipot_3",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "155c6359da60969efaad1cac191670ca16b2dfd569daacd961e34c64e1a51df9",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-v20a63_e",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ed574cf6f90e7f01bb0b5fbfd2ef869e304e2ae34e630d3983a5db57dd0b1f1d",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "new_exported_functions": [
+      "glGetUniformIndices",
+      "glGetActiveUniformsiv",
+      "glGetActiveUniform"
+    ],
+    "mapped_gles3_names": 140,
+    "missing_gles3_names": 106,
+    "checked_mixed_block_members": 13,
+    "hidden_helper_test": {
+      "internal_uniforms": 5,
+      "public_uniforms": 4
+    },
+    "reflection_packed_gpu_buffer": true,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Queries reflect the currently supported linked shader subset; no general dead-uniform elimination or failed-link reflection.",
+      "Unsupported types/layouts and live relinking remain outside scope.",
+      "Real client GLES3 capability refusal remains unresolved."
+    ]
   }
 }

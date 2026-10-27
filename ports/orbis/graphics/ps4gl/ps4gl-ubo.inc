@@ -59,7 +59,7 @@ void glGetActiveUniformBlockiv(GLuint name,GLuint block,GLenum pname,GLint *valu
   else if(pname==GL_UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER)*value=!!(b->stages&1);
   else if(pname==GL_UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER)*value=!!(b->stages&2);
   else if(pname==GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS||pname==GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES){
-    unsigned count=0;for(unsigned i=0;i<p->uniform_count;++i)if(p->uniforms[i].block==block+1){if(pname==GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES)value[count]=i;++count;}
+    unsigned count=0,index=0;for(unsigned i=0;i<p->uniform_count;++i)if(public_uniform(&p->uniforms[i])){if(p->uniforms[i].block==block+1){if(pname==GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES)value[count]=index;++count;}++index;}
     if(pname==GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS)*value=count;
   }else error(GL_INVALID_ENUM);
 }

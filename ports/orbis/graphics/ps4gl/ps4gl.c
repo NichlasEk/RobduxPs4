@@ -507,6 +507,7 @@ static PS4GLProgram *program(GLuint name) {
   PS4GLProgram *p=&current->programs[name-1];
   return (p->pipeline || p->allocated) && !p->retired ? p : NULL;
 }
+#include "ps4gl-uniform-query.inc"
 #include "ps4gl-ubo.inc"
 #include "ps4gl-shaders.inc"
 GLboolean glIsProgram(GLuint name) { return program(name) ? GL_TRUE : GL_FALSE; }
@@ -533,6 +534,8 @@ void glGetProgramiv(GLuint name, GLenum pname, GLint *value) {
   if (pname==GL_LINK_STATUS) *value=p->pipeline!=VK_NULL_HANDLE;
   else if(pname==GL_INFO_LOG_LENGTH) *value=p->log[0] ? (GLint)strlen(p->log)+1 : 0;
   else if(pname==GL_ATTACHED_SHADERS) *value=!!p->attached[0]+!!p->attached[1];
+  else if(pname==GL_ACTIVE_UNIFORMS)*value=public_uniform_count(p);
+  else if(pname==GL_ACTIVE_UNIFORM_MAX_LENGTH){*value=0;for(unsigned i=0;i<p->uniform_count;++i)if(public_uniform(&p->uniforms[i])){GLint n=uniform_name_length(&p->uniforms[i]);if(n>*value)*value=n;}}
   else if(pname==GL_ACTIVE_UNIFORM_BLOCKS)*value=p->block_count;
   else if(pname==GL_ACTIVE_UNIFORM_BLOCK_MAX_NAME_LENGTH){*value=0;for(unsigned i=0;i<p->block_count;++i){GLint n=strlen(p->blocks[i].name)+1;if(n>*value)*value=n;}}
   else if (pname==GL_DELETE_STATUS) *value=p->deleted;
@@ -808,7 +811,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glGenBuffers); PROC(glBindBuffer); PROC(glDeleteBuffers); PROC(glIsBuffer);
   PROC(glBufferData); PROC(glBufferSubData); PROC(glGetBufferParameteriv);
   PROC(glVertexAttrib2fv); PROC(glVertexAttrib3fv); PROC(glVertexAttrib4fv);
-  PROC(glBindBufferBase); PROC(glBindBufferRange); PROC(glGetIntegeri_v); PROC(glGetInteger64i_v); PROC(glGetUniformBlockIndex); PROC(glUniformBlockBinding); PROC(glGetActiveUniformBlockiv); PROC(glGetActiveUniformBlockName);
+  PROC(glBindBufferBase); PROC(glBindBufferRange); PROC(glGetIntegeri_v); PROC(glGetInteger64i_v); PROC(glGetUniformIndices); PROC(glGetActiveUniformsiv); PROC(glGetActiveUniform); PROC(glGetUniformBlockIndex); PROC(glUniformBlockBinding); PROC(glGetActiveUniformBlockiv); PROC(glGetActiveUniformBlockName);
   PROC(glGenVertexArrays); PROC(glBindVertexArray); PROC(glDeleteVertexArrays); PROC(glIsVertexArray);
   PROC(glVertexAttribDivisor); PROC(glDrawArraysInstanced); PROC(glDrawElementsInstanced);
   PROC(glVertexAttribIPointer); PROC(glVertexAttribI4i); PROC(glVertexAttribI4ui); PROC(glVertexAttribI4iv); PROC(glVertexAttribI4uiv);

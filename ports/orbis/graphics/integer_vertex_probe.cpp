@@ -74,7 +74,7 @@ static int vao_test(FILE* out){
 static int ubo_test(FILE* out){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(std140) uniform Params{mat4 transform;vec4 tint[2];} params;void main(){gl_Position=params.transform*vec4(position,0,1);}";
- const char* fs="#version 300 es\nprecision highp float;layout(std140) uniform Params{mat4 transform;vec4 tint[2];} params;layout(std140) uniform Shade{vec4 factor;} shade;uniform vec4 bias;out vec4 result;void main(){result=params.tint[1]*shade.factor+bias;}";
+ const char* fs="#version 300 es\nprecision highp float;layout(std140) uniform Params{mat4 transform;vec4 tint[2];} params;layout(std140) uniform Shade{vec4 factor;} shade;uniform vec4 bias;out vec4 result;void main(){result=params.tint[1]*shade.factor+bias+vec4(gl_FragCoord.x*0.00001,0,0,0);}";
  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
  GLuint params=glGetUniformBlockIndex(program,"Params"),shade=glGetUniformBlockIndex(program,"Shade");CHECK(params!=GL_INVALID_INDEX&&shade!=GL_INVALID_INDEX&&params!=shade);
  CHECK(glGetUniformBlockIndex(program,"missing")==GL_INVALID_INDEX);CHECK(glGetUniformLocation(program,"Params.tint")==-1);
@@ -84,6 +84,16 @@ static int ubo_test(FILE* out){
  glGetActiveUniformBlockiv(program,params,GL_UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER,&value);CHECK(value==1);
  glGetActiveUniformBlockiv(program,params,GL_UNIFORM_BLOCK_BINDING,&value);CHECK(value==0);
  char name[4]={};GLsizei length=0;glGetActiveUniformBlockName(program,params,sizeof(name),&length,name);CHECK(length==3&&!strcmp(name,"Par"));
+ const char* member_names[]={"Params.transform","Params.tint[0]","Shade.factor","bias","ps4gl_fragcoord_y"};GLuint member_indices[5];glGetUniformIndices(program,5,member_names,member_indices);
+ CHECK(member_indices[4]==GL_INVALID_INDEX);glGetProgramiv(program,GL_ACTIVE_UNIFORMS,&value);CHECK(value==4);
+ CHECK(ps4glCurrentContext()->programs[program-1].uniform_count==5);
+ GLint metadata_types[4];glGetActiveUniformsiv(program,4,member_indices,GL_UNIFORM_TYPE,metadata_types);CHECK(metadata_types[0]==GL_FLOAT_MAT4&&metadata_types[1]==GL_FLOAT_VEC4&&metadata_types[2]==GL_FLOAT_VEC4&&metadata_types[3]==GL_FLOAT_VEC4);
+ glGetActiveUniformBlockiv(program,shade,GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,&value);CHECK(value==(GLint)member_indices[2]);
+ GLint matrix_stride[4];glGetActiveUniformsiv(program,4,member_indices,GL_UNIFORM_MATRIX_STRIDE,matrix_stride);CHECK(matrix_stride[0]==16&&matrix_stride[1]==0&&matrix_stride[2]==0&&matrix_stride[3]==-1);
+ glGetActiveUniformsiv(program,1,&member_indices[3],GL_UNIFORM_OFFSET,&value);CHECK(value==-1);
+ glGetActiveUniformsiv(program,1,&member_indices[3],GL_UNIFORM_ARRAY_STRIDE,&value);CHECK(value==-1);
+ glGetActiveUniformsiv(program,1,&member_indices[3],GL_UNIFORM_BLOCK_INDEX,&value);CHECK(value==-1);
+ GLint members[2];glGetActiveUniformBlockiv(program,params,GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,members);CHECK(members[0]==(GLint)member_indices[0]&&members[1]==(GLint)member_indices[1]);
  glUniformBlockBinding(program,params,3);glUniformBlockBinding(program,shade,5);
  glUniform4f(glGetUniformLocation(program,"bias"),0,0,0,0);
  GLuint vao,buffers[3];glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(3,buffers);
@@ -129,6 +139,32 @@ static int ubo_types_test(FILE* out){
  words[36]=1;words[37]=65535;words[38]=0x80000000u;words[39]=0xffffffffu;
  words[40]=0x80000000u;words[41]=0x7fffffffu;words[42]=16777217;words[43]=uint32_t(-16777217);
  words[44]=0;words[45]=0xffffffffu;words[46]=16777217;words[47]=0x80000000u;
+ const char* names[]={"Types.v","Types.f","Types.si","Types.ui","Types.ia[0]","Types.ua[0]","Types.fa[0]","Types.s3","Types.scalar","Types.u3","Types.us","Types.s4","Types.u4"};
+ const GLint expected_offsets[]={0,12,16,24,32,64,96,128,140,144,156,160,176};
+ const GLint expected_types[]={GL_FLOAT_VEC3,GL_FLOAT,GL_INT_VEC2,GL_UNSIGNED_INT_VEC2,GL_INT,GL_UNSIGNED_INT,GL_FLOAT_VEC2,GL_INT_VEC3,GL_INT,GL_UNSIGNED_INT_VEC3,GL_UNSIGNED_INT,GL_INT_VEC4,GL_UNSIGNED_INT_VEC4};
+ const unsigned widths[]={12,4,8,8,4,4,8,12,4,12,4,16,16};
+ GLuint indices[13];GLint offsets[13],strides[13],sizes[13],types[13],blocks[13];
+ glGetUniformIndices(program,13,names,indices);glGetActiveUniformsiv(program,13,indices,GL_UNIFORM_OFFSET,offsets);
+ glGetActiveUniformsiv(program,13,indices,GL_UNIFORM_ARRAY_STRIDE,strides);glGetActiveUniformsiv(program,13,indices,GL_UNIFORM_SIZE,sizes);
+ glGetActiveUniformsiv(program,13,indices,GL_UNIFORM_TYPE,types);glGetActiveUniformsiv(program,13,indices,GL_UNIFORM_BLOCK_INDEX,blocks);
+ GLint active=0;glGetProgramiv(program,GL_ACTIVE_UNIFORMS,&active);CHECK(active==13);glGetProgramiv(program,GL_ACTIVE_UNIFORM_MAX_LENGTH,&active);CHECK(active==13);
+ GLint row_major[13],name_lengths[13];glGetActiveUniformsiv(program,13,indices,GL_UNIFORM_IS_ROW_MAJOR,row_major);glGetActiveUniformsiv(program,13,indices,GL_UNIFORM_NAME_LENGTH,name_lengths);
+ for(int i=0;i<13;++i)CHECK(row_major[i]==0&&name_lengths[i]==(GLint)strlen(names[i])+1);
+ GLint listed[13];glGetActiveUniformBlockiv(program,block_index,GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,listed);
+ unsigned char reflected[192];std::memset(reflected,0xa5,sizeof(reflected));
+ for(int i=0;i<13;++i){bool array=i>=4&&i<=6;
+  CHECK(indices[i]<13&&listed[i]==(GLint)indices[i]&&offsets[i]==expected_offsets[i]&&types[i]==expected_types[i]&&blocks[i]==(GLint)block_index&&sizes[i]==(array?2:1)&&strides[i]==(array?16:0));
+  char actual[68];GLsizei length=0;GLint count=0;GLenum type=0;glGetActiveUniform(program,indices[i],sizeof(actual),&length,&count,&type,actual);
+  CHECK(!strcmp(actual,names[i])&&length==(GLsizei)strlen(names[i])&&count==sizes[i]&&type==(GLenum)types[i]);
+  for(int j=0;j<sizes[i];++j)std::memcpy(reflected+offsets[i]+j*strides[i],reinterpret_cast<unsigned char*>(words)+expected_offsets[i]+j*(array?16:0),widths[i]);
+ }
+ CHECK(!std::memcmp(reflected,words,sizeof(words)));std::memcpy(words,reflected,sizeof(words));
+ const char* aliases[]={"Types.ia","missing","ps4gl_fragcoord_y"};GLuint aliases_index[3];glGetUniformIndices(program,3,aliases,aliases_index);CHECK(aliases_index[0]==indices[4]&&aliases_index[1]==GL_INVALID_INDEX&&aliases_index[2]==GL_INVALID_INDEX);
+ GLuint invalid[]={indices[0],GL_INVALID_INDEX};GLint untouched[]={71,72};glGetActiveUniformsiv(program,2,invalid,GL_UNIFORM_OFFSET,untouched);CHECK(glGetError()==GL_INVALID_VALUE&&untouched[0]==71&&untouched[1]==72);
+ glGetActiveUniformsiv(program,1,indices,0,untouched);CHECK(glGetError()==GL_INVALID_ENUM&&untouched[0]==71);
+ char tiny[4]={};GLsizei length=0;GLint count=0;GLenum type=0;glGetActiveUniform(program,indices[4],sizeof(tiny),&length,&count,&type,tiny);CHECK(!strcmp(tiny,"Typ")&&length==3&&count==2&&type==GL_INT);
+ glGetActiveUniform(program,indices[4],0,&length,&count,&type,nullptr);CHECK(length==0&&count==2&&glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS uniform indices/types/offsets/strides/names/atomic query errors/reflection-packed buffer\n");
  glBindBuffer(GL_UNIFORM_BUFFER,buffers[1]);glBufferData(GL_UNIFORM_BUFFER,sizeof(words),words,GL_DYNAMIC_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,0,buffers[1]);
  const int fields[]={0,1,2,3,4,5,6,7,8,12,16,20,24,25,28,29,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47};
  for(int trial=-1;trial<33;++trial){
@@ -145,7 +181,7 @@ static int ubo_types_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
- for(const char* name:{"glVertexAttribIPointer","glVertexAttribI4i","glVertexAttribI4ui","glVertexAttribI4iv","glVertexAttribI4uiv","glVertexAttribDivisor","glDrawArraysInstanced","glDrawElementsInstanced"})CHECK(cordial_gl_proc(name));
+ for(const char* name:{"glGetUniformIndices","glGetActiveUniformsiv","glGetActiveUniform","glVertexAttribIPointer","glVertexAttribI4i","glVertexAttribI4ui","glVertexAttribI4iv","glVertexAttribI4uiv","glVertexAttribDivisor","glDrawArraysInstanced","glDrawElementsInstanced"})CHECK(cordial_gl_proc(name));
  auto pointer=reinterpret_cast<void(*)(GLuint,GLint,GLenum,GLsizei,const void*)>(cordial_gl_proc("glVertexAttribIPointer"));
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(pointer&&read);
  GLuint target,framebuffer;glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);

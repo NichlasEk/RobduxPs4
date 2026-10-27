@@ -32,8 +32,8 @@ block bytes into immutable upload storage, so later data changes or rebinding
 cannot change already recorded commands. Ordinary uniforms coexist and block
 members are excluded from `glGetUniformLocation` and ordinary uniform writes.
 Block size/name/binding/stage queries and program block-count/name-length queries
-are supported. Full member-index/offset reflection APIs
-are still missing; applications requiring those need further work.
+are supported. Member-index/type/offset/stride queries are now available for the supported
+shader subset; see `UNIFORM_REFLECTION.md` for the public index mapping and limits.
 
 Shared/packed/row-major layouts, nested structures, block arrays, boolean members
 and other matrix sizes remain unsupported. Shader/link errors expose
