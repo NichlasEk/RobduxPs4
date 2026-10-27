@@ -225,6 +225,7 @@ typedef struct PS4GLTexture {
   unsigned char *pixels;
   unsigned char *mip_pixels;
   size_t mip_bytes;
+  unsigned volume_depth; /* Volume CPU height stacks all depth slices. */
   unsigned mip_count,immutable_levels;
   GLboolean immutable;
   GLenum mip_internal_format;
@@ -445,6 +446,11 @@ typedef struct PS4GLQuery {
 #define GL_FLOAT_MAT4 0x8B5C
 #define GL_SAMPLER_1D 0x8B5D
 #define GL_SAMPLER_2D 0x8B5E
+#define GL_SAMPLER_3D 0x8B5F
+#define GL_TEXTURE_3D 0x806F
+#define GL_TEXTURE_BINDING_3D 0x806A
+#define GL_MAX_3D_TEXTURE_SIZE 0x8073
+#define PS4GL_VOLUME_LIMIT 128
 #define GL_SAMPLER_CUBE 0x8B60
 #define GL_SAMPLER_2D_RECT 0x8B63
 #define GL_UNSIGNED_INT_VEC2 0x8DC6
@@ -489,7 +495,7 @@ typedef struct PS4GLProgram {
   unsigned variant_count;
   VkPipelineLayout layout;
   VkDescriptorSetLayout descriptors;
-  unsigned uniform_stages, uniform_count, sampler_mask, rectangle_sampler_mask, one_dimensional_sampler_mask, cube_sampler_mask;
+  unsigned uniform_stages, uniform_count, sampler_mask, volume_sampler_mask, rectangle_sampler_mask, one_dimensional_sampler_mask, cube_sampler_mask;
   GLint sampler_units[PS4GL_MAX_SAMPLERS];
   unsigned block_count;
   PS4GLUniformBlock blocks[PS4GL_MAX_UNIFORM_BLOCKS];
@@ -648,7 +654,7 @@ typedef struct PS4GLContext {
   void (*end_target)(struct PS4GLContext *);
   struct { GLboolean live; GLenum min_filter,mag_filter,wrap_s,wrap_t,wrap_r; } samplers[PS4GL_SAMPLER_OBJECTS];
   GLuint sampler_bindings[PS4GL_TEXTURE_UNITS];
-  GLuint texture_bindings[PS4GL_TEXTURE_UNITS], rectangle_bindings[PS4GL_TEXTURE_UNITS], one_dimensional_bindings[PS4GL_TEXTURE_UNITS], cube_bindings[PS4GL_TEXTURE_UNITS], next_texture;
+  GLuint volume_bindings[PS4GL_TEXTURE_UNITS], texture_bindings[PS4GL_TEXTURE_UNITS], rectangle_bindings[PS4GL_TEXTURE_UNITS], one_dimensional_bindings[PS4GL_TEXTURE_UNITS], cube_bindings[PS4GL_TEXTURE_UNITS], next_texture;
   unsigned active_texture, unpack_alignment, pack_alignment;
   size_t texture_bytes;
   uint64_t next_texture_revision;
@@ -804,6 +810,8 @@ GLboolean glIsTexture(GLuint);
 void glActiveTexture(GLenum);
 void glPixelStorei(GLenum, GLint);
 void glReadPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
+void glTexStorage3D(GLenum,GLsizei,GLenum,GLsizei,GLsizei,GLsizei);
+void glTexSubImage3D(GLenum,GLint,GLint,GLint,GLint,GLsizei,GLsizei,GLsizei,GLenum,GLenum,const void*);
 void glTexStorage2D(GLenum,GLsizei,GLenum,GLsizei,GLsizei);
 void glGetTexParameteriv(GLenum,GLenum,GLint*);
 void glGetTexParameterfv(GLenum,GLenum,GLfloat*);
@@ -816,6 +824,7 @@ int ps4glMarkTextureWritten(PS4GLContext*,PS4GLTexture*);
 void glGenerateMipmap(GLenum target);
 void glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
 void glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *);
+const PS4GLTexture *ps4glVolumeAtUnit(PS4GLContext *, unsigned);
 const PS4GLTexture *ps4glCubeAtUnit(PS4GLContext *, unsigned);
 const PS4GLTexture *ps4glOneDimensionalAtUnit(PS4GLContext *, unsigned);
 const PS4GLTexture *ps4glRectangleAtUnit(PS4GLContext *, unsigned);

@@ -780,6 +780,12 @@ static void diagnostic_glDrawRangeElements(GLenum mode, GLuint start, GLuint end
   call(mode, start, end, count, type, indices);
   diagnostic_log("END glDrawRangeElements error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
+static void diagnostic_glTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels){
+  diagnostic_log("BEGIN glTexSubImage3D target=0x%llx level=0x%llx xoffset=0x%llx yoffset=0x%llx zoffset=0x%llx width=0x%llx height=0x%llx depth=0x%llx format=0x%llx type=0x%llx pixels=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)xoffset, (unsigned long long)yoffset, (unsigned long long)zoffset, (unsigned long long)width, (unsigned long long)height, (unsigned long long)depth, (unsigned long long)format, (unsigned long long)type, (unsigned long long)(uintptr_t)pixels);
+  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels)=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels))cordial_gl_raw_proc("glTexSubImage3D");
+  call(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels);
+  diagnostic_log("END glTexSubImage3D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
 static void diagnostic_glGenQueries(GLsizei n, GLuint *ids){
   diagnostic_log("BEGIN glGenQueries n=0x%llx ids=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)ids);
   void (*call)(GLsizei n, GLuint *ids)=(void(*)(GLsizei n, GLuint *ids))cordial_gl_raw_proc("glGenQueries");
@@ -1143,6 +1149,12 @@ static void diagnostic_glTexStorage2D(GLenum target, GLsizei levels, GLenum inte
   call(target, levels, internalformat, width, height);
   diagnostic_log("END glTexStorage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
+static void diagnostic_glTexStorage3D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth){
+  diagnostic_log("BEGIN glTexStorage3D target=0x%llx levels=0x%llx internalformat=0x%llx width=0x%llx height=0x%llx depth=0x%llx\n", (unsigned long long)target, (unsigned long long)levels, (unsigned long long)internalformat, (unsigned long long)width, (unsigned long long)height, (unsigned long long)depth);
+  void (*call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth)=(void(*)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth))cordial_gl_raw_proc("glTexStorage3D");
+  call(target, levels, internalformat, width, height, depth);
+  diagnostic_log("END glTexStorage3D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
 static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glActiveTexture"))return (void*)diagnostic_glActiveTexture;
   if(!strcmp(name,"glAttachShader"))return (void*)diagnostic_glAttachShader;
@@ -1271,6 +1283,7 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glVertexAttribPointer"))return (void*)diagnostic_glVertexAttribPointer;
   if(!strcmp(name,"glViewport"))return (void*)diagnostic_glViewport;
   if(!strcmp(name,"glDrawRangeElements"))return (void*)diagnostic_glDrawRangeElements;
+  if(!strcmp(name,"glTexSubImage3D"))return (void*)diagnostic_glTexSubImage3D;
   if(!strcmp(name,"glGenQueries"))return (void*)diagnostic_glGenQueries;
   if(!strcmp(name,"glDeleteQueries"))return (void*)diagnostic_glDeleteQueries;
   if(!strcmp(name,"glIsQuery"))return (void*)diagnostic_glIsQuery;
@@ -1330,5 +1343,6 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glGetSamplerParameterfv"))return (void*)diagnostic_glGetSamplerParameterfv;
   if(!strcmp(name,"glVertexAttribDivisor"))return (void*)diagnostic_glVertexAttribDivisor;
   if(!strcmp(name,"glTexStorage2D"))return (void*)diagnostic_glTexStorage2D;
+  if(!strcmp(name,"glTexStorage3D"))return (void*)diagnostic_glTexStorage3D;
   return NULL;
 }

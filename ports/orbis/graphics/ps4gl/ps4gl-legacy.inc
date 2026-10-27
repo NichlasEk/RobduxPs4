@@ -52,7 +52,7 @@ static size_t legacy_unused_struct(const char* text,size_t at) {
   return uses==1?end:0;
 }
 static int legacy_sampler(const char *type) {
-  return !strcmp(type,"sampler2D") || !strcmp(type,"sampler2DRect") || !strcmp(type,"sampler1D") || !strcmp(type,"samplerCube");
+  return !strcmp(type,"sampler3D") || !strcmp(type,"sampler2D") || !strcmp(type,"sampler2DRect") || !strcmp(type,"sampler1D") || !strcmp(type,"samplerCube");
 }
 static int legacy_type(const char *type) {
   return !strcmp(type,"float") || !strcmp(type,"int") || !strcmp(type,"bool") || !strcmp(type,"vec2") ||
@@ -331,7 +331,7 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
     int sampler=legacy_sampler(d->type), attribute=!strcmp(d->kind,"attribute");
     if(location<0 || location>=(sampler ? PS4GL_MAX_SAMPLERS : attribute ? 8 : 16)) goto fail;
     if(attribute) { if(used_attributes&(1u<<location)) goto fail; used_attributes|=1u<<location; }
-    if(sampler) legacy_emit(&out,"layout(set=0,binding=%d) uniform sampler2D %s%s;\n",location+2,!strcmp(d->type,"sampler1D") ? "ps4gl_1d_" : !strcmp(d->type,"samplerCube") ? "ps4gl_cube_" : "",d->name);
+    if(sampler) legacy_emit(&out,"layout(set=0,binding=%d) uniform %s %s%s;\n",location+2,!strcmp(d->type,"sampler3D")?"sampler3D":"sampler2D",!strcmp(d->type,"sampler1D") ? "ps4gl_1d_" : !strcmp(d->type,"samplerCube") ? "ps4gl_cube_" : "",d->name);
     else legacy_emit(&out,"layout(location=%d) %s %s %s;\n",location,!strcmp(d->kind,"result")?"out":attribute || fragment ? "in" : "out",d->type,d->name);
   }
   if(uniforms) {
@@ -364,12 +364,12 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
     if(!source->es300)legacy_emit(&out,"layout(location=0) out vec4 ps4gl_fragment_color;\n");
     for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].type,"samplerCube")) {
       const LegacyDecl *d=&source->decl[i];int slot=legacy_location(vs,fs,d,bindings,count);
-      legacy_emit(&out,"vec4 ps4gl_cube_sample%d(vec3 d){vec3 a=abs(d);vec2 uv;float face;float m;"
+      for(unsigned explicit_lod=0;explicit_lod<2;++explicit_lod)legacy_emit(&out,"vec4 ps4gl_cube_sample%s%d(vec3 d%s){vec3 a=abs(d);vec2 uv;float face;float m;"
         "if(a.x>=a.y && a.x>=a.z){m=a.x;if(d.x>=0.0){face=0.0;uv=vec2(-d.z,-d.y);}else{face=1.0;uv=vec2(d.z,-d.y);}}"
         "else if(a.y>=a.z){m=a.y;if(d.y>=0.0){face=2.0;uv=vec2(d.x,d.z);}else{face=3.0;uv=vec2(d.x,-d.z);}}"
         "else{m=a.z;if(d.z>=0.0){face=4.0;uv=vec2(d.x,-d.y);}else{face=5.0;uv=vec2(-d.x,-d.y);}}"
         "if(m==0.0)return vec4(0.0);vec2 sz=%s.ps4gl_cube_size%d;vec2 h=vec2(0.5)/sz;uv=clamp(uv/m*0.5+0.5,h,vec2(1.0)-h)*0.5+floor(sz*0.5)/(sz*2.0);"
-        "float row=floor(face*0.25);return texture(ps4gl_cube_%s,vec2((uv.x+face-row*4.0)*0.25,(uv.y+row)*0.5));}\n",slot,instance,slot,d->name);
+        "float row=floor(face*0.25);return %s(ps4gl_cube_%s,vec2((uv.x+face-row*4.0)*0.25,(uv.y+row)*0.5)%s);}\n",explicit_lod?"_lod":"",slot,explicit_lod?",float lod":"",instance,slot,explicit_lod?"textureLod":"texture",d->name,explicit_lod?",lod":"");
     }
     for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].type,"sampler1D")) {
       const LegacyDecl *d=&source->decl[i];int slot=legacy_location(vs,fs,d,bindings,count);
@@ -393,6 +393,18 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
       if(member) { legacy_emit(&out,"%s",token); continue; }
       if(source->es300&&!fragment&&(!strcmp(token,"gl_InstanceID")||!strcmp(token,"gl_VertexID"))){
         legacy_emit(&out,"%s",!strcmp(token,"gl_InstanceID")?"gl_InstanceIndex":"gl_VertexIndex");continue;
+      }
+      if(source->es300 && (!strcmp(token,"texture") || !strcmp(token,"textureLod"))) {
+        size_t probe=at;char punct[4],sampler[64];
+        if(legacy_token(source->text,&probe,punct,sizeof(punct)) && !strcmp(punct,"(") &&
+           legacy_token(source->text,&probe,sampler,sizeof(sampler)) &&
+           legacy_token(source->text,&probe,punct,sizeof(punct)) && !strcmp(punct,",")) {
+          int index=legacy_find(source,"uniform",sampler);
+          if(index>=0 && !strcmp(source->decl[index].type,"samplerCube")) {
+            legacy_emit(&out,"ps4gl_cube_sample%s%d(",!strcmp(token,"textureLod")?"_lod":"",legacy_location(vs,fs,&source->decl[index],bindings,count));
+            at=probe;continue;
+          }
+        }
       }
       if(!strcmp(token,"texture2DRect") || !strcmp(token,"texture1D") || !strcmp(token,"textureCube")) {
         int cube=!strcmp(token,"textureCube");

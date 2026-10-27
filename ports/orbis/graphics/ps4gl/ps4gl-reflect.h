@@ -154,7 +154,7 @@ static inline int gl_reflect_samplers(const uint32_t *s, size_t bytes, unsigned 
     const uint32_t *sampled=gl_spv_type(s,n,27,ptr[3]);
     if(!sampled || (sampled[0]>>16)!=3) return 0;
     const uint32_t *image=gl_spv_type(s,n,25,sampled[2]);
-    if(!image || (image[0]>>16)!=9 || image[3]!=1 || image[4] || image[5] || image[6] || image[7]!=1 || image[8]) return 0;
+    if(!image || (image[0]>>16)!=9 || (image[3]!=1 && image[3]!=2) || image[4] || image[5] || image[6] || image[7]!=1 || image[8]) return 0;
     const uint32_t *scalar=gl_spv_type(s,n,22,image[2]);
     if(!scalar || (scalar[0]>>16)!=3 || scalar[2]!=32) return 0;
     const char *name=NULL;
@@ -164,6 +164,7 @@ static inline int gl_reflect_samplers(const uint32_t *s, size_t bytes, unsigned 
       name=candidate;
     }
     if(!name || p->uniform_count==PS4GL_MAX_UNIFORMS) return 0;
+    if(image[3]==2)p->volume_sampler_mask|=1u<<(binding-2);
     if(!strncmp(name,"ps4gl_cube_",11)) {name+=11;if(!*name)return 0;p->cube_sampler_mask|=1u<<(binding-2);}
     if(!strncmp(name,"ps4gl_1d_",9)) {
       name+=9;if(!*name) return 0;p->one_dimensional_sampler_mask|=1u<<(binding-2);

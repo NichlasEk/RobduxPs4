@@ -13,7 +13,7 @@ static int texture_snapshot_matches(const PS4GLTextureSnapshot *t, const PS4GLTe
   return t->sampler && !s->deleted && t->source_name==s->name &&
     t->source_revision==s->revision && t->source_target==s->render_target &&
     t->min_filter==s->min_filter && t->mag_filter==s->mag_filter &&
-    t->wrap_s==s->wrap_s && t->wrap_t==s->wrap_t;
+    t->wrap_s==s->wrap_s && t->wrap_t==s->wrap_t && t->wrap_r==s->wrap_r;
 }
 static int texture_snapshot_current(const PS4GLContext *ctx, const PS4GLTextureSnapshot *t) {
   if(t->source_target || t->borrowed_view) return 0;

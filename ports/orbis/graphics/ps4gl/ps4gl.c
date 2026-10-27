@@ -196,6 +196,8 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_MAX_RENDERBUFFER_SIZE) *values=PS4GL_TEXTURE_LIMIT;
   else if(pname==GL_FRAMEBUFFER_BINDING) *values=current->framebuffer;
   else if(pname==GL_ACTIVE_TEXTURE) *values=GL_TEXTURE0+current->active_texture;
+  else if(pname==GL_TEXTURE_BINDING_3D) *values=current->volume_bindings[current->active_texture];
+  else if(pname==GL_MAX_3D_TEXTURE_SIZE) *values=PS4GL_VOLUME_LIMIT;
   else if(pname==GL_TEXTURE_BINDING_CUBE_MAP) *values=current->cube_bindings[current->active_texture];
   else if(pname==GL_TEXTURE_BINDING_1D) *values=current->one_dimensional_bindings[current->active_texture];
   else if(pname==GL_TEXTURE_BINDING_RECTANGLE) *values=current->rectangle_bindings[current->active_texture];
@@ -697,7 +699,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   if(!instances)return;
   PS4GLProgram *p=program(current->program);
   // Capture before beginning this draw's render pass: readback may submit the previous frame.
-  if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->sampler_mask&(1u<<i)) && !((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i))){
+  if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->sampler_mask&(1u<<i)) && !((p->volume_sampler_mask|p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i))){
     PS4GLTexture* source=ps4glTextureAtUnit(current,(unsigned)p->sampler_units[i]);
     unsigned unit=(unsigned)p->sampler_units[i];
     GLuint sampler=unit<PS4GL_TEXTURE_UNITS?current->sampler_bindings[unit]:0;
@@ -887,7 +889,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
   PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
   PROC(glGenSamplers); PROC(glDeleteSamplers); PROC(glBindSampler); PROC(glSamplerParameteri); PROC(glSamplerParameteriv); PROC(glSamplerParameterf); PROC(glSamplerParameterfv); PROC(glGetSamplerParameteriv); PROC(glGetSamplerParameterfv); PROC(glIsSampler);
-  PROC(glTexStorage2D); PROC(glGetTexParameteriv); PROC(glGetTexParameterfv); PROC(glTexParameteriv);
+  PROC(glTexStorage3D); PROC(glTexSubImage3D); PROC(glTexStorage2D); PROC(glGetTexParameteriv); PROC(glGetTexParameterfv); PROC(glTexParameteriv);
   PROC(glGenTextures); PROC(glBindTexture); PROC(glDeleteTextures); PROC(glIsTexture);
   PROC(glTexEnvi); PROC(glTexEnvfv); PROC(glActiveTexture); PROC(glPixelStorei); PROC(glReadPixels); PROC(glTexParameteri); PROC(glCopyTexSubImage2D); PROC(glCopyTexImage2D); PROC(glTexImage1D); PROC(glTexImage2D); PROC(glTexSubImage2D);
   PROC(glUniform2i); PROC(glUniform2iv); PROC(glUniform3i); PROC(glUniform3iv); PROC(glUniform4i); PROC(glUniform4iv); PROC(glUniform1ui); PROC(glUniform1uiv); PROC(glUniform2ui); PROC(glUniform2uiv); PROC(glUniform3ui); PROC(glUniform3uiv); PROC(glUniform4ui); PROC(glUniform4uiv);
@@ -939,6 +941,7 @@ void glActiveTexture(GLenum unit) {
   if(unit<GL_TEXTURE0 || unit>=GL_TEXTURE0+PS4GL_TEXTURE_UNITS) { error(GL_INVALID_ENUM); return; }
   current->active_texture=unit-GL_TEXTURE0;
 }
+const PS4GLTexture *ps4glVolumeAtUnit(PS4GLContext *ctx,unsigned unit){return ctx && unit<PS4GL_TEXTURE_UNITS?texture_name(ctx,ctx->volume_bindings[unit]):NULL;}
 const PS4GLTexture *ps4glCubeAtUnit(PS4GLContext *ctx, unsigned unit) {
   return ctx && unit<PS4GL_TEXTURE_UNITS ? texture_name(ctx,ctx->cube_bindings[unit]) : NULL;
 }
@@ -950,7 +953,7 @@ const PS4GLTexture *ps4glRectangleAtUnit(PS4GLContext *ctx, unsigned unit) {
 }
 void glBindTexture(GLenum target, GLuint name) {
   if(!current) return;
-  if(target!=GL_TEXTURE_CUBE_MAP && target!=GL_TEXTURE_1D && target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return; }
+  if(target!=GL_TEXTURE_3D && target!=GL_TEXTURE_CUBE_MAP && target!=GL_TEXTURE_1D && target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return; }
   if(name) {
     PS4GLTexture *t=texture_name(current,name);
     if(!t) for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) if(!current->textures[i].name) {
@@ -964,7 +967,8 @@ void glBindTexture(GLenum target, GLuint name) {
       if(target==GL_TEXTURE_RECTANGLE) {t->min_filter=GL_LINEAR;t->wrap_s=t->wrap_t=GL_CLAMP_TO_EDGE;}
     }
   }
-  if(target==GL_TEXTURE_CUBE_MAP) current->cube_bindings[current->active_texture]=name;
+  if(target==GL_TEXTURE_3D) current->volume_bindings[current->active_texture]=name;
+  else if(target==GL_TEXTURE_CUBE_MAP) current->cube_bindings[current->active_texture]=name;
   else if(target==GL_TEXTURE_1D) current->one_dimensional_bindings[current->active_texture]=name;
   else if(target==GL_TEXTURE_RECTANGLE) current->rectangle_bindings[current->active_texture]=name;
   else current->texture_bindings[current->active_texture]=name;
@@ -997,6 +1001,7 @@ void glDeleteTextures(GLsizei count, const GLuint *names) {
     }
     for(unsigned u=0;u<PS4GL_TEXTURE_UNITS;++u) {
       if(current->texture_bindings[u]==names[n]) current->texture_bindings[u]=0;
+      if(current->volume_bindings[u]==names[n]) current->volume_bindings[u]=0;
       if(current->cube_bindings[u]==names[n]) current->cube_bindings[u]=0;
       if(current->one_dimensional_bindings[u]==names[n]) current->one_dimensional_bindings[u]=0;
       if(current->rectangle_bindings[u]==names[n]) current->rectangle_bindings[u]=0;
@@ -1008,11 +1013,12 @@ void glDeleteTextures(GLsizei count, const GLuint *names) {
 void ps4glDestroyTextures(PS4GLContext *ctx) {
   if(!ctx) return;
   for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) { free(ctx->textures[i].pixels); free(ctx->textures[i].mip_pixels); ctx->textures[i]=(PS4GLTexture){0}; }
+  memset(ctx->volume_bindings,0,sizeof(ctx->volume_bindings));
   memset(ctx->texture_bindings,0,sizeof(ctx->texture_bindings)); ctx->texture_bytes=0;
 }
 static PS4GLTexture *bound_texture(GLenum target) {
-  if(target!=GL_TEXTURE_CUBE_MAP && target!=GL_TEXTURE_1D && target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return NULL; }
-  PS4GLTexture *t=texture_name(current,target==GL_TEXTURE_CUBE_MAP ? current->cube_bindings[current->active_texture] : target==GL_TEXTURE_1D ? current->one_dimensional_bindings[current->active_texture] : target==GL_TEXTURE_RECTANGLE ? current->rectangle_bindings[current->active_texture] : current->texture_bindings[current->active_texture]);
+  if(target!=GL_TEXTURE_3D && target!=GL_TEXTURE_CUBE_MAP && target!=GL_TEXTURE_1D && target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return NULL; }
+  PS4GLTexture *t=texture_name(current,target==GL_TEXTURE_3D ? current->volume_bindings[current->active_texture] : target==GL_TEXTURE_CUBE_MAP ? current->cube_bindings[current->active_texture] : target==GL_TEXTURE_1D ? current->one_dimensional_bindings[current->active_texture] : target==GL_TEXTURE_RECTANGLE ? current->rectangle_bindings[current->active_texture] : current->texture_bindings[current->active_texture]);
   if(!t) error(GL_INVALID_OPERATION);
   return t;
 }
@@ -1128,10 +1134,11 @@ void glTexImage1D(GLenum target, GLint level, GLint internal, GLsizei width, GLi
   texture_image(target,level,internal,width,1,border,format,type,pixels);
 }
 void glTexImage2D(GLenum target, GLint level, GLint internal, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void *pixels) {
-  if(target==GL_TEXTURE_1D || target==GL_TEXTURE_CUBE_MAP) {error(GL_INVALID_ENUM);return;}
+  if(target==GL_TEXTURE_3D || target==GL_TEXTURE_1D || target==GL_TEXTURE_CUBE_MAP) {error(GL_INVALID_ENUM);return;}
   texture_image(target,level,internal,width,height,border,format,type,pixels);
 }
 #include "ps4gl-storage.inc"
+#include "ps4gl-volume.inc"
 #include "ps4gl-mipmap.inc"
 /* Allocate and copy on the GPU using the same bounded RGBA path as subimages.
  * Other internal formats remain explicit errors until their conversion exists. */
@@ -1155,12 +1162,15 @@ void glCopyTexImage2D(GLenum target, GLint level, GLenum internal, GLint x, GLin
 void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height,
                      GLenum format, GLenum type, const void *pixels) {
   if(!current) return;
-  if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return; }
-  PS4GLTexture *t=bound_texture(target); if(!t) return;
+  int face=target>=GL_TEXTURE_CUBE_MAP_POSITIVE_X && target<GL_TEXTURE_CUBE_MAP_POSITIVE_X+6?(int)(target-GL_TEXTURE_CUBE_MAP_POSITIVE_X):-1;
+  if(face<0 && target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return; }
+  PS4GLTexture *t=bound_texture(face>=0?GL_TEXTURE_CUBE_MAP:target); if(!t) return;
   unsigned bpp=texture_pixel_bytes(format,type); if(!bpp) return;
   if(level<0 || (level && (!t->immutable || (unsigned)level>=t->immutable_levels))){error(GL_INVALID_VALUE);return;}
-  unsigned tw=t->width,th=t->height;size_t offset=0;
-  for(GLint i=1;i<=level;++i){tw=tw>1?tw/2:1;th=th>1?th/2:1;if(i<level)offset+=(size_t)tw*th*4;}
+  unsigned faces=face>=0?6:1;
+  if(face>=0 && !(t->cube_faces&(1u<<face))){error(GL_INVALID_OPERATION);return;}
+  unsigned tw=t->width,th=t->height/faces;size_t offset=0;
+  for(GLint i=1;i<=level;++i){tw=tw>1?tw/2:1;th=th>1?th/2:1;if(i<level)offset+=(size_t)tw*th*4*faces;}
   if(x<0 || y<0 || width<0 || height<0 || (unsigned)x>tw || (unsigned)y>th || (unsigned)width>tw-(unsigned)x || (unsigned)height>th-(unsigned)y){error(GL_INVALID_VALUE);return;}
   if(t->immutable && (type!=GL_UNSIGNED_BYTE || format!=(t->internal_format==GL_R8?GL_RED:t->internal_format==GL_RG8?GL_RG:t->internal_format==GL_RGB8?GL_RGB:GL_RGBA))){error(GL_INVALID_OPERATION);return;}
   if(!width || !height) return;
@@ -1169,6 +1179,7 @@ void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width
   if(current->next_texture_revision==UINT64_MAX) { error(GL_OUT_OF_MEMORY); return; }
   t->revision=++current->next_texture_revision; if(!level)t->cpu_contents_defined=GL_TRUE;
   unsigned char *destination=level?t->mip_pixels+offset:t->pixels;
+  if(face>=0)destination+=(size_t)face*tw*th*4;
   texture_copy(destination+((size_t)y*tw+x)*4,(size_t)tw*4,pixels,width,height,bpp,format,t->internal_format);
 }
 

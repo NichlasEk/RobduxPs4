@@ -1,7 +1,7 @@
 {
   "scope": "Name coverage only. Existing exports do not prove GLES semantics or conformance.",
   "header_sha256": "6c780120a8448b0f5f31b175e7dc2ed73b31400fc46d431c7513380095cf0ffe",
-  "exports_sha256": "96351542f20bbe32a415bfe202944bcd67b8fbe0ed8500467fedf7369cbea3be",
+  "exports_sha256": "dd304f243da5137c806b333bcd76f80810926a6e8b71f9fd914952a31af4eeba",
   "core_entry_points": 246,
   "mapped_names": [
     "glActiveTexture",
@@ -144,7 +144,9 @@
     "glTexParameteri",
     "glTexParameteriv",
     "glTexStorage2D",
+    "glTexStorage3D",
     "glTexSubImage2D",
+    "glTexSubImage3D",
     "glUniform1f",
     "glUniform1fv",
     "glUniform1i",
@@ -240,8 +242,6 @@
     "glSampleCoverage",
     "glShaderBinary",
     "glTexImage3D",
-    "glTexStorage3D",
-    "glTexSubImage3D",
     "glTransformFeedbackVaryings",
     "glUniformMatrix2fv",
     "glUniformMatrix2x3fv",

@@ -25,13 +25,23 @@ static const PS4GLTextureSnapshot *find_texture_snapshot(const PS4GLContext *ctx
 static void texture_snapshot_key(PS4GLTextureSnapshot *t, const PS4GLTexture *source) {
   t->source_name=source->name; t->source_revision=source->revision; t->source_target=source->render_target;
   t->min_filter=source->min_filter; t->mag_filter=source->mag_filter;
-  t->wrap_s=source->wrap_s; t->wrap_t=source->wrap_t;
+  t->wrap_s=source->wrap_s; t->wrap_t=source->wrap_t;t->wrap_r=source->wrap_r;
 }
 #include "ps4gl-cube-vulkan.h"
 static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GLTextureSnapshot *t) {
   const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
   if(cached) { *t=*cached; t->borrowed_snapshot=1; ++ctx->texture_snapshot_reuses; return 1; }
   VkDevice device=ctx->program_device;
+  if(source->target==GL_TEXTURE_3D){
+    if(!source->volume_depth || source->height%(GLsizei)source->volume_depth)return 0;
+    const unsigned char* levels[PS4GL_MIP_LEVELS]={source->pixels};size_t offset=0;
+    PS4GLTexture volume=*source;volume.height/=source->volume_depth;
+    unsigned w=volume.width,h=volume.height,d=source->volume_depth;
+    unsigned count=source->min_filter>=GL_NEAREST_MIPMAP_NEAREST&&source->min_filter<=GL_LINEAR_MIPMAP_LINEAR?source->mip_count:1;
+    for(unsigned i=1;i<count;++i){w=w>1?w/2:1;h=h>1?h/2:1;d=d>1?d/2:1;levels[i]=source->mip_pixels+offset;offset+=(size_t)w*h*d*4;}
+    int ok=ps4glCreateMipSnapshot(ctx,&volume,count,levels,t);
+    if(ok){texture_snapshot_key(t,source);++ctx->texture_snapshot_uploads;}return ok;
+  }
   if(source->target==GL_TEXTURE_CUBE_MAP)return cube_texture_snapshot(ctx,source,t);
   if(source->min_filter>=GL_NEAREST_MIPMAP_NEAREST && source->min_filter<=GL_LINEAR_MIPMAP_LINEAR){
     const unsigned char* levels[PS4GL_MIP_LEVELS]={source->pixels};size_t offset=0;

@@ -90,10 +90,22 @@ if(CORDIAL_ORBIS)
   target_include_directories(gl_probe PRIVATE "${CMAKE_BINARY_DIR}/linker/mcpelauncher-linker/include"
     "${CMAKE_SOURCE_DIR}/linker/include")
   target_link_libraries(gl_probe PRIVATE cordial_gl linker)
+  set(_volume_compiler "${CMAKE_CURRENT_BINARY_DIR}/libpsbc-volume.a")
+  set(_psbc_donor "${CORDIAL_SCUMMVM_ROOT}/build/scummvm-2026.4.0-vulkan/bridge/libpsbc-scummvm.a")
+  add_custom_command(OUTPUT "${_volume_compiler}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-volume-compiler.py"
+      "${_native}" "${_psbc_donor}" "${_volume_compiler}" "${OO_PS4_TOOLCHAIN}"
+    DEPENDS prepare-volume-compiler.py volume-compiler-origin.json "${_psbc_donor}"
+      "${_native}/opengnm-psbc/libpsbc/psbc_compile.c"
+      "${_native}/opengnm-psbc/libpsbc/psbc_compile.h"
+      "${_native}/opengnm-psbc/Makefile" "${_native}/opengnm-psbc/Makefile.orbis"
+      "${_native}/opengnm-psbc/config.orbis.mak" VERBATIM)
+  add_custom_target(volume_compiler DEPENDS "${_volume_compiler}")
+  add_dependencies(cordial_gl volume_compiler)
   target_link_libraries(cordial_gl PUBLIC cordial_shader
     -Wl,--whole-archive "${_vertex_archive}" "${_native}/opengnm/libopengnm.a"
     -Wl,--no-whole-archive
-    "${CORDIAL_SCUMMVM_ROOT}/build/scummvm-2026.4.0-vulkan/bridge/libpsbc-scummvm.a"
+    "${_volume_compiler}"
     "${CORDIAL_SCUMMVM_ROOT}/build/glslang-orbis/libglslang-ps4.a"
     c++ c++abi unwind m SceGnmDriver SceVideoOut SceSysmodule SceSystemService SceUserService)
   orbis_executable(gl_probe)
@@ -136,7 +148,7 @@ if(CORDIAL_ORBIS)
       "${CMAKE_CURRENT_SOURCE_DIR}/renderbuffer_rgb_guest.c"
       "${CMAKE_CURRENT_SOURCE_DIR}/mipmap_generation_guest.c"
       "${CMAKE_CURRENT_SOURCE_DIR}/mipmap_cube_guest.c" "${CMAKE_CURRENT_SOURCE_DIR}/compressed_subimage_guest.c"
-      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libGLESv2.so"
+      "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libGLESv3.so"
       "${CORDIAL_ANDROID_SYSROOT}/usr/lib/x86_64-linux-android/26/libc.so"
       -Wl,--no-undefined -o "${CMAKE_CURRENT_BINARY_DIR}/libcordial_renderbuffer_guest.so"
     DEPENDS compressed_subimage_guest.c renderbuffer_guest.c renderbuffer_depth_guest.c renderbuffer_rgb_guest.c mipmap_generation_guest.c mipmap_cube_guest.c VERBATIM)

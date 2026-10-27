@@ -37,6 +37,7 @@ int main(){
  if(FILE* flag=std::fopen("/app0/mipmap-skip-generation","r")){std::fclose(flag);symbols["glGenerateMipmap"]=reinterpret_cast<void*>(&skip_mipmap);}
  linker::load_library("libc.so",cordial::libc_symbols());
  linker::load_library("libGLESv2.so",symbols);
+ linker::load_library("libGLESv3.so",symbols);
  void* guest=linker::dlopen("/app0/libcordial_renderbuffer_guest.so",2);
  if(!guest){std::fprintf(out,"FAIL renderbuffer load %s\n",linker::dlerror());return 1;}
  auto run=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_renderbuffer_test"));
@@ -84,6 +85,14 @@ int main(){
   auto face=static_cast<unsigned*>(linker::dlsym(guest,"cordial_cube_face"));if(face)std::fprintf(out,"CUBE FACE %u\n",*face);
   if(pixel&&err)std::fprintf(out,"CUBE PIXEL %u,%u,%u,%u error=%x\n",pixel[0],pixel[1],pixel[2],pixel[3],*err);return 1;
  }
+ auto cube_storage=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_cube_storage_test"));
+ result=cube_storage?cube_storage():-1;std::fprintf(out,"%s NDK cube storage/subimage/explicit LOD result=%d\n",result?"FAIL":"PASS",result);
+ if(result)return 1;
+ auto volume=reinterpret_cast<int(*)()>(linker::dlsym(guest,"cordial_volume_test"));
+ size_t volume_bytes_before=ps4glCurrentContext()->texture_bytes;
+ result=volume?volume():-1;std::fprintf(out,"%s NDK volume storage/subimage/native 3D sampling result=%d\n",result?"FAIL":"PASS",result);
+ if(result){auto pixel=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_cube_observed"));if(pixel)std::fprintf(out,"VOLUME PIXEL %u,%u,%u,%u\n",pixel[0],pixel[1],pixel[2],pixel[3]);return 1;}
+ if(ps4glCurrentContext()->texture_bytes!=volume_bytes_before){std::fprintf(out,"FAIL volume texture storage leak\n");return 1;}
  if(cordial_mipmap_upload_test(out))return 1;
  auto ctx=ps4glCurrentContext();if(ctx->renderbuffer_bytes){std::fprintf(out,"FAIL renderbuffer storage leak\n");return 1;}
  if(linker::dlclose(guest)||cordial_gl_present())return 1;

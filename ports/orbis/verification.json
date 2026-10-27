@@ -15275,5 +15275,501 @@
       "No linked real-client program or draw call observed",
       "No injected allocator failure test; growth/exhaustion/deletion/teardown verified"
     ]
+  },
+  "cube_volume_textures": {
+    "date": "2026-10-27",
+    "baseline_commit": "4d72100",
+    "runs": {
+      "cube_only": {
+        "run": "run-qp4pho4_",
+        "results_sha256": "8cfdcc8d5da003f21f4585f3bf78cbdfb8a4dec2422f14beef4e7c468bcf3ac9",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "client_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "58fab482f9ab1f2b48805a4148df9fb5e94b528ad2d931b93e8f65e3dd4d7040",
+        "observed_before_cleanup": false,
+        "diagnostic_only": true,
+        "gl_diagnostic": {
+          "trace_present": true,
+          "sha256": "06a7cf5544fe6da950419de6a2f3e8ae8589bc2c1748818373fdfd80d70c07a6",
+          "bytes": 1463239,
+          "lines": 37625,
+          "utf8_valid": true,
+          "trace_limit_reached": false,
+          "first_failed_shader_captures": {
+            "fragment": {
+              "bytes": 4697,
+              "sha256": "c2f3eced2b59b2a9dfbca94a665d55c21e9bd93b889181014b01e837de645733"
+            },
+            "vertex": {
+              "bytes": 3502,
+              "sha256": "da006e81501c896603876a9e0216bf66c36faca6f12f2c6ef8da33c0eb39bd29"
+            }
+          }
+        },
+        "engine_gles3_required": false,
+        "engine_graphics_context_created": true,
+        "activity_teardown_completed": false,
+        "guest_finalizers_completed": false,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "log_sha256": "63845db70d880d54890479608843b4b1052f995696a8db379c0b8db567f0ca2f",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        }
+      },
+      "old_compiler_guard": {
+        "run": "run-vhygegfe",
+        "results_sha256": "ff11b57e7ae4e02a62df996113e9be60d56f960d3f288c7bbbbad46d61f80dad",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "renderbuffer_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "1a8ad0b4321491bc68d7096501e3040a908349631f654a2670dfa8b402f76e14",
+        "observed_before_cleanup": false,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "9e965bbd38586713f69b86d1b08a7c4ae9cdbf3c82424ba259e10275ed3d5bf2",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "efac41546d2435923d0cf375c3150cc82785d2cea374f70af95bc0bb29f259bd"
+        }
+      },
+      "volume_macro_address_failure": {
+        "run": "run-s11jdqog",
+        "results_sha256": "8ae16dfcb34fab41b6bebac1705a4ff87675353af23c1d180df2662b6495ae0a",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "renderbuffer_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "798c545926fd2f311f2edd103b8dfffd42b35dc698299c7df8bc0f5a81ab9a9b",
+        "observed_before_cleanup": false,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "f6cafc73ee8fc92c70f099152b2bff755edb6a1dba5315a1bcda09f681b7b4aa",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "efac41546d2435923d0cf375c3150cc82785d2cea374f70af95bc0bb29f259bd"
+        }
+      },
+      "volume_micro_address_failure": {
+        "run": "run-akyz2wr3",
+        "results_sha256": "557b1db17fca005003ae585f1696243389cb1e58e7f3218888048be53629266c",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "renderbuffer_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "b8d8d7fa9d8325cbf6b65c965c65a701faa0f0caebc82f55f8556dec8fb64f51",
+        "observed_before_cleanup": false,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "f6cafc73ee8fc92c70f099152b2bff755edb6a1dba5315a1bcda09f681b7b4aa",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "efac41546d2435923d0cf375c3150cc82785d2cea374f70af95bc0bb29f259bd"
+        }
+      },
+      "first_volume_pass": {
+        "run": "run-occ5rktq",
+        "results_sha256": "8831bcbc6a46b9f7623bc71d4d176c37e8b14557ab3323d28561d364a1dfd55e",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "renderbuffer_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "fe434b52275efa712d396c6049eeadc8126840c1c63c96b8a076e33320e23b4e",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "e3918b4e6041b7ca08fe7c47fc98ced1a3083b83cde3a1697d8ffda8e45fcdf5",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "efac41546d2435923d0cf375c3150cc82785d2cea374f70af95bc0bb29f259bd"
+        }
+      },
+      "cube_lod_negative": {
+        "run": "run-vnd06dye",
+        "results_sha256": "df7bdfdeb8461e2cf8e07d18bd5ef3a24d3a14a3b97d86cb894c529a9a0ef321",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "renderbuffer_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "4692cc85e930a26c488966b5737e7362af7303d033e945dbc649b9333c61f8ae",
+        "observed_before_cleanup": false,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "681a56787069257a902607a0f065e6cd24d7c4c3fd50861a511282ff0e81cc06",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "5710882b92153fab6866d948ef5d51c365d635cd6b71df94a2339e9576f2a843"
+        }
+      },
+      "volume_z_negative": {
+        "run": "run-ac4aj15t",
+        "results_sha256": "58750de3e25f9b3f14a8f9e5c9df0d1f42684a592754a2558132d7bc86d68681",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "renderbuffer_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "220269266d63a06df684805fe843c34a7ad16f6286e5c05a9ae68f8045a046e0",
+        "observed_before_cleanup": false,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "794425f777311061f42e9164784151367746677833c5be44668f29cab5e73337",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "5710882b92153fab6866d948ef5d51c365d635cd6b71df94a2339e9576f2a843"
+        }
+      },
+      "renderbuffer": {
+        "run": "run-ssx3s121",
+        "results_sha256": "de294e410c65c60de84f366e57edc17fc08f8245ee37aad3c57b95412863ac7a",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "renderbuffer_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "3f163bfdb56c319aff24843a30f25e56359d40424d9721adaac27bb5c37343da",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "e3918b4e6041b7ca08fe7c47fc98ced1a3083b83cde3a1697d8ffda8e45fcdf5",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "5710882b92153fab6866d948ef5d51c365d635cd6b71df94a2339e9576f2a843"
+        }
+      },
+      "integer_vertex": {
+        "run": "run-wyqkoitx",
+        "results_sha256": "89576a10c543cfd42a4ee0983399f29ac439675ba5f7a42b702d30983267e4c0",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "integer_vertex_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "8771f0f092c6167e4b49825fa37571756eb5ba70201d850af7033aa789127df8",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "210bad1497aca22588a841e59cfef9a6df7047177515b8b6aab8edc22b48b782",
+        "guest_libraries": {}
+      },
+      "gl": {
+        "run": "run-1_06s_6v",
+        "results_sha256": "e1d04ff3905e8ed34fbe2b5fad7122381a23017a6d334ea33771528c5e914da3",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "gl_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "810f37bd3b2d2fd1f76abe3c603e27dfb60c5957490c1dc0f3b985a86ea0e0f8",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        }
+      },
+      "egl": {
+        "run": "run-gmq_om6b",
+        "results_sha256": "0c9638918b0490529f95760d5ce337c548eb97772d09506c3c0d69818cf5c45b",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "egl_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "ddc278fdb7c43578750d04618cfebf64f52a6bb1f79f1fa0ab97baf53ea566a5",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        }
+      },
+      "shader": {
+        "run": "run-xwg5b_85",
+        "results_sha256": "1e168d6f2dc24139f12a40966c4b6559dcf089e5cf61316e4a4a7b75b74500d6",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "shader_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "88c7cfaf6715edb3ef941bd592384aeda536288f1bd6943a7e730020fae1e052",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": null,
+        "engine_graphics_context_created": null,
+        "activity_teardown_completed": null,
+        "guest_finalizers_completed": null,
+        "rendered_frame_verified": null,
+        "egl_presentations_advanced": null,
+        "log_sha256": "f7c500b8211efad25a01164da09990fc143c4f61a75a2ef80ddaf6ba3b61023f",
+        "guest_libraries": {}
+      },
+      "client_60_seconds": {
+        "run": "run-srvg3mtv",
+        "results_sha256": "1d126b36c0373adb0fe8de9efe88b0adf339d513b37a2d8a8785f14c10dea0bb",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "client_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": false,
+        "cleanup_complete": true,
+        "eboot_sha256": "5f483eb3b6fb58f85764331d45e08055dc3aaecad4c9607a9fdca336adc9063c",
+        "observed_before_cleanup": false,
+        "diagnostic_only": true,
+        "gl_diagnostic": {
+          "trace_present": true,
+          "sha256": "bcd0896b903ec9debd7d1db3320892db27250334a528811d1298a8a4e2348cf5",
+          "bytes": 1699703,
+          "lines": 43965,
+          "utf8_valid": true,
+          "trace_limit_reached": false,
+          "first_failed_shader_captures": {
+            "fragment": {
+              "bytes": 256,
+              "sha256": "39b8db87fb78d937f8b0560f2bfda8daad57e60e8a38232237109d351727844a"
+            },
+            "vertex": {
+              "bytes": 3502,
+              "sha256": "da006e81501c896603876a9e0216bf66c36faca6f12f2c6ef8da33c0eb39bd29"
+            }
+          }
+        },
+        "engine_gles3_required": false,
+        "engine_graphics_context_created": true,
+        "activity_teardown_completed": false,
+        "guest_finalizers_completed": false,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "log_sha256": "618fd63dffb047fd61655200a235cce5381b997b10be40b3b033d7bded64510d",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        }
+      },
+      "production_control": {
+        "run": "run-iz883wd_",
+        "results_sha256": "03bd51472c1c8afc6e8f0cccf4022985a7c3388bd2185142cbf35ba7337aeeed",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "client_probe",
+        "guest_pass": true,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "3f6256d7725343470247ecaeeb18c4595c3c00ad3187a5fe83a40a3b4be9e988",
+        "observed_before_cleanup": true,
+        "diagnostic_only": false,
+        "gl_diagnostic": null,
+        "engine_gles3_required": true,
+        "engine_graphics_context_created": true,
+        "activity_teardown_completed": true,
+        "guest_finalizers_completed": true,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "log_sha256": "efa1122f18515731f97bcfb9d577c296f4e618c8f786a8e64ad6bce716dc89be",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        }
+      },
+      "client_120_seconds": {
+        "run": "run-v2kyalw3",
+        "results_sha256": "03eb6984e2f4860b5770d11bcc525e0719fe0a8dedc73d9082c6b8dfa3254b0f",
+        "emulator_sha256": "637d8417037e9f5f27cf9842b809a4544cc5c099583d2e62f7783c2cb57762f2",
+        "probe": "client_probe",
+        "guest_pass": false,
+        "guest_log_utf8_valid": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "3f6256d7725343470247ecaeeb18c4595c3c00ad3187a5fe83a40a3b4be9e988",
+        "observed_before_cleanup": false,
+        "diagnostic_only": true,
+        "gl_diagnostic": {
+          "trace_present": true,
+          "sha256": "0c54643a66385d6acf0bab0f22ae0ee0ffceb91222fa4df1812e2c1024a929f9",
+          "bytes": 1699703,
+          "lines": 43965,
+          "utf8_valid": true,
+          "trace_limit_reached": false,
+          "first_failed_shader_captures": {
+            "fragment": {
+              "bytes": 256,
+              "sha256": "39b8db87fb78d937f8b0560f2bfda8daad57e60e8a38232237109d351727844a"
+            },
+            "vertex": {
+              "bytes": 3502,
+              "sha256": "da006e81501c896603876a9e0216bf66c36faca6f12f2c6ef8da33c0eb39bd29"
+            }
+          }
+        },
+        "engine_gles3_required": false,
+        "engine_graphics_context_created": true,
+        "activity_teardown_completed": false,
+        "guest_finalizers_completed": false,
+        "rendered_frame_verified": false,
+        "egl_presentations_advanced": false,
+        "log_sha256": "57f4f5e81133dde4527d9d734247e824314e3150a678eac059155b8a582a49b8",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        }
+      }
+    },
+    "client_observations": {
+      "successful_compilations": 370,
+      "rejected_compilations": 1003,
+      "program_link_calls": 17,
+      "draw_calls": 0,
+      "volume_storage_calls": 5,
+      "volume_subimage_calls": 3,
+      "trace_limit_reached": false,
+      "appbridge_start_returned": true,
+      "old_null_dispatch_passed": true,
+      "main_color_format_rejected": "RGB10_A2 (0x8059), 1280x720",
+      "new_fault": "longer run faults reading 0x91 at nonzero code address; relationship to framebuffer failure unproven"
+    },
+    "bounded_support": {
+      "cube_face_limit": 256,
+      "cube_power_of_two_only": true,
+      "volume_dimension_limit": 128,
+      "storage_formats": [
+        "R8",
+        "RG8",
+        "RGB8",
+        "RGBA8"
+      ],
+      "immutable_volumes_only": true,
+      "physical_ps4_tested": false,
+      "gles3_conformance": false
+    },
+    "compiler_overlay": {
+      "origin": {
+        "source_sha256": "e96c075565d3923078c425017ade32b5fa71d7ff294c5ae25dedcd685bb69aab",
+        "archive_sha256": "32cd5098799562ab9ecb41b2ed3d3ffc1904cc9c1ccf646b9ed9a35e75215767",
+        "change": "Allow non-array non-shadow float fragment sampler3D alongside sampler2D; all descriptor and operation checks remain",
+        "configuration_sha256": {
+          "Makefile": "c468e81f965765dd8c246428563ff348d2e9927c538a1d725ed53283cbdb5f41",
+          "Makefile.orbis": "ee85425ae003b3ab5ac8a1e52ca14dfc03702ef7c298d0dcf332f8e17f3ea2a5",
+          "config.orbis.mak": "47af13246f39aa078e14d6e40cbeadcd027bac190db74dc740b36ef877035c98",
+          "libpsbc/psbc_compile.h": "ebb7d0f9ac4aa127217f40ef092ab44152206b9f49ca7e94622e0caa363d3ce7"
+        }
+      },
+      "private_archive_sha256": "8159fc6a316490849ec5997298b0f067c444996be923f8eb999b15bb0ff93b46",
+      "donor_source_and_archive_unchanged": true
+    },
+    "source_sha256": {
+      "ports/orbis/graphics/CMakeLists.txt": "64f43316d01a259a02acc47cad74955cf04bba64ae1b08735a8d0177504cf00c",
+      "ports/orbis/graphics/gl_exports.inc": "dd304f243da5137c806b333bcd76f80810926a6e8b71f9fd914952a31af4eeba",
+      "ports/orbis/graphics/gl_diagnostic_wrappers.inc": "3ad1989a4cf7f71e4b318461ba4bb0731d09a040b402397ff82791543042bb22",
+      "ports/orbis/graphics/gles3-gap.json": "6bd0497f11ad2c03553f56e49da8b6aba906cad1b268b3f7dd9ded2252a8b6a7",
+      "ports/orbis/graphics/mipmap_cube_guest.c": "4aad26817aa9051b8515fa0bad0e090fa098053183e8a566668e1027bf96fa3b",
+      "ports/orbis/graphics/renderbuffer_probe.cpp": "61fc606fa6356cea824d477760d439a3b40788aaab5e97bc669f15347f326909",
+      "ports/orbis/graphics/prepare-volume-compiler.py": "c78c25426553a24a867a46ff26af1517b17eee4119610602b1872f2964e9bae7",
+      "ports/orbis/graphics/volume-compiler-origin.json": "2d382e2fb16d4b881d0f326c020527f0670f4ea3eeeb51332341bb6cfc9d9f19",
+      "ports/orbis/graphics/ps4gl/ps4gl.h": "89606d41a64ade6b3d2493745be39c538fd788098aec3b76cc561d7d02e5dcbc",
+      "ports/orbis/graphics/ps4gl/ps4gl.c": "62bfd7887a1d5aa34b0208bc1ff70e3a0ba5a09128fe87a8172c5e9b01f57a38",
+      "ports/orbis/graphics/ps4gl/ps4gl-legacy.inc": "35f6adfaa6054f6e9c02a2e00583d21a58b1ba8907050138201d6a162c574957",
+      "ports/orbis/graphics/ps4gl/ps4gl-mip-vulkan.c": "621e3abed2467b7ab8dfc3fb04264b49850590ef835a0e0fa50159ecefd919b6",
+      "ports/orbis/graphics/ps4gl/ps4gl-reflect.h": "b2aa74fda6f226d4a913cba46bec444e5980d37fa7fb64d45e2f03adeadf0f27",
+      "ports/orbis/graphics/ps4gl/ps4gl-storage.inc": "3baecbd7762cd8a4a41d451665b22ec5e6d4795146493d9c6ceea9f6d5ac83f5",
+      "ports/orbis/graphics/ps4gl/ps4gl-volume.inc": "8f5127de29cbe23f043334ae7a85e6ef9efe5759cfcc47b50ead7373e4c629f1",
+      "ports/orbis/graphics/ps4gl/ps4gl-texture-cache.h": "faee70b1a5d9e42aed1ea7f0c8991aed1b84d02a457436e869268d61e071293b",
+      "ports/orbis/graphics/ps4gl/ps4gl-texture-vulkan.h": "1fb3999bf915908b1e224029877e3f62d313bf025912838f9eca3e838f30eee0",
+      "ports/orbis/graphics/ps4gl/ps4gl-uniform-query.inc": "4c485d18452195a9455fad925a10ec92705d6c917e1285b710d08120809f73d5",
+      "ports/orbis/graphics/ps4gl/ps4gl-vulkan.c": "b47e4c590ea7cfdc40d1826aca5d143f74340fc4b3f52dd7d53879976e0d64e5"
+    },
+    "test_log_sha256": {
+      "build/volume-host-tests.log": "078f1d453e83817845a29cfa4ad9e773fbc472c19340ada3c7be3a588acb0225",
+      "build/volume-rust-tests.log": "cf6ecc38cece02a71156ed73dca6bd1da9e2cd1cf5c2027e27de93c1a7be57ca",
+      "build/volume-release-build.log": "57a0d2db9eeec8e89797e5bd1afed6b69b84c2a59709fcff1f747ec3ac78b513",
+      "build/texture-crash-backtrace.log": "87981299c571bf464ed8c533fd21546dc12be4f7b47e0cbde15d20f863c8d695",
+      "build/texture-crash-arguments.log": "1502d0b6d5aea4597674895a480fe1cd2a06297763815eace22646ca48eb628b"
+    },
+    "host_tests": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "release_build_passed": true,
+    "existing_dependency_warnings": true,
+    "gles_core_names": {
+      "mapped": 188,
+      "missing": 58,
+      "total": 246,
+      "semantic_conformance": false
+    },
+    "production_versions_changed": false,
+    "physical_ps4_tested": false,
+    "rendered_frame_verified": false,
+    "limitations": [
+      "RGB10_A2 main color storage unsupported",
+      "Depth/shadow framebuffer configurations unsupported",
+      "Later low-address read fault unresolved",
+      "Mutable TexImage3D, volume mip generation and volume sampler objects unsupported",
+      "No real-client draw or Roblox image observed",
+      "GLES3 diagnostic version override remains false capability experiment"
+    ]
   }
 }

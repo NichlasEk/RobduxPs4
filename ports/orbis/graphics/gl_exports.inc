@@ -226,3 +226,6 @@ GL_SYMBOL(glDeleteSync)
 GL_SYMBOL(glClientWaitSync)
 GL_SYMBOL(glWaitSync)
 GL_SYMBOL(glGetSynciv)
+
+GL_SYMBOL(glTexStorage3D)
+GL_SYMBOL(glTexSubImage3D)

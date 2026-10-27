@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Shader storage growth (latest increment)
+## Cube and volume textures (latest increment)
+
+Cube immutable storage, face/mip subupdates and explicit cube LOD sampling now
+have native pixel tests. Real immutable 3D storage/subupdates and sampler3D use
+native volume descriptors; voxel, mip, filter, mutation and cleanup tests pass.
+The pinned donor compiler is extended only in a private archive copy. Donor
+texture-address helper limitations are handled locally in the thin-tile uploader.
+
+Roblox now compiles 370 shaders in the isolated diagnostic run and returns from
+AppBridge startup. The previous null call after GL_TEXTURE_3D binding is gone.
+Next concrete obstacle: RGB10_A2 storage is rejected, leaving the 1280x720 main
+color framebuffer incomplete; depth/shadow configurations also fail. The run
+first times out during observation; a longer repeat later faults reading 0x91
+from a nonzero code address. The causal relationship to framebuffer failure is
+unproven. No Roblox image and no physical PS4 proof. Production capabilities remain unchanged.
+See `ports/orbis/graphics/CUBE_VOLUME_TEXTURES.md` and verification.json
+`cube_volume_textures` for limits, negative controls and exact evidence.
+
+## Shader storage growth (previous increment)
 
 The 32-object startup barrier is removed: shader metadata now grows lazily to a
 bounded 4,096 objects, preserving names, attachments and deferred deletion. Native

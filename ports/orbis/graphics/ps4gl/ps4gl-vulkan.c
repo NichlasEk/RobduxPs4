@@ -341,14 +341,14 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   PS4GLTexture effective[PS4GL_MAX_SAMPLERS];
   const PS4GLTexture *sources[PS4GL_MAX_SAMPLERS]={0};
   for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(p->sampler_mask&(1u<<i)) {
-    sources[i]=(p->cube_sampler_mask&(1u<<i)) ? ps4glCubeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->one_dimensional_sampler_mask&(1u<<i)) ? ps4glOneDimensionalAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->rectangle_sampler_mask&(1u<<i)) ? ps4glRectangleAtUnit(ctx,(unsigned)p->sampler_units[i]) : ps4glTextureAtUnit(ctx,(unsigned)p->sampler_units[i]);
-    if(!sources[i] && !((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)))
+    sources[i]=(p->volume_sampler_mask&(1u<<i)) ? ps4glVolumeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->cube_sampler_mask&(1u<<i)) ? ps4glCubeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->one_dimensional_sampler_mask&(1u<<i)) ? ps4glOneDimensionalAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->rectangle_sampler_mask&(1u<<i)) ? ps4glRectangleAtUnit(ctx,(unsigned)p->sampler_units[i]) : ps4glTextureAtUnit(ctx,(unsigned)p->sampler_units[i]);
+    if(!sources[i] && !((p->volume_sampler_mask|p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)))
       sources[i]=unbound_texture_2d();
     const int feedback=sources[i] && ctx->framebuffer && sources[i]==ps4glFramebufferTextureObject(ctx);
     unsigned unit=(unsigned)p->sampler_units[i];
     GLuint sampler=unit<PS4GL_TEXTURE_UNITS?ctx->sampler_bindings[unit]:0;
     if(sampler && sources[i]) {
-      if((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)) {
+      if((p->volume_sampler_mask|p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)) {
         if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;
       }
       effective[i]=*sources[i];
