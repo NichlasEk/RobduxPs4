@@ -13,7 +13,31 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Engine starts; verified blocker is GLES 3 capability (latest increment)
+## Sonic vertex/instancing reuse integrated (latest increment)
+
+Eight additional GL entries now provide integer attributes/constants, attribute
+divisors and instanced array/indexed drawing. Sonic's shader-semantic/binding
+mapping and GFX7 instance-step setup were adapted into a **private** Robdux
+Vulkan archive; no sibling checkout or library was edited. Signed/unsigned
+packing, SPIR-V input reflection, per-instance snapshots and pipeline keys are
+new PS4GL implementation. Source/patch/archive hashes and license are recorded.
+
+The new native `integer_vertex_probe` checks six storage formats and exact
+integer extremes, constants, range/canary protection, four instance positions
+and IDs, divisors, 8/16/32-bit indices with offsets, zero/negative counts and
+GPU colors. A divisor-ignore mutation fails; restored production passes.
+Existing GL/EGL/renderbuffer GPU probes pass. Exact evidence is in
+verification.json `integer_vertex_instancing_reuse`.
+
+**Still no Roblox image.** GL version remains experimental. The GPU fixture
+uses explicit Vulkan GLSL through the existing compiler/import path; it does
+not prove GLSL ES 3.00 source translation or Roblox shaders. The next major
+connection is modern GLSL/interface support, plus VAOs, uniform blocks, texture
+storage/arrays and remaining GLES semantics. There are now 125 matching names
+and 121 missing names out of 246 GLES3 core entries; this is not conformance.
+Read `ports/orbis/graphics/INTEGER_INSTANCING.md` before extending the renderer.
+
+## Engine starts; verified blocker is GLES 3 capability (previous increment)
 
 The real client now passes post-settings initialization, nativeGameGlobalInit,
 nativeUpdateAdapterInit, V2InitWithParams, StartLuaAppDM, scheduler foreground

@@ -8,8 +8,8 @@ static void collect_targets(PS4GLContext *, int);
 /* Explicit bootstrap import. The caller supplies a compatible color render pass.
  * Program code is compiled to GCN by the native Vulkan driver, not by the host. */
 /* Structural/interface guard only; callers still supply validated Vulkan SPIR-V.
- * Bounded default-uniform blocks and plain float vertex inputs. */
-static int supported_interface(const uint32_t *code, size_t bytes, unsigned *components) {
+ * Bounded default-uniform blocks and 32-bit float/signed/unsigned vertex inputs. */
+static int supported_interface(const uint32_t *code, size_t bytes, unsigned *components, GLenum *types) {
   size_t words=bytes/4;
   for(size_t i=5;i<words;) {
     uint32_t count=code[i]>>16, op=code[i]&0xffff;
@@ -46,7 +46,12 @@ static int supported_interface(const uint32_t *code, size_t bytes, unsigned *com
       int is_float=0;
       for(size_t j=5;j<words;j+=code[j]>>16)
         if((code[j]&0xffff)==22 && (code[j]>>16)==3 && code[j+1]==scalar && code[j+2]==32) is_float=1;
-      if(!is_float) return 0;
+      GLenum kind=is_float?GL_FLOAT:0;
+      for(size_t j=5;j<words;j+=code[j]>>16)
+        if((code[j]&0xffff)==21 && (code[j]>>16)==4 && code[j+1]==scalar && code[j+2]==32 && code[j+3]<=1)
+          kind=code[j+3]?GL_INT:GL_UNSIGNED_INT;
+      if(!kind) return 0;
+      types[location]=kind;
       components[location]=size;
     }
   }
@@ -82,15 +87,19 @@ static VkResult create_pipeline(VkDevice device, VkRenderPass pass, const PS4GLP
   VkPipelineVertexInputStateCreateInfo vi={.sType=VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
   VkVertexInputAttributeDescription attributes[PS4GL_MAX_ATTRIBS];
   unsigned attribute_count=0;
+  VkVertexInputBindingDescription bindings[PS4GL_MAX_ATTRIBS];
   const VkFormat formats[]={VK_FORMAT_UNDEFINED,VK_FORMAT_R32_SFLOAT,VK_FORMAT_R32G32_SFLOAT,
     VK_FORMAT_R32G32B32_SFLOAT,VK_FORMAT_R32G32B32A32_SFLOAT};
+  const VkFormat sint[]={VK_FORMAT_UNDEFINED,VK_FORMAT_R32_SINT,VK_FORMAT_R32G32_SINT,VK_FORMAT_R32G32B32_SINT,VK_FORMAT_R32G32B32A32_SINT};
+  const VkFormat uint[]={VK_FORMAT_UNDEFINED,VK_FORMAT_R32_UINT,VK_FORMAT_R32G32_UINT,VK_FORMAT_R32G32B32_UINT,VK_FORMAT_R32G32B32A32_UINT};
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(components[i]) {
-    attributes[attribute_count++]=(VkVertexInputAttributeDescription){i,0,formats[components[i]],stride};
+    const VkFormat* selected=p->input_types[i]==GL_INT?sint:p->input_types[i]==GL_UNSIGNED_INT?uint:formats;
+    bindings[attribute_count]=(VkVertexInputBindingDescription){i,p->vertex_stride,(raster->instance_mask&(1u<<i))?VK_VERTEX_INPUT_RATE_INSTANCE:VK_VERTEX_INPUT_RATE_VERTEX};
+    attributes[attribute_count++]=(VkVertexInputAttributeDescription){i,i,selected[components[i]],stride};
     stride+=components[i]*4;
   }
-  VkVertexInputBindingDescription binding={0,stride,VK_VERTEX_INPUT_RATE_VERTEX};
   if(attribute_count) {
-    vi.vertexBindingDescriptionCount=1; vi.pVertexBindingDescriptions=&binding;
+    vi.vertexBindingDescriptionCount=attribute_count; vi.pVertexBindingDescriptions=bindings;
     vi.vertexAttributeDescriptionCount=attribute_count; vi.pVertexAttributeDescriptions=attributes;
   }
   VkPipelineInputAssemblyStateCreateInfo ia={.sType=VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
@@ -132,7 +141,8 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
   if(!vs || !fs || vs_size<20 || fs_size<20 || vs_size%4 || fs_size%4 ||
      vs[0]!=0x07230203 || fs[0]!=0x07230203) { err=GL_INVALID_VALUE; goto fail; }
   unsigned components[PS4GL_MAX_ATTRIBS]={0}, stride=0;
-  if(!supported_interface(vs,vs_size,components) || !supported_interface(fs,fs_size,NULL)) goto fail;
+  GLenum types[PS4GL_MAX_ATTRIBS]={0};
+  if(!supported_interface(vs,vs_size,components,types) || !supported_interface(fs,fs_size,NULL,NULL)) goto fail;
   PS4GLProgram reflected={0};
   if(!gl_reflect_uniforms(vs,vs_size,0,&reflected) || !gl_reflect_uniforms(fs,fs_size,1,&reflected)) goto fail;
   if(!gl_reflect_samplers(fs,fs_size,1,&reflected)) goto fail;
@@ -184,7 +194,8 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
     if(location<PS4GL_MAX_ATTRIBS && name) strcpy(reflected.attribute_names[location],name);
   }
   reflected.layout=layout;
-  for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) { reflected.components[i]=components[i]; stride+=components[i]*4; }
+  for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) { reflected.components[i]=components[i]; reflected.input_types[i]=types[i]; stride+=components[i]*4; }
+  reflected.vertex_stride=stride;
   PS4GLBlend disabled={.src_rgb=GL_ONE,.src_alpha=GL_ONE,.equation_rgb=GL_FUNC_ADD,.equation_alpha=GL_FUNC_ADD};
   const PS4GLRaster raster=PS4GL_RASTER_DEFAULT;
   result=create_pipeline(device,pass,&reflected,modules,&disabled,&raster,&pipeline);
@@ -307,8 +318,11 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
   page->used=offset+bytes;
   PS4GLSnapshot snap={.buffer=page->buffer,.offset=offset};
   ctx->snapshots[ctx->snapshot_count++]=snap; ctx->snapshot_bytes+=bytes;
-  VkDeviceSize native_offset=offset;
-  if(vertex_bytes) vkCmdBindVertexBuffers(ctx->command,0,1,&snap.buffer,&native_offset);
+  if(vertex_bytes){
+    VkBuffer buffers[PS4GL_MAX_ATTRIBS];VkDeviceSize offsets[PS4GL_MAX_ATTRIBS];
+    for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i){buffers[i]=snap.buffer;offsets[i]=offset;}
+    vkCmdBindVertexBuffers(ctx->command,0,PS4GL_MAX_ATTRIBS,buffers,offsets);
+  }
   if(index_type) vkCmdBindIndexBuffer(ctx->command,snap.buffer,offset+vertex_bytes,
       index_type==GL_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
   return 1;
@@ -404,6 +418,7 @@ fail:
 static VkPipeline select_pipeline(PS4GLContext *ctx, PS4GLProgram *p) {
   VkRenderPass pass=ctx->active_pass ? ctx->active_pass : ctx->program_pass;
   PS4GLRaster raster=ctx->raster, defaults=PS4GL_RASTER_DEFAULT;
+  for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)if(p->components[i]&&ctx->attribs[i].divisor)raster.instance_mask|=1u<<i;
   PS4GLTexture* color=ps4glFramebufferTextureObject(ctx);
   if(color && color->rgb_storage)raster.color_mask&=7;
   unsigned aspects=ps4glHasDepthStencil(ctx);

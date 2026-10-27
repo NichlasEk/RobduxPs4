@@ -12590,5 +12590,93 @@
       "semantic_conformance_proven": false
     },
     "source_diagnostics": "Parent-launched GDB and native probes: no MCP endpoint before startup, no ptrace policy change, no client disassembly."
+  },
+  "integer_vertex_instancing_reuse": {
+    "host_tests": {
+      "passed": 76,
+      "failed": 0,
+      "log": "build/reuse-host-test.log"
+    },
+    "native_probes": {
+      "integer": {
+        "run": "run-p9mrf3ba",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "40f7efb1b8592f179fa382002ba0b819c8ad10385bf980b3cd02361cd6fa1ed7"
+      },
+      "gl": {
+        "run": "run-bn3mhrag",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "d99db376e5c60c41381346cefaf6a91f3a54596b64e646ca69e8f1abadbc0247"
+      },
+      "egl": {
+        "run": "run-3yf98vj4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "7c0d3f6dcd635447581030352917b5d35532c2ca4dacecae8b113bbeaf4ad1a3"
+      },
+      "renderbuffer": {
+        "run": "run-ieq6nq4p",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "eboot_sha256": "57c406a3e9e2a18c79ffec5b7e08d059c10470fc658c1508749d3cf40f6b59d1"
+      },
+      "negative_divisor": {
+        "run": "run-fz0ef7d0",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "eboot_sha256": "d6ccf385925aeadb7db61b13c1d44bf6ee949a2b51951a4f163595a1a1b3622b",
+        "failure": "FAIL integer vertex line=76 error=0"
+      },
+      "client": {
+        "run": "run-v0qpwrh6",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "eboot_sha256": "405d2957e4171fa4686741956df7ab109c94a7afb41028e58c91b7f3d611051f",
+        "engine_graphics_context_created": true,
+        "engine_gles3_required": true,
+        "rendered_frame_verified": false,
+        "engine_post_settings_returned": true,
+        "engine_global_init_returned": true,
+        "engine_update_adapter_returned": true,
+        "activity_init_entered": true,
+        "activity_init_returned": true,
+        "activity_surface_delivered": true,
+        "engine_init_params_returned": true,
+        "engine_bridge_init_entered": true,
+        "engine_bridge_init_returned": true,
+        "engine_lua_started": true,
+        "engine_scheduler_foregrounded": true,
+        "engine_appbridge_entered": true,
+        "engine_appbridge_returned": true,
+        "engine_asset_manager_initialized": true,
+        "activity_observation_completed": true,
+        "egl_presentations_advanced": false
+      }
+    },
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "new_exported_functions": [
+      "glVertexAttribIPointer",
+      "glVertexAttribI4i",
+      "glVertexAttribI4ui",
+      "glVertexAttribI4iv",
+      "glVertexAttribI4uiv",
+      "glVertexAttribDivisor",
+      "glDrawArraysInstanced",
+      "glDrawElementsInstanced"
+    ],
+    "origin": "ports/orbis/graphics/vertex-driver-origin.json",
+    "limitations": [
+      "Native explicit Vulkan GLSL fixture; GLSL ES 3.00 translation not established.",
+      "Eight attribute locations, triangles/strips, bounded per-draw snapshots, one render owner.",
+      "Real client still refuses GLES3 capability and produces zero presentations."
+    ],
+    "private_driver_archive": {
+      "path": "build/orbis-loader/graphics/libvulkan_vertex.a",
+      "sha256": "85f86385f6637bf556ea587b08733c845febf844fc0dc8f44805b76c6479639b"
+    }
   }
 }

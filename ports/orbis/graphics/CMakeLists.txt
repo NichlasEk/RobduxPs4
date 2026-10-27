@@ -30,9 +30,44 @@ else()
 endif()
 
 if(CORDIAL_ORBIS)
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
   set(_native "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/vertex-driver-origin.json" "${_native}/vulkan-ps4/libvulkan_ps4.a")
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/vertex-driver-origin.json" _vertex_origin)
+  string(JSON _expected_archive GET "${_vertex_origin}" donor_archive_sha256)
+  file(SHA256 "${_native}/vulkan-ps4/libvulkan_ps4.a" _actual_archive)
+  if(NOT _actual_archive STREQUAL _expected_archive)
+    message(FATAL_ERROR "Vertex donor archive changed; review source/archive ABI before updating origin")
+  endif()
+  # Reuse donor command handling with a bounded integer-format addition.
+  # Keep both its source and archive untouched: replace two members in our copy.
+  set(_vertex_source "${CMAKE_CURRENT_BINARY_DIR}/vk_ps4_command.c")
+  add_custom_command(OUTPUT "${_vertex_source}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_native}/vulkan-ps4/src/vk_ps4_command.c" "${_vertex_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_native}/vulkan-ps4/src/vk_ps4_command.c" VERBATIM)
+  set(_pipeline_source "${CMAKE_CURRENT_BINARY_DIR}/vk_ps4_pipeline.c")
+  add_custom_command(OUTPUT "${_pipeline_source}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_native}/vulkan-ps4/src/vk_ps4_pipeline.c" "${_pipeline_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_native}/vulkan-ps4/src/vk_ps4_pipeline.c" VERBATIM)
+  add_library(cordial_vertex_driver OBJECT "${_vertex_source}" "${_pipeline_source}")
+  target_compile_options(cordial_vertex_driver PRIVATE -O2)
+  target_compile_definitions(cordial_vertex_driver PRIVATE ORBIS __ORBIS__ __PS4__ VK_USE_PLATFORM_PS4 VK_PS4_HAVE_PSBC=1)
+  target_include_directories(cordial_vertex_driver PRIVATE "${_native}/vulkan-ps4/include"
+    "${_native}/vulkan-ps4/src" "${_native}/opengnm/include" "${_native}/Vulkan-Headers/include"
+    "${_native}/opengnm-psbc/libpsbc" "${_native}/opengnm-psbc/include")
+  set(_vertex_archive "${CMAKE_CURRENT_BINARY_DIR}/libvulkan_vertex.a")
+  add_custom_command(OUTPUT "${_vertex_archive}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${_native}/vulkan-ps4/libvulkan_ps4.a" "${_vertex_archive}"
+    COMMAND "${CMAKE_AR}" d "${_vertex_archive}" vk_ps4_command.orbis.o vk_ps4_pipeline.orbis.o
+    COMMAND "${CMAKE_AR}" r "${_vertex_archive}" $<TARGET_OBJECTS:cordial_vertex_driver>
+    DEPENDS cordial_vertex_driver $<TARGET_OBJECTS:cordial_vertex_driver> "${_native}/vulkan-ps4/libvulkan_ps4.a" COMMAND_EXPAND_LISTS VERBATIM)
+  add_custom_target(cordial_vertex_archive DEPENDS "${_vertex_archive}")
   add_library(cordial_gl STATIC gl_bridge.c egl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
     ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c ps4gl/ps4gl-offset-vulkan.c)
+  add_dependencies(cordial_gl cordial_vertex_archive)
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
   target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include" "${_native}/opengnm/include"
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ps4gl" "${_native}/Vulkan-Headers/include")
@@ -56,7 +91,7 @@ if(CORDIAL_ORBIS)
     "${CMAKE_SOURCE_DIR}/linker/include")
   target_link_libraries(gl_probe PRIVATE cordial_gl linker)
   target_link_libraries(cordial_gl PUBLIC cordial_shader
-    -Wl,--whole-archive "${_native}/vulkan-ps4/libvulkan_ps4.a" "${_native}/opengnm/libopengnm.a"
+    -Wl,--whole-archive "${_vertex_archive}" "${_native}/opengnm/libopengnm.a"
     -Wl,--no-whole-archive
     "${CORDIAL_SCUMMVM_ROOT}/build/scummvm-2026.4.0-vulkan/bridge/libpsbc-scummvm.a"
     "${CORDIAL_SCUMMVM_ROOT}/build/glslang-orbis/libglslang-ps4.a"
@@ -112,4 +147,10 @@ if(CORDIAL_ORBIS)
   target_include_directories(renderbuffer_probe PRIVATE "${CMAKE_BINARY_DIR}/linker/mcpelauncher-linker/include" "${CMAKE_SOURCE_DIR}/linker/include")
   target_link_libraries(renderbuffer_probe PRIVATE cordial_gl linker cordial_guest_mutex)
   orbis_executable(renderbuffer_probe)
+endif()
+
+if(CORDIAL_ORBIS)
+  add_executable(integer_vertex_probe integer_vertex_probe.cpp)
+  target_link_libraries(integer_vertex_probe PRIVATE cordial_gl)
+  orbis_executable(integer_vertex_probe)
 endif()

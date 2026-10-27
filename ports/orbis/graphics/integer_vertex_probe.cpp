@@ -1,0 +1,89 @@
+#include "gl_bridge.h"
+extern "C" {
+#include "ps4gl.h"
+#include "ps4gl-glsl.h"
+}
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstdint>
+#include <initializer_list>
+#define CHECK(x) do{if(!(x)){std::fprintf(out,"FAIL integer vertex line=%d error=%x\n",__LINE__,glGetError());return 1;}}while(0)
+int main(){
+ FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
+ CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ for(const char* name:{"glVertexAttribIPointer","glVertexAttribI4i","glVertexAttribI4ui","glVertexAttribI4iv","glVertexAttribI4uiv","glVertexAttribDivisor","glDrawArraysInstanced","glDrawElementsInstanced"})CHECK(cordial_gl_proc(name));
+ auto pointer=reinterpret_cast<void(*)(GLuint,GLint,GLenum,GLsizei,const void*)>(cordial_gl_proc("glVertexAttribIPointer"));
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(pointer&&read);
+ GLuint target,framebuffer;glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&framebuffer);glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
+ glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ const GLfloat positions[]={-1,-1,1,-1,0,1};GLuint buffers[2];glGenBuffers(2,buffers);
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);
+ glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ const GLenum types[]={GL_BYTE,GL_UNSIGNED_BYTE,GL_SHORT,GL_UNSIGNED_SHORT,GL_INT,GL_UNSIGNED_INT};
+ const uint32_t values[6][4]={{uint32_t(-7),uint32_t(-128),127,1},{7,255,128,1},{uint32_t(-7),uint32_t(-32768),32767,1},{7,65535,32768,1},{uint32_t(-7),0x80000000u,16777217,1},{7,0xffffffffu,16777217,1}};
+ const unsigned widths[]={1,1,2,2,4,4};
+ for(unsigned t=0;t<6;++t){
+  char vertex[2048],expected[256];bool sign=!(t&1);
+  if(sign)std::snprintf(expected,sizeof(expected),"ivec4(%d,(-%d-1),%u,1)",int32_t(values[t][0]),int32_t(~values[t][1]),values[t][2]);
+  else std::snprintf(expected,sizeof(expected),"uvec4(%uu,%uu,%uu,1u)",values[t][0],values[t][1],values[t][2]);
+  std::snprintf(vertex,sizeof(vertex),"#version 450\nlayout(location=0) in vec2 position;layout(location=1) in %svec4 value;layout(location=0) out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(equal(value,%s))?vec4(0,1,0,1):vec4(1,0,0,1);}",sign?"i":"u",expected);
+  const char* fragment="#version 450\nlayout(location=0) in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+  uint32_t *vs=nullptr,*fs=nullptr;size_t vb=0,fb=0;char log[4096];
+  bool compiled=ps4glCompileVulkanGLSL(0,vertex,&vs,&vb,log,sizeof(log));if(!compiled)std::fprintf(out,"COMPILER %s\n",log);CHECK(compiled);
+  CHECK(ps4glCompileVulkanGLSL(1,fragment,&fs,&fb,log,sizeof(log)));
+  GLuint program=ctx->import_program(ctx->program_device,ctx->program_pass,vs,vb,fs,fb);std::free(vs);std::free(fs);CHECK(program);
+  glUseProgram(program);glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);
+  unsigned char source[64];std::memset(source,0xa5,sizeof(source));unsigned stride=widths[t]*3+1;
+  for(unsigned v=0;v<3;++v)for(unsigned c=0;c<3;++c)std::memcpy(source+1+v*stride+c*widths[t],&values[t][c],widths[t]);
+  glBufferData(GL_ARRAY_BUFFER,sizeof(source),source,GL_STATIC_DRAW);pointer(1,3,types[t],stride,(void*)1);glEnableVertexAttribArray(1);
+  unsigned char packed[74];std::memset(packed,0xa5,sizeof(packed));CHECK(ps4glPackVertices(ctx,&ctx->programs[program-1],3,packed+1));
+  CHECK(packed[0]==0xa5&&packed[73]==0xa5);
+  for(unsigned v=0;v<3;++v)for(unsigned c=0;c<4;++c){uint32_t actual;std::memcpy(&actual,packed+1+v*24+8+c*4,4);CHECK(actual==values[t][c]);}
+  pointer(1,4,types[t],stride,(void*)63);std::memset(packed,0xa5,sizeof(packed));CHECK(!ps4glPackVertices(ctx,&ctx->programs[program-1],3,packed+1));CHECK(glGetError()==GL_INVALID_OPERATION);
+  for(auto value:packed)CHECK(value==0xa5);
+  pointer(1,3,types[t],stride,(void*)1);
+  for(int mode=0;mode<3;++mode){
+   if(mode){glDisableVertexAttribArray(1);uint32_t constant[4];std::memcpy(constant,values[t],16);if(mode==2)constant[0]^=1;
+    if(sign)glVertexAttribI4iv(1,reinterpret_cast<const GLint*>(constant));else glVertexAttribI4uiv(1,constant);}
+   glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR);
+   unsigned char pixel[6]={0xa5,0,0,0,0,0xa5};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel+1);CHECK(glGetError()==GL_NO_ERROR);
+   std::fprintf(out,"PIXEL type=%x mode=%d rgba=%u,%u,%u,%u\n",types[t],mode,pixel[1],pixel[2],pixel[3],pixel[4]);
+   CHECK(pixel[0]==0xa5&&pixel[5]==0xa5&&pixel[1]==(mode==2?255:0)&&pixel[2]==(mode==2?0:255)&&pixel[3]==0&&pixel[4]==255);
+   CHECK(!cordial_gl_present());
+  }
+  glDeleteProgram(program);
+ }
+ {
+  const char* vertex="#version 450\nlayout(location=6) in ivec4 value;layout(location=3) in vec2 position;layout(location=0) out vec4 color;void main(){gl_Position=vec4(position*vec2(0.20,1)+vec2(-0.75+float(gl_InstanceIndex)*0.5,0),0,1);color=all(equal(value,ivec4(42+gl_InstanceIndex/2,0,0,1)))?vec4(0,1,0,1):vec4(1,0,0,1);}";
+  const char* fragment="#version 450\nlayout(location=0) in vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+  uint32_t *vs=nullptr,*fs=nullptr;size_t vb=0,fb=0;char log[4096];
+  CHECK(ps4glCompileVulkanGLSL(0,vertex,&vs,&vb,log,sizeof(log)));CHECK(ps4glCompileVulkanGLSL(1,fragment,&fs,&fb,log,sizeof(log)));
+  GLuint program=ctx->import_program(ctx->program_device,ctx->program_pass,vs,vb,fs,fb);std::free(vs);std::free(fs);CHECK(program);glUseProgram(program);
+  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(3);
+  const int values[]={42,43,44,45};glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,sizeof(values),values,GL_STATIC_DRAW);
+  pointer(6,1,GL_INT,0,nullptr);glEnableVertexAttribArray(6);
+  GLuint indices;glGenBuffers(1,&indices);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,indices);const uint16_t elements[]={0,1,2};glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(elements),elements,GL_STATIC_DRAW);
+  for(int mode=0;mode<7;++mode){
+   glVertexAttribDivisor(6,mode==4?1:2);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
+   if(mode==5){const uint32_t wide[]={99,0,1,2};glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(wide),wide,GL_STATIC_DRAW);glDrawElementsInstanced(GL_TRIANGLES,3,GL_UNSIGNED_INT,(void*)4,4);}
+   else if(mode==6){const uint8_t narrow[]={99,0,1,2};glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(narrow),narrow,GL_STATIC_DRAW);glDrawElementsInstanced(GL_TRIANGLES,3,GL_UNSIGNED_BYTE,(void*)1,4);}
+   else if(mode==1)glDrawElementsInstanced(GL_TRIANGLES,3,GL_UNSIGNED_SHORT,nullptr,4);
+   else glDrawArraysInstanced(GL_TRIANGLES,0,3,mode==2?0:mode==3?-1:4);
+   CHECK(glGetError()==(mode==3?GL_INVALID_VALUE:GL_NO_ERROR));
+   unsigned char pixels[16*16*4];read(0,0,16,16,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==GL_NO_ERROR);
+   for(int i=0;i<4;++i){auto* pixel=pixels+(8*16+2+i*4)*4;bool blue=mode==2||mode==3,red=mode==4&&i>0;
+    std::fprintf(out,"INSTANCE mode=%d index=%d rgba=%u,%u,%u,%u\n",mode,i,pixel[0],pixel[1],pixel[2],pixel[3]);
+    CHECK(pixel[0]==(red?255:0)&&pixel[1]==(!red&&!blue?255:0)&&pixel[2]==(blue?255:0)&&pixel[3]==255);
+   }
+   CHECK(!cordial_gl_present());
+  }
+  glVertexAttribDivisor(6,0);glDeleteBuffers(1,&indices);glDeleteProgram(program);
+  std::fprintf(out,"PASS instanced arrays/indexed/divisor/builtin/zero/negative/GPU pixels\n");
+ }
+ glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
+ glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
+ std::fprintf(out,"PASS integer vertex and instancing formats/constants/ranges/GPU pixels\n");std::fclose(out);return 0;
+}

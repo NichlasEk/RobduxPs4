@@ -30,7 +30,7 @@ int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
   ctx->next_framebuffer=1; ctx->next_renderbuffer=1;
   ctx->next_buffer=1; ctx->next_texture=1; ctx->unpack_alignment=ctx->pack_alignment=4;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) {
-    ctx->attribs[i].size=4; ctx->attribs[i].constant[3]=1;
+    ctx->attribs[i].size=4; ctx->attribs[i].type=GL_FLOAT; ctx->attribs[i].iconstant[3]=1; ctx->attribs[i].constant[3]=1;
   }
   ctx->width=width; ctx->height=height;
   ctx->scissor[2]=ctx->viewport[2]=width;
@@ -391,7 +391,7 @@ void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean norm
   if(!current->array_buffer) { error(GL_INVALID_OPERATION); return; }
   PS4GLAttrib *a=&current->attribs[index];
   a->buffer=current->array_buffer; a->size=size; a->stride=stride;
-  a->offset=(uintptr_t)pointer;
+  a->offset=(uintptr_t)pointer; a->type=GL_FLOAT; a->integer=GL_FALSE;
 }
 static void constant_attrib(GLuint index, const GLfloat *value, unsigned size) {
   if(!current) return;
@@ -413,37 +413,81 @@ void glDisableVertexAttribArray(GLuint index) {
   if(index>=PS4GL_MAX_ATTRIBS) { error(GL_INVALID_VALUE); return; }
   current->attribs[index].enabled=GL_FALSE;
 }
-int ps4glPackVertices(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, void *dest) {
+static unsigned integer_width(GLenum type){
+  switch(type){case GL_BYTE:case GL_UNSIGNED_BYTE:return 1;case GL_SHORT:case GL_UNSIGNED_SHORT:return 2;case GL_INT:case GL_UNSIGNED_INT:return 4;default:return 0;}
+}
+void glVertexAttribIPointer(GLuint index,GLint size,GLenum type,GLsizei stride,const void* pointer){
+  if(!current)return;
+  if(index>=PS4GL_MAX_ATTRIBS||size<1||size>4||stride<0){error(GL_INVALID_VALUE);return;}
+  if(!integer_width(type)){error(GL_INVALID_ENUM);return;}
+  if(!current->array_buffer){error(GL_INVALID_OPERATION);return;}
+  PS4GLAttrib* a=&current->attribs[index];a->buffer=current->array_buffer;a->size=size;
+  a->stride=stride;a->offset=(uintptr_t)pointer;a->type=type;a->integer=GL_TRUE;
+}
+static void integer_constant(GLuint index,const void* values){
+  if(!current)return;
+  if(index>=PS4GL_MAX_ATTRIBS||!values){error(GL_INVALID_VALUE);return;}
+  memcpy(current->attribs[index].iconstant,values,16);
+}
+void glVertexAttribI4iv(GLuint index,const GLint* values){integer_constant(index,values);}
+void glVertexAttribI4uiv(GLuint index,const GLuint* values){integer_constant(index,values);}
+void glVertexAttribI4i(GLuint index,GLint x,GLint y,GLint z,GLint w){GLint v[]={x,y,z,w};integer_constant(index,v);}
+void glVertexAttribI4ui(GLuint index,GLuint x,GLuint y,GLuint z,GLuint w){GLuint v[]={x,y,z,w};integer_constant(index,v);}
+static uint32_t integer_component(const unsigned char* source,GLenum type){
+  // memcpy also handles intentionally unaligned Android buffer offsets.
+  switch(type){
+  case GL_BYTE:{int8_t v;memcpy(&v,source,1);return (uint32_t)(int32_t)v;}
+  case GL_UNSIGNED_BYTE:{uint8_t v;memcpy(&v,source,1);return v;}
+  case GL_SHORT:{int16_t v;memcpy(&v,source,2);return (uint32_t)(int32_t)v;}
+  case GL_UNSIGNED_SHORT:{uint16_t v;memcpy(&v,source,2);return v;}
+  default:{uint32_t v;memcpy(&v,source,4);return v;}
+  }
+}
+static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
   if(!ctx || !p || count<0 || (count && !dest)) return 0;
-  /* Validate every source range before writing the output; subtraction avoids overflow. */
+  if(!count||!instances)return 1;
+  GLsizei rows=count>instances?count:instances;
+  /* Validate every source range and input kind before touching output. */
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i] && ctx->attribs[i].enabled && count) {
     PS4GLAttrib *a=&ctx->attribs[i]; PS4GLBuffer *b=find_buffer(ctx,a->buffer);
-    size_t width=(size_t)a->size*4, stride=a->stride ? (size_t)a->stride : width;
-    if(!b || !b->created || a->offset>b->size || width>b->size-a->offset ||
-       (size_t)(count-1)>(b->size-a->offset-width)/stride) {
+    int integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
+    unsigned component=a->integer?integer_width(a->type):4;
+    size_t width=(size_t)a->size*component, stride=a->stride ? (size_t)a->stride : width;
+    size_t source_count=a->divisor?((size_t)instances-1)/a->divisor+1:(size_t)count;
+    if(integer!=!!a->integer || !component || !b || !b->created || a->offset>b->size || width>b->size-a->offset ||
+       (source_count-1)>(b->size-a->offset-width)/stride) {
       if(!ctx->error) ctx->error=GL_INVALID_OPERATION;
       return 0;
     }
   }
-  for(GLsizei v=0;v<count;++v) {
+  for(GLsizei v=0;v<rows;++v) {
     unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride;
     for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i]) {
-      float value[4]={0,0,0,1}; PS4GLAttrib *a=&ctx->attribs[i];
+      PS4GLAttrib *a=&ctx->attribs[i];
+      int integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
+      uint32_t bits[4]={0,0,0,integer?1u:0x3f800000u};
       if(a->enabled) {
         PS4GLBuffer *b=find_buffer(ctx,a->buffer);
-        size_t stride=a->stride ? (size_t)a->stride : (size_t)a->size*4;
-        memcpy(value,b->data+a->offset+(size_t)v*stride,(size_t)a->size*4);
-      } else memcpy(value,a->constant,sizeof(value));
-      memcpy(out,value,p->components[i]*4); out+=p->components[i]*4;
+        unsigned component=a->integer?integer_width(a->type):4;
+        size_t stride=a->stride ? (size_t)a->stride : (size_t)a->size*component;
+        if(v>=(a->divisor?instances:count)){memcpy(out,bits,p->components[i]*4);out+=p->components[i]*4;continue;}
+        size_t source_index=a->divisor?(size_t)v/a->divisor:(size_t)v;
+        const unsigned char* input=b->data+a->offset+source_index*stride;
+        if(integer)for(int j=0;j<a->size;++j)bits[j]=integer_component(input+j*component,a->type);
+        else memcpy(bits,input,(size_t)a->size*4);
+      } else memcpy(bits,integer?(const void*)a->iconstant:(const void*)a->constant,sizeof(bits));
+      memcpy(out,bits,p->components[i]*4); out+=p->components[i]*4;
     }
   }
   return 1;
 }
+int ps4glPackVertices(PS4GLContext* ctx,const PS4GLProgram* p,GLsizei count,void* dest){return pack_instances(ctx,p,count,1,dest);}
+void glVertexAttribDivisor(GLuint index,GLuint divisor){if(!current)return;if(index>=PS4GL_MAX_ATTRIBS){error(GL_INVALID_VALUE);return;}current->attribs[index].divisor=divisor;}
 void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { free(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
   ctx->array_buffer=ctx->element_buffer=0;
-  for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) ctx->attribs[i]=(PS4GLAttrib){.size=4,.constant={0,0,0,1}};
+  for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) ctx->attribs[i]=(PS4GLAttrib){.size=4,.type=GL_FLOAT,.iconstant={0,0,0,1},.constant={0,0,0,1}};
 }
 static PS4GLProgram *program(GLuint name) {
   if (!current || !name || name>PS4GL_MAX_PROGRAMS) return NULL;
@@ -557,6 +601,7 @@ void glUniform3f(GLint l, GLfloat x, GLfloat y, GLfloat z) { float v[]={x,y,z}; 
 void glUniform4f(GLint l, GLfloat x, GLfloat y, GLfloat z, GLfloat w) { float v[]={x,y,z,w}; glUniform4fv(l,1,v); }
 static uint32_t element_index(const unsigned char *data, GLenum type, uint32_t i) {
   if(!type) return i;
+  if(type==GL_UNSIGNED_BYTE)return data[i];
   if(type==GL_UNSIGNED_SHORT) { uint16_t value; memcpy(&value,data+(size_t)i*2,2); return value; }
   uint32_t value; memcpy(&value,data+(size_t)i*4,4); return value;
 }
@@ -564,10 +609,11 @@ int ps4glMarkTextureWritten(PS4GLContext* ctx,PS4GLTexture* texture){
   if(ctx->next_texture_revision==UINT64_MAX){if(!ctx->error)ctx->error=GL_OUT_OF_MEMORY;return 0;}
   texture->revision=++ctx->next_texture_revision;texture->cpu_contents_defined=GL_FALSE;return 1;
 }
-static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const void *indices) {
+static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type, const void *indices, GLsizei instances) {
   if (!current) return;
   if (mode!=GL_TRIANGLES && mode!=GL_TRIANGLE_STRIP) { error(GL_INVALID_ENUM); return; }
-  if (count<0 || first<0) { error(GL_INVALID_VALUE); return; }
+  if (count<0 || first<0 || instances<0) { error(GL_INVALID_VALUE); return; }
+  if(!instances)return;
   PS4GLProgram *p=program(current->program);
   // Capture before beginning this draw's render pass: readback may submit the previous frame.
   if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->sampler_mask&(1u<<i)) && !((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i))){
@@ -610,7 +656,7 @@ static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const voi
    * through explicit indices instead of rebasing the vertex buffer. */
   const int indexed_arrays=!type && !strip && first>0;
   uint32_t draw_count=(uint32_t)count;
-  GLenum draw_type=indexed_arrays ? GL_UNSIGNED_INT : type;
+  GLenum draw_type=(indexed_arrays||type==GL_UNSIGNED_BYTE) ? GL_UNSIGNED_INT : type;
   if(strip) {
     /* Triangulate into the existing triangle-list pipeline. Bound expansion
      * before multiplication/allocation; keep vertex IDs and provoking vertex. */
@@ -624,7 +670,7 @@ static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const voi
   if(type) {
     PS4GLBuffer *ibo=bound_buffer(GL_ELEMENT_ARRAY_BUFFER);
     if(!ibo) return;
-    size_t width=type==GL_UNSIGNED_SHORT ? 2 : 4;
+    size_t width=type==GL_UNSIGNED_BYTE ? 1 : type==GL_UNSIGNED_SHORT ? 2 : 4;
     uintptr_t offset=(uintptr_t)indices;
     if(offset>ibo->size || (size_t)count>(ibo->size-offset)/width) {
       error(GL_INVALID_OPERATION); return;
@@ -639,16 +685,17 @@ static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const voi
     if(p->vertex_stride && max_index>=INT32_MAX) { error(GL_INVALID_OPERATION); return; }
     vertices=p->vertex_stride ? max_index+1 : 0;
   }
-  if(strip || indexed_arrays) index_bytes=(size_t)draw_count*sizeof(uint32_t);
+  if(strip || indexed_arrays || type==GL_UNSIGNED_BYTE) index_bytes=(size_t)draw_count*sizeof(uint32_t);
   if(p->vertex_stride || draw_type) {
     if(!current->upload_vertices) { error(GL_INVALID_OPERATION); return; }
-    if(p->vertex_stride && vertices>PS4GL_MAX_BUFFER_BYTES/p->vertex_stride) { error(GL_OUT_OF_MEMORY); return; }
-    size_t vertex_bytes=(size_t)vertices*p->vertex_stride;
+    uint32_t rows=vertices>(uint32_t)instances?vertices:(uint32_t)instances;
+    if(p->vertex_stride && rows>PS4GL_MAX_BUFFER_BYTES/p->vertex_stride) { error(GL_OUT_OF_MEMORY); return; }
+    size_t vertex_bytes=(size_t)rows*p->vertex_stride;
     if(index_bytes>PS4GL_MAX_BUFFER_BYTES-vertex_bytes) { error(GL_OUT_OF_MEMORY); return; }
     size_t bytes=vertex_bytes+index_bytes;
     void *packed=malloc(bytes);
     if(!packed) { error(GL_OUT_OF_MEMORY); return; }
-    int ok=!p->vertex_stride || ps4glPackVertices(current,p,(GLsizei)vertices,packed);
+    int ok=!p->vertex_stride || pack_instances(current,p,(GLsizei)vertices,instances,packed);
     if(ok && strip) {
       uint32_t *out=(uint32_t *)((unsigned char *)packed+vertex_bytes);
       for(uint32_t i=0;i<(uint32_t)count-2;++i) {
@@ -659,6 +706,9 @@ static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const voi
     } else if(ok && indexed_arrays) {
       uint32_t *out=(uint32_t *)((unsigned char *)packed+vertex_bytes);
       for(uint32_t i=0;i<draw_count;++i) out[i]=(uint32_t)first+i;
+    } else if(ok && type==GL_UNSIGNED_BYTE){
+      uint32_t* out=(uint32_t*)((unsigned char*)packed+vertex_bytes);
+      for(uint32_t i=0;i<draw_count;++i)out[i]=index_data[i];
     } else if(ok && index_bytes) memcpy((unsigned char *)packed+vertex_bytes,index_data,index_bytes);
     if(ok) ok=current->upload_vertices(current,packed,bytes,vertex_bytes,draw_type);
     free(packed);
@@ -679,9 +729,15 @@ static void draw(GLenum mode, GLint first, GLsizei count, GLenum type, const voi
   vkCmdSetViewport(current->command,0,1,&vp);
   vkCmdSetScissor(current->command,0,1,&sc);
   if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,1)){error(GL_OUT_OF_MEMORY);return;}
-  if(draw_type) vkCmdDrawIndexed(current->command,draw_count,1,0,0,0);
-  else vkCmdDraw(current->command,draw_count,1,(uint32_t)first,0);
+  if(draw_type) vkCmdDrawIndexed(current->command,draw_count,(uint32_t)instances,0,0,0);
+  else vkCmdDraw(current->command,draw_count,(uint32_t)instances,(uint32_t)first,0);
   if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,0))error(GL_OUT_OF_MEMORY);
+}
+static void draw(GLenum mode,GLint first,GLsizei count,GLenum type,const void* indices){draw_instances(mode,first,count,type,indices,1);}
+void glDrawArraysInstanced(GLenum mode,GLint first,GLsizei count,GLsizei instances){draw_instances(mode,first,count,0,NULL,instances);}
+void glDrawElementsInstanced(GLenum mode,GLsizei count,GLenum type,const void* indices,GLsizei instances){
+  if(type!=GL_UNSIGNED_BYTE&&type!=GL_UNSIGNED_SHORT&&type!=GL_UNSIGNED_INT){error(GL_INVALID_ENUM);return;}
+  draw_instances(mode,0,count,type,indices,instances);
 }
 static void client_draw(GLenum, GLint, GLsizei, GLenum, const void *);
 static int client_uses_arrays(void);
@@ -736,6 +792,8 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glGenBuffers); PROC(glBindBuffer); PROC(glDeleteBuffers); PROC(glIsBuffer);
   PROC(glBufferData); PROC(glBufferSubData); PROC(glGetBufferParameteriv);
   PROC(glVertexAttrib2fv); PROC(glVertexAttrib3fv); PROC(glVertexAttrib4fv);
+  PROC(glVertexAttribDivisor); PROC(glDrawArraysInstanced); PROC(glDrawElementsInstanced);
+  PROC(glVertexAttribIPointer); PROC(glVertexAttribI4i); PROC(glVertexAttribI4ui); PROC(glVertexAttribI4iv); PROC(glVertexAttribI4uiv);
   PROC(glVertexAttribPointer); PROC(glEnableVertexAttribArray); PROC(glDisableVertexAttribArray);
 #undef PROC
   return NULL;

@@ -1,0 +1,22 @@
+{
+  "reused_from": "https://github.com/NichlasEk/SonicUnleashedPS4",
+  "commit": "415548336d5bb8c4cee6166aa26a1849573524bd",
+  "patch": "patches/ps4-native/vulkan-ps4.patch",
+  "patch_sha256": "c2dff180affa0b8587b97d6b60706fea396abce37325f645ea3425e539b48c54",
+  "reused_behaviors": [
+    "Map fetch instance rates by shader semantic and attribute binding.",
+    "Set GFX7 instance step rates to one for shader/fetch InstanceID consistency.",
+    "Allow integer vertex formats with explicit byte widths."
+  ],
+  "new_implementation": [
+    "GLES integer attribute state and signed/unsigned widening.",
+    "GLES divisor expansion into immutable per-draw snapshots.",
+    "Pipeline variants keyed by instance-rate mask."
+  ],
+  "license": "MIT; OpenGNM contributors 2026; see LICENSE.vertex-driver",
+  "donor_sources": {
+    "vk_ps4_command.c": "11efffc75e3e17519d4941b05a602ecd93893a9db037eca54a74391f66e633b2",
+    "vk_ps4_pipeline.c": "6ba0bb44fef7f6bb6c86de5e246b066f2f625f80d5747e4b4f8e88ff7083d59c"
+  },
+  "donor_archive_sha256": "eb0a40ea9819c50bcc3c8bcb3383c8ad9bb8b404ae15785ef51f8f7b2ed27efb"
+}

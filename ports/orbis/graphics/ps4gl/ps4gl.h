@@ -143,6 +143,7 @@ typedef struct PS4GLBlend {
 #define GL_INCR_WRAP 0x8507
 #define GL_DECR_WRAP 0x8508
 typedef struct PS4GLRaster {
+  unsigned instance_mask;
   unsigned color_mask,depth_enabled,depth_write,stencil_enabled;
   GLenum depth_func,stencil_func,stencil_fail,stencil_depth_fail,stencil_pass;
   unsigned stencil_ref,stencil_mask,stencil_write_mask;
@@ -250,6 +251,9 @@ typedef struct PS4GLTextureSnapshot {
 } PS4GLTextureSnapshot;
 #define GL_ELEMENT_ARRAY_BUFFER 0x8893
 #define GL_ELEMENT_ARRAY_BUFFER_BINDING 0x8895
+#define GL_BYTE 0x1400
+#define GL_SHORT 0x1402
+#define GL_INT 0x1404
 #define GL_UNSIGNED_SHORT 0x1403
 #define GL_UNSIGNED_INT 0x1405
 #define GL_ARRAY_BUFFER 0x8892
@@ -275,11 +279,13 @@ typedef struct PS4GLBuffer {
   GLboolean created;
 } PS4GLBuffer;
 typedef struct PS4GLAttrib {
-  GLuint buffer;
+  GLuint buffer,divisor;
   GLint size;
   GLsizei stride;
   uintptr_t offset;
-  GLboolean enabled;
+  GLboolean enabled, integer;
+  GLenum type;
+  uint32_t iconstant[4];
   GLfloat constant[4]; /* Current generic value when the array is disabled. */
 } PS4GLAttrib;
 typedef struct PS4GLUploadPage {
@@ -362,6 +368,7 @@ typedef struct PS4GLProgram {
   unsigned char uniform_data[2][PS4GL_UNIFORM_BYTES];
   GLboolean deleted, retired;
   unsigned components[PS4GL_MAX_ATTRIBS], vertex_stride;
+  GLenum input_types[PS4GL_MAX_ATTRIBS];
 } PS4GLProgram;
 #define GL_FALSE 0
 #define GL_TRUE 1
@@ -575,7 +582,7 @@ void ps4glDestroyShaderObjects(PS4GLContext *);
 PS4GLProc ps4glGetProcAddress(const char *);
 PS4GLContext *ps4glCurrentContext(void);
 /* Explicit Vulkan-SPIR-V import, not glCompileShader/glLinkProgram. Bounded float default-uniform blocks;
- * plain float vertex inputs at locations 0..7 are supported. Clip coordinates must already
+ * 32-bit float/int/uint vertex inputs at locations 0..7 are supported. Clip coordinates must already
  * use Vulkan conventions (Y flipped and depth mapped to [0,1]). */
 GLuint ps4glCreateProgramSPIRV(VkDevice, VkRenderPass,
                              const uint32_t *, size_t, const uint32_t *, size_t);
@@ -589,6 +596,14 @@ void glBufferData(GLenum, GLsizeiptr, const void *, GLenum);
 void glBufferSubData(GLenum, GLintptr, GLsizeiptr, const void *);
 void glGetBufferParameteriv(GLenum, GLenum, GLint *);
 void glVertexAttribPointer(GLuint, GLint, GLenum, GLboolean, GLsizei, const void *);
+void glVertexAttribDivisor(GLuint,GLuint);
+void glDrawArraysInstanced(GLenum,GLint,GLsizei,GLsizei);
+void glDrawElementsInstanced(GLenum,GLsizei,GLenum,const void*,GLsizei);
+void glVertexAttribIPointer(GLuint, GLint, GLenum, GLsizei, const void *);
+void glVertexAttribI4i(GLuint, GLint, GLint, GLint, GLint);
+void glVertexAttribI4ui(GLuint, GLuint, GLuint, GLuint, GLuint);
+void glVertexAttribI4iv(GLuint, const GLint *);
+void glVertexAttribI4uiv(GLuint, const GLuint *);
 void glVertexAttrib2fv(GLuint, const GLfloat *);
 void glVertexAttrib3fv(GLuint, const GLfloat *);
 void glVertexAttrib4fv(GLuint, const GLfloat *);
