@@ -12375,5 +12375,44 @@
         "sha256": "7ff02801455a5ed347caddaf7ac78f366cc56c9e395a95341a7ed6071fa75e18"
       }
     }
+  },
+  "direct_memory_feasibility": {
+    "reports": {
+      "baseline": "build/orbis-loader/emulator-runs/run-uefv6lz3/results.json",
+      "negative": "build/orbis-loader/emulator-runs/run-jqvd08ej/results.json",
+      "restored": "build/orbis-loader/emulator-runs/run-nmjq61jp/results.json",
+      "explicit_runner_final": "build/orbis-loader/emulator-runs/run-mznh1w9c/results.json"
+    },
+    "requested_bytes": 1073807360,
+    "reported_direct_pool_bytes": 4831838208,
+    "verified": [
+      "Native direct allocation and RW mapping",
+      "Explicit zero fill and full 1GiB readback",
+      "Distinct first/last word patterns in every 16KiB page",
+      "Read-only then RW protection calls and readback",
+      "Prefix/suffix virtual unmap and physical release",
+      "Retained center data",
+      "Complete release and exact physical-range reallocation"
+    ],
+    "negative_control": {
+      "mutation": "omit trailing page marker writes",
+      "expected_failure": true,
+      "restored_and_retested": true
+    },
+    "artifacts": {
+      "build/orbis-loader/direct_memory_probe/eboot.bin": {
+        "bytes": 86752,
+        "sha256": "14c2c2d84a880574fdaa56443936e865c1a960fd4656daefdf61690794f3e8d9"
+      }
+    },
+    "guest_mmap_integrated": false,
+    "rsl_panic_resolved": false,
+    "physical_ps4_tested": false,
+    "limits": [
+      "Direct memory requires explicit zero fill for anonymous semantics",
+      "Read-only transition accepted; write-fault enforcement not tested",
+      "No mixed-backend MAP_FIXED/mremap/error-unwind validation yet",
+      "Client allocator unchanged; no new client-start or rendering success"
+    ]
   }
 }

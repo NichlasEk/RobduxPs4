@@ -184,3 +184,18 @@ our guest adapter with protection 3 and flags 0x4022. Native anonymous mmap uses
 the flexible pool and refuses them. No allocation behavior was changed; whether
 these refusals cause the panic remains unresolved. The runner records each stage
 separately and fails this incomplete startup.
+
+## Direct-memory feasibility, before allocator integration
+
+The native direct_memory_probe passes the same 0x40010000-byte size that guest
+mmap requests. run-nmjq61jp verifies explicit full zero readback, per-page data,
+protection calls, prefix/suffix trim, retained center data and exact physical
+interval reallocation after release. A missing-page-marker negative control
+fails. These are isolated shadPS4 results, not client or physical-console proof.
+
+The guest mapper is unchanged. Integration requires paired physical/virtual
+ownership, explicit zero-fill, split/release bookkeeping and tests for fixed
+replacement, remap and error cleanup. In particular mremap's current discard
+uses native munmap directly and would leak a direct physical allocation.
+The RSL panic remains unresolved; this establishes a viable large backing pool,
+not a demonstrated causal fix.

@@ -13,7 +13,42 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Correct bridge initialization order; repeated RSL panic (latest increment)
+## Direct-memory feasibility verified (latest increment)
+
+New native-only `direct_memory_probe` tests the exact 0x40010000-byte request
+seen in the client. In shadPS4 `run-nmjq61jp` allocates/maps that size from the
+reported 4,831,838,208-byte direct pool, explicitly zeros and reads back the
+entire allocation, and verifies two distinct markers in every 16 KiB page.
+It changes one page R -> RW, checks data, unmaps/releases prefix and suffix,
+checks the live middle, then frees everything and reallocates the original
+exact physical interval. All pass. R protection acceptance is tested; a write
+fault on an R-only page is not tested. This is emulator evidence, not PS4 proof.
+
+Negative control `run-jqvd08ej` omits trailing page-marker writes and fails the
+readback check; original source is restored and the final positive run passes.
+The probe is explicit-only, not added to the default runner batch. Reproduce:
+`python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe direct_memory_probe`
+
+**Client mmap is unchanged.** The result establishes a backing pool that can
+handle the large request, not a complete Android memory provider or a fix for
+RSL panic. The previously verified 74-host-test baseline has not been rerun for
+this native-only standalone addition; native build, positive/negative control,
+runner syntax and cleanup are verified. See verification.json for hashes.
+MCP cannot drive this native memory probe or the client before app/control startup.
+
+Next implement direct-backed mapping ownership before enabling it in the client:
+- Keep virtual intervals paired with physical offsets; preserve zero-fill and
+  requested permissions. Direct allocations must be explicitly initialized.
+- Split/release backing on prefix, suffix and middle munmap; validate replacement
+  by MAP_FIXED, mixed flexible/direct ranges, and allocation/release errors.
+- Audit mremap cleanup: its current discard lambda calls ::munmap directly, which
+  would leak direct backing if used unchanged after a direct-backed allocation.
+- Avoid forwarding NORESERVE to a NoAccess-only reservation; requested RW access
+  must actually work. Never shrink the requested interval or invent success.
+- Re-run the real client only after backing lifecycle/error tests pass. Whether
+  memory refusal causes RSL panic is still an open question.
+
+## Correct bridge initialization order; repeated RSL panic (previous increment)
 
 The previous revision skipped `nativeAppBridgeV2InitWithParams`: setting
 MainGameActivity's InitParams is not equivalent to initializing the engine's
