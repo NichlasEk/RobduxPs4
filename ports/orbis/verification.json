@@ -12835,5 +12835,94 @@
       "Remaining vertex queries, uniforms, texture and other GLES3 semantics are incomplete.",
       "Client capability gate remains unresolved."
     ]
+  },
+  "uniform_buffer_blocks": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/UNIFORM_BLOCKS.md",
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "cargo_initial_parallel_failure": "Existing cloned-writer plugin test: deno is not on PATH. Isolated test passed; sandbox tests mutate global PATH. No plugin source changed.",
+    "spirv_val_vulkan1_0_modules": 6,
+    "runs": {
+      "shader": {
+        "run": "run-312sxnsv",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "cbfbb3895547b83ac6f154ccb0a717ac5603e29d27f390f3e9e42cbcf7143a4a",
+        "log_sha256": "e63bdd2bcbaaac1c783f3ed18df6070e74b5aaa5e008d00e56ec4e6212e4bfe2"
+      },
+      "integer_vao_ubo": {
+        "run": "run-8k7wxf2x",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "90370001fedebad63d91d02d54688c775d6dd656e185c7f4880bf1c228fed9b8",
+        "log_sha256": "811f14f71770345b9614d70185b7f56fa80124d0e49e14b94c1a24e9d1918d53"
+      },
+      "negative_ignore_offset": {
+        "run": "run-jq900rvw",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "20a6ab1691450d8a0738f065f9ac957310e1f69c6e6d2f0596ffa2b9df991a46",
+        "log_sha256": "053647df927764c2276fc0c67b4457e7ab58a1972258bdc7acca79042bcb4af4",
+        "failure": "Offset ignored: expected red, GPU returned green."
+      },
+      "gl": {
+        "run": "run-66gpak94",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "b9911e249068b0b2655d103e3d457db2fc952ea807dd3bbfe24c957772262ce0",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-j3o7eeji",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "4715e0860b2d311875eb213de420f39c6c892e367fd84f056f7a115cc7068ebf",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-rgngdffw",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "84fd6df0285a1601dc0f76c30e0fe53e0a4bcbb927ef0003d2839507cc843a9f",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "new_exported_functions": [
+      "glBindBufferBase",
+      "glBindBufferRange",
+      "glGetIntegeri_v",
+      "glGetInteger64i_v",
+      "glGetUniformBlockIndex",
+      "glUniformBlockBinding",
+      "glGetActiveUniformBlockiv",
+      "glGetActiveUniformBlockName"
+    ],
+    "mapped_gles3_names": 137,
+    "missing_gles3_names": 109,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Explicit std140 vec4/mat4 and arrays only; 4 blocks, 8 indexed bindings, 8192 bytes per block.",
+      "Full member reflection and other GLSL types/layouts remain unsupported.",
+      "Real client GLES3 gate remains unresolved."
+    ]
   }
 }

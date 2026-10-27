@@ -71,6 +71,43 @@ static int vao_test(FILE* out){
  glDeleteVertexArrays(1,&vao[1]);glDeleteBuffers(5,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS VAO switching/global constants/deferred buffer deletion/name reuse/GPU pixels\n");return 0;
 }
+static int ubo_test(FILE* out){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(std140) uniform Params{mat4 transform;vec4 tint[2];} params;void main(){gl_Position=params.transform*vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;layout(std140) uniform Params{mat4 transform;vec4 tint[2];} params;layout(std140) uniform Shade{vec4 factor;} shade;uniform vec4 bias;out vec4 result;void main(){result=params.tint[1]*shade.factor+bias;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint params=glGetUniformBlockIndex(program,"Params"),shade=glGetUniformBlockIndex(program,"Shade");CHECK(params!=GL_INVALID_INDEX&&shade!=GL_INVALID_INDEX&&params!=shade);
+ CHECK(glGetUniformBlockIndex(program,"missing")==GL_INVALID_INDEX);CHECK(glGetUniformLocation(program,"Params.tint")==-1);
+ GLint value=0;glGetProgramiv(program,GL_ACTIVE_UNIFORM_BLOCKS,&value);CHECK(value==2);
+ glGetActiveUniformBlockiv(program,params,GL_UNIFORM_BLOCK_DATA_SIZE,&value);CHECK(value==96);
+ glGetActiveUniformBlockiv(program,params,GL_UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER,&value);CHECK(value==1);
+ glGetActiveUniformBlockiv(program,params,GL_UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER,&value);CHECK(value==1);
+ glGetActiveUniformBlockiv(program,params,GL_UNIFORM_BLOCK_BINDING,&value);CHECK(value==0);
+ char name[4]={};GLsizei length=0;glGetActiveUniformBlockName(program,params,sizeof(name),&length,name);CHECK(length==3&&!strcmp(name,"Par"));
+ glUniformBlockBinding(program,params,3);glUniformBlockBinding(program,shade,5);
+ glUniform4f(glGetUniformLocation(program,"bias"),0,0,0,0);
+ GLuint vao,buffers[3];glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(3,buffers);
+ const float positions[]={-1,-1,1,-1,0,1};glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ float data[128]={};for(int base:{0,64}){for(int i=0;i<4;++i)data[base+i*5]=1;data[base+23]=1;}data[21]=1;data[84]=1;
+ glBindBuffer(GL_UNIFORM_BUFFER,buffers[1]);glBufferData(GL_UNIFORM_BUFFER,sizeof(data),data,GL_DYNAMIC_DRAW);
+ glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],256,96);
+ glBindBuffer(GL_UNIFORM_BUFFER,buffers[2]);const float white[]={1,1,1,1};glBufferData(GL_UNIFORM_BUFFER,16,white,GL_STATIC_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,5,buffers[2]);
+ glGetIntegeri_v(GL_UNIFORM_BUFFER_START,3,&value);CHECK(value==256);glGetIntegeri_v(GL_UNIFORM_BUFFER_SIZE,3,&value);CHECK(value==96);
+ glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],1,96);CHECK(glGetError()==GL_INVALID_VALUE);glGetIntegeri_v(GL_UNIFORM_BUFFER_START,3,&value);CHECK(value==256);
+ auto draw=[&](){glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);};
+ auto sample=[&](int red,int green){unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);std::fprintf(out,"UBO PIXEL rgba=%u,%u,%u,%u expected=%d,%d,0,255\n",pixel[0],pixel[1],pixel[2],pixel[3],red,green);return glGetError()==GL_NO_ERROR&&pixel[0]==red&&pixel[1]==green&&pixel[2]==0&&pixel[3]==255&&!cordial_gl_present();};
+ draw();CHECK(glGetError()==GL_NO_ERROR);
+ // Mutate the source before readback: the recorded draw must retain red.
+ glBindBuffer(GL_UNIFORM_BUFFER,buffers[1]);glBufferSubData(GL_UNIFORM_BUFFER,256,96,data);CHECK(sample(255,0));
+ draw();CHECK(sample(0,255));
+ glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],0,16);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],(GLintptr(1)<<33),96);int64_t wide=0;glGetInteger64i_v(GL_UNIFORM_BUFFER_START,3,&wide);CHECK(wide==(int64_t(1)<<33));glGetIntegeri_v(GL_UNIFORM_BUFFER_START,3,&value);CHECK(value==INT32_MAX);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBindBufferBase(GL_UNIFORM_BUFFER,3,buffers[1]);glGetInteger64i_v(GL_UNIFORM_BUFFER_SIZE,3,&wide);CHECK(wide==0);glBufferData(GL_UNIFORM_BUFFER,16,data,GL_DYNAMIC_DRAW);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBufferData(GL_UNIFORM_BUFFER,96,data,GL_DYNAMIC_DRAW);draw();CHECK(sample(0,255));
+ glDeleteBuffers(1,&buffers[1]);glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING,3,&value);CHECK(value==0);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
+ glDeleteVertexArrays(1,&vao);glDeleteBuffers(3,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS std140 UBO matrix/array/shared stages/range/default uniform/snapshot/deletion/GPU pixels\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -141,6 +178,7 @@ int main(){
   std::fprintf(out,"PASS instanced arrays/indexed/divisor/builtin/zero/negative/GPU pixels\n");
  }
  CHECK(!vao_test(out));
+ CHECK(!ubo_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

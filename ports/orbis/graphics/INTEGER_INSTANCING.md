@@ -10,8 +10,8 @@ The advertised GL/shader versions remain unchanged. The native fixture now
 uses GLSL ES 3.00 through `glShaderSource`, compile and link, followed by GPU
 readback. This verifies a bounded language subset, not Roblox shaders or full
 GLES3. See `ES300_TRANSLATION.md` for supported forms and explicit limits.
-Vertex array objects are now implemented; see `VERTEX_ARRAYS.md`. Uniform blocks
-and other missing APIs still need implementation.
+Vertex array objects are now implemented; see `VERTEX_ARRAYS.md`. Bounded uniform blocks
+are described in `UNIFORM_BLOCKS.md`; other GLES3 APIs remain incomplete.
 
 ## Reused and newly implemented parts
 

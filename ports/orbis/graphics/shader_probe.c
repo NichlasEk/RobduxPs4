@@ -54,6 +54,26 @@ static int modern_test(FILE* out,const char* prefix){
  }
  fprintf(out,"PASS ES300 integer inputs/explicit locations/builtins/function parameters/link rejection\n");return 1;
 }
+static int block_test(FILE* out,const char* prefix){
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(std140) uniform Params{mat4 transform;vec4 tint[2];} params;void main(){gl_Position=params.transform*vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;layout(std140) uniform Params{mat4 transform;vec4 tint[2];} params;out vec4 color;void main(){color=params.tint[1];}";
+ const char* bad[]={
+ "#version 300 es\nprecision highp float;layout(std140) uniform Params{mat4 transform;vec4 tint[3];} params;out vec4 color;void main(){color=params.tint[1];}",
+ "#version 300 es\nprecision highp float;layout(std140) uniform Params{vec4 transform;vec4 tint[2];} params;out vec4 color;void main(){color=params.tint[1];}",
+ "#version 300 es\nprecision highp float;layout(shared) uniform Params{mat4 transform;vec4 tint[2];} params;out vec4 color;void main(){color=params.tint[1];}",
+ "#version 300 es\nprecision highp float;layout(std140) uniform Unsupported{vec3 tint;} params;out vec4 color;void main(){color=vec4(params.tint,1);}",
+ "#version 300 es\nprecision highp float;layout(std140,row_major) uniform Params{mat4 transform;vec4 tint[2];} params;out vec4 color;void main(){color=params.tint[1];}"
+ };
+ uint32_t *v=NULL,*f=NULL;size_t vb=0,fb=0;char log[4096];
+ if(!ps4glLinkLegacyGLSL(vs,fs,NULL,0,&v,&vb,&f,&fb,log,sizeof(log))){fprintf(out,"FAIL UBO pair: %s\n",log);return 0;}
+ if(prefix){char path[4096];snprintf(path,sizeof(path),"%s.ubo.vert.spv",prefix);FILE* file=fopen(path,"wb");if(!file||fwrite(v,1,vb,file)!=vb||fclose(file))return 0;
+  snprintf(path,sizeof(path),"%s.ubo.frag.spv",prefix);file=fopen(path,"wb");if(!file||fwrite(f,1,fb,file)!=fb||fclose(file))return 0;}
+ free(v);free(f);
+ for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);++i){v=f=NULL;vb=fb=0;
+  if(ps4glLinkLegacyGLSL(vs,bad[i],NULL,0,&v,&vb,&f,&fb,log,sizeof(log))||v||f||vb||fb||!log[0]){fprintf(out,"FAIL UBO rejection case=%u\n",i);return 0;}
+ }
+ fprintf(out,"PASS UBO std140 shared block/matrix/array/layout rejection\n");return 1;
+}
 int main(int argc, char** argv) {
     FILE* out = stdout;
 #ifdef CORDIAL_ORBIS
@@ -81,6 +101,7 @@ int main(int argc, char** argv) {
         const char* incompatible = "#version 100\nprecision mediump float; varying vec3 uv; void main(){gl_FragColor=vec4(uv,1.0);}";
         if (ps4glLinkLegacyGLSL(vertex, incompatible, bindings, 2, &vs, &vb, &fs, &fb, log, sizeof(log)) || vs || fs || vb || fb || !log[0]) return 1;
         if(!modern_test(out,argc>1&&round==0?argv[1]:NULL))return 1;
+        if(!block_test(out,argc>1&&round==0?argv[1]:NULL))return 1;
         ps4glGLSLFinalize();
     }
     fprintf(out, "PASS reused PS4 GLSL compiler/GLES100/link errors/reinitialization; GPU not tested\n");

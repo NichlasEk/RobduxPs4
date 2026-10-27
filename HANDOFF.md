@@ -13,7 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Vertex array objects (latest increment)
+## Bounded std140 uniform blocks (latest increment)
+
+ES300 named blocks with vec4/mat4 and fixed arrays now reach native GPU uniform
+buffers. Shared-stage reflection, block queries, indexed base/range binding,
+deferred draw snapshots and deletion handling are implemented. Pixel checks
+verify nonzero offsets and source mutation after a draw; wrong-offset mutation
+fails. See `ports/orbis/graphics/UNIFORM_BLOCKS.md` and verification.json
+`uniform_buffer_blocks` for evidence and limitations.
+
+Name inventory: 137 mapped / 109 missing of 246 GLES3 entries, not conformance.
+Still no Roblox image. Shared/packed layouts, other block types, full reflection,
+textures and other GLES3 semantics remain; advertised versions are unchanged.
+
+## Vertex array objects (previous increment)
 
 Native VAO creation/binding/deletion now captures vertex formats, buffer objects,
 strides/offsets, enables, divisors and the element buffer. Current generic values

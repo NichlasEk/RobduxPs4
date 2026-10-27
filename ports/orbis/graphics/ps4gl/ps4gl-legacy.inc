@@ -4,7 +4,8 @@
 #include <stdarg.h>
 typedef struct LegacyDecl { char kind[16],type[64],name[64]; unsigned count,has_location,location; size_t begin,end; } LegacyDecl;
 typedef struct LegacyStruct { char name[64]; LegacyDecl fields[16]; unsigned count; size_t begin,end; } LegacyStruct;
-typedef struct LegacySource { char *text; LegacyDecl decl[64]; unsigned count; LegacyStruct structs[8]; unsigned struct_count; int fragcoord; unsigned client_mask; char constant_names[16][64]; unsigned constants[16],constant_count; int es300; unsigned outputs; } LegacySource;
+typedef struct LegacyBlock { char name[64]; LegacyDecl fields[16]; unsigned count; size_t begin,body,end; } LegacyBlock;
+typedef struct LegacySource { LegacyBlock blocks[4]; unsigned block_count; char *text; LegacyDecl decl[64]; unsigned count; LegacyStruct structs[8]; unsigned struct_count; int fragcoord; unsigned client_mask; char constant_names[16][64]; unsigned constants[16],constant_count; int es300; unsigned outputs; } LegacySource;
 typedef struct LegacyOutput { char *text; size_t length; int failed; } LegacyOutput;
 #define LEGACY_OUTPUT_LIMIT (512u*1024u)
 static void legacy_emit(LegacyOutput *out, const char *format, ...) {
@@ -145,6 +146,35 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
       if(out->text[at]) ++at;
       memset(out->text+begin,' ',at-begin); continue;
     }
+    if(out->es300&&!strcmp(token,"layout")) {
+      size_t probe=at; char t[128];
+      if(legacy_token(out->text,&probe,t,sizeof(t))&&!strcmp(t,"(")&&legacy_token(out->text,&probe,t,sizeof(t))&&!strcmp(t,"std140")) {
+        if(out->block_count==4)goto unsupported;
+        LegacyBlock *b=&out->blocks[out->block_count];b->begin=begin;
+        if(!legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,")"))goto unsupported;
+        b->body=probe;
+        if(!legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,"uniform")||
+           !legacy_token(out->text,&probe,b->name,sizeof(b->name))||!strncmp(b->name,"ps4gl_",6)||
+           !legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,"{"))goto unsupported;
+        while(legacy_token(out->text,&probe,t,sizeof(t))&&strcmp(t,"}")) {
+          if(b->count==16)goto unsupported;
+          LegacyDecl *f=&b->fields[b->count++];
+          if(strcmp(t,"vec4")&&strcmp(t,"mat4"))goto unsupported;
+          strcpy(f->type,t);
+          if(!legacy_token(out->text,&probe,f->name,sizeof(f->name))||
+             !legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
+          if(!strcmp(t,"[")) {
+            char *end;if(!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
+            unsigned long n=strtoul(t,&end,10);if(*end||!n||n>128)goto unsupported;f->count=(unsigned)n;
+            if(!legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,"]")||!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
+          }
+          if(strcmp(t,";"))goto unsupported;
+        }
+        if(strcmp(t,"}")||!b->count||!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
+        if(strcmp(t,";")&&(!legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,";")))goto unsupported;
+        b->end=probe;++out->block_count;at=probe;continue;
+      }
+    }
     unsigned has_location=0,location=0; int fragment_result=0;
     if(out->es300&&!strcmp(token,"layout")){
       char number[32],*end;
@@ -248,6 +278,17 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
     legacy_emit(&out,"};\n");
   }
   const char *instance=fragment ? "ps4gl_fragment_data" : "ps4gl_vertex_data";
+  for(unsigned i=0;i<source->block_count;++i) {
+    const LegacyBlock *b=&source->blocks[i];unsigned slot=0;int found=0;
+    for(unsigned j=0;j<vs->block_count;++j,++slot)if(!strcmp(b->name,vs->blocks[j].name)){found=1;break;}
+    if(!found)for(unsigned j=0;j<fs->block_count;++j) {
+      int shared=0;for(unsigned k=0;k<vs->block_count;++k)if(!strcmp(fs->blocks[j].name,vs->blocks[k].name))shared=1;
+      if(shared)continue;
+      if(!strcmp(b->name,fs->blocks[j].name)){found=1;break;}++slot;
+    }
+    if(!found||slot>=4)goto fail;
+    legacy_emit(&out,"layout(std140,set=0,binding=%u) %.*s\n",10+slot,(int)(b->end-b->body),source->text+b->body);
+  }
   int uniforms=source->fragcoord; unsigned used_attributes=0;
   for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].type,"sampler2DRect") || !strcmp(source->decl[i].type,"samplerCube")) uniforms=1;
   for(unsigned i=0;i<source->count;++i) {
@@ -308,6 +349,8 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
   }
   size_t at=0; unsigned declaration=0, structure=0; char token[128];
   while(source->text[at]) {
+    int skipped=0;for(unsigned i=0;i<source->block_count;++i)if(at==source->blocks[i].begin){at=source->blocks[i].end;skipped=1;break;}
+    if(skipped)continue;
     if(structure<source->struct_count && at==source->structs[structure].begin) { at=source->structs[structure++].end; continue; }
     if(declaration<source->count && at==source->decl[declaration].begin) { at=source->decl[declaration++].end; continue; }
     if(isalpha((unsigned char)source->text[at]) || source->text[at]=='_') {
@@ -368,6 +411,11 @@ static int legacy_pair(const char *v, const char *f, const PS4GLAttributeBinding
   if(count>8 || (count && !bindings)) { diagnostic(log,cap,"Invalid attribute bindings"); return 0; }
   if(!legacy_preprocess(0,v,&vs,log,cap) || !legacy_preprocess(1,f,&fs,log,cap)) goto done;
   if(vs.es300!=fs.es300){diagnostic(log,cap,"Mixed legacy/ES300 shader versions");goto done;}
+  for(unsigned i=0;i<vs.block_count;++i)for(unsigned j=0;j<fs.block_count;++j)if(!strcmp(vs.blocks[i].name,fs.blocks[j].name)) {
+    const LegacyBlock *a=&vs.blocks[i],*b=&fs.blocks[j];
+    if(a->count!=b->count){diagnostic(log,cap,"Uniform block members differ");goto done;}
+    for(unsigned k=0;k<a->count;++k)if(strcmp(a->fields[k].name,b->fields[k].name)||strcmp(a->fields[k].type,b->fields[k].type)||a->fields[k].count!=b->fields[k].count){diagnostic(log,cap,"Uniform block layouts differ");goto done;}
+  }
   for(unsigned i=0;i<fs.count;++i) {
     LegacyDecl *d=&fs.decl[i]; int match=legacy_find(&vs,d->kind,d->name);
     if(match>=0) {

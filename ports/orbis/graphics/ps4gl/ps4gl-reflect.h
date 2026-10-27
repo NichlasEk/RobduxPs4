@@ -23,12 +23,23 @@ static int gl_reflect_uniforms(const uint32_t *s, size_t bytes, unsigned stage, 
     if((s[i]&65535)!=59) continue;
     if((s[i]>>16)<4) return 0;
     if(s[i+3]!=2) continue;
-    if(p->uniform_stages&(1u<<stage)) return 0;
-    if(gl_spv_dec(s,n,s[i+2],-1,34)!=0 || gl_spv_dec(s,n,s[i+2],-1,33)!=(int)stage) return 0;
+    int binding=gl_spv_dec(s,n,s[i+2],-1,33);unsigned named=0;
+    if(gl_spv_dec(s,n,s[i+2],-1,34)!=0)return 0;
+    if(binding>=10&&binding<10+PS4GL_MAX_UNIFORM_BLOCKS)named=binding-10+1;
+    else if(binding!=(int)stage||(p->uniform_stages&(1u<<stage)))return 0;
     const uint32_t *ptr=gl_spv_type(s,n,32,s[i+1]);
     if(!ptr || (ptr[0]>>16)!=4 || ptr[2]!=2) return 0;
     const uint32_t *block=gl_spv_type(s,n,30,ptr[3]);
     if(!block || (block[0]>>16)<3 || gl_spv_dec(s,n,ptr[3],-1,2)!=1) return 0;
+    PS4GLUniformBlock *ub=named?&p->blocks[named-1]:NULL;unsigned block_size=0;
+    if(ub){
+      const char *name=NULL;
+      for(size_t j=5;j<n;j+=s[j]>>16)if((s[j]&65535)==5&&(s[j]>>16)>=3&&s[j+1]==ptr[3]){
+        const char *v=(const char*)(s+j+2);const char *end=memchr(v,0,((s[j]>>16)-2)*4);if(!end||end==v||end-v>=64)return 0;name=v;
+      }
+      if(!name||(ub->stages&&strcmp(ub->name,name))||(ub->stages&(1u<<stage)))return 0;
+      strcpy(ub->name,name);if(named>p->block_count)p->block_count=named;
+    }
     unsigned char occupied[PS4GL_UNIFORM_BYTES]={0};
     for(unsigned m=0;m<(block[0]>>16)-2;++m) {
       uint32_t type=block[2+m], scalar=type;
@@ -105,18 +116,23 @@ static int gl_reflect_uniforms(const uint32_t *s, size_t bytes, unsigned stage, 
         if(stage!=1 || width!=2 || is_integer || length || name[15]<'0' || name[15]>='0'+PS4GL_MAX_SAMPLERS || name[16]) return 0;
         p->rectangle_sampler_mask|=1u<<(name[15]-'0');
       }
+      char qualified[64];
+      if(ub){if(snprintf(qualified,sizeof(qualified),"%s.%s",ub->name,name)>=(int)sizeof(qualified))return 0;name=qualified;
+        unsigned end=(unsigned)offset+occupied_bytes;if(end>block_size)block_size=end;}
       unsigned u;
       for(u=0;u<p->uniform_count;++u) if(!strcmp(p->uniforms[u].name,name)) break;
       if(u==p->uniform_count) {
         if(u==PS4GL_MAX_UNIFORMS) return 0;
         p->uniform_count++;
-        p->uniforms[u]=(PS4GLUniform){.width=width,.integer=is_integer,.offset={-1,-1},.array_length=length};
+        p->uniforms[u]=(PS4GLUniform){.width=width,.integer=is_integer,.offset={-1,-1},.array_length=length,.block=named};
         strcpy(p->uniforms[u].name,name);
       }
-      if(p->uniforms[u].integer!=is_integer || p->uniforms[u].width!=width || p->uniforms[u].array_length!=length || p->uniforms[u].offset[stage]>=0) return 0;
+      if(p->uniforms[u].block!=named || p->uniforms[u].integer!=is_integer || p->uniforms[u].width!=width || p->uniforms[u].array_length!=length || p->uniforms[u].offset[stage]>=0) return 0;
+      if(ub && p->uniforms[u].offset[1-stage]>=0 && (p->uniforms[u].offset[1-stage]!=offset || p->uniforms[u].array_stride[1-stage]!=stride))return 0;
       p->uniforms[u].offset[stage]=offset; p->uniforms[u].array_stride[stage]=stride;
     }
-    p->uniform_stages|=1u<<stage;
+    if(ub){block_size=(block_size+15u)&~15u;if(ub->stages&&ub->size!=block_size)return 0;ub->size=block_size;ub->stages|=1u<<stage;}
+    else p->uniform_stages|=1u<<stage;
   }
   return 1;
 }

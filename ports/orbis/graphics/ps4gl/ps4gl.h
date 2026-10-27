@@ -352,6 +352,38 @@ typedef struct PS4GLQuery {
 #define PS4GL_MAX_PROGRAMS 128
 /* Slots are retained through context teardown: recorded GPU commands may still
  * refer to programs after glDeleteProgram. Names are never recycled. */
+#define PS4GL_MAX_UNIFORM_BLOCKS 4
+#define PS4GL_UNIFORM_BINDINGS 8
+#define GL_UNIFORM_BUFFER 0x8A11
+#define GL_UNIFORM_BUFFER_BINDING 0x8A28
+#define GL_UNIFORM_BUFFER_START 0x8A29
+#define GL_UNIFORM_BUFFER_SIZE 0x8A2A
+#define GL_MAX_VERTEX_UNIFORM_BLOCKS 0x8A2B
+#define GL_MAX_FRAGMENT_UNIFORM_BLOCKS 0x8A2D
+#define GL_MAX_COMBINED_UNIFORM_BLOCKS 0x8A2E
+#define GL_MAX_UNIFORM_BUFFER_BINDINGS 0x8A2F
+#define GL_MAX_UNIFORM_BLOCK_SIZE 0x8A30
+#define GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT 0x8A34
+#define GL_ACTIVE_UNIFORM_BLOCKS 0x8A36
+#define GL_ACTIVE_UNIFORM_BLOCK_MAX_NAME_LENGTH 0x8A35
+#define GL_UNIFORM_BLOCK_BINDING 0x8A3F
+#define GL_UNIFORM_BLOCK_DATA_SIZE 0x8A40
+#define GL_UNIFORM_BLOCK_NAME_LENGTH 0x8A41
+#define GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS 0x8A42
+#define GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES 0x8A43
+#define GL_UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER 0x8A44
+#define GL_UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER 0x8A46
+#define GL_INVALID_INDEX 0xFFFFFFFFu
+typedef struct PS4GLUniformBlock {char name[64];unsigned stages,size,binding;} PS4GLUniformBlock;
+typedef struct PS4GLUniformRange {PS4GLBuffer *object;size_t offset,size;GLboolean whole;} PS4GLUniformRange;
+void glBindBufferBase(GLenum,GLuint,GLuint);
+void glBindBufferRange(GLenum,GLuint,GLuint,GLintptr,GLsizeiptr);
+void glGetIntegeri_v(GLenum,GLuint,GLint*);
+void glGetInteger64i_v(GLenum,GLuint,int64_t*);
+GLuint glGetUniformBlockIndex(GLuint,const GLchar*);
+void glUniformBlockBinding(GLuint,GLuint,GLuint);
+void glGetActiveUniformBlockiv(GLuint,GLuint,GLenum,GLint*);
+void glGetActiveUniformBlockName(GLuint,GLuint,GLsizei,GLsizei*,GLchar*);
 #define PS4GL_MAX_UNIFORMS 64
 #define PS4GL_UNIFORM_BYTES 8192
 /* Imported default-uniform blocks: set 0, binding 0 vertex / 1 fragment. */
@@ -360,6 +392,7 @@ typedef struct PS4GLUniform {
   unsigned width; /* 1..4 floats or 16 for column-major mat4 */
   unsigned integer; /* 0=float, 1=signed int32, 2=translated scalar bool */
   int offset[2];
+  unsigned block; /* zero=default, otherwise named block index plus one */
   unsigned sampler_binding; /* 0 for block uniforms, 2..9 for texture samplers */
   unsigned array_length, array_stride[2]; /* zero length means non-array */
 } PS4GLUniform;
@@ -378,6 +411,8 @@ typedef struct PS4GLProgram {
   VkDescriptorSetLayout descriptors;
   unsigned uniform_stages, uniform_count, sampler_mask, rectangle_sampler_mask, one_dimensional_sampler_mask, cube_sampler_mask;
   GLint sampler_units[PS4GL_MAX_SAMPLERS];
+  unsigned block_count;
+  PS4GLUniformBlock blocks[PS4GL_MAX_UNIFORM_BLOCKS];
   PS4GLUniform uniforms[PS4GL_MAX_UNIFORMS];
   unsigned char uniform_data[2][PS4GL_UNIFORM_BYTES];
   GLboolean deleted, retired;
@@ -507,7 +542,8 @@ typedef struct PS4GLContext {
   GLuint (*import_program)(VkDevice, VkRenderPass, const uint32_t *, size_t, const uint32_t *, size_t);
   PS4GLBuffer buffers[PS4GL_MAX_BUFFERS];
   PS4GLAttrib attribs[PS4GL_MAX_ATTRIBS];
-  GLuint array_buffer, element_buffer, next_buffer;
+  GLuint array_buffer, element_buffer, next_buffer, uniform_buffer;
+  PS4GLUniformRange uniform_ranges[PS4GL_UNIFORM_BINDINGS];
   PS4GLBuffer *element_object;
   PS4GLVertexArray vertex_arrays[PS4GL_MAX_VERTEX_ARRAYS+1];
   GLuint vertex_array, next_vertex_array;

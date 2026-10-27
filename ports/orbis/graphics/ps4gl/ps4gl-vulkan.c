@@ -164,14 +164,19 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
     if(result!=VK_SUCCESS) goto cleanup;
   }
   VkPipelineLayoutCreateInfo lci={.sType=VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-  if(reflected.uniform_stages || reflected.sampler_mask) {
-    VkDescriptorSetLayoutBinding bindings[2+PS4GL_MAX_SAMPLERS]; unsigned count=0;
+  if(reflected.uniform_stages || reflected.sampler_mask || reflected.block_count) {
+    VkDescriptorSetLayoutBinding bindings[2+PS4GL_MAX_SAMPLERS+PS4GL_MAX_UNIFORM_BLOCKS]; unsigned count=0;
     for(unsigned stage=0;stage<2;++stage) if(reflected.uniform_stages&(1u<<stage))
       bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=stage,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
         .descriptorCount=1,.stageFlags=stage ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT};
     for(unsigned sampler=0;sampler<PS4GL_MAX_SAMPLERS;++sampler) if(reflected.sampler_mask&(1u<<sampler))
       bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=sampler+2,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         .descriptorCount=1,.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT};
+    for(unsigned b=0;b<reflected.block_count;++b){
+      if(!reflected.blocks[b].stages)goto cleanup;
+      bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=10+b,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.descriptorCount=1,
+        .stageFlags=((reflected.blocks[b].stages&1)?VK_SHADER_STAGE_VERTEX_BIT:0)|((reflected.blocks[b].stages&2)?VK_SHADER_STAGE_FRAGMENT_BIT:0)};
+    }
     VkDescriptorSetLayoutCreateInfo dci={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
       .bindingCount=count,.pBindings=bindings};
     result=vkCreateDescriptorSetLayout(device,&dci,NULL,&descriptors);
@@ -357,7 +362,7 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   size_t stage_bytes[2]={0,0};
   for(unsigned i=0;i<p->uniform_count;++i) {
     const PS4GLUniform *u=&p->uniforms[i];
-    if(u->sampler_binding) continue;
+    if(u->sampler_binding || u->block) continue;
     for(unsigned st=0;st<2;++st) if(u->offset[st]>=0) {
       size_t end=(size_t)u->offset[st]+u->width*4;
       if(u->array_length) end+=(u->array_length-1)*u->array_stride[st];
@@ -367,10 +372,12 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   }
   for(unsigned st=0;st<2;++st) stage_bytes[st]=(stage_bytes[st]+255u)&~(size_t)255u;
   size_t uniform_bytes=stage_bytes[0]+stage_bytes[1];
+  size_t block_offsets[PS4GL_MAX_UNIFORM_BLOCKS]={0};
+  for(unsigned b=0;b<p->block_count;++b){block_offsets[b]=uniform_bytes;uniform_bytes+=(p->blocks[b].size+255u)&~255u;}
   if(!uniform_bytes) uniform_bytes=256; /* Sampler-only descriptor owner. */
   if(texture_bytes+uniform_bytes>PS4GL_UPLOAD_BUDGET-ctx->snapshot_bytes)
     return allocation_failure(ctx,"texture/uniform frame budget");
-  unsigned char packed[2*PS4GL_UNIFORM_BYTES]={0};
+  unsigned char packed[(2+PS4GL_MAX_UNIFORM_BLOCKS)*PS4GL_UNIFORM_BYTES]={0};
   memcpy(packed,p->uniform_data[0],stage_bytes[0]);
   memcpy(packed+stage_bytes[0],p->uniform_data[1],stage_bytes[1]);
   for(unsigned i=0;i<p->uniform_count;++i) {
@@ -382,9 +389,18 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
       memcpy(packed+stage_bytes[0]+u->offset[1],dimensions,sizeof(dimensions));
     }
   }
+  for(unsigned b=0;b<p->block_count;++b){
+    const PS4GLUniformBlock *block=&p->blocks[b];
+    if(block->binding>=PS4GL_UNIFORM_BINDINGS){if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;}
+    const PS4GLUniformRange *range=&ctx->uniform_ranges[block->binding];const PS4GLBuffer *buffer=range->object;
+    if(!buffer || range->offset>buffer->size || block->size>buffer->size-range->offset || (!range->whole&&block->size>range->size)){
+      if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;
+    }
+    memcpy(packed+block_offsets[b],buffer->data+range->offset,block->size);
+  }
   if(!upload_vertices(ctx,packed,uniform_bytes,0,0)) return 0;
   PS4GLSnapshot *snap=&ctx->snapshots[ctx->snapshot_count-1];
-  VkDescriptorPoolSize sizes[]={{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,2},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,PS4GL_MAX_SAMPLERS}};
+  VkDescriptorPoolSize sizes[]={{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,2+PS4GL_MAX_UNIFORM_BLOCKS},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,PS4GL_MAX_SAMPLERS}};
   VkDescriptorPoolCreateInfo ci={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
     .maxSets=1,.poolSizeCount=2,.pPoolSizes=sizes};
   if(vkCreateDescriptorPool(ctx->program_device,&ci,NULL,&snap->pool)!=VK_SUCCESS) goto fail;
@@ -396,6 +412,11 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     VkDescriptorBufferInfo info={snap->buffer,snap->offset+(stage ? stage_bytes[0] : 0),stage_bytes[stage]};
     VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,
       .dstBinding=stage,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.pBufferInfo=&info};
+    vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);
+  }
+  for(unsigned b=0;b<p->block_count;++b){
+    VkDescriptorBufferInfo info={snap->buffer,snap->offset+block_offsets[b],p->blocks[b].size};
+    VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.dstBinding=10+b,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.pBufferInfo=&info};
     vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);
   }
   for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) {

@@ -23,10 +23,11 @@ Vulkan GLSL 450/SPIR-V. The new supported interface subset is:
   Existing bounded default-uniform handling remains available.
 
 Flat/centroid/explicit smooth qualifiers, integer varyings, interface blocks,
-UBOs, matrix/array attributes, multiple color outputs and modern sampler types
+matrix/array attributes, multiple color outputs and modern sampler types
 are outside this increment. Modern cube texture calls are not implemented.
 Unsupported forms fail during translation/compilation/linking; there is no
-claim that arbitrary ES300 shader source works. Precision remains subject to
+claim that arbitrary ES300 shader source works. Bounded std140 uniform blocks
+were added in the next increment; see `UNIFORM_BLOCKS.md`. Precision remains subject to
 existing 32-bit translation/backend behavior. GL/shader version strings remain
 unchanged; neither this probe nor SPIR-V validation is GLES3 conformance.
 
