@@ -145,6 +145,6 @@ int main(int argc,char** argv){
     std::fprintf(output,"PASS host ptrace own child trace/peek including -1/poke/readback/continue/exit/ESRCH; errno preserved\n");
 #endif
     if(linker::dlclose(guest))return 1;
-    std::fprintf(output,"PASS Android native TIDs/identity syscalls/errno; Orbis nice and futex remain unsupported\n");
+    std::fprintf(output,"PASS Android native TIDs/identity syscalls/errno; futex compare mismatch; Orbis nice remains unsupported\n");
     if(output!=stdout)std::fclose(output);return 0;
 }

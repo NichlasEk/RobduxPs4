@@ -33,6 +33,7 @@ Symbols poll_symbols();
 Symbols wide_memory_symbols();
 Symbols process_control_symbols();
 Symbols random_symbols();
+long secure_random(void* buffer, size_t length, unsigned flags);
 Symbols error_string_symbols();
 Symbols calendar_symbols();
 Symbols stack_symbols();

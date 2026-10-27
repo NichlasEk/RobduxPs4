@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <stdlib.h>
+#include <unistd.h>
 #include <pthread.h>
 #include <errno.h>
 #include <stdint.h>
@@ -28,6 +29,19 @@ static int entropy_test(void){
     }
     CHECK(!cordial_probe_entropy_control(1));errno=77;arc4random_buf(0,0);
     CHECK(errno==77&&!cordial_probe_entropy_control(0));
+    for(unsigned flags=0;flags<4;++flags){
+        CHECK(!cordial_probe_entropy_control(1));memset(buffer,0xa5,sizeof(buffer));errno=77;
+        CHECK(syscall(318,buffer+1,(size_t)257,flags)==257&&errno==77);
+        CHECK(cordial_probe_entropy_control(0)==5);
+        CHECK(buffer[0]==0xa5&&buffer[258]==0xa5);
+        for(size_t i=0;i<257;++i)CHECK(buffer[i+1]==(unsigned char)(i*37+13));
+    }
+    CHECK(syscall(318,0,(size_t)0,0u)==0);
+    CHECK(syscall(318,0,(size_t)1,0u)==-1&&errno==EFAULT);
+    CHECK(syscall(318,buffer,(size_t)1,4u)==-1&&errno==EINVAL);
+    CHECK(!cordial_probe_entropy_control(2));
+    CHECK(syscall(318,buffer,(size_t)1,0u)==-1);
+    CHECK(cordial_probe_entropy_control(0)==1);
     unsigned char first[257],second[257];errno=77;
     arc4random_buf(first,sizeof(first));arc4random_buf(second,sizeof(second));
     CHECK(errno==77&&memcmp(first,second,sizeof(first))!=0);return 0;

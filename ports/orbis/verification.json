@@ -12490,5 +12490,105 @@
         "sha256": "5b29daf3d0aaa6f49a47c7eecde51674da03acc7a5e98ed27675efdc1dd0d83e"
       }
     }
+  },
+  "engine_bootstrap_and_gles3_gate": {
+    "host_tests": {
+      "passed": 76,
+      "failed": 0,
+      "log": "build/bootstrap-final-host-test.log"
+    },
+    "physical_ps4_tested": false,
+    "rendered_client_frame_verified": false,
+    "native_probes": {
+      "futex": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "6cb4582aaaba2792d5a73cb64a4f0175b68ef942bc9403d50025a3ddc6f8d821",
+        "guest_libraries": {},
+        "run": "run-a2cz9486"
+      },
+      "random": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "4720006c2e51e165ca3d623e7f11950363db32341fc80440801e673b14baf034",
+        "guest_libraries": {
+          "libcordial_random_guest.so": "a4a4dac91ca798def4dc9f18dfdbfeebf1f22923672f093d8d827497b0f3e926"
+        },
+        "run": "run-n_fx6mrg"
+      },
+      "activity": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "c0bbe4a765a24f1338e59a3c4fff78f868500b9a0688efc2238d7c6f95cb790f",
+        "guest_libraries": {},
+        "run": "run-1g2peu2q"
+      },
+      "process": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "416d9666b4e11b373b15ccc60f66d5d1bb58cdb9c3ab35452e7fdf844cadf3db",
+        "guest_libraries": {
+          "libcordial_process_control_guest.so": "74dc517303121db016e31a79eb170f604b7579613e14ce8b2bd481942a3c92f1"
+        },
+        "run": "run-_b2ig9fe"
+      },
+      "egl": {
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "746d7981dd58c10a88a664892a0b292860d44a8e7e60ddac6a214398a6020bab",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        },
+        "run": "run-de3l47qn"
+      }
+    },
+    "futex_negative_control": "Incorrect wake-count limit fails host android_futex; restored source passes.",
+    "real_client": {
+      "guest_pass": false,
+      "engine_graphics_context_created": true,
+      "engine_gles3_required": true,
+      "rendered_frame_verified": false,
+      "engine_post_settings_returned": true,
+      "engine_global_init_returned": true,
+      "engine_update_adapter_returned": true,
+      "activity_init_entered": true,
+      "activity_init_returned": true,
+      "activity_surface_delivered": true,
+      "timeout_seconds": 30,
+      "engine_init_params_returned": true,
+      "engine_bridge_init_entered": true,
+      "engine_bridge_init_returned": true,
+      "engine_lua_started": true,
+      "engine_scheduler_foregrounded": true,
+      "engine_appbridge_entered": true,
+      "engine_appbridge_returned": true,
+      "engine_asset_manager_initialized": true,
+      "activity_observation_completed": true,
+      "egl_presentations_advanced": false,
+      "cleanup_requested": true,
+      "cleanup_forced": true,
+      "cleanup_complete": true,
+      "eboot_sha256": "39504a3731ff3366f3c11653bdd351be926983e9aea7e43864ed487a33ed534c",
+      "run": "run-cl9otbeu",
+      "limitations": [
+        "No rendered Roblox frame; engine requires GLES3 and has no usable RenderView.",
+        "One flags-failed notification remains.",
+        "Bounded observation completes, but finalization needs forced runner cleanup.",
+        "No physical PS4/gameplay verification."
+      ]
+    },
+    "capability_inventory": {
+      "path": "ports/orbis/graphics/gles3-gap.json",
+      "core_names": 246,
+      "mapped_names": 117,
+      "missing_names": 129,
+      "semantic_conformance_proven": false
+    },
+    "source_diagnostics": "Parent-launched GDB and native probes: no MCP endpoint before startup, no ptrace policy change, no client disassembly."
   }
 }

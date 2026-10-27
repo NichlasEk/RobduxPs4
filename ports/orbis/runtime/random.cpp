@@ -32,6 +32,8 @@
 // Default Android/BSD 31-word generator. Unsigned addition defines wraparound;
 // 64-bit seeding arithmetic avoids the reference C signed-overflow dependency.
 #include "providers.h"
+#include "error.h"
+extern "C" int* cordial_guest_errno();
 #include <atomic>
 #include <cstdint>
 #include <climits>
@@ -82,6 +84,29 @@ void guest_srandom(unsigned value){Guard guard;seed(value);}
 void guest_srand(unsigned value){guest_srandom(value);}
 }
 namespace cordial {
+long secure_random(void* buffer,size_t length,unsigned flags){
+    const int saved=errno;
+    auto fail=[&](int error)->long{*cordial_guest_errno()=error;errno=saved;return -1;};
+    if(flags&~3u)return fail(22);
+    if(length&&!buffer)return fail(14);
+    // Both supported flags use the system secure source. The native API has
+    // no separate blocking pool. Bound the signed result as Linux does.
+    if(length>0x7ffff000u)length=0x7ffff000u;
+    size_t done=0;auto* output=static_cast<unsigned char*>(buffer);
+    while(done<length){
+        size_t count=length-done>64?64:length-done;
+#ifdef CORDIAL_ORBIS
+        int result=native_secure_random(output+done,count);
+        int error=result?5:0;
+#else
+        int result=::getentropy(output+done,count);
+        int error=result?guest_error(errno?errno:EIO,false):0;
+#endif
+        if(result){if(done){errno=saved;return static_cast<long>(done);}return fail(error);}
+        done+=count;
+    }
+    errno=saved;return static_cast<long>(done);
+}
 Symbols random_symbols(){return {
     {"arc4random_buf",reinterpret_cast<void*>(&guest_arc4random_buf)},
     {"rand",reinterpret_cast<void*>(&guest_rand)},

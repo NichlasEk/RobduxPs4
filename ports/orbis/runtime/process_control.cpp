@@ -3,6 +3,9 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdarg>
+#include "futex.h"
+#include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <pthread.h>
 #include <unistd.h>
@@ -147,12 +150,30 @@ long guest_syscall(long number,...){
     // Linux x86-64 syscall numbers. Never forward them into the Orbis syscall
     // namespace, and never read nonexistent varargs for an unsupported number.
     switch(number){
+    case 318:{
+        va_list args;va_start(args,number);void* buffer=va_arg(args,void*);size_t length=va_arg(args,size_t);unsigned flags=va_arg(args,unsigned);
+        va_end(args);return cordial::secure_random(buffer,length,flags);
+    }
+    case 202:{
+        va_list args;va_start(args,number);auto* word=va_arg(args,uint32_t*);int op=va_arg(args,int);int value=va_arg(args,int);
+        const int command=op&127;const cordial::FutexTime* timeout=nullptr;uint32_t mask=UINT32_MAX;
+        if(command==0||command==9)timeout=va_arg(args,const cordial::FutexTime*);
+        if(command==9||command==10){
+            if(command==10)(void)va_arg(args,void*);
+            (void)va_arg(args,void*);mask=va_arg(args,unsigned int);
+        }
+        va_end(args);return cordial::futex(word,op,value,timeout,mask);
+    }
     case 39:return ::getpid();
     case 102:return ::getuid();
     case 107:return ::geteuid();
     case 110:return ::getppid();
     case 186:return guest_gettid();
-    default:return fail(38);
+    default:{
+        static std::atomic<uint64_t> seen[8]{};
+        if(number>=0&&number<512){uint64_t bit=uint64_t(1)<<(number%64);if(!(seen[number/64].fetch_or(bit)&bit))std::fprintf(stderr,"UNSUPPORTED guest syscall number=%ld\n",number);}
+        return fail(38);
+    }
     }
 }
 }

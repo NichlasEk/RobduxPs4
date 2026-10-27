@@ -1,5 +1,6 @@
 #include <mcpelauncher/linker.h>
 #include "../runtime/providers.h"
+#include "../runtime/paths.h"
 #include "../runtime/dl.h"
 #include "../runtime/jump.h"
 #include "../runtime/signals.h"
@@ -81,6 +82,14 @@ int main(int argc, char** argv) {
     if(FILE* direct=std::fopen("/app0/client-direct-memory","r")){
         std::fclose(direct);cordial::enable_direct_mappings(true);
         std::fprintf(out,"ENABLED direct backing for large anonymous mappings\n");
+    }
+#endif
+#ifdef CORDIAL_ORBIS
+    if(FILE* activity=std::fopen("/app0/client-activity","r")){
+        std::fclose(activity);
+        if(mkdir("/data/cordial-activity",0700)&&errno!=EEXIST){std::fprintf(out,"FAIL working directory creation\n");return 1;}
+        if(!cordial::set_initial_guest_directory("/data/cordial-activity")){std::fprintf(out,"FAIL initial guest directory\n");return 1;}
+        std::fprintf(out,"PASS private writable guest working directory\n");
     }
 #endif
     const char* path = argc > 1 ? argv[1] : "/app0/libroblox.so";
@@ -189,7 +198,7 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"FAIL Activity requires native graphics backend\n");return 1;
 #else
                     if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk("/app0/assets.apk")){std::fprintf(out,"FAIL Activity APK install\n");return 1;}
-                    for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external"})
+                    for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external","/data/cordial-activity/cache"})
                         if(mkdir(path,0700)&&errno!=EEXIST){std::fprintf(out,"FAIL Activity directory\n");return 1;}
                     // Process lifetime: initializeNativeCode may retain references
                     // and start workers even when it never returns a handle.
@@ -225,16 +234,23 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"BEGIN client engine asset-manager initialization\n");
                     if(!activity->initialize_assets(asset_init)){std::fprintf(out,"FAIL client engine assets: %s\n",activity->error());return 1;}
                     std::fprintf(out,"END client engine asset-manager initialization; resource reads unverified\n");
+                    std::array<void*,5> storage_exports{};
+                    const char* storage_names[]={"nativeSetFilesDirectory","nativeSetCacheDirectory","nativeSetExternalDirectory","nativeSetBaseDataDirectories"};
+                    for(int i=0;i<4;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeSettingsInterface_")+storage_names[i];storage_exports[i]=linker::dlsym(guest,symbol.c_str());}
+                    storage_exports[4]=linker::dlsym(guest,"Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3");
+                    if(!activity->configure_storage(storage_exports,"/data/cordial-activity","/data/cordial-activity/cache","/data/cordial-activity/external")){std::fprintf(out,"FAIL client storage: %s\n",activity->error());return 1;}
                     std::fprintf(out,"BEGIN client engine InitParams\n");
                     auto set_params=linker::dlsym(guest,"Java_com_roblox_client_startup_MainGameActivity_nativeAppBridgeSetInitParams");
                     if(!activity->set_app_params(set_params,"/app0/assets/content")){std::fprintf(out,"FAIL client InitParams: %s\n",activity->error());return 1;}
                     std::fprintf(out,"END client engine InitParams\n");
                     if(!activity->start()){std::fprintf(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     std::fprintf(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
-                    auto bridge_init=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2InitWithParams");
-                    auto bridge_lua=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeStartLuaAppDM");
-                    auto foreground=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_setTaskSchedulerBackgroundMode");
-                    if(!activity->prepare_app(bridge_init,bridge_lua,foreground)){std::fprintf(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
+                    std::array<void*,6> app_exports{};
+                    const char* app_names[]={"nativePostClientSettingsLoadedInitialization3","nativeGameGlobalInit","nativeUpdateAdapterInit","nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM","setTaskSchedulerBackgroundMode"};
+                    for(int i=0;i<6;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeGLInterface_")+app_names[i];app_exports[i]=linker::dlsym(guest,symbol.c_str());}
+                    if(cordial_egl_release_owner()){std::fprintf(out,"FAIL native graphics bootstrap ownership release\n");return 1;}
+                    std::fprintf(out,"PASS native graphics released for engine render thread\n");
+                    if(!activity->prepare_app(app_exports)){std::fprintf(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
                     std::fprintf(out,"BEGIN client engine AppBridge start\n");
                     auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
                     if(!activity->start_app(start_app)){std::fprintf(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
@@ -251,8 +267,9 @@ int main(int argc, char** argv) {
                     const unsigned after=cordial_egl_presentations();
                     const auto helper=activity->helper_snapshot();
                     std::fprintf(out,"END client main looper observation polls=%u presentations_before=%u presentations_after=%u flags_loaded=%u flags_failed=%u app_ready_bytes=%zu\n",polls,before,after,helper.flags_loaded,helper.flags_failed,helper.app_ready.size());
+                    std::fprintf(out,"OBSERVED engine notifications game_loaded=%u orientation_changes=%u; neither proves rendering or gameplay\n",helper.game_loaded,helper.orientation_changes);
                     std::fprintf(out,"PASS client Activity and bounded main looper observation; rendering unverified\n");
-                    std::fprintf(out,after>before?"OBSERVED client EGL presentations; frame content unverified\n":"BLOCKED client EGL presentations remain unchanged; app bridge startup still required\n");
+                    std::fprintf(out,after>before?"OBSERVED client EGL presentations; frame content unverified\n":"BLOCKED client EGL presentations remain unchanged; rendering unavailable\n");
 
 #endif
                 }
@@ -260,7 +277,9 @@ int main(int argc, char** argv) {
             catch(...){std::fprintf(out,"FAIL client JNI_OnLoad unknown exception\n");return 1;}
         }
 #endif
-        if(out!=stdout)std::fclose(out);return 0;
+        // Native workers retain this diagnostic stream through finalization.
+        // Closing it here would leave their JNI/Activity traces dangling.
+        std::fflush(out);return 0;
     }
     const char* error = linker::dlerror();
     std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");

@@ -13,7 +13,58 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Direct-backed guest mappings connected; bridge now waits (latest increment)
+## Engine starts; verified blocker is GLES 3 capability (latest increment)
+
+The real client now passes post-settings initialization, nativeGameGlobalInit,
+nativeUpdateAdapterInit, V2InitWithParams, StartLuaAppDM, scheduler foreground
+and V2StartAppWithParams. It creates an EGL context and 1280x720 surface on the
+engine thread, then refuses the renderer: **OpenGL ES 3.0 support or higher
+required on mobile hardware.** Presentations remain zero. No Roblox image,
+playable app, physical PS4 test or installation package is established.
+
+This increment implements:
+- Linux futex WAIT/WAKE/BITSET address queues with exact wake counts/deadlines.
+  A native 20ms deadline test exposed an SDK libc++ ETIMEDOUT mismatch; native
+  POSIX waits fix it. See `ports/orbis/runtime/FUTEX.md` for limits.
+- Full six-step bootstrap order, typed empty process-exit history, real storage
+  JNI exports, private `/data/cordial-activity` guest cwd and the APK CA bundle.
+- Linux getrandom syscall 318 via the existing system entropy source. This
+  removed the abort during nativeGameGlobalInit; no synthetic random bytes.
+- Explicit initial EGL ownership release/claim. A different render thread
+  works; contenders are still refused. Not general context migration.
+- Game-loaded and orientation notifications recorded in helper snapshots.
+  Receiving these notifications is not image/gameplay proof.
+- Stream lifetime retained for workers during finalization, plus structured
+  runner fields separating startup, graphics capability and actual image proof.
+
+76 host tests pass. Native futex `run-a2cz9486`, entropy `run-n_fx6mrg`, Activity
+`run-1g2peu2q`, process control `run-_b2ig9fe` and EGL/GPU transfer
+`run-de3l47qn` all pass with verified cleanup. A wrong wake-count negative
+control fails; production source was restored. Final real-client evidence is
+recorded in verification.json under `engine_bootstrap_and_gles3_gate`.
+
+The real-client bounded observation completes, with APP_READY Landing and one
+onGameLoaded notification, but zero presents and one onFlagsFailed notification.
+The overall runner remains FAIL: guest process finalization does not complete
+before its deadline, so the runner forcibly cleans up its own process group.
+Parent-launched GDB showed the main thread inside guest finalizers. Do not
+reinterpret that runner failure as image success or graceful shutdown.
+
+Next work is renderer capability, **not another missing bootstrap import**.
+`ports/orbis/graphics/GLES3_GATE.md` and reproducible `gles3-gap.json` record 129
+missing core names out of 246; matching names are not semantic conformance.
+Implement/verify the required shader, buffer, texture, framebuffer and sync
+behavior before advertising GLES3. Do not raise version strings or Android API
+level to suppress the engine check. Keep the existing successful native GPU
+fixture as a regression gate. Remaining independent issues include flag-failure
+notification, native shutdown and network/procfs limitations.
+
+Reproduce with the direct-memory command in the following historical section (30 seconds
+suffices to observe startup and refusal). MCP cannot attach before native
+app/control startup, so native probes and parent debugger launches were used.
+No host ptrace policy changed; no client binary disassembly was needed.
+
+## Direct-backed guest mappings connected; bridge now waits (previous increment)
 
 With explicit `--client-direct-memory`, guest anonymous, non-fixed, non-executable
 mappings >=256 MiB now use real direct backing, explicit zero-fill and requested

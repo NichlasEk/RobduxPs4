@@ -83,7 +83,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("direct_mapping_probe", "direct_memory_probe", "bootstrap_probe", "activity_probe", "webrtc_audio_probe", "audio_output_probe", "renderbuffer_probe", "timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
+    parser.add_argument("--probe", choices=("futex_probe", "direct_mapping_probe", "direct_memory_probe", "bootstrap_probe", "activity_probe", "webrtc_audio_probe", "audio_output_probe", "renderbuffer_probe", "timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
@@ -180,6 +180,9 @@ def main():
                   "PASS Android libdl/RTLD_NEXT/caller identity/phdr callbacks/address canaries"))
     cases.append(("media_probe", build / "linker/media_probe/eboot.bin", "cordial-media-probe.log",
                   "PASS media format types/copies/replacement/output canaries; codecs unavailable"))
+    if args.probe == "futex_probe":
+        cases = [("futex_probe", build / "linker/futex_probe/eboot.bin", "cordial-futex-probe.log",
+                  "PASS futex compare/wait/wake counts/bitsets/deadlines/address isolation/errors")]
     if args.probe == "direct_mapping_probe":
         cases = [("direct_mapping_probe", build / "linker/direct_mapping_probe/eboot.bin", "cordial-direct-mapping-probe.log",
                   "PASS direct guest mmap zero/trim/fixed replacement/protection/mremap/neighbour/backing release")]
@@ -267,7 +270,7 @@ def main():
                   "PASS Android semaphores native blocking/512 tokens/trywait/overflow/ABI canaries; process sharing unsupported")]
     if args.probe == "process_control_probe":
         cases = [("process_control_probe", build / "linker/process_control_probe/eboot.bin", "cordial-process-control-probe.log",
-                  "PASS Android native TIDs/identity syscalls/errno; Orbis nice and futex remain unsupported")]
+                  "PASS Android native TIDs/identity syscalls/errno; futex compare mismatch; Orbis nice remains unsupported")]
     if args.probe == "block_io_probe":
         cases = [("block_io_probe", build / "linker/block_io_probe/eboot.bin", "cordial-block-io-probe.log",
                   "PASS Android fortified block I/O bounds/overflow/stream flags/position/canaries and native readback")]
@@ -518,6 +521,14 @@ def main():
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
         profile = stage / "profile"
         profile.mkdir()
+        if name == "client_probe" and args.client_activity:
+            cert = stage / "assets/ssl/cacert.pem"
+            if not cert.is_file():
+                raise ValueError("Activity startup requires APK CA bundle")
+            cert_target = profile / "shadPS4/data/cordial-activity/exe/cacert.pem"
+            cert_target.parent.mkdir(parents=True)
+            shutil.copy2(cert, cert_target)
+
         if name == "realpath_probe":
             fixture=profile/"shadPS4/data/realpath-fixture"
             (fixture/"d/sub").mkdir(parents=True)
@@ -625,7 +636,17 @@ def main():
             if guest_log.exists() and 'LOCK_CHECK' in guest_log.read_text():
                 passed=passed and len(lock_readbacks)==20 and all(x['verified'] for x in lock_readbacks)
         guest_text=guest_log.read_text() if guest_log.exists() else ""
+        engine_logs=""
+        if name=="client_probe" and args.client_activity:
+            for engine_log in (profile/"shadPS4/data/cordial-activity/appData/logs").glob("*last.log"):
+                engine_logs+=engine_log.read_text(errors="replace")
         results.append(dict(probe=name, guest_pass=passed,
+                            engine_graphics_context_created=("Initialized EGL context" in engine_logs) if name=="client_probe" else None,
+                            engine_gles3_required=("OpenGL ES 3.0 support or higher required" in engine_logs) if name=="client_probe" else None,
+                            rendered_frame_verified=False if name=="client_probe" else None,
+                            engine_post_settings_returned=("END client Activity callback nativePostClientSettingsLoadedInitialization3" in guest_text) if name=="client_probe" else None,
+                            engine_global_init_returned=("END client Activity callback nativeGameGlobalInit" in guest_text) if name=="client_probe" else None,
+                            engine_update_adapter_returned=("END client Activity callback nativeUpdateAdapterInit" in guest_text) if name=="client_probe" else None,
                             immediate_exit_status=args.immediate_exit, exit_finalizers_control=args.exit_finalizers_control,
                             host_process_identity=host_identity, identity_matches_host=identity_verified,
                             lock_readbacks=lock_readbacks or None,

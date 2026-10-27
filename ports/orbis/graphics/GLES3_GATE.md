@@ -1,0 +1,54 @@
+# Real-client GLES 3 gate
+
+The real Android client now reaches EGL context creation in shadPS4. In
+`run-3inl7w3r` and `run-6gq3nz4l`, it chooses the FIFO config, creates a context
+and a 1280x720 window surface, then reports:
+
+> OpenGL ES 3.0 support or higher required on mobile hardware.
+
+Its Vulkan attempt first reports that the Android version is too old. There
+is no guest Vulkan provider registered. Changing the Android version would not
+supply one. The GL failure is a real capability gate, not missing storage,
+AppBridge initialization, or EGL thread ownership anymore.
+
+The PS4GL provider deliberately reports `0.0 PS4GL experimental subset` and
+`1.10 bounded translator`. Neither version string has been raised. A synthetic
+GPU fixture or an EGL context is not a Roblox image. Real-client presentations
+remain zero; there is no physical PS4 or gameplay result.
+
+## Reproducible name inventory
+
+```
+python3 ports/orbis/graphics/audit-gles.py \
+  /opt/android-ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/GLES3/gl3.h
+```
+
+`gles3-gap.json` records input hashes and complete lists: 246 GLES3 core entry
+points, 117 matching exported names, 129 missing names. This is name coverage,
+**not** 117 verified GLES3 implementations or a count of calls needed by Roblox.
+The existing names also need semantic/format/limit checks.
+
+Missing groups include:
+
+- Vertex array objects, instancing and integer vertex attributes.
+- Uniform blocks, indexed buffer bindings, mapped/copy buffers and unsigned uniforms.
+- Immutable texture storage, 3D/array textures, samplers and format queries.
+- Multiple render targets, layered targets, multisample storage and blits.
+- Fence synchronization, transform feedback, indexed queries and capability queries.
+- Existing GLES2 gaps such as complete reflection, precision queries and finish.
+
+Before claiming GLES3, the renderer needs shader-language and pipeline support
+as well as dispatch names. Extend real state, shader translation and native GPU
+operations together, with independent readback tests. An alternative GLES layer
+must be measured against the existing custom Vulkan driver's actual capabilities;
+linking a library or advertising a version would not establish compatibility.
+
+## Ownership
+
+Activity construction needs a native window on the bootstrap thread. PS4GL
+uses process-global compiler/context state. `cordial_egl_release_owner` explicitly
+unbinds the bootstrap backend before EGL objects exist. The first eglGetDisplay
+caller atomically acquires exclusive ownership. Other threads still receive
+EGL_BAD_ACCESS. This is an initial handoff, not general concurrent EGL or context
+migration. The native EGL fixture runs its existing GPU/readback lifecycle on
+a different thread and verifies rejection of another contender.

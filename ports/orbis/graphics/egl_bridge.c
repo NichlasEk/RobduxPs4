@@ -23,7 +23,7 @@ static EGLBoolean fail(EGLint error) {
     return EGL_FALSE;
 }
 static int owned(void) {
-    if (!attached || scePthreadSelf()!=owner) return fail(EGL_BAD_ACCESS);
+    if (!attached || scePthreadSelf()!=__atomic_load_n(&owner,__ATOMIC_ACQUIRE)) return fail(EGL_BAD_ACCESS);
     return 1;
 }
 static int display_valid(EGLDisplay display, int need_init) {
@@ -57,6 +57,15 @@ int cordial_egl_attach(FILE* log) {
     if (attached || scePthreadKeyCreate(&error_key,NULL)) return 1;
     output=log; owner=scePthreadSelf(); attached=1; __atomic_store_n(&presentations,0,__ATOMIC_RELAXED); return 0;
 }
+/* Explicit one-time bootstrap handoff, before any EGL objects exist. The
+ * native display may already exist for the Android window, but is unbound.
+ * The first eglGetDisplay caller claims exclusive ownership atomically. */
+int cordial_egl_release_owner(void) {
+    if(!owned() || initialized || bound || context_handle || surface_handle)return 1;
+    if(backend && cordial_gl_bind(0))return 1;
+    __atomic_store_n(&owner,(OrbisPthread)0,__ATOMIC_RELEASE);
+    return 0;
+}
 int cordial_egl_detach(void) {
     if (!owned() || bound || context_handle || surface_handle || backend) return 1;
     if(native_window && cordial_window_references(native_window)!=1)return 1;
@@ -88,8 +97,12 @@ static EGLint egl_error(void) {
     return value ? (EGLint)value : EGL_SUCCESS;
 }
 static EGLDisplay egl_display(void* native) {
-    if (!owned()) return NULL;
     if (native) { fail(EGL_BAD_PARAMETER); return NULL; }
+    if(attached){
+        OrbisPthread empty=(OrbisPthread)0;
+        __atomic_compare_exchange_n(&owner,&empty,scePthreadSelf(),0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+    }
+    if (!owned()) return NULL;
     return &display_token;
 }
 static EGLBoolean egl_initialize(EGLDisplay display, EGLint* major, EGLint* minor) {
@@ -200,7 +213,7 @@ static EGLBoolean egl_make_current(EGLDisplay display, EGLSurface draw, EGLSurfa
     bound=1; return EGL_TRUE;
 }
 static EGLContext egl_current(void) {
-    return attached && scePthreadSelf()==owner && bound ? context_handle : NULL;
+    return attached && scePthreadSelf()==__atomic_load_n(&owner,__ATOMIC_ACQUIRE) && bound ? context_handle : NULL;
 }
 static EGLBoolean egl_destroy_context(EGLDisplay display, EGLContext context) {
     if(!display_valid(display,1)) return EGL_FALSE;

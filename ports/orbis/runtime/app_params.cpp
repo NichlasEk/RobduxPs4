@@ -5,6 +5,12 @@
 using namespace jnivm;
 namespace {
 std::shared_ptr<String> S(const char* value){return std::make_shared<String>(value);}
+class ExitHistory:public Object {
+public:
+    jint size(){return 0;}
+    jboolean isEmpty(){return true;}
+    std::shared_ptr<Object> get(jint){throw std::out_of_range("empty process-exit history");}
+};
 class AndroidActivity:public Object {}; // nullable VR context; VR is disabled
 class DeviceParams : public Object {
 public:
@@ -133,12 +139,16 @@ public:
 }
 namespace cordial {
 void register_app_params(ENV* env){
+    auto history=env->GetClass<ExitHistory>("java/util/List");
+    history->Hook(env,"size",&ExitHistory::size);history->Hook(env,"isEmpty",&ExitHistory::isEmpty);history->Hook(env,"get",&ExitHistory::get);
+
     env->GetClass<AndroidActivity>("android/app/Activity");
     DeviceParams::Register(env);PlatformParams::Register(env);InitParams::Register(env);StartAppParams::Register(env);
 }
 static std::shared_ptr<PlatformParams> platform(const char* content){
     auto p=std::make_shared<PlatformParams>();p->assetFolderPath=S(content);return p;
 }
+jobject make_exit_history(ENV* env){return JNITypes<std::shared_ptr<ExitHistory>>::ToJNIType(env,std::make_shared<ExitHistory>());}
 jobject make_init_params(ENV* env,const char* content,int width,int height){
     auto p=std::make_shared<InitParams>();p->baseURL=S("https://www.roblox.com/");p->buildVariant=S("development");p->userAgent=S("RobduxPs4/0.1");
     auto d=std::make_shared<DeviceParams>();

@@ -63,7 +63,7 @@ int cordial_process_control_test(int orbis){
     int untouched=123;
     errno=0;CHECK(syscall(LONG_MAX)==-1&&errno==ENOSYS);
     errno=0;CHECK(syscall(-1)==-1&&errno==ENOSYS);
-    errno=0;CHECK(syscall(SYS_futex,&untouched,0,123,0,0,0)==-1&&errno==ENOSYS&&untouched==123);
+    errno=0;CHECK(syscall(SYS_futex,&untouched,0,124,0,0,0)==-1&&errno==EAGAIN&&untouched==123);
     int initial=orbis?0:cordial_probe_native_nice();
     pthread_t threads[4];int created=0,error=0;
     for(;created<4;++created)if(pthread_create(&threads[created],0,worker,&workers[created])){error=1;break;}

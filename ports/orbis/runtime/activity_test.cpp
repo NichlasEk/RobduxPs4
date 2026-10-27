@@ -2,6 +2,7 @@
 #include "surface.h"
 #include "window.h"
 #include <cstring>
+#include <sys/stat.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 namespace cordial {
 namespace {
@@ -32,6 +33,29 @@ void setup_assets(JNIEnv* e,jclass cls,jobject assets){
     valid=valid&&e->IsSameObject(assets,expected)&&e->IsSameObject(cls,e->FindClass("com/roblox/client/JNIAAssetManagerSetup"));
     if(asset_throws)e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected asset setup error");
 }
+#ifdef CORDIAL_ORBIS
+const char* storage_files="/app0";
+const char* storage_cache="/data";
+const char* storage_external="/data/storage-external";
+#else
+const char* storage_files="/";
+const char* storage_cache="/tmp";
+const char* storage_external="/dev";
+#endif
+int storage_stage=0,storage_fail=-1;
+void storage_step(JNIEnv* e,int expected){valid=valid&&storage_stage==expected;++storage_stage;if(storage_fail==expected)e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected storage error");}
+void storage_string(JNIEnv* e,jstring value,const char* expected){auto p=e->GetStringUTFChars(value,nullptr);valid=valid&&p&&!std::strcmp(p,expected);e->ReleaseStringUTFChars(value,p);}
+void files_dir(JNIEnv* e,jclass c,jstring s){valid=valid&&e->IsSameObject(c,e->FindClass("com/roblox/engine/jni/NativeSettingsInterface"));storage_string(e,s,storage_files);storage_step(e,0);}
+void cache_dir(JNIEnv* e,jclass,jstring s){storage_string(e,s,storage_cache);storage_step(e,1);}
+void external_dir(JNIEnv* e,jclass,jstring s){storage_string(e,s,storage_external);storage_step(e,2);}
+void base_dirs(JNIEnv* e,jclass,jstring f,jstring c){storage_string(e,f,storage_files);storage_string(e,c,storage_cache);storage_step(e,3);}
+void storage_init(JNIEnv* e,jclass cls,jobject assets,jstring f,jstring c){
+    valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/client/LocalStorageManager"));
+    auto res=e->CallObjectMethod(activity,e->GetMethodID(e->GetObjectClass(activity),"getResources","()Landroid/content/res/Resources;"));
+    auto expected=e->CallObjectMethod(res,e->GetMethodID(e->GetObjectClass(res),"getAssets","()Landroid/content/res/AssetManager;"));valid=valid&&e->IsSameObject(assets,expected);
+    storage_string(e,f,storage_files);storage_string(e,c,storage_cache);storage_step(e,4);
+}
+std::array<void*,5> storage_exports(){return {reinterpret_cast<void*>(files_dir),reinterpret_cast<void*>(cache_dir),reinterpret_cast<void*>(external_dir),reinterpret_cast<void*>(base_dirs),reinterpret_cast<void*>(storage_init)};}
 int params_calls=0,app_calls=0;bool params_error=false,app_error=false;
 void check_content(JNIEnv* e,jobject p){
     auto c=e->GetObjectClass(p);auto platform=e->CallObjectMethod(p,e->GetMethodID(c,"platformParams","()Lcom/roblox/engine/jni/model/PlatformParams;"));
@@ -50,12 +74,19 @@ void prep(JNIEnv* e,jclass cls,int expected){
     valid=valid&&prep_stage==expected&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"));++prep_stage;
     if(prep_fail==expected)e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected preparation error");
 }
-void bridge_init(JNIEnv* e,jclass cls,jobject params){check_content(e,params);prep(e,cls,0);}
-void bridge_lua(JNIEnv* e,jclass cls){prep(e,cls,1);}
-void foreground(JNIEnv* e,jclass cls,jboolean background,jstring context){
-    auto text=e->GetStringUTFChars(context,nullptr);valid=valid&&!background&&text&&!std::strcmp(text,"ASMA.start");e->ReleaseStringUTFChars(context,text);prep(e,cls,2);
+void post_settings(JNIEnv* e,jclass cls,jobject history){
+    auto c=e->GetObjectClass(history);valid=valid&&e->CallIntMethod(history,e->GetMethodID(c,"size","()I"))==0&&e->CallBooleanMethod(history,e->GetMethodID(c,"isEmpty","()Z"));
+    e->CallObjectMethod(history,e->GetMethodID(c,"get","(I)Ljava/lang/Object;"),0);valid=valid&&e->ExceptionCheck();e->ExceptionClear();prep(e,cls,0);
 }
-bool prepare(ActivityBoundary& c){return c.prepare_app(reinterpret_cast<void*>(bridge_init),reinterpret_cast<void*>(bridge_lua),reinterpret_cast<void*>(foreground));}
+void game_global(JNIEnv* e,jclass cls){prep(e,cls,1);}
+void update_adapter(JNIEnv* e,jclass cls){prep(e,cls,2);}
+void bridge_init(JNIEnv* e,jclass cls,jobject params){check_content(e,params);prep(e,cls,3);}
+void bridge_lua(JNIEnv* e,jclass cls){prep(e,cls,4);}
+void foreground(JNIEnv* e,jclass cls,jboolean background,jstring context){
+    auto text=e->GetStringUTFChars(context,nullptr);valid=valid&&!background&&text&&!std::strcmp(text,"ASMA.start");e->ReleaseStringUTFChars(context,text);prep(e,cls,5);
+}
+std::array<void*,6> preparation(){return {reinterpret_cast<void*>(post_settings),reinterpret_cast<void*>(game_global),reinterpret_cast<void*>(update_adapter),reinterpret_cast<void*>(bridge_init),reinterpret_cast<void*>(bridge_lua),reinterpret_cast<void*>(foreground)};}
+bool prepare(ActivityBoundary& c){return c.prepare_app(preparation());}
 void start_app(JNIEnv* e,jclass cls,jobject p){
     if(app_error){++app_calls;e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected AppBridge error");return;}
     ++app_calls;valid=valid&&stage==6&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"));check_content(e,p);
@@ -102,6 +133,9 @@ JNINativeMethod methods[]={
  {const_cast<char*>("onWindowFocusChangedNative"),const_cast<char*>("(JZ)V"),reinterpret_cast<void*>(focus)}};
 }
 int test_activity_boundary(){
+#ifdef CORDIAL_ORBIS
+    CHECK(mkdir(storage_external,0700)==0);
+#endif
     for(int mode=0;mode<4;++mode){
         jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;window=cordial_window_create(640,360,&owner);CHECK(window);
         stage=0;valid=true;fail_stage=mode==2?1:-1;int bootstraps=0;
@@ -122,6 +156,12 @@ int test_activity_boundary(){
                 CHECK(context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1&&valid);
                 CHECK(!context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1);
                 if(mode==0){
+                    storage_stage=0;auto storage=storage_exports();auto incomplete=storage;incomplete[4]=nullptr;
+                    CHECK(!context.configure_storage(incomplete,storage_files,storage_cache,storage_external)&&storage_stage==0);
+                    CHECK(!context.configure_storage(storage,"/does-not-exist-cordial",storage_cache,storage_external)&&storage_stage==0);
+                    CHECK(context.configure_storage(storage,storage_files,storage_cache,storage_external)&&storage_stage==5&&valid);
+                    CHECK(!context.configure_storage(storage,storage_files,storage_cache,storage_external)&&storage_stage==5);
+
                     params_calls=app_calls=0;vm.GetEnv()->GetClass("com/roblox/engine/jni/NativeGLInterface");
                     CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==0);
                     CHECK(!context.set_app_params(reinterpret_cast<void*>(init_params),"/missing-cordial-content")&&params_calls==0);
@@ -137,7 +177,10 @@ int test_activity_boundary(){
                 unsigned char bytes[]={1,2,3};auto buffer=e->NewDirectByteBuffer(bytes,3);
                 e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onFlagsLoaded","(Ljava/nio/ByteBuffer;)V"),buffer);
                 e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onAppReady","(Ljava/lang/String;)V"),e->NewStringUTF("fixture-stage"));
-                auto notification=context.helper_snapshot();CHECK(notification.flags_failed==1&&notification.flags_loaded==1&&notification.flag_bytes==3&&notification.app_ready=="fixture-stage");
+                e->CallVoidMethod(helper,e->GetMethodID(e->GetObjectClass(helper),"gameActivity_onGameLoaded","(J)V"),jlong(42));
+                e->CallVoidMethod(helper,e->GetMethodID(e->GetObjectClass(helper),"gameActivity_onScreenOrientationChanged","(IZ)V"),jint(4),jboolean(1));
+                CHECK(!e->ExceptionCheck());
+                auto notification=context.helper_snapshot();CHECK(notification.game_loaded==1&&notification.place_id==42&&notification.orientation_changes==1&&notification.orientation==4&&notification.orientation_locked);CHECK(notification.flags_failed==1&&notification.flags_loaded==1&&notification.flag_bytes==3&&notification.app_ready=="fixture-stage");
                 auto setter=e->GetMethodID(cls,"setImeEditorInfoFields","(III)V");CHECK(setter);
                 CHECK(context.editor_snapshot().generation==0);
                 auto connection=context.input_connection();auto conclass=e->GetObjectClass(connection);
@@ -181,8 +224,8 @@ int test_activity_boundary(){
                 else if(mode==2){CHECK(!context.start()&&stage==2&&e->ExceptionCheck());e->ExceptionClear();CHECK(!context.start()&&stage==2);}
                 else {CHECK(context.start()&&stage==6&&valid);CHECK(!context.start()&&stage==6);
                     prep_stage=0;CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==0);
-                    CHECK(!context.prepare_app(reinterpret_cast<void*>(bridge_init),nullptr,reinterpret_cast<void*>(foreground))&&prep_stage==0);
-                    CHECK(prepare(context)&&prep_stage==3&&valid);CHECK(!prepare(context)&&prep_stage==3);
+                    auto missing=preparation();missing[4]=nullptr;CHECK(!context.prepare_app(missing)&&prep_stage==0);
+                    CHECK(prepare(context)&&prep_stage==6&&valid);CHECK(!prepare(context)&&prep_stage==6);
                     CHECK(context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1&&valid);
                     CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
                 }
@@ -213,7 +256,7 @@ int test_activity_boundary(){
             if(fail_params){CHECK(e->ExceptionCheck());e->ExceptionClear();CHECK(!context.set_app_params(reinterpret_cast<void*>(init_params),"/")&&!context.start());}
             else {
                 CHECK(e->RegisterNatives(e->GetObjectClass(activity),methods,6)==0&&context.start());
-                prep_stage=0;CHECK(prepare(context)&&prep_stage==3);
+                prep_stage=0;CHECK(prepare(context)&&prep_stage==6);
                 CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&e->ExceptionCheck()&&app_calls==1);e->ExceptionClear();
                 CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
             }
@@ -221,7 +264,7 @@ int test_activity_boundary(){
         CHECK(cordial_window_references(window)==1);cordial_window_release(window);
     }
     params_error=app_error=false;
-    for(prep_fail=0;prep_fail<3;++prep_fail){
+    for(prep_fail=0;prep_fail<6;++prep_fail){
         jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;window=cordial_window_create(640,360,&owner);
         stage=prep_stage=0;valid=true;asset_throws=false;
         {
@@ -236,6 +279,17 @@ int test_activity_boundary(){
     }
     prep_fail=-1;
     params_error=app_error=false;
+    for(storage_fail=0;storage_fail<5;++storage_fail){
+        jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;window=cordial_window_create(640,360,&owner);valid=true;asset_throws=false;storage_stage=0;
+        {
+            ActivityBoundary context(vm.GetEnv().get(),window,[]{return true;},"sv","SE");
+            CHECK(context.initialize(reinterpret_cast<void*>(init),"/internal","/obb","/external")&&context.initialize_assets(reinterpret_cast<void*>(setup_assets)));
+            CHECK(!context.configure_storage(storage_exports(),storage_files,storage_cache,storage_external)&&e->ExceptionCheck()&&valid&&storage_stage==storage_fail+1);e->ExceptionClear();
+            CHECK(!context.configure_storage(storage_exports(),storage_files,storage_cache,storage_external)&&!context.start());
+        }
+        CHECK(cordial_window_references(window)==1);cordial_window_release(window);
+    }
+    storage_fail=-1;
     return 0;
 }
 }

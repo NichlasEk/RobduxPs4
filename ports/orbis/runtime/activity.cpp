@@ -45,6 +45,14 @@ public:
 class NativeHelper:public Object {
 public:
     std::shared_ptr<cordial::HelperState> state;
+    void onGameLoaded(jlong place){
+        if(!state)throw std::logic_error("unowned NativeHelper");
+        std::lock_guard<std::mutex> lock(state->mutex);++state->value.game_loaded;state->value.place_id=place;
+    }
+    void onOrientation(jint orientation,jboolean locked){
+        if(!state)throw std::logic_error("unowned NativeHelper");
+        std::lock_guard<std::mutex> lock(state->mutex);++state->value.orientation_changes;state->value.orientation=orientation;state->value.orientation_locked=locked;
+    }
     void onFlagsFailed(){if(!state)throw std::logic_error("unowned NativeHelper");std::lock_guard<std::mutex> lock(state->mutex);++state->value.flags_failed;}
     void onFlagsLoaded(std::shared_ptr<ByteBuffer> bytes){
         if(!state||!bytes||bytes->capacity<0)throw std::invalid_argument("invalid flag notification");
@@ -87,6 +95,8 @@ public:
 // Asset access uses the installed archive via AAssetManager_fromJava.
 class Assets:public Object {};
 class AssetSetup:public Object {};
+class NativeSettings:public Object {};
+class LocalStorage:public Object {};
 class JavaLocale:public Object {
 public:
     std::string language,country;
@@ -210,6 +220,8 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     c->Hook(env,"getResources",&Activity::getResources);
     auto nh=env->GetClass<NativeHelper>("com/roblox/client/startup/NativeHelper");
     nh->Hook(env,"gameActivity_onFlagsFailed",&NativeHelper::onFlagsFailed);nh->Hook(env,"gameActivity_onFlagsLoaded",&NativeHelper::onFlagsLoaded);nh->Hook(env,"gameActivity_onAppReady",&NativeHelper::onAppReady);
+    nh->Hook(env,"gameActivity_onGameLoaded",&NativeHelper::onGameLoaded);
+    nh->Hook(env,"gameActivity_onScreenOrientationChanged",&NativeHelper::onOrientation);
     c->Hook(env,"getNativeHelper",&Activity::getNativeHelper);
     auto ts=env->GetClass<TextState>("com/google/androidgamesdk/gametextinput/State");
 #define T(f) ts->HookInstance(env,#f,&TextState::f)
@@ -267,6 +279,26 @@ bool ActivityBoundary::initialize_assets(void* fn){
     if(e->ExceptionCheck()){state_=State::failed;error_="asset initializer exception";return false;}
     return true;
 }
+bool ActivityBoundary::configure_storage(const std::array<void*,5>& exports,const char* files,const char* cache,const char* external){
+    if(state_!=State::initialized||!assets_initialized_||storage_called_||std::any_of(exports.begin(),exports.end(),[](void* p){return !p;})){error_="invalid storage state/exports";return false;}
+    for(auto path:{files,cache,external}){struct stat info{};if(!path||path[0]!='/'||stat(path,&info)||!S_ISDIR(info.st_mode)){error_="storage directory unavailable";return false;}}
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending storage exception";return false;}storage_called_=true;
+    try{
+        AppLocalFrame frame(e);env_->GetClass<NativeSettings>("com/roblox/engine/jni/NativeSettingsInterface");env_->GetClass<LocalStorage>("com/roblox/client/LocalStorageManager");
+        auto cls=e->FindClass("com/roblox/engine/jni/NativeSettingsInterface");auto f=e->NewStringUTF(files),c=e->NewStringUTF(cache),x=e->NewStringUTF(external);
+        if(!cls||!f||!c||!x||e->ExceptionCheck()){state_=State::failed;error_="storage JNI allocation failed";return false;}
+        const char* names[]={"nativeSetFilesDirectory","nativeSetCacheDirectory","nativeSetExternalDirectory","nativeSetBaseDataDirectories","initStorageManagerNativeV3"};
+        for(int i=0;i<5;++i){
+            if(trace_)trace_(names[i],true);
+            if(i<3)reinterpret_cast<void(*)(JNIEnv*,jclass,jstring)>(exports[i])(e,cls,i==0?f:i==1?c:x);
+            else if(i==3)reinterpret_cast<void(*)(JNIEnv*,jclass,jstring,jstring)>(exports[i])(e,cls,f,c);
+            else {auto storage=e->FindClass("com/roblox/client/LocalStorageManager");reinterpret_cast<void(*)(JNIEnv*,jclass,jobject,jstring,jstring)>(exports[i])(e,storage,assets_,f,c);}
+            if(e->ExceptionCheck()||finish_requested()){state_=State::failed;error_=names[i];return false;}
+            if(trace_)trace_(names[i],false);
+        }
+        return true;
+    }catch(...){state_=State::failed;error_="storage callback threw";return false;}
+}
 bool ActivityBoundary::set_app_params(void* fn,const char* content){
     if(state_!=State::initialized||!assets_initialized_||params_called_||!fn||!content){error_="invalid InitParams state/arguments";return false;}
     struct stat info{};if(stat(content,&info)||!S_ISDIR(info.st_mode)){error_="content directory unavailable";return false;}
@@ -279,22 +311,22 @@ bool ActivityBoundary::set_app_params(void* fn,const char* content){
         params_ready_=true;return true;
     }catch(...){state_=State::failed;error_="InitParams threw";return false;}
 }
-bool ActivityBoundary::prepare_app(void* init,void* lua,void* foreground){
-    if(state_!=State::started||!params_ready_||prepare_called_||!init||!lua||!foreground||finish_requested()){error_="invalid AppBridge preparation state/arguments";return false;}
+bool ActivityBoundary::prepare_app(const std::array<void*,6>& exports){
+    if(state_!=State::started||!params_ready_||prepare_called_||std::any_of(exports.begin(),exports.end(),[](void* p){return !p;})||finish_requested()){error_="invalid AppBridge preparation state/arguments";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before AppBridge preparation";return false;}
     prepare_called_=true;
     try{
         AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
         if(!cls){state_=State::failed;error_="NativeGLInterface missing";return false;}
         auto params=make_init_params(env_,content_.c_str(),width_,height_);
-        auto context=e->NewStringUTF("ASMA.start");
-        if(!params||!context||e->ExceptionCheck()){state_=State::failed;error_="AppBridge parameter allocation failed";return false;}
-        const char* names[]={"nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM","setTaskSchedulerBackgroundMode"};
-        for(int i=0;i<3;++i){
+        auto context=e->NewStringUTF("ASMA.start");auto history=make_exit_history(env_);
+        if(!params||!context||!history||e->ExceptionCheck()){state_=State::failed;error_="AppBridge parameter allocation failed";return false;}
+        const char* names[]={"nativePostClientSettingsLoadedInitialization3","nativeGameGlobalInit","nativeUpdateAdapterInit","nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM","setTaskSchedulerBackgroundMode"};
+        for(int i=0;i<6;++i){
             if(trace_)trace_(names[i],true);
-            if(i==0)reinterpret_cast<void(*)(JNIEnv*,jclass,jobject)>(init)(e,cls,params);
-            else if(i==1)reinterpret_cast<void(*)(JNIEnv*,jclass)>(lua)(e,cls);
-            else reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jstring)>(foreground)(e,cls,JNI_FALSE,context);
+            if(i==0||i==3)reinterpret_cast<void(*)(JNIEnv*,jclass,jobject)>(exports[i])(e,cls,i==0?history:params);
+            else if(i==5)reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jstring)>(exports[i])(e,cls,JNI_FALSE,context);
+            else reinterpret_cast<void(*)(JNIEnv*,jclass)>(exports[i])(e,cls);
             if(e->ExceptionCheck()||finish_requested()){state_=State::failed;error_=names[i];return false;}
             if(trace_)trace_(names[i],false);
         }

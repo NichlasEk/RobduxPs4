@@ -2,6 +2,7 @@
 #include <jnivm.h>
 #include <functional>
 #include <atomic>
+#include <array>
 namespace cordial {
 struct EditorSnapshot {
     jint fields[3]={};unsigned generation=0;
@@ -9,7 +10,7 @@ struct EditorSnapshot {
     jint selectionStart=0,selectionEnd=0,composingStart=-1,composingEnd=-1;
     bool keyboard_requested=false;jint keyboard_flags=0;unsigned restart_requests=0;
 };
-struct HelperSnapshot {unsigned flags_loaded=0,flags_failed=0;jlong flag_bytes=0;std::string app_ready;};
+struct HelperSnapshot {unsigned flags_loaded=0,flags_failed=0;jlong flag_bytes=0;std::string app_ready;unsigned game_loaded=0,orientation_changes=0;jlong place_id=0;jint orientation=0;bool orientation_locked=false;};
 struct HelperState {std::mutex mutex;HelperSnapshot value;};
 struct EditorState {std::mutex mutex;EditorSnapshot value;};
 // Single controlling thread; VM and platform window outlive this boundary.
@@ -24,8 +25,9 @@ public:
     bool start();
     bool attach_input();
     bool initialize_assets(void* fn);
+    bool configure_storage(const std::array<void*,5>& exports,const char* files,const char* cache,const char* external);
     bool set_app_params(void* fn,const char* content);
-    bool prepare_app(void* init,void* lua,void* foreground);
+    bool prepare_app(const std::array<void*,6>& exports);
     bool start_app(void* fn);
     void set_trace(std::function<void(const char*,bool)> trace){trace_=std::move(trace);}
     HelperSnapshot helper_snapshot()const;
@@ -39,7 +41,7 @@ private:
     std::function<void(const char*,bool)> trace_;
     std::string content_;
     bool params_called_=false,params_ready_=false,app_called_=false,prepare_called_=false,app_ready_=false;
-    bool input_attached_=false,assets_initialized_=false;
+    bool input_attached_=false,assets_initialized_=false,storage_called_=false;
     std::shared_ptr<HelperState> helper_=std::make_shared<HelperState>();
     std::shared_ptr<EditorState> editor_=std::make_shared<EditorState>();
     std::shared_ptr<std::atomic<bool>> finish_=std::make_shared<std::atomic<bool>>(false);
