@@ -13090,5 +13090,110 @@
       "Unsupported types/layouts and live relinking remain outside scope.",
       "Real client GLES3 capability refusal remains unresolved."
     ]
+  },
+  "sampler_objects": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/SAMPLER_OBJECTS.md",
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "runs": {
+      "integer_ubo_sampler": {
+        "run": "run-qv7_6j53",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "58a1c87cc7bf632d505152215614e0e307ca81955123e2263d9cd8083da7c3b6",
+        "log_sha256": "c8f829ab0c2bf03dacd3fcb1666804c98a03cbbcb6d5cf7890a4e76b7753947c"
+      },
+      "gl": {
+        "run": "run-u4abaeao",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "069178c3882a5c57466f1d2c527da72aa9300d3d4130198543bea96bda7b2dc7",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-1_lm5q8c",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "7ac0411d585a420af60c1de4a957f46fc2c818894c14e6aec3409a670bb650e0",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-ll0lu5nh",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "329fd537c20bae2f22a99f789c7849033f22962127f4822c52d30c95ff0ac12f",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "new_exported_functions": [
+      "glGenSamplers",
+      "glDeleteSamplers",
+      "glIsSampler",
+      "glBindSampler",
+      "glSamplerParameteri",
+      "glSamplerParameteriv",
+      "glSamplerParameterf",
+      "glSamplerParameterfv",
+      "glGetSamplerParameteriv",
+      "glGetSamplerParameterfv"
+    ],
+    "mapped_gles3_names": 150,
+    "missing_gles3_names": 96,
+    "sampler_pixel_rg": [
+      [
+        255,
+        255
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        255
+      ],
+      [
+        255,
+        255
+      ],
+      [
+        255,
+        0
+      ],
+      [
+        127,
+        255
+      ]
+    ],
+    "feedback_and_incomplete_mip_rejected": true,
+    "deletion_before_readback_verified": true,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Only 2D sampling with a nonzero sampler is supported.",
+      "LOD/comparison and additional wrapping modes remain unsupported.",
+      "Cross-frame cache retention can discard sampler override uploads.",
+      "Real client GLES3 capability refusal remains unresolved."
+    ]
   }
 }

@@ -164,6 +164,8 @@ typedef struct PS4GLBlendVariant { PS4GLBlend state; PS4GLRaster raster; VkPipel
 #define GL_TEXTURE_2D 0x0de1
 #define GL_TEXTURE0 0x84c0
 #define GL_ACTIVE_TEXTURE 0x84e0
+#define GL_SAMPLER_BINDING 0x8919
+#define PS4GL_SAMPLER_OBJECTS 128
 #define GL_TEXTURE_BINDING_2D 0x8069
 #define GL_TEXTURE_MIN_FILTER 0x2801
 #define GL_TEXTURE_MAG_FILTER 0x2800
@@ -592,6 +594,8 @@ typedef struct PS4GLContext {
   GLboolean managed_frame,pass_open,discard_target_contents;
   int (*prepare_target)(struct PS4GLContext *);
   void (*end_target)(struct PS4GLContext *);
+  struct { GLboolean live; GLenum min_filter,mag_filter,wrap_s,wrap_t,wrap_r; } samplers[PS4GL_SAMPLER_OBJECTS];
+  GLuint sampler_bindings[PS4GL_TEXTURE_UNITS];
   GLuint texture_bindings[PS4GL_TEXTURE_UNITS], rectangle_bindings[PS4GL_TEXTURE_UNITS], one_dimensional_bindings[PS4GL_TEXTURE_UNITS], cube_bindings[PS4GL_TEXTURE_UNITS], next_texture;
   unsigned active_texture, unpack_alignment, pack_alignment;
   size_t texture_bytes;
@@ -703,6 +707,16 @@ void glGetProgramiv(GLuint, GLenum, GLint *);
 GLint glGetUniformLocation(GLuint, const char *);
 void glUniform1i(GLint, GLint);
 void glUniform1iv(GLint, GLsizei, const GLint *);
+void glGenSamplers(GLsizei,GLuint*);
+void glDeleteSamplers(GLsizei,const GLuint*);
+void glBindSampler(GLuint,GLuint);
+void glSamplerParameteri(GLuint,GLenum,GLint);
+void glSamplerParameteriv(GLuint,GLenum,const GLint*);
+void glSamplerParameterf(GLuint,GLenum,GLfloat);
+void glSamplerParameterfv(GLuint,GLenum,const GLfloat*);
+void glGetSamplerParameteriv(GLuint,GLenum,GLint*);
+void glGetSamplerParameterfv(GLuint,GLenum,GLfloat*);
+GLboolean glIsSampler(GLuint);
 void glGenTextures(GLsizei, GLuint *);
 void glBindTexture(GLenum, GLuint);
 void glDeleteTextures(GLsizei, const GLuint *);

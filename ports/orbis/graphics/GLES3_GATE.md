@@ -24,8 +24,8 @@ python3 ports/orbis/graphics/audit-gles.py \
 ```
 
 `gles3-gap.json` records input hashes and complete lists: 246 GLES3 core entry
-points, 140 matching exported names, 106 missing names. This is name coverage,
-**not** 140 verified GLES3 implementations or a count of calls needed by Roblox.
+points, 150 matching exported names, 96 missing names. This is name coverage,
+**not** 150 verified GLES3 implementations or a count of calls needed by Roblox.
 The existing names also need semantic/format/limit checks.
 
 Integer attributes and instancing now have a bounded native implementation; see
@@ -66,3 +66,6 @@ caller atomically acquires exclusive ownership. Other threads still receive
 EGL_BAD_ACCESS. This is an initial handoff, not general concurrent EGL or context
 migration. The native EGL fixture runs its existing GPU/readback lifecycle on
 a different thread and verifies rejection of another contender.
+
+Sampler objects now supply bounded 2D per-unit filtering and wrapping overrides.
+See `SAMPLER_OBJECTS.md`; the ten new names do not imply full sampler semantics.

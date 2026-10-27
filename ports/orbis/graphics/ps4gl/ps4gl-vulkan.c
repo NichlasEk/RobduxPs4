@@ -338,12 +338,27 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
 #include "ps4gl-query-vulkan.h"
 static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   size_t texture_bytes=0;
+  PS4GLTexture effective[PS4GL_MAX_SAMPLERS];
   const PS4GLTexture *sources[PS4GL_MAX_SAMPLERS]={0};
   for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(p->sampler_mask&(1u<<i)) {
     sources[i]=(p->cube_sampler_mask&(1u<<i)) ? ps4glCubeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->one_dimensional_sampler_mask&(1u<<i)) ? ps4glOneDimensionalAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->rectangle_sampler_mask&(1u<<i)) ? ps4glRectangleAtUnit(ctx,(unsigned)p->sampler_units[i]) : ps4glTextureAtUnit(ctx,(unsigned)p->sampler_units[i]);
     if(!sources[i] && !((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)))
       sources[i]=unbound_texture_2d();
-    if((sources[i] && ctx->framebuffer && sources[i]==ps4glFramebufferTextureObject(ctx)) || !sources[i] || !sources[i]->pixels || sources[i]->width<=0 || sources[i]->height<=0 ||
+    const int feedback=sources[i] && ctx->framebuffer && sources[i]==ps4glFramebufferTextureObject(ctx);
+    unsigned unit=(unsigned)p->sampler_units[i];
+    GLuint sampler=unit<PS4GL_TEXTURE_UNITS?ctx->sampler_bindings[unit]:0;
+    if(sampler && sources[i]) {
+      if((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)) {
+        if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;
+      }
+      effective[i]=*sources[i];
+      effective[i].min_filter=ctx->samplers[sampler-1].min_filter;
+      effective[i].mag_filter=ctx->samplers[sampler-1].mag_filter;
+      effective[i].wrap_s=ctx->samplers[sampler-1].wrap_s;
+      effective[i].wrap_t=ctx->samplers[sampler-1].wrap_t;
+      sources[i]=&effective[i];
+    }
+    if(feedback || !sources[i] || !sources[i]->pixels || sources[i]->width<=0 || sources[i]->height<=0 ||
         (sources[i]->min_filter!=GL_NEAREST && sources[i]->min_filter!=GL_LINEAR &&
          (!sources[i]->mip_count || sources[i]->compressed_storage || sources[i]->mip_internal_format!=sources[i]->internal_format || sources[i]->mip_width!=sources[i]->width || sources[i]->mip_height!=sources[i]->height || (sources[i]->render_target && !sources[i]->cpu_contents_defined)))) {
       static unsigned failures[PS4GL_MAX_PROGRAMS]; if(ctx->program<PS4GL_MAX_PROGRAMS && failures[ctx->program]++<16) fprintf(stderr,"HPL sampler rejected program=%u slot=%u unit=%d tex=%u size=%dx%d filter=%x\n",ctx->program,i,p->sampler_units[i],sources[i]?sources[i]->name:0,sources[i]?sources[i]->width:0,sources[i]?sources[i]->height:0,sources[i]?sources[i]->min_filter:0);

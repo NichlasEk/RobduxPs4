@@ -13,7 +13,16 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Uniform reflection (latest increment)
+## Sampler objects (latest increment)
+
+Bounded 2D sampler objects now override filtering/wrapping independently per
+texture unit. GPU readbacks verify two units sharing one texture, swapped bindings,
+changes, deletion before readback, fallback to texture settings and linear filtering.
+Feedback and incomplete mip sampling remain errors. See
+`ports/orbis/graphics/SAMPLER_OBJECTS.md` for limits and verification.json
+`sampler_objects` for exact runs. The real Roblox GLES3 gate remains unresolved.
+
+## Uniform reflection
 
 Uniform indices, active-uniform queries and member offset/type/stride reflection
 are now exported. Public indices exclude compiler helpers and match block member

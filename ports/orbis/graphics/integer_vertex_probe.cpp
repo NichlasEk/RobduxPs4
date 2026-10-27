@@ -178,6 +178,65 @@ static int ubo_types_test(FILE* out){
  glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS UBO scalar/vector signed/unsigned exact bits/vec3 tail/array strides/32 corruption controls/GPU pixels\n");return 0;
 }
+static int sampler_test(FILE* out){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ const char* vertex="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fragment="#version 300 es\nprecision highp float;uniform sampler2D first;uniform sampler2D second;uniform float coord;layout(location=0) out vec4 result;void main(){result=vec4(texture(first,vec2(coord,0.5)).r,texture(second,vec2(coord,0.5)).g,0,1);}";
+ GLuint program=compile_program(out,vertex,fragment);CHECK(program);glUseProgram(program);
+ GLuint vao,buffer,texture,samplers[2];glGenVertexArrays(1,&vao);glBindVertexArray(vao);
+ glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const float vertices[]={-1,-1,3,-1,-1,3};
+ glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glGenTextures(1,&texture);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);
+ const unsigned char texels[]={255,0,0,255,0,255,0,255};glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,2,1,0,GL_RGBA,GL_UNSIGNED_BYTE,texels);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
+ glActiveTexture(GL_TEXTURE0+1);glBindTexture(GL_TEXTURE_2D,texture);
+ glUniform1i(glGetUniformLocation(program,"first"),0);glUniform1i(glGetUniformLocation(program,"second"),1);
+ GLint coord=glGetUniformLocation(program,"coord");CHECK(coord>=0);
+ glGenSamplers(2,samplers);CHECK(glIsSampler(samplers[0])&&glIsSampler(samplers[1])&&!glIsSampler(0));
+ GLint value=0;GLfloat fvalue=0;
+ glGetSamplerParameteriv(samplers[0],GL_TEXTURE_MIN_FILTER,&value);CHECK(value==GL_NEAREST_MIPMAP_LINEAR);
+ glGetSamplerParameterfv(samplers[0],GL_TEXTURE_MAG_FILTER,&fvalue);CHECK(fvalue==GL_LINEAR);
+ for(unsigned i=0;i<2;++i){
+  glSamplerParameteri(samplers[i],GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  const GLint nearest=GL_NEAREST;glSamplerParameteriv(samplers[i],GL_TEXTURE_MAG_FILTER,&nearest);
+ }
+ glSamplerParameterf(samplers[1],GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+ glBindSampler(0,samplers[0]);glBindSampler(1,samplers[1]);
+ glGetIntegerv(GL_SAMPLER_BINDING,&value);CHECK(value==(GLint)samplers[1]);
+ glBindSampler(PS4GL_TEXTURE_UNITS,samplers[0]);CHECK(glGetError()==GL_INVALID_VALUE);
+ glBindSampler(1,PS4GL_SAMPLER_OBJECTS+1);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glSamplerParameteri(samplers[1],GL_TEXTURE_WRAP_S,GL_LINEAR);CHECK(glGetError()==GL_INVALID_ENUM);
+ glGetSamplerParameteriv(samplers[1],GL_TEXTURE_WRAP_S,&value);CHECK(value==GL_CLAMP_TO_EDGE);
+ glGetSamplerParameteriv(0,GL_TEXTURE_WRAP_S,&value);CHECK(glGetError()==GL_INVALID_OPERATION&&value==GL_CLAMP_TO_EDGE);
+ glSamplerParameteri(samplers[0],0x813a,0);CHECK(glGetError()==GL_INVALID_ENUM); // unsupported MIN_LOD
+ // Incomplete mip sampling and framebuffer feedback remain errors with an override.
+ glSamplerParameteri(samplers[0],GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_LINEAR);
+ glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glSamplerParameteri(samplers[0],GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+ glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,ps4glFramebufferTextureObject(ps4glCurrentContext())->name);
+ glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBindTexture(GL_TEXTURE_2D,texture);
+ const unsigned char expected[][2]={{255,255},{0,0},{0,255},{255,255},{255,0},{128,255}};
+ for(unsigned mode=0;mode<6;++mode){
+  glUniform1f(coord,mode==5?0.5f:1.25f);
+  if(mode==1){glBindSampler(0,samplers[1]);glBindSampler(1,samplers[0]);}
+  if(mode==2){glBindSampler(0,samplers[0]);glBindSampler(1,samplers[1]);glSamplerParameteri(samplers[0],GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);}
+  if(mode==3)glSamplerParameteri(samplers[0],GL_TEXTURE_WRAP_S,GL_REPEAT);
+  if(mode==5){glGenSamplers(1,&samplers[0]);glSamplerParameteri(samplers[0],GL_TEXTURE_MIN_FILTER,GL_NEAREST);const GLfloat linear=GL_LINEAR;glSamplerParameterfv(samplers[0],GL_TEXTURE_MAG_FILTER,&linear);glBindSampler(0,samplers[0]);}
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR);
+  // Delete both bound objects BEFORE submission/readback; this draw keeps its snapshots.
+  if(mode==3){glDeleteSamplers(2,samplers);CHECK(!glIsSampler(samplers[0])&&!glIsSampler(samplers[1]));glGetIntegerv(GL_SAMPLER_BINDING,&value);CHECK(value==0);glActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_SAMPLER_BINDING,&value);CHECK(value==0);}
+  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);
+  std::fprintf(out,"SAMPLER mode=%u rgba=%u,%u,%u,%u\n",mode,pixel[0],pixel[1],pixel[2],pixel[3]);
+  CHECK(std::abs(int(pixel[0])-expected[mode][0])<2&&pixel[1]==expected[mode][1]&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
+ }
+ glDeleteSamplers(1,&samplers[0]);
+ // Capacity failure must not partially generate or overwrite output names.
+ GLuint all[PS4GL_SAMPLER_OBJECTS];glGenSamplers(PS4GL_SAMPLER_OBJECTS,all);GLuint sentinel=0xdeadbeef;
+ glGenSamplers(1,&sentinel);CHECK(glGetError()==GL_OUT_OF_MEMORY&&sentinel==0xdeadbeef);glDeleteSamplers(PS4GL_SAMPLER_OBJECTS,all);
+ glDeleteTextures(1,&texture);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS sampler objects two units/filter/wrap/mutation/deletion/snapshots/capacity\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -250,6 +309,7 @@ int main(){
  CHECK(!vao_test(out));
  CHECK(!ubo_test(out));
  CHECK(!ubo_types_test(out));
+ CHECK(!sampler_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

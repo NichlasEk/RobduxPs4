@@ -199,6 +199,7 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_TEXTURE_BINDING_CUBE_MAP) *values=current->cube_bindings[current->active_texture];
   else if(pname==GL_TEXTURE_BINDING_1D) *values=current->one_dimensional_bindings[current->active_texture];
   else if(pname==GL_TEXTURE_BINDING_RECTANGLE) *values=current->rectangle_bindings[current->active_texture];
+  else if(pname==GL_SAMPLER_BINDING) *values=current->sampler_bindings[current->active_texture];
   else if(pname==GL_TEXTURE_BINDING_2D) *values=current->texture_bindings[current->active_texture];
   else if(pname==GL_UNPACK_ALIGNMENT) *values=current->unpack_alignment;
   else if(pname==GL_PACK_ALIGNMENT) *values=current->pack_alignment;
@@ -508,6 +509,7 @@ static PS4GLProgram *program(GLuint name) {
   return (p->pipeline || p->allocated) && !p->retired ? p : NULL;
 }
 #include "ps4gl-uniform-query.inc"
+#include "ps4gl-sampler.inc"
 #include "ps4gl-ubo.inc"
 #include "ps4gl-shaders.inc"
 GLboolean glIsProgram(GLuint name) { return program(name) ? GL_TRUE : GL_FALSE; }
@@ -637,8 +639,11 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   // Capture before beginning this draw's render pass: readback may submit the previous frame.
   if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->sampler_mask&(1u<<i)) && !((p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i))){
     PS4GLTexture* source=ps4glTextureAtUnit(current,(unsigned)p->sampler_units[i]);
+    unsigned unit=(unsigned)p->sampler_units[i];
+    GLuint sampler=unit<PS4GL_TEXTURE_UNITS?current->sampler_bindings[unit]:0;
+    GLenum min_filter=sampler?current->samplers[sampler-1].min_filter:source?source->min_filter:GL_NEAREST;
     if(source && source->render_target && !source->cpu_contents_defined &&
-       source->min_filter>=GL_NEAREST_MIPMAP_NEAREST && source->min_filter<=GL_LINEAR_MIPMAP_LINEAR){
+       min_filter>=GL_NEAREST_MIPMAP_NEAREST && min_filter<=GL_LINEAR_MIPMAP_LINEAR){
       if(source==ps4glFramebufferTextureObject(current) || !current->sync_texture || !current->sync_texture(current,source)){error(GL_INVALID_OPERATION);return;}
     }
   }
@@ -801,6 +806,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glGenerateMipmap);
   PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
   PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
+  PROC(glGenSamplers); PROC(glDeleteSamplers); PROC(glBindSampler); PROC(glSamplerParameteri); PROC(glSamplerParameteriv); PROC(glSamplerParameterf); PROC(glSamplerParameterfv); PROC(glGetSamplerParameteriv); PROC(glGetSamplerParameterfv); PROC(glIsSampler);
   PROC(glGenTextures); PROC(glBindTexture); PROC(glDeleteTextures); PROC(glIsTexture);
   PROC(glTexEnvi); PROC(glTexEnvfv); PROC(glActiveTexture); PROC(glPixelStorei); PROC(glReadPixels); PROC(glTexParameteri); PROC(glCopyTexSubImage2D); PROC(glCopyTexImage2D); PROC(glTexImage1D); PROC(glTexImage2D); PROC(glTexSubImage2D);
   PROC(glUniform1i); PROC(glUniform1iv);
