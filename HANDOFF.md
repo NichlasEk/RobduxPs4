@@ -13,7 +13,51 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Engine asset setup and extracted content (latest increment)
+## InitParams/AppBridge wired; real client enters AppBridge then faults (latest increment)
+
+The parameter bridge is implemented in `runtime/app_params.cpp`. InitParams
+uses `/app0/assets/content`, actual diagnostic window dimensions, and the same
+Cordial PS4 identity as the existing device properties. Unknown OS/client/memory/
+physical-size fields remain empty/zero. Density 1 is diagnostic policy. No VR,
+account, keyboard/mouse/touch capability or measured display size is claimed.
+StartAppParams uses the existing owned `android/view/Surface` type, not a second
+placeholder. Its signed-out identity is user 0 with empty username.
+
+ActivityBoundary now calls nativeAppBridgeSetInitParams after asset setup and
+before lifecycle, then nativeAppBridgeV2StartAppWithParams after lifecycle.
+It validates the content directory and stage, rejects duplicate calls, preserves
+pending JNI exceptions and makes partial native failures terminal. Local JNI
+frames bound temporary references even when a native callback throws.
+
+**Actual client:** final run `run-bmzg4vl6` returns from InitParams, settings,
+flag registration and all lifecycle callbacks, then **enters AppBridge start**.
+It does not return: shadPS4 reports a read from address 0x0 at code address
+0x202b4a2ea. The emulator also rejects repeated 0x40010000-byte mappings
+(1 GiB + 64 KiB) with `Out of flexible memory`. Their causal relationship to
+the null read is not established. The bounded diagnostic fails and cleans up;
+no presentation observation is reached and no frame is proven.
+Earlier run `run-d387rukd` stopped during settings after InitParams with the
+same large mapping refusals, so the exact stopping stage is not deterministic.
+
+74 host tests pass (`build/appbridge-final-host-test.log`), including real
+Surface peer identity through the StartAppParams accessor, resource path,
+call ordering, duplicate refusal, and injected InitParams/AppBridge exceptions.
+Native fixture `run-0t63ft23` passes with controlled callbacks, not Roblox.
+See verification.json for the repeat client run, artifacts and cleanup result.
+
+Next investigate the large anonymous allocation path: runtime/mapping.cpp uses
+native mmap for Orbis anonymous memory, which consumes flexible memory. Determine
+whether the failing request originates there or inside another native allocator
+before implementing a direct-memory or reservation strategy. Preserve munmap,
+mprotect and mremap semantics; do not shrink the requested mapping or fake
+allocation success. Also compare the missing startup prerequisites with upstream and classify the
+AppBridge null read before attributing it to memory. Preserve the separate
+presentation observation after a successful return. Upstream startup
+also includes Lua DataModel and scheduler-foreground steps not yet ported here.
+MCP still cannot attach before the app/control surface exists; bounded diagnostics
+are necessary. No client binary disassembly was used.
+
+## Engine asset setup and extracted content (previous increment)
 
 `run-ys8k6yv_` now calls the real
 `Java_com_roblox_client_JNIAAssetManagerSetup_initNative` before lifecycle
@@ -39,7 +83,7 @@ the existing real Surface. Existing command below now stages resources
 implicitly when --client-activity is requested. MCP still cannot attach at this
 pre-app startup stage; the bounded native diagnostic remains necessary.
 
-## Activity initialization, settings and Surface delivery (current increment)
+## Activity initialization, settings and Surface delivery (earlier increment)
 
 **Real client run `run-cvn3wfhe` returns a nonzero Activity handle, attaches
 InputConnection, accepts the official settings snapshot (code 0), registers

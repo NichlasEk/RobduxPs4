@@ -144,3 +144,26 @@ and verified. InitParams must receive /app0/assets/content; it is not yet wired.
 Archive path/type/size rejection and cleanup are covered in apk_asset_staging.
 74 host tests pass. Resource consumption by the engine, AppBridge startup and
 rendering remain unverified; native asset setup returning does not establish them.
+
+## InitParams and AppBridge wiring
+
+The adapter now constructs typed InitParams/PlatformParams/DeviceParams and
+StartAppParams with exact field/accessor descriptors. Startup receives the
+extracted content directory and the original owned Surface. Unknown memory/OS/
+physical-size data remains zero/empty; identity and dimensions describe the
+Orbis diagnostic. Signed-out identity is explicit; no account is synthesized.
+
+InitParams runs after asset setup and before lifecycle. AppBridge start is wired
+after lifecycle. Duplicate calls and partial-failure retries are rejected. Host
+and Orbis fixtures check real window-peer identity through the Surface accessor,
+path/dimensions, order, and injected exceptions. All 74 host tests pass.
+
+Final real run `run-bmzg4vl6` returns from InitParams, settings/flags and
+lifecycle, and enters AppBridge. It faults on a null read at code address
+0x202b4a2ea before returning. shadPS4 also rejects repeated 0x40010000-byte
+mapping requests for lack of flexible memory; whether these cause the fault is
+unestablished. An earlier run stalled during settings with the same refusals.
+Both fail the bounded diagnostic and are cleaned up. The real AppBridge call
+is reached, but successful app startup and rendering are not established.
+Mapping source/reservation semantics and remaining upstream startup prerequisites
+need investigation before choosing a fix.

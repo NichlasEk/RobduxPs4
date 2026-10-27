@@ -218,8 +218,16 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"BEGIN client engine asset-manager initialization\n");
                     if(!activity->initialize_assets(asset_init)){std::fprintf(out,"FAIL client engine assets: %s\n",activity->error());return 1;}
                     std::fprintf(out,"END client engine asset-manager initialization; resource reads unverified\n");
+                    std::fprintf(out,"BEGIN client engine InitParams\n");
+                    auto set_params=linker::dlsym(guest,"Java_com_roblox_client_startup_MainGameActivity_nativeAppBridgeSetInitParams");
+                    if(!activity->set_app_params(set_params,"/app0/assets/content")){std::fprintf(out,"FAIL client InitParams: %s\n",activity->error());return 1;}
+                    std::fprintf(out,"END client engine InitParams\n");
                     if(!activity->start()){std::fprintf(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     std::fprintf(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
+                    std::fprintf(out,"BEGIN client engine AppBridge start\n");
+                    auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
+                    if(!activity->start_app(start_app)){std::fprintf(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
+                    std::fprintf(out,"END client engine AppBridge start; rendering unverified\n");
                     auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));
                     const unsigned before=cordial_egl_presentations();
                     const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);

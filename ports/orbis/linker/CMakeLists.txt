@@ -1458,7 +1458,7 @@ endif()
 # Shared libc now owns epoll and all guest close operations.
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_epoll_android)
 
-add_library(cordial_activity STATIC ../runtime/activity.cpp ../runtime/activity_input.cpp ../runtime/activity_test.cpp)
+add_library(cordial_activity STATIC ../runtime/activity.cpp ../runtime/app_params.cpp ../runtime/activity_input.cpp ../runtime/activity_test.cpp)
 target_link_libraries(cordial_activity PUBLIC cordial_android cordial_window jnivm)
 target_link_libraries(client_probe PRIVATE cordial_activity)
 add_executable(activity_probe ../runtime/activity_probe.cpp)

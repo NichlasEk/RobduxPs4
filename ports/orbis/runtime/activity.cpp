@@ -1,3 +1,5 @@
+#include "app_params.h"
+#include <sys/stat.h>
 #include "activity.h"
 #include "activity_input.h"
 #include "surface.h"
@@ -6,6 +8,12 @@
 #include <stdexcept>
 using namespace jnivm;
 namespace {
+struct AppLocalFrame {
+    JNIEnv* e;
+    explicit AppLocalFrame(JNIEnv* env):e(env){if(e->PushLocalFrame(32)<0)throw std::runtime_error("app JNI local frame unavailable");}
+    ~AppLocalFrame(){e->PopLocalFrame(nullptr);}
+};
+
 constexpr const char* name="com/google/androidgamesdk/GameActivity";
 class Insets:public Object {
 public:jint left=0,top=0,right=0,bottom=0;
@@ -258,6 +266,32 @@ bool ActivityBoundary::initialize_assets(void* fn){
     e->DeleteLocalRef(cls);
     if(e->ExceptionCheck()){state_=State::failed;error_="asset initializer exception";return false;}
     return true;
+}
+bool ActivityBoundary::set_app_params(void* fn,const char* content){
+    if(state_!=State::initialized||!assets_initialized_||params_called_||!fn||!content){error_="invalid InitParams state/arguments";return false;}
+    struct stat info{};if(stat(content,&info)||!S_ISDIR(info.st_mode)){error_="content directory unavailable";return false;}
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before InitParams";return false;}
+    params_called_=true;content_=content;
+    try{
+        AppLocalFrame frame(e);register_app_params(env_);auto params=make_init_params(env_,content,width_,height_);
+        reinterpret_cast<void(*)(JNIEnv*,jobject,jobject)>(fn)(e,activity_,params);e->DeleteLocalRef(params);
+        if(e->ExceptionCheck()){state_=State::failed;error_="InitParams native exception";return false;}
+        params_ready_=true;return true;
+    }catch(...){state_=State::failed;error_="InitParams threw";return false;}
+}
+bool ActivityBoundary::start_app(void* fn){
+    if(state_!=State::started||!params_ready_||app_called_||!fn||finish_requested()){error_="invalid AppBridge start state/arguments";return false;}
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before AppBridge";return false;}
+    app_called_=true;
+    try{
+        AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
+        if(!cls){error_="NativeGLInterface missing";state_=State::failed;return false;}
+        auto params=make_start_params(env_,content_.c_str(),surface_);
+        reinterpret_cast<void(*)(JNIEnv*,jclass,jobject)>(fn)(e,cls,params);
+        e->DeleteLocalRef(params);e->DeleteLocalRef(cls);
+        if(e->ExceptionCheck()){state_=State::failed;error_="AppBridge native exception";return false;}
+        return true;
+    }catch(...){state_=State::failed;error_="AppBridge threw";return false;}
 }
 bool ActivityBoundary::attach_input(){
     if(state_!=State::initialized||finish_requested()||input_attached_){error_="invalid input attachment state";return false;}

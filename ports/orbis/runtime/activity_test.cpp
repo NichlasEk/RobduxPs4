@@ -32,6 +32,27 @@ void setup_assets(JNIEnv* e,jclass cls,jobject assets){
     valid=valid&&e->IsSameObject(assets,expected)&&e->IsSameObject(cls,e->FindClass("com/roblox/client/JNIAAssetManagerSetup"));
     if(asset_throws)e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected asset setup error");
 }
+int params_calls=0,app_calls=0;bool params_error=false,app_error=false;
+void check_content(JNIEnv* e,jobject p){
+    auto c=e->GetObjectClass(p);auto platform=e->CallObjectMethod(p,e->GetMethodID(c,"platformParams","()Lcom/roblox/engine/jni/model/PlatformParams;"));
+    auto pc=e->GetObjectClass(platform);auto path=(jstring)e->GetObjectField(platform,e->GetFieldID(pc,"assetFolderPath","Ljava/lang/String;"));
+    auto text=e->GetStringUTFChars(path,nullptr);valid=valid&&text&&!std::strcmp(text,"/");e->ReleaseStringUTFChars(path,text);
+}
+void init_params(JNIEnv* e,jobject self,jobject p){
+    if(params_error){++params_calls;e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected InitParams error");return;}
+    ++params_calls;valid=valid&&e->IsSameObject(self,activity);check_content(e,p);
+    auto c=e->GetObjectClass(p);auto device=e->CallObjectMethod(p,e->GetMethodID(c,"deviceParams","()Lcom/roblox/engine/jni/model/DeviceParams;"));
+    auto dc=e->GetObjectClass(device);valid=valid&&e->GetIntField(device,e->GetFieldID(dc,"displayPhysicalWidthPixels","I"))==640;
+    valid=valid&&!e->CallBooleanMethod(p,e->GetMethodID(c,"isVrDevice","()Z"))&&!e->ExceptionCheck();
+}
+void start_app(JNIEnv* e,jclass cls,jobject p){
+    if(app_error){++app_calls;e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected AppBridge error");return;}
+    ++app_calls;valid=valid&&stage==6&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"));check_content(e,p);
+    auto c=e->GetObjectClass(p);auto surface=e->CallObjectMethod(p,e->GetMethodID(c,"surface","()Landroid/view/Surface;"));
+    auto from=reinterpret_cast<void*(*)(JNIEnv*,jobject)>(window_symbols().at("ANativeWindow_fromSurface"));
+    auto peer=from(e,surface);valid=valid&&peer==window;if(peer)cordial_window_release(peer);e->DeleteLocalRef(surface);
+    valid=valid&&e->CallLongMethod(p,e->GetMethodID(c,"appUserId","()J"))==0&&!e->ExceptionCheck();
+}
 void focus(JNIEnv* e,jobject s,jlong h,jboolean focused){step(e,s,h,5);valid=valid&&focused;}
 jlong init(JNIEnv* e,jobject self,jstring a,jstring b,jstring c,jobject assets,jbyteArray saved,jobject cfg){
     activity=self;valid=valid&&assets&&cfg&&!saved;
@@ -89,6 +110,14 @@ int test_activity_boundary(){
                 CHECK(!context.initialize_assets(nullptr)&&asset_calls==0);
                 CHECK(context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1&&valid);
                 CHECK(!context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1);
+                if(mode==0){
+                    params_calls=app_calls=0;vm.GetEnv()->GetClass("com/roblox/engine/jni/NativeGLInterface");
+                    CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==0);
+                    CHECK(!context.set_app_params(reinterpret_cast<void*>(init_params),"/missing-cordial-content")&&params_calls==0);
+                    CHECK(context.set_app_params(reinterpret_cast<void*>(init_params),"/")&&params_calls==1&&valid);
+                    CHECK(!context.set_app_params(reinterpret_cast<void*>(init_params),"/")&&params_calls==1);
+                }
+
                 CHECK(initialized&&context.handle()==1234&&!e->ExceptionCheck());
                 CHECK(!context.start()&&stage==0);
                 auto cls=e->FindClass("com/google/androidgamesdk/GameActivity");
@@ -139,7 +168,10 @@ int test_activity_boundary(){
                     CHECK(context.finish_requested()&&!context.start()&&stage==0);
                 }
                 else if(mode==2){CHECK(!context.start()&&stage==2&&e->ExceptionCheck());e->ExceptionClear();CHECK(!context.start()&&stage==2);}
-                else {CHECK(context.start()&&stage==6&&valid);CHECK(!context.start()&&stage==6);}
+                else {CHECK(context.start()&&stage==6&&valid);CHECK(!context.start()&&stage==6);
+                    CHECK(context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1&&valid);
+                    CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
+                }
             }
         }
         CHECK(cordial_window_references(window)==1);cordial_window_release(window);CHECK(!cordial_window_references(window));
@@ -154,6 +186,26 @@ int test_activity_boundary(){
         e->ExceptionClear();CHECK(!context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1&&!context.start());
         cordial_window_release(window);
     }
+    for(bool fail_params:{true,false}){
+        jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;window=cordial_window_create(640,360,&owner);
+        stage=0;fail_stage=-1;valid=true;asset_throws=false;params_error=fail_params;app_error=!fail_params;params_calls=app_calls=0;
+        {
+            ActivityBoundary context(vm.GetEnv().get(),window,[]{return true;},"sv","SE");
+            vm.GetEnv()->GetClass("com/roblox/engine/jni/NativeGLInterface");
+            CHECK(context.initialize(reinterpret_cast<void*>(init),"/internal","/obb","/external"));
+            CHECK(context.initialize_assets(reinterpret_cast<void*>(setup_assets)));
+            bool result=context.set_app_params(reinterpret_cast<void*>(init_params),"/");
+            CHECK(result!=fail_params&&params_calls==1);
+            if(fail_params){CHECK(e->ExceptionCheck());e->ExceptionClear();CHECK(!context.set_app_params(reinterpret_cast<void*>(init_params),"/")&&!context.start());}
+            else {
+                CHECK(e->RegisterNatives(e->GetObjectClass(activity),methods,6)==0&&context.start());
+                CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&e->ExceptionCheck()&&app_calls==1);e->ExceptionClear();
+                CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
+            }
+        }
+        CHECK(cordial_window_references(window)==1);cordial_window_release(window);
+    }
+    params_error=app_error=false;
     return 0;
 }
 }

@@ -12276,5 +12276,52 @@
         "sha256": "5e76f817323b5142f23eacbc6b9878b5b7f3c6531f99560752368223442fed77"
       }
     }
+  },
+  "appbridge_wiring": {
+    "reports": {
+      "native_fixture": "build/orbis-loader/emulator-runs/run-0t63ft23/results.json",
+      "real_client": "build/orbis-loader/emulator-runs/run-bmzg4vl6/results.json",
+      "first_real_client": "build/orbis-loader/emulator-runs/run-d387rukd/results.json"
+    },
+    "host_tests": {
+      "passed": 74,
+      "failed": 0,
+      "log": "build/appbridge-final-host-test.log"
+    },
+    "actual_client": {
+      "init_params_returned": true,
+      "settings_returned": true,
+      "lifecycle_returned": true,
+      "appbridge_entered": true,
+      "appbridge_returned": false,
+      "guest_pass": false,
+      "cleanup_complete": true,
+      "blocker": "Read from address 0x0 at code address 0x202b4a2ea during AppBridge; causal relation to mapping refusals unestablished",
+      "large_mapping_refusals": 349,
+      "refused_mapping_bytes": 1073807360
+    },
+    "fixture_verified": [
+      "Exact parameter descriptors and content path",
+      "StartAppParams Surface resolves to original native window",
+      "Call order and duplicate rejection",
+      "Terminal InitParams and AppBridge exceptions",
+      "Surface reference cleanup"
+    ],
+    "limits": [
+      "Real AppBridge entered but did not return",
+      "No frame/gameplay or physical PS4 proof",
+      "Unknown device fields remain empty/zero",
+      "DataModel and scheduler startup steps remain unported"
+    ],
+    "artifacts": {
+      "build/orbis-loader/linker/activity_probe/eboot.bin": {
+        "bytes": 3836464,
+        "sha256": "29537b429201a5bc3164999b2a065ab05a61dab57766e0807b12b7196e60a0fa"
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "bytes": 38236512,
+        "sha256": "07381ac8a00d63fa09e34469eb742ecbd540fed650076df52713c0998d490533"
+      }
+    }
   }
 }
