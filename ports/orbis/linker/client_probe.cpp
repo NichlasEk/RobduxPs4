@@ -214,6 +214,10 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"END client Activity initializeNativeCode handle=%lld\n",(long long)activity->handle());
                     if(!activity->attach_input()){std::fprintf(out,"FAIL client Activity input attachment: %s\n",activity->error());return 1;}
                     std::fprintf(out,"PASS client Activity input connection attached\n");
+                    auto asset_init=linker::dlsym(guest,"Java_com_roblox_client_JNIAAssetManagerSetup_initNative");
+                    std::fprintf(out,"BEGIN client engine asset-manager initialization\n");
+                    if(!activity->initialize_assets(asset_init)){std::fprintf(out,"FAIL client engine assets: %s\n",activity->error());return 1;}
+                    std::fprintf(out,"END client engine asset-manager initialization; resource reads unverified\n");
                     if(!activity->start()){std::fprintf(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     std::fprintf(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
                     auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));

@@ -12239,5 +12239,42 @@
       "Destructor releases JNI refs only; native AGDK shutdown unimplemented",
       "No physical PS4 proof; private APK remains local"
     ]
+  },
+  "engine_asset_setup": {
+    "reports": {
+      "real_client": "build/orbis-loader/emulator-runs/run-ys8k6yv_/results.json",
+      "native_activity_fixture": "build/orbis-loader/emulator-runs/run-gkb5zqq6/results.json"
+    },
+    "jni_initializer_returned": true,
+    "engine_resource_reads_verified": false,
+    "egl_presentations_advanced": false,
+    "physical_ps4_tested": false,
+    "staging": {
+      "files": 596,
+      "bytes": 87090374,
+      "all_files_sha256_readback_verified": true,
+      "guest_content_path": "/app0/assets/content",
+      "manifest_sha256": "4d5ded59dc9d8f76e1768fe3616aa6f33f1dbcd0c03c0a84e61b71fa79b84bd5"
+    },
+    "host_tests": {
+      "passed": 74,
+      "failed": 0,
+      "log": "build/asset-init-final-test.log"
+    },
+    "remaining": [
+      "InitParams/PlatformParams and StartAppParams JNI objects",
+      "nativeAppBridgeSetInitParams and nativeAppBridgeV2StartAppWithParams",
+      "Actual engine resource consumption and frame content"
+    ],
+    "artifacts": {
+      "build/orbis-loader/linker/activity_probe/eboot.bin": {
+        "bytes": 3016160,
+        "sha256": "4fce98c252ac01e9108e81d632530134373779e786240901d84954f645aa6b6c"
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "bytes": 37405680,
+        "sha256": "5e76f817323b5142f23eacbc6b9878b5b7f3c6531f99560752368223442fed77"
+      }
+    }
   }
 }

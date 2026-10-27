@@ -13,6 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Engine asset setup and extracted content (latest increment)
+
+`run-ys8k6yv_` now calls the real
+`Java_com_roblox_client_JNIAAssetManagerSetup_initNative` before lifecycle
+startup, with the class (static JNI call) and the same owned AssetManager used
+by Activity/Resources. It returns without a pending exception; all prior startup
+gates and five-second observation still pass, with zero EGL presentations.
+This proves native setup returned, not that engine asset reads have occurred.
+
+The runner extracts the private APK's assets into each fresh run's
+`/app0/assets`, with content at `/app0/assets/content`. All 596 files,
+87,090,374 bytes, were independently read back and SHA256-checked against the
+local assets.manifest. The archive and extracted files remain ignored/local.
+`stage_assets.py` rejects traversal, backslashes, symlinks/special files,
+duplicates, oversized archives, missing content and reused target directories;
+partial extraction is removed on failure. Its adversarial/roundtrip test is
+registered with CTest. 74 host tests pass; `run-gkb5zqq6` passes the native
+Activity fixture, including asset-peer identity, once-only and exception cases.
+
+InitParams and AppBridge themselves are still unported. The next step is the
+owned parameter objects and nativeAppBridgeSetInitParams, passing the extracted
+content directory rather than the APK path. Then implement StartAppParams with
+the existing real Surface. Existing command below now stages resources
+implicitly when --client-activity is requested. MCP still cannot attach at this
+pre-app startup stage; the bounded native diagnostic remains necessary.
+
 ## Activity initialization, settings and Surface delivery (current increment)
 
 **Real client run `run-cvn3wfhe` returns a nonzero Activity handle, attaches
@@ -59,9 +85,9 @@ Next implement the separate engine app startup in small verified stages:
 - Follow `native/init_params.cpp` and the call order in
   `crates/cordial-runtime/src/bin/load.rs` (setInitParams near 3660, startApp near
   4650), checking `docs/traces/` before any binary investigation.
-- Stage an actually unpacked APK content directory: PlatformParams.assetFolderPath
-  is not the APK filename. Validate archive paths and keep extracted assets local.
-- Implement InitParams/PlatformParams and JNIAAssetManagerSetup using owned peers;
+- APK content staging is now implemented above. PlatformParams.assetFolderPath
+  must be `/app0/assets/content`, not the APK filename.
+- Implement InitParams/PlatformParams using owned peers (asset setup now returns);
   then StartAppParams/nativeAppBridgeV2StartAppWithParams with the real Surface.
   Do not copy upstream's empty AppSurface or report success for missing services.
 - Keep lifecycle/observation success separate from presentations and actual frame

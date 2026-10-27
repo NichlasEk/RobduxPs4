@@ -130,3 +130,17 @@ arguments, state, concurrency and failures. Negative controls that suppress edit
 metadata or accept settings failure both fail. See verification.json for runs and
 hashes. Lifecycle/fixture success is not client-rendering proof. AGDK shutdown is
 still absent; the diagnostic keeps owned peers alive until process exit.
+
+## Engine asset setup and filesystem staging
+
+The real JNIAAssetManagerSetup.initNative now receives the static class and the
+owned Activity AssetManager and returns without an exception (`run-ys8k6yv_`).
+Calls are once-only, and exceptions make the Activity transition terminal.
+The native fixture checks class/asset identity and refusal to replay a failure.
+
+The runner stages all APK assets in a fresh /app0/assets directory and records
+per-file size/SHA256 in a local manifest. The actual 596-file tree was read back
+and verified. InitParams must receive /app0/assets/content; it is not yet wired.
+Archive path/type/size rejection and cleanup are covered in apk_asset_staging.
+74 host tests pass. Resource consumption by the engine, AppBridge startup and
+rendering remain unverified; native asset setup returning does not establish them.

@@ -78,6 +78,7 @@ public:
 };
 // Asset access uses the installed archive via AAssetManager_fromJava.
 class Assets:public Object {};
+class AssetSetup:public Object {};
 class JavaLocale:public Object {
 public:
     std::string language,country;
@@ -178,6 +179,7 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     c->Hook(env,"getWindowInsets",&Activity::getWindowInsets);
     c->Hook(env,"getWaterfallInsets",&Activity::getWaterfallInsets);
     env->GetClass<Assets>("android/content/res/AssetManager");
+    env->GetClass<AssetSetup>("com/roblox/client/JNIAAssetManagerSetup");
     auto lc=env->GetClass<JavaLocale>("java/util/Locale");
     lc->Hook(env,"getLanguage",&JavaLocale::getLanguage);lc->Hook(env,"getCountry",&JavaLocale::getCountry);
     lc->Hook(env,"getScript",&JavaLocale::getScript);lc->Hook(env,"getVariant",&JavaLocale::getVariant);lc->Hook(env,"toString",&JavaLocale::toString);
@@ -243,6 +245,19 @@ bool ActivityBoundary::initialize(void* fn,const char* internal,const char* obb,
     e->DeleteLocalRef(a);e->DeleteLocalRef(b);e->DeleteLocalRef(c);
     if(e->ExceptionCheck()||!handle_||finish_requested()){error_="Activity initializer returned no handle, a pending exception, or requested finish";return false;}
     state_=State::initialized;return true;
+}
+bool ActivityBoundary::initialize_assets(void* fn){
+    if(state_!=State::initialized||assets_initialized_||!fn||finish_requested()){error_="invalid asset initialization state/arguments";return false;}
+    auto* e=env_->GetJNIEnv();
+    if(e->ExceptionCheck()){error_="pending exception before asset initialization";return false;}
+    auto cls=e->FindClass("com/roblox/client/JNIAAssetManagerSetup");
+    if(!cls||e->ExceptionCheck()){error_="asset setup class missing";return false;}
+    assets_initialized_=true; // A partial native call must never be replayed.
+    try{reinterpret_cast<void(*)(JNIEnv*,jclass,jobject)>(fn)(e,cls,assets_);}
+    catch(...){e->DeleteLocalRef(cls);state_=State::failed;error_="asset initializer threw";return false;}
+    e->DeleteLocalRef(cls);
+    if(e->ExceptionCheck()){state_=State::failed;error_="asset initializer exception";return false;}
+    return true;
 }
 bool ActivityBoundary::attach_input(){
     if(state_!=State::initialized||finish_requested()||input_attached_){error_="invalid input attachment state";return false;}

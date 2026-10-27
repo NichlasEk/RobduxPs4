@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from stage_assets import stage_assets
 
 
 def group_running(group):
@@ -491,6 +492,8 @@ def main():
             if args.client_activity:
                 (stage / "client-activity").write_text("1\n")
                 shutil.copy2(args.client_apk.resolve(strict=True), stage / "assets.apk")
+                assets = stage_assets(stage / "assets.apk", stage / "assets")
+                (stage / "assets.manifest").write_text(json.dumps(assets, sort_keys=True))
                 if args.client_settings:
                     body=args.client_settings.resolve(strict=True).read_bytes()
                     if len(body)>8*1024*1024 or not isinstance(json.loads(body).get("applicationSettings"),dict):
@@ -621,6 +624,7 @@ def main():
                             activity_init_entered=("BEGIN client Activity initializeNativeCode" in guest_text) if name=="client_probe" else None,
                             activity_init_returned=("END client Activity initializeNativeCode handle=" in guest_text) if name=="client_probe" else None,
                             activity_surface_delivered=("PASS client Activity lifecycle and Surface delivered" in guest_text) if name=="client_probe" else None,
+                            engine_asset_manager_initialized=("END client engine asset-manager initialization" in guest_text) if name=="client_probe" else None,
                             activity_observation_completed=("END client main looper observation" in guest_text) if name=="client_probe" else None,
                             egl_presentations_advanced=("OBSERVED client EGL presentations;" in guest_text) if name=="client_probe" else None,
                             client_jni_requested=args.client_jni_onload if name=="client_probe" else None,

@@ -5,6 +5,7 @@
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 namespace cordial {
 namespace {
+int asset_calls=0;bool asset_throws=false;
 int stage=0,fail_stage=-1;bool valid=true;void* window=nullptr;jobject activity=nullptr;
 void step(JNIEnv* e,jobject self,jlong handle,int expected){
     valid=valid&&stage==expected&&handle==1234&&e->IsSameObject(self,activity);++stage;
@@ -23,6 +24,13 @@ void rect(JNIEnv* e,jobject s,jlong h,jint x,jint y,jint w,jint height){step(e,s
 void attach(JNIEnv* e,jobject self,jlong h,jobject input){
     valid=valid&&e->IsSameObject(self,activity)&&h==1234&&input;
     e->CallVoidMethod(input,e->GetMethodID(e->GetObjectClass(input),"restartInput","()V"));
+}
+void setup_assets(JNIEnv* e,jclass cls,jobject assets){
+    ++asset_calls;
+    auto resources=e->CallObjectMethod(activity,e->GetMethodID(e->GetObjectClass(activity),"getResources","()Landroid/content/res/Resources;"));
+    auto expected=e->CallObjectMethod(resources,e->GetMethodID(e->GetObjectClass(resources),"getAssets","()Landroid/content/res/AssetManager;"));
+    valid=valid&&e->IsSameObject(assets,expected)&&e->IsSameObject(cls,e->FindClass("com/roblox/client/JNIAAssetManagerSetup"));
+    if(asset_throws)e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected asset setup error");
 }
 void focus(JNIEnv* e,jobject s,jlong h,jboolean focused){step(e,s,h,5);valid=valid&&focused;}
 jlong init(JNIEnv* e,jobject self,jstring a,jstring b,jstring c,jobject assets,jbyteArray saved,jobject cfg){
@@ -77,6 +85,10 @@ int test_activity_boundary(){
             CHECK(bootstraps==1&&valid);
             if(mode==1){CHECK(!initialized&&e->ExceptionCheck()&&!context.start()&&stage==0);e->ExceptionClear();}
             else {
+                asset_calls=0;asset_throws=false;
+                CHECK(!context.initialize_assets(nullptr)&&asset_calls==0);
+                CHECK(context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1&&valid);
+                CHECK(!context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1);
                 CHECK(initialized&&context.handle()==1234&&!e->ExceptionCheck());
                 CHECK(!context.start()&&stage==0);
                 auto cls=e->FindClass("com/google/androidgamesdk/GameActivity");
@@ -131,6 +143,16 @@ int test_activity_boundary(){
             }
         }
         CHECK(cordial_window_references(window)==1);cordial_window_release(window);CHECK(!cordial_window_references(window));
+    }
+    {
+        jnivm::VM vm(false,true);auto* e=vm.GetJNIEnv();int owner;window=cordial_window_create(640,360,&owner);
+        ActivityBoundary context(vm.GetEnv().get(),window,[]{return true;},"sv","SE");valid=true;
+        CHECK(!context.initialize_assets(reinterpret_cast<void*>(setup_assets)));
+        CHECK(context.initialize(reinterpret_cast<void*>(init),"/internal","/obb","/external"));
+        asset_calls=0;asset_throws=true;
+        CHECK(!context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&e->ExceptionCheck()&&asset_calls==1&&valid);
+        e->ExceptionClear();CHECK(!context.initialize_assets(reinterpret_cast<void*>(setup_assets))&&asset_calls==1&&!context.start());
+        cordial_window_release(window);
     }
     return 0;
 }

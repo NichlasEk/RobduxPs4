@@ -23,6 +23,7 @@ public:
     bool initialize(void* fn,const char* internal,const char* obb,const char* external);
     bool start();
     bool attach_input();
+    bool initialize_assets(void* fn);
     void set_trace(std::function<void(const char*,bool)> trace){trace_=std::move(trace);}
     HelperSnapshot helper_snapshot()const;
     jobject input_connection()const{return input_;} // borrowed JNI reference; owner lifetime
@@ -33,7 +34,7 @@ public:
 private:
     jnivm::ENV* env_;
     std::function<void(const char*,bool)> trace_;
-    bool input_attached_=false;
+    bool input_attached_=false,assets_initialized_=false;
     std::shared_ptr<HelperState> helper_=std::make_shared<HelperState>();
     std::shared_ptr<EditorState> editor_=std::make_shared<EditorState>();
     std::shared_ptr<std::atomic<bool>> finish_=std::make_shared<std::atomic<bool>>(false);
