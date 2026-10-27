@@ -77,6 +77,12 @@ int main(int argc, char** argv) {
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     cordial::trace_large_mappings(stderr);
+#ifdef CORDIAL_ORBIS
+    if(FILE* direct=std::fopen("/app0/client-direct-memory","r")){
+        std::fclose(direct);cordial::enable_direct_mappings(true);
+        std::fprintf(out,"ENABLED direct backing for large anonymous mappings\n");
+    }
+#endif
     const char* path = argc > 1 ? argv[1] : "/app0/libroblox.so";
     linker::init();
     std::map<std::string,std::set<std::string>> providers;

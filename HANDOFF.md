@@ -13,7 +13,45 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Direct-memory feasibility verified (latest increment)
+## Direct-backed guest mappings connected; bridge now waits (latest increment)
+
+With explicit `--client-direct-memory`, guest anonymous, non-fixed, non-executable
+mappings >=256 MiB now use real direct backing, explicit zero-fill and requested
+final protections. The rest use the existing native path. `direct_backing.h`
+tracks virtual/physical intervals under the provider lock. Plans allocate their
+metadata before kernel mutation; unmap and fixed replacement split/release the
+backing. Physical-release failure after virtual mutation aborts instead of
+reporting success or allowing an unsafe retry. mremap's discard now uses owned
+unmap, including cleanup if source-unmap bookkeeping allocation throws.
+
+Native probe `run-_49bkwj5` passes full zero readback, prefix/suffix trimming,
+middle MAP_FIXED replacement, mixed flexible/direct unmap, R/RW transitions,
+shrink and forced moving remap, neighbour preservation, zero tail and final
+zero tracked backing. 75 host tests pass. The physical-offset negative control
+fails the independent ownership test; original source was restored and all
+75 tests rerun. Native production targets were rebuilt and the probe rerun.
+
+**Real client:** `run-xut9ny5y` (30 seconds) and `run-_2htsgw7` (90 seconds)
+both successfully map 1,073,807,360 bytes through the new direct path. Logs have
+zero flexible-memory refusals, zero RBXCRASH panics and zero null-read faults.
+Both enter V2InitWithParams but do not return before the deadline. The runner
+therefore reports FAIL and cleans up; absence of a crash is not completed
+startup. Lua/start/presentation observation remains unreached. Worker names
+include asset-cache/BatchAssetApi; logs alone do not locate the wait.
+
+Reproduce:
+`python3 ports/orbis/run-emulator.py --emulator build/emulator-fd-build/shadps4 --probe client_probe --client-library build/roblox-input/libroblox.so --client-jni-onload --client-activity --client-apk build/roblox-input/candidate-0.apk --client-settings build/roblox-input/client-settings.json --client-direct-memory --timeout-seconds 90`
+
+Next locate the bridge wait with a debugger launched as the emulator's parent,
+or discriminating provider traces. An attempted attach to this run was denied
+by host ptrace policy; no system settings were changed. Do not assume network,
+filesystem or a mutex is responsible from worker names alone. Keep the direct
+backend explicit until more client paths and hardware are tested. The runner
+now accepts bounded per-probe deadlines from 1 to 120 seconds (default 30).
+MCP cannot attach before app/control startup; native diagnostics remain required.
+No physical PS4 or rendered-client-frame proof exists.
+
+## Direct-memory feasibility verified (previous increment)
 
 New native-only `direct_memory_probe` tests the exact 0x40010000-byte request
 seen in the client. In shadPS4 `run-nmjq61jp` allocates/maps that size from the

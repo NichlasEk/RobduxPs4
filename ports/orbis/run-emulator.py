@@ -83,13 +83,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
-    parser.add_argument("--probe", choices=("direct_memory_probe", "bootstrap_probe", "activity_probe", "webrtc_audio_probe", "audio_output_probe", "renderbuffer_probe", "timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
+    parser.add_argument("--probe", choices=("direct_mapping_probe", "direct_memory_probe", "bootstrap_probe", "activity_probe", "webrtc_audio_probe", "audio_output_probe", "renderbuffer_probe", "timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
     parser.add_argument("--loader-fixture", choices=("relr", "android"), default="relr")
     parser.add_argument("--client-library", type=Path,
                         help="local client ELF, only with explicit --probe client_probe")
     parser.add_argument("--client-jni-onload", action="store_true", help="explicit bounded JNI_OnLoad diagnostic; no Android framework or gameplay claim")
+    parser.add_argument("--timeout-seconds", type=int, default=30, choices=range(1,121), metavar="1..120", help="bounded per-probe emulator deadline (default 30 seconds)")
+    parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
     parser.add_argument("--client-settings", type=Path, help="explicit local official settings JSON for Activity bootstrap")
     parser.add_argument("--client-activity", action="store_true", help="explicit Activity/Surface diagnostic after JNI; requires client APK")
     parser.add_argument("--client-apk", type=Path, help="local APK for explicit asset_audit or client Activity diagnostic")
@@ -133,6 +135,8 @@ def main():
         parser.error("client_probe requires --client-library; client inputs are never staged by default")
     if args.client_jni_onload and args.probe != "client_probe":
         parser.error("--client-jni-onload requires --probe client_probe")
+    if args.client_direct_memory and (args.probe != "client_probe" or not args.client_activity):
+        parser.error("--client-direct-memory requires --probe client_probe --client-activity")
     if args.client_settings and not args.client_activity:
         parser.error("--client-settings requires --client-activity")
     if args.client_activity and (args.probe != "client_probe" or not args.client_jni_onload):
@@ -176,6 +180,9 @@ def main():
                   "PASS Android libdl/RTLD_NEXT/caller identity/phdr callbacks/address canaries"))
     cases.append(("media_probe", build / "linker/media_probe/eboot.bin", "cordial-media-probe.log",
                   "PASS media format types/copies/replacement/output canaries; codecs unavailable"))
+    if args.probe == "direct_mapping_probe":
+        cases = [("direct_mapping_probe", build / "linker/direct_mapping_probe/eboot.bin", "cordial-direct-mapping-probe.log",
+                  "PASS direct guest mmap zero/trim/fixed replacement/protection/mremap/neighbour/backing release")]
     if args.probe == "direct_memory_probe":
         cases = [("direct_memory_probe", build / "direct_memory_probe/eboot.bin", "cordial-direct-memory-probe.log",
                   "PASS direct 1GiB backing/readback/protection/partial trim/reallocation; guest mmap integration unverified")]
@@ -491,6 +498,7 @@ def main():
             shutil.copy2(build / "linker/cordial-assets.apk", stage)
         if name == "client_probe":
             shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
+            if args.client_direct_memory:(stage / "client-direct-memory").write_text("1\n")
             if args.client_jni_onload:(stage / "client-jni-onload").write_text("1\n")
             if args.client_activity:
                 (stage / "client-activity").write_text("1\n")
@@ -582,7 +590,7 @@ def main():
         with (stage / "emulator.log").open("w") as output:
             process = subprocess.Popen(command, env=env, stdout=output,
                                        stderr=subprocess.STDOUT, start_new_session=True)
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + args.timeout_seconds
             try:
                 while time.monotonic() < deadline:
                     if name=="descriptors_probe" and host_identity is None:
@@ -627,6 +635,8 @@ def main():
                             activity_init_entered=("BEGIN client Activity initializeNativeCode" in guest_text) if name=="client_probe" else None,
                             activity_init_returned=("END client Activity initializeNativeCode handle=" in guest_text) if name=="client_probe" else None,
                             activity_surface_delivered=("PASS client Activity lifecycle and Surface delivered" in guest_text) if name=="client_probe" else None,
+                            timeout_seconds=args.timeout_seconds,
+                            direct_memory_requested=args.client_direct_memory if name=="client_probe" else None,
                             engine_init_params_returned=("END client engine InitParams" in guest_text) if name=="client_probe" else None,
                             engine_bridge_init_entered=("BEGIN client Activity callback nativeAppBridgeV2InitWithParams" in guest_text) if name=="client_probe" else None,
                             engine_bridge_init_returned=("END client Activity callback nativeAppBridgeV2InitWithParams" in guest_text) if name=="client_probe" else None,
@@ -650,7 +660,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         print(f"{name}: {'PASS' if passed else 'FAIL'} (emulator exit {process.returncode})",

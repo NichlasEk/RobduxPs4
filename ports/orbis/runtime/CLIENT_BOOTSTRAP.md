@@ -199,3 +199,22 @@ replacement, remap and error cleanup. In particular mremap's current discard
 uses native munmap directly and would leak a direct physical allocation.
 The RSL panic remains unresolved; this establishes a viable large backing pool,
 not a demonstrated causal fix.
+
+## Direct-backed guest mapper, opt-in
+
+`--client-direct-memory` enables real direct backing for non-fixed anonymous
+mappings >=256 MiB without execute permission. Anonymous zero-fill is explicit;
+physical and virtual intervals are tracked through trims, fixed replacement,
+and remap. Fatal physical release errors after virtual mutation abort rather
+than claiming successful cleanup. Other mappings keep the previous path.
+
+75 host tests and native direct_mapping_probe pass. The offset-corruption
+negative control fails. Tests include mixed backing, full zero readback,
+partial release, forced moving remap, preserved neighbour and zero-filled tail.
+
+Real runs with 30- and 90-second deadlines now successfully map the 1GiB+64KiB
+request. Neither logs flexible-memory refusal, RSL panic or null-read fault.
+Both still wait inside V2InitWithParams until the deadline, so startup fails
+its completion gate. This is a changed observed failure mode, not a completed
+engine or a frame. Next locate that wait; attach was denied by host ptrace policy,
+so launch the emulator under its debugger rather than changing host policy.

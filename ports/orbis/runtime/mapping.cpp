@@ -1,5 +1,9 @@
 #include "providers.h"
 #include "error.h"
+#include "direct_backing.h"
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#endif
 #include "../vm.h"
 #include <sys/mman.h>
 #include <cerrno>
@@ -16,6 +20,15 @@
 extern "C" int* cordial_guest_errno();
 namespace {
 std::atomic<FILE*> mapping_report{nullptr};
+std::atomic<bool> direct_enabled{false};
+cordial::DirectBacking direct_backing;
+#ifdef CORDIAL_ORBIS
+void release_backing(cordial::DirectRemoval& plan){
+    if(!direct_backing.commit(plan,[](uint64_t physical,size_t bytes){return sceKernelReleaseDirectMemory(physical,bytes)==0;})){
+        std::fprintf(stderr,"FATAL direct backing release failed after virtual mutation\n");std::abort();
+    }
+}
+#endif
 constexpr size_t page=CORDIAL_ORBIS_PAGE_SIZE;
 static_assert(PROT_READ==1 && PROT_WRITE==2 && PROT_EXEC==4,"Android/native protection bits");
 struct Error {
@@ -54,8 +67,25 @@ void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64
     Error error;
     void* result;
 #ifdef CORDIAL_ORBIS
-    // NORESERVE is an allocation hint; success still requires native allocation.
+    // Explicit opt-in: real direct backing, not a NoAccess reservation.
+    if(direct_enabled.load()&&!(flags&fixed)&&bytes>=256u*1024u*1024u&&!(protection&PROT_EXEC)){
+        direct_backing.reserve_add();off_t physical=0;
+        auto rc=sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,page,3,&physical);
+        if(rc){*cordial_guest_errno()=cordial::guest_error(rc);return MAP_FAILED;}
+        result=address;rc=sceKernelMapDirectMemory(&result,bytes,3,0,physical,page);
+        if(rc){if(sceKernelReleaseDirectMemory(physical,bytes))std::abort();*cordial_guest_errno()=cordial::guest_error(rc);return MAP_FAILED;}
+        std::memset(result,0,bytes); // Direct pages do not promise anonymous zero-fill.
+        if(protection!=3&&::mprotect(result,bytes,protection)<0){
+            error.failed();if(::munmap(result,bytes)||sceKernelReleaseDirectMemory(physical,bytes))std::abort();return MAP_FAILED;
+        }
+        direct_backing.add(reinterpret_cast<uintptr_t>(result),bytes,physical);
+        if(auto* report=mapping_report.load())std::fprintf(report,"DIRECT mmap bytes=%zu live_backing=%llu\n",bytes,(unsigned long long)direct_backing.bytes());
+        return result;
+    }
+    cordial::DirectRemoval replaced;
+    if(flags&fixed)replaced=direct_backing.prepare(reinterpret_cast<uintptr_t>(address),reinterpret_cast<uintptr_t>(address)+bytes);
     result=::mmap(address,bytes,protection,native,-1,0);
+    if(result!=MAP_FAILED&&(flags&fixed))release_backing(replaced);
 #else
     if(flags&fixed)result=::mmap(address,bytes,protection,native,-1,0);
     else {
@@ -80,7 +110,16 @@ void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64
 int raw_munmap(void* address,size_t length) {
     size_t bytes;
     if(!aligned(address)||!rounded(length,bytes)||reinterpret_cast<uintptr_t>(address)>UINTPTR_MAX-bytes)return reject(22);
-    Error error;int result=::munmap(address,bytes);if(result<0)error.failed();return result;
+    Error error;
+#ifdef CORDIAL_ORBIS
+    auto removed=direct_backing.prepare(reinterpret_cast<uintptr_t>(address),reinterpret_cast<uintptr_t>(address)+bytes);
+#endif
+    int result=::munmap(address,bytes);
+    if(result<0)error.failed();
+#ifdef CORDIAL_ORBIS
+    else release_backing(removed);
+#endif
+    return result;
 }
 int raw_mprotect(void* address,size_t length,int protection) {
     if(!aligned(address)||(protection&~7))return reject(22);
@@ -283,7 +322,7 @@ void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,.
         void* destination=raw_mmap(nullptr,new_bytes,PROT_READ|PROT_WRITE,2|0x20,-1,0);
         if(destination==MAP_FAILED)return destination;
         uintptr_t target=reinterpret_cast<uintptr_t>(destination);
-        auto discard=[&](){int saved=*cordial_guest_errno();::munmap(destination,new_bytes);*cordial_guest_errno()=saved;return MAP_FAILED;};
+        auto discard=[&](){int saved=*cordial_guest_errno();try{if(raw_munmap(destination,new_bytes)<0)std::abort();}catch(...){std::abort();}*cordial_guest_errno()=saved;return MAP_FAILED;};
         for(auto r:source){
             bool readable=r.protection&PROT_READ;
             if(!readable&&raw_mprotect(reinterpret_cast<void*>(r.begin),r.end-r.begin,r.protection|PROT_READ)<0)return discard();
@@ -300,7 +339,7 @@ void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,.
         if(source.back().lock&&::mlock(reinterpret_cast<void*>(target+old_bytes),new_bytes-old_bytes)<0){
             *cordial_guest_errno()=errno==ENOMEM?11:cordial::guest_error(errno?errno:EIO,false);return discard();
         }
-        if(raw_munmap(address,old_bytes)<0)return discard();
+        try{if(raw_munmap(address,old_bytes)<0)return discard();}catch(...){discard();throw;}
         edit(updated,begin,end,false,0);
         for(auto r:source)updated.push_back({target+r.begin-begin,target+r.end-begin,r.protection,owner,r.lock});
         updated.push_back({target+old_bytes,target+new_bytes,source.back().protection,owner,source.back().lock});
@@ -322,3 +361,8 @@ Symbols mapping_symbols(){return {
 }
 
 namespace cordial { void trace_large_mappings(FILE* report){mapping_report.store(report);} }
+
+namespace cordial {
+void enable_direct_mappings(bool enabled){direct_enabled.store(enabled);}
+uint64_t direct_mapping_bytes(){std::lock_guard<std::mutex> lock(mapping_mutex);return direct_backing.bytes();}
+}

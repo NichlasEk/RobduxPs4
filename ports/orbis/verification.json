@@ -12414,5 +12414,81 @@
       "No mixed-backend MAP_FIXED/mremap/error-unwind validation yet",
       "Client allocator unchanged; no new client-start or rendering success"
     ]
+  },
+  "direct_mapping_integration": {
+    "reports": {
+      "fixture": "build/orbis-loader/emulator-runs/run-_49bkwj5/results.json",
+      "client30": "build/orbis-loader/emulator-runs/run-xut9ny5y/results.json",
+      "client90": "build/orbis-loader/emulator-runs/run-_2htsgw7/results.json"
+    },
+    "host_tests": {
+      "passed": 75,
+      "failed": 0,
+      "log": "build/direct-map-final-host-test.log"
+    },
+    "negative_control": {
+      "mutation": "wrong physical offset for retained suffix",
+      "result": "direct_backing_ownership assertion failure",
+      "log": "build/direct-backing-negative-test.log",
+      "restored_and_retested": true
+    },
+    "clients": {
+      "client30": {
+        "guest_pass": false,
+        "bridge_init_entered": true,
+        "bridge_init_returned": false,
+        "direct_mapping_successes": 1,
+        "flexible_pool_refusals": 0,
+        "rsl_panics_observed": 0,
+        "null_faults_observed": 0,
+        "cleanup_complete": true,
+        "deadline_seconds": 30
+      },
+      "client90": {
+        "guest_pass": false,
+        "bridge_init_entered": true,
+        "bridge_init_returned": false,
+        "direct_mapping_successes": 1,
+        "flexible_pool_refusals": 0,
+        "rsl_panics_observed": 0,
+        "null_faults_observed": 0,
+        "cleanup_complete": true,
+        "deadline_seconds": 90
+      }
+    },
+    "implemented": [
+      "Explicit direct backing for non-fixed non-executable anonymous allocations >=256MiB",
+      "Explicit zero fill and requested final protections",
+      "Paired virtual/physical interval tracking",
+      "Partial unmap and MAP_FIXED physical backing release",
+      "mremap discard releases physical backing",
+      "Physical release failure after virtual mutation aborts rather than reporting success"
+    ],
+    "native_fixture": [
+      "Full zero readback",
+      "Prefix/suffix trim",
+      "Middle fixed replacement and mixed-backend unmap",
+      "Protection transitions",
+      "Shrink and forced moving remap",
+      "Preserved neighbour and zero-filled remap tail",
+      "Zero live direct backing after cleanup"
+    ],
+    "limits": [
+      "Explicit --client-direct-memory opt-in; previous backend remains default",
+      "Real client still does not return from bridge init within 90 seconds",
+      "No frame or gameplay",
+      "No physical PS4 proof",
+      "GDB attach was denied by host ptrace policy; no policy changed"
+    ],
+    "artifacts": {
+      "build/orbis-loader/linker/direct_mapping_probe/eboot.bin": {
+        "bytes": 754160,
+        "sha256": "704a4379a81eac6738ea875cd28d090ca15cc56d9dac91111c818bd454d95bdb"
+      },
+      "build/orbis-loader/linker/client_probe/eboot.bin": {
+        "bytes": 38252992,
+        "sha256": "5b29daf3d0aaa6f49a47c7eecde51674da03acc7a5e98ed27675efdc1dd0d83e"
+      }
+    }
   }
 }
