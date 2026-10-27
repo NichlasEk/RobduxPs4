@@ -408,7 +408,7 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     const PS4GLUniformBlock *block=&p->blocks[b];
     if(block->binding>=PS4GL_UNIFORM_BINDINGS){if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;}
     const PS4GLUniformRange *range=&ctx->uniform_ranges[block->binding];const PS4GLBuffer *buffer=range->object;
-    if(!buffer || range->offset>buffer->size || block->size>buffer->size-range->offset || (!range->whole&&block->size>range->size)){
+    if(!buffer || buffer->map_data || range->offset>buffer->size || block->size>buffer->size-range->offset || (!range->whole&&block->size>range->size)){
       if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;
     }
     memcpy(packed+block_offsets[b],buffer->data+range->offset,block->size);

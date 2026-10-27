@@ -312,6 +312,11 @@ static PS4GLBuffer *find_buffer(PS4GLContext *ctx, GLuint name) {
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) if(ctx->buffers[i].name==name && !ctx->buffers[i].deleted) return &ctx->buffers[i];
   return NULL;
 }
+static void end_buffer_mapping(PS4GLBuffer *b,int commit){
+  if(b->map_data && commit && (b->map_access&GL_MAP_WRITE_BIT) && !(b->map_access&GL_MAP_FLUSH_EXPLICIT_BIT))
+    memcpy(b->data+b->map_offset,b->map_data,b->map_length);
+  free(b->map_data);b->map_data=NULL;b->map_offset=b->map_length=0;b->map_access=0;
+}
 #include "ps4gl-vao.inc"
 void glGenBuffers(GLsizei n, GLuint *names) {
   if(!current) return;
@@ -364,6 +369,7 @@ void glDeleteBuffers(GLsizei n, const GLuint *names) {
     if(current->element_object==b) {current->element_buffer=0;current->element_object=NULL;}
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a)
       if(current->attribs[a].object==b) {current->attribs[a].buffer=0;current->attribs[a].object=NULL;}
+    end_buffer_mapping(b,1);
     b->deleted=GL_TRUE;
     collect_buffer(current,b);
   }
@@ -374,6 +380,7 @@ static PS4GLBuffer *bound_buffer(GLenum target) {
   if(!b || !b->created) { error(GL_INVALID_OPERATION); return NULL; }
   return b;
 }
+#include "ps4gl-map.inc"
 void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {
   if(!current) return;
   PS4GLBuffer *b=bound_buffer(target); if(!b) return;
@@ -383,11 +390,13 @@ void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage
   unsigned char *copy=size ? malloc((size_t)size) : NULL;
   if(size && !copy) { error(GL_OUT_OF_MEMORY); return; }
   if(size) { if(data) memcpy(copy,data,(size_t)size); else memset(copy,0,(size_t)size); }
+  end_buffer_mapping(b,0);
   free(b->data); b->data=copy; b->size=(size_t)size; b->usage=usage;
 }
 void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void *data) {
   if(!current) return;
   PS4GLBuffer *b=bound_buffer(target); if(!b) return;
+  if(b->map_data){error(GL_INVALID_OPERATION);return;}
   if(offset<0 || size<0 || (size && !data) || (size_t)offset>b->size ||
      (size_t)size>b->size-(size_t)offset) { error(GL_INVALID_VALUE); return; }
   if(size) memcpy(b->data+(size_t)offset,data,(size_t)size);
@@ -396,6 +405,7 @@ void glCopyBufferSubData(GLenum read_target,GLenum write_target,GLintptr read_of
   if(!current)return;
   PS4GLBuffer *source=bound_buffer(read_target);if(!source)return;
   PS4GLBuffer *destination=bound_buffer(write_target);if(!destination)return;
+  if(source->map_data || destination->map_data){error(GL_INVALID_OPERATION);return;}
   if(read_offset<0 || write_offset<0 || size<0 || (size_t)read_offset>source->size ||
      (size_t)write_offset>destination->size || (size_t)size>source->size-(size_t)read_offset ||
      (size_t)size>destination->size-(size_t)write_offset){error(GL_INVALID_VALUE);return;}
@@ -404,21 +414,25 @@ void glCopyBufferSubData(GLenum read_target,GLenum write_target,GLintptr read_of
      (size_t)write_offset<(size_t)read_offset+(size_t)size){error(GL_INVALID_VALUE);return;}
   if(size)memcpy(destination->data+(size_t)write_offset,source->data+(size_t)read_offset,(size_t)size);
 }
-void glGetBufferParameteri64v(GLenum target,GLenum pname,int64_t *value){
-  if(!current)return;
-  PS4GLBuffer *b=bound_buffer(target);if(!b)return;
-  if(!value){error(GL_INVALID_VALUE);return;}
-  if(pname==GL_BUFFER_SIZE)*value=(int64_t)b->size;
-  else if(pname==GL_BUFFER_USAGE)*value=(int64_t)b->usage;
-  else error(GL_INVALID_ENUM);
+static int buffer_parameter(PS4GLBuffer *b,GLenum pname,int64_t *value){
+  switch(pname){
+  case GL_BUFFER_SIZE:*value=(int64_t)b->size;break;
+  case GL_BUFFER_USAGE:*value=b->usage;break;
+  case GL_BUFFER_MAPPED:*value=b->map_data!=NULL;break;
+  case GL_BUFFER_ACCESS_FLAGS:*value=b->map_access;break;
+  case GL_BUFFER_MAP_OFFSET:*value=(int64_t)b->map_offset;break;
+  case GL_BUFFER_MAP_LENGTH:*value=(int64_t)b->map_length;break;
+  default:error(GL_INVALID_ENUM);return 0;
+  }return 1;
 }
-void glGetBufferParameteriv(GLenum target, GLenum pname, GLint *value) {
-  if(!current) return;
-  PS4GLBuffer *b=bound_buffer(target); if(!b) return;
-  if(!value) { error(GL_INVALID_VALUE); return; }
-  if(pname==GL_BUFFER_SIZE) *value=(GLint)b->size;
-  else if(pname==GL_BUFFER_USAGE) *value=(GLint)b->usage;
-  else error(GL_INVALID_ENUM);
+void glGetBufferParameteri64v(GLenum target,GLenum pname,int64_t *value){
+  if(!current)return;PS4GLBuffer *b=bound_buffer(target);if(!b)return;
+  if(!value){error(GL_INVALID_VALUE);return;}buffer_parameter(b,pname,value);
+}
+void glGetBufferParameteriv(GLenum target,GLenum pname,GLint *value){
+  if(!current)return;PS4GLBuffer *b=bound_buffer(target);if(!b)return;
+  if(!value){error(GL_INVALID_VALUE);return;}
+  int64_t v;if(buffer_parameter(b,pname,&v))*value=v>INT32_MAX?INT32_MAX:(GLint)v;
 }
 void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized,
                            GLsizei stride, const void *pointer) {
@@ -492,7 +506,7 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
     unsigned component=a->integer?integer_width(a->type):4;
     size_t width=(size_t)a->size*component, stride=a->stride ? (size_t)a->stride : width;
     size_t source_count=a->divisor?((size_t)instances-1)/a->divisor+1:(size_t)count;
-    if(integer!=!!a->integer || !component || !b || !b->created || a->offset>b->size || width>b->size-a->offset ||
+    if(integer!=!!a->integer || !component || !b || !b->created || b->map_data || a->offset>b->size || width>b->size-a->offset ||
        (source_count-1)>(b->size-a->offset-width)/stride) {
       if(!ctx->error) ctx->error=GL_INVALID_OPERATION;
       return 0;
@@ -523,7 +537,7 @@ int ps4glPackVertices(PS4GLContext* ctx,const PS4GLProgram* p,GLsizei count,void
 void glVertexAttribDivisor(GLuint index,GLuint divisor){if(!current)return;if(index>=PS4GL_MAX_ATTRIBS){error(GL_INVALID_VALUE);return;}current->attribs[index].divisor=divisor;}
 void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
-  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { free(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
+  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { end_buffer_mapping(&ctx->buffers[i],0); free(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
   ctx->copy_read_buffer=ctx->copy_write_buffer=0;
   ctx->uniform_buffer=0;memset(ctx->uniform_ranges,0,sizeof(ctx->uniform_ranges));
   ctx->array_buffer=ctx->element_buffer=0;ctx->element_object=NULL;
@@ -735,6 +749,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   if(type) {
     PS4GLBuffer *ibo=bound_buffer(GL_ELEMENT_ARRAY_BUFFER);
     if(!ibo) return;
+    if(ibo->map_data){error(GL_INVALID_OPERATION);return;}
     size_t width=type==GL_UNSIGNED_BYTE ? 1 : type==GL_UNSIGNED_SHORT ? 2 : 4;
     uintptr_t offset=(uintptr_t)indices;
     if(offset>ibo->size || (size_t)count>(ibo->size-offset)/width) {
@@ -857,6 +872,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glUniform1fv); PROC(glUniform2fv); PROC(glUniform3fv); PROC(glUniform4fv); PROC(glUniformMatrix4fv);
   PROC(glGetProgramiv); PROC(glDrawArrays); PROC(glDrawElements);
   PROC(glGenBuffers); PROC(glBindBuffer); PROC(glDeleteBuffers); PROC(glIsBuffer);
+  PROC(glMapBufferRange); PROC(glUnmapBuffer); PROC(glFlushMappedBufferRange); PROC(glGetBufferPointerv);
   PROC(glCopyBufferSubData); PROC(glGetBufferParameteri64v);
   PROC(glBufferData); PROC(glBufferSubData); PROC(glGetBufferParameteriv);
   PROC(glVertexAttrib2fv); PROC(glVertexAttrib3fv); PROC(glVertexAttrib4fv);

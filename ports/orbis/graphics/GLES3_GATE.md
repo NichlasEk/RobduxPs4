@@ -24,8 +24,8 @@ python3 ports/orbis/graphics/audit-gles.py \
 ```
 
 `gles3-gap.json` records input hashes and complete lists: 246 GLES3 core entry
-points, 165 matching exported names, 81 missing names. This is name coverage,
-**not** 165 verified GLES3 implementations or a count of calls needed by Roblox.
+points, 169 matching exported names, 77 missing names. This is name coverage,
+**not** 169 verified GLES3 implementations or a count of calls needed by Roblox.
 The existing names also need semantic/format/limit checks.
 Earlier prose counts overstated coverage by one; current counts are computed
 directly from the checked-in inventory, and affected verification entries are corrected.
@@ -47,7 +47,7 @@ Uniform/member reflection for the supported layout subset is implemented; see
 Remaining groups include:
 
 - Remaining vertex queries and modern shader interfaces.
-- Remaining block layouts, mapped buffers and uniform value getters.
+- Remaining block layouts, additional buffer targets and uniform value getters.
 - Immutable texture storage, 3D/array textures, samplers and format queries.
 - Multiple render targets, layered targets, multisample storage and blits.
 - Fence synchronization, transform feedback, indexed queries and capability queries.
@@ -77,4 +77,4 @@ Default-block integer setters and ES300 type support are now present; see
 lowering patch; see `../emulator/INTEGER_ABS.md`. This does not resolve the GLES3 gate.
 
 Bounded buffer copies and 64-bit size/usage queries now operate on the supported
-CPU-backed stores; see `BUFFER_COPIES.md`. Mapping and additional targets remain.
+CPU-backed stores; see `BUFFER_COPIES.md`. Mapping is now described in `BUFFER_MAPPING.md`; additional targets remain.

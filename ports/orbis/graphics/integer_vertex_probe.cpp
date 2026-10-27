@@ -360,6 +360,67 @@ static int buffer_copy_test(FILE* out){
  glDeleteBuffers(4,buffers);glBindVertexArray(0);glDeleteVertexArrays(2,vaos);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS buffer copies vertices/indices/UBO/alias/ranges/guards/snapshot/deletion\n");return 0;
 }
+static int buffer_mapping_test(FILE* out){
+ auto map=reinterpret_cast<void*(*)(GLenum,GLintptr,GLsizeiptr,GLbitfield)>(cordial_gl_proc("glMapBufferRange"));
+ auto unmap=reinterpret_cast<GLboolean(*)(GLenum)>(cordial_gl_proc("glUnmapBuffer"));
+ auto flush=reinterpret_cast<void(*)(GLenum,GLintptr,GLsizeiptr)>(cordial_gl_proc("glFlushMappedBufferRange"));
+ auto pointer=reinterpret_cast<void(*)(GLenum,GLenum,void**)>(cordial_gl_proc("glGetBufferPointerv"));
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(map&&unmap&&flush&&pointer&&read);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;layout(std140) uniform Color{vec4 tint;} data;layout(location=0) out vec4 result;void main(){result=data.tint;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);glUniformBlockBinding(program,glGetUniformBlockIndex(program,"Color"),0);
+ GLuint vao,buffers[4];glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(4,buffers);
+ const float positions[]={-1,-1,3,-1,-1,3},green[]={0,1,0,1},red[]={1,0,0,1};const uint16_t indices[]={0,1,2};
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),nullptr,GL_DYNAMIC_DRAW);
+ void* mapped=map(GL_ARRAY_BUFFER,0,sizeof(positions),GL_MAP_WRITE_BIT|GL_MAP_INVALIDATE_BUFFER_BIT);CHECK(mapped);std::memcpy(mapped,positions,sizeof(positions));CHECK(unmap(GL_ARRAY_BUFFER));
+ glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),nullptr,GL_STATIC_DRAW);
+ mapped=map(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(indices),GL_MAP_WRITE_BIT|GL_MAP_UNSYNCHRONIZED_BIT);CHECK(mapped);std::memcpy(mapped,indices,sizeof(indices));CHECK(unmap(GL_ELEMENT_ARRAY_BUFFER));
+ unsigned char initial[512];std::memset(initial,0xa5,sizeof(initial));std::memcpy(initial+256,red,16);
+ glBindBuffer(GL_UNIFORM_BUFFER,buffers[2]);glBufferData(GL_UNIFORM_BUFFER,sizeof(initial),initial,GL_DYNAMIC_DRAW);glBindBufferRange(GL_UNIFORM_BUFFER,0,buffers[2],256,16);
+ glBindBuffer(GL_COPY_WRITE_BUFFER,buffers[2]);glBindBuffer(GL_COPY_READ_BUFFER,buffers[0]);
+ auto draw=[&](){glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_SHORT,nullptr);};
+ auto sample=[&](int r,int g){unsigned char pixel[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);std::fprintf(out,"BUFFER MAP rgba=%u,%u,%u,%u expected=%d,%d,0,255\n",pixel[0],pixel[1],pixel[2],pixel[3],r,g);return glGetError()==GL_NO_ERROR&&pixel[0]==r&&pixel[1]==g&&pixel[2]==0&&pixel[3]==255&&!cordial_gl_present();};
+ // Query state and reject writes/copies/draws through any alias of a mapped object.
+ mapped=map(GL_COPY_WRITE_BUFFER,256,16,GL_MAP_READ_BIT|GL_MAP_WRITE_BIT);CHECK(mapped&&!std::memcmp(mapped,red,16));
+ void* queried=nullptr;pointer(GL_UNIFORM_BUFFER,GL_BUFFER_MAP_POINTER,&queried);CHECK(queried==mapped);
+ GLint state=0;glGetBufferParameteriv(GL_UNIFORM_BUFFER,GL_BUFFER_MAPPED,&state);CHECK(state==1);glGetBufferParameteriv(GL_UNIFORM_BUFFER,GL_BUFFER_ACCESS_FLAGS,&state);CHECK(state==(GL_MAP_READ_BIT|GL_MAP_WRITE_BIT));
+ int64_t wide=0;glGetBufferParameteri64v(GL_UNIFORM_BUFFER,GL_BUFFER_MAP_OFFSET,&wide);CHECK(wide==256);glGetBufferParameteri64v(GL_UNIFORM_BUFFER,GL_BUFFER_MAP_LENGTH,&wide);CHECK(wide==16);
+ CHECK(!map(GL_UNIFORM_BUFFER,0,4,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBufferSubData(GL_UNIFORM_BUFFER,256,16,green);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,0,4);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glCopyBufferSubData(GL_COPY_WRITE_BUFFER,GL_COPY_READ_BUFFER,0,0,4);CHECK(glGetError()==GL_INVALID_OPERATION);
+ flush(GL_UNIFORM_BUFFER,0,4);CHECK(glGetError()==GL_INVALID_OPERATION);
+ draw();CHECK(glGetError()==GL_INVALID_OPERATION);std::memcpy(mapped,green,16);CHECK(unmap(GL_UNIFORM_BUFFER));
+ pointer(GL_COPY_WRITE_BUFFER,GL_BUFFER_MAP_POINTER,&queried);CHECK(!queried);glGetBufferParameteriv(GL_UNIFORM_BUFFER,GL_BUFFER_MAPPED,&state);CHECK(state==0);glGetBufferParameteriv(GL_UNIFORM_BUFFER,GL_BUFFER_ACCESS_FLAGS,&state);CHECK(state==0);glGetBufferParameteri64v(GL_UNIFORM_BUFFER,GL_BUFFER_MAP_OFFSET,&wide);CHECK(wide==0);glGetBufferParameteri64v(GL_UNIFORM_BUFFER,GL_BUFFER_MAP_LENGTH,&wide);CHECK(wide==0);
+ draw();CHECK(glGetError()==GL_NO_ERROR);
+ mapped=map(GL_UNIFORM_BUFFER,256,16,GL_MAP_WRITE_BIT);CHECK(mapped);std::memcpy(mapped,red,16);CHECK(unmap(GL_UNIFORM_BUFFER));CHECK(sample(0,255));draw();CHECK(sample(255,0));
+ // Flush offsets are relative to the map (240), not the buffer origin.
+ mapped=map(GL_UNIFORM_BUFFER,240,64,GL_MAP_WRITE_BIT|GL_MAP_FLUSH_EXPLICIT_BIT|GL_MAP_INVALIDATE_RANGE_BIT);CHECK(mapped);std::memcpy((unsigned char*)mapped+16,green,16);
+ flush(GL_UNIFORM_BUFFER,-1,1);CHECK(glGetError()==GL_INVALID_VALUE);flush(GL_UNIFORM_BUFFER,INT64_MAX,1);CHECK(glGetError()==GL_INVALID_VALUE);flush(GL_UNIFORM_BUFFER,63,2);CHECK(glGetError()==GL_INVALID_VALUE);
+ flush(GL_UNIFORM_BUFFER,64,0);CHECK(glGetError()==GL_NO_ERROR);flush(GL_UNIFORM_BUFFER,16,8);flush(GL_UNIFORM_BUFFER,24,8);CHECK(glGetError()==GL_NO_ERROR);CHECK(unmap(GL_UNIFORM_BUFFER));draw();CHECK(sample(0,255));
+ mapped=map(GL_UNIFORM_BUFFER,0,512,GL_MAP_READ_BIT);CHECK(mapped);CHECK(!std::memcmp(mapped,initial,240)&&!std::memcmp((unsigned char*)mapped+304,initial+304,208)&&!std::memcmp((unsigned char*)mapped+256,green,16));CHECK(unmap(GL_UNIFORM_BUFFER));
+ // Mapped vertex and index sources must each block consumption, then recover.
+ for(GLenum target:{GL_ARRAY_BUFFER,GL_ELEMENT_ARRAY_BUFFER}){mapped=map(target,0,4,GL_MAP_READ_BIT);CHECK(mapped);draw();CHECK(glGetError()==GL_INVALID_OPERATION);CHECK(unmap(target));draw();CHECK(sample(0,255));}
+ CHECK(!map(GL_UNIFORM_BUFFER,-1,1,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_VALUE);
+ CHECK(!map(GL_UNIFORM_BUFFER,0,-1,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_VALUE);
+ CHECK(!map(GL_UNIFORM_BUFFER,INT64_MAX,1,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_VALUE);
+ CHECK(!map(GL_UNIFORM_BUFFER,0,INT64_MAX,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_VALUE);
+ CHECK(!map(GL_UNIFORM_BUFFER,0,1,0x80000000u));CHECK(glGetError()==GL_INVALID_VALUE);
+ CHECK(!map(GL_UNIFORM_BUFFER,0,0,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_OPERATION);
+ for(GLbitfield flags:{0,GL_MAP_FLUSH_EXPLICIT_BIT,GL_MAP_READ_BIT|GL_MAP_FLUSH_EXPLICIT_BIT,GL_MAP_READ_BIT|GL_MAP_INVALIDATE_RANGE_BIT,GL_MAP_READ_BIT|GL_MAP_INVALIDATE_BUFFER_BIT,GL_MAP_READ_BIT|GL_MAP_UNSYNCHRONIZED_BIT}){CHECK(!map(GL_UNIFORM_BUFFER,0,1,flags));CHECK(glGetError()==GL_INVALID_OPERATION);}
+ CHECK(!unmap(GL_UNIFORM_BUFFER));CHECK(glGetError()==GL_INVALID_OPERATION);
+ // BufferData succeeds while mapped, but invalid reinitialization leaves mapping intact.
+ mapped=map(GL_UNIFORM_BUFFER,256,16,GL_MAP_WRITE_BIT);CHECK(mapped);glBufferData(GL_UNIFORM_BUFFER,-1,nullptr,GL_STATIC_DRAW);CHECK(glGetError()==GL_INVALID_VALUE);pointer(GL_UNIFORM_BUFFER,GL_BUFFER_MAP_POINTER,&queried);CHECK(queried==mapped);
+ glBufferData(GL_UNIFORM_BUFFER,512,initial,GL_DYNAMIC_DRAW);pointer(GL_UNIFORM_BUFFER,GL_BUFFER_MAP_POINTER,&queried);CHECK(!queried);draw();CHECK(sample(255,0));
+ // Deletion unmaps even when an inactive VAO retains the old buffer object.
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[3]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),nullptr,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);
+ mapped=map(GL_ARRAY_BUFFER,0,sizeof(positions),GL_MAP_WRITE_BIT);CHECK(mapped);std::memcpy(mapped,positions,sizeof(positions));glBindVertexArray(0);glDeleteBuffers(1,&buffers[3]);CHECK(!glIsBuffer(buffers[3]));glBindVertexArray(vao);draw();CHECK(sample(255,0));
+ draw();CHECK(glGetError()==GL_NO_ERROR);mapped=map(GL_UNIFORM_BUFFER,256,16,GL_MAP_WRITE_BIT);CHECK(mapped);std::memcpy(mapped,green,16);glDeleteBuffers(1,&buffers[2]);CHECK(sample(255,0));
+ CHECK(!map(GL_COPY_WRITE_BUFFER,0,1,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_OPERATION);
+ glDeleteBuffers(4,buffers);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS buffer mapping read/write/flush/aliases/ranges/snapshots/reinit/deletion\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -436,6 +497,7 @@ int main(){
  CHECK(!integer_uniform_test(out));
  CHECK(!integer_abs_test(out));
  CHECK(!buffer_copy_test(out));
+ CHECK(!buffer_mapping_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

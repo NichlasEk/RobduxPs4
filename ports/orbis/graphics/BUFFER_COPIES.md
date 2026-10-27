@@ -22,8 +22,9 @@ https://github.com/KhronosGroup/OpenGL-Refpages/blob/main/es3.0/glCopyBufferSubD
 hints; they do not change storage allocation. `glGetBufferParameteri64v` reports
 size and usage for supported targets without narrowing. Allocations remain bounded
 by `PS4GL_MAX_BUFFER_BYTES`; this does not add multi-gigabyte buffer allocation.
-Mapping, pixel pack/unpack and transform-feedback buffers remain unsupported.
-Before adding mapping, reject copies involving mapped objects as required by GLES.
+Mapping is now supported on the existing targets; see `BUFFER_MAPPING.md`. Copies
+involving mapped objects are rejected. Pixel pack/unpack and transform-feedback
+buffers remain unsupported.
 
 ## Verification
 

@@ -270,6 +270,17 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_STATIC_COPY 0x88e6
 #define GL_DYNAMIC_READ 0x88e9
 #define GL_DYNAMIC_COPY 0x88ea
+#define GL_MAP_READ_BIT 0x0001
+#define GL_MAP_WRITE_BIT 0x0002
+#define GL_MAP_INVALIDATE_RANGE_BIT 0x0004
+#define GL_MAP_INVALIDATE_BUFFER_BIT 0x0008
+#define GL_MAP_FLUSH_EXPLICIT_BIT 0x0010
+#define GL_MAP_UNSYNCHRONIZED_BIT 0x0020
+#define GL_BUFFER_MAPPED 0x88bc
+#define GL_BUFFER_MAP_POINTER 0x88bd
+#define GL_BUFFER_ACCESS_FLAGS 0x911f
+#define GL_BUFFER_MAP_LENGTH 0x9120
+#define GL_BUFFER_MAP_OFFSET 0x9121
 #define GL_BUFFER_SIZE 0x8764
 #define GL_BUFFER_USAGE 0x8765
 #define GL_STATIC_DRAW 0x88e4
@@ -290,6 +301,9 @@ typedef struct PS4GLBuffer {
   unsigned char *data;
   size_t size;
   GLenum usage;
+  unsigned char *map_data;
+  size_t map_offset,map_length;
+  GLbitfield map_access;
   GLboolean created, deleted;
 } PS4GLBuffer;
 typedef struct PS4GLAttrib {
@@ -689,6 +703,10 @@ void glDeleteBuffers(GLsizei, const GLuint *);
 GLboolean glIsBuffer(GLuint);
 void glBufferData(GLenum, GLsizeiptr, const void *, GLenum);
 void glBufferSubData(GLenum, GLintptr, GLsizeiptr, const void *);
+void *glMapBufferRange(GLenum,GLintptr,GLsizeiptr,GLbitfield);
+GLboolean glUnmapBuffer(GLenum);
+void glFlushMappedBufferRange(GLenum,GLintptr,GLsizeiptr);
+void glGetBufferPointerv(GLenum,GLenum,void**);
 void glCopyBufferSubData(GLenum,GLenum,GLintptr,GLintptr,GLsizeiptr);
 void glGetBufferParameteri64v(GLenum,GLenum,int64_t*);
 void glGetBufferParameteriv(GLenum, GLenum, GLint *);

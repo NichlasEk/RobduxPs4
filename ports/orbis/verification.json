@@ -13529,5 +13529,91 @@
       "64-bit query covers size and usage within the existing 16 MiB allocation cap.",
       "Real-client GLES3 gate remains unresolved."
     ]
+  },
+  "buffer_mapping": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/BUFFER_MAPPING.md",
+    "runs": {
+      "mapping": {
+        "run": "run-i7yuq1d_",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "fdc5ddbbc50687bfa8f385de59ab9a6716074035ac2b78cc851b84aabdbefd8a",
+        "log_sha256": "2739842671492e9c86e7d97090fc45a2d096daea47693e2b2b1cbcd29f59b020"
+      },
+      "varying_control": {
+        "run": "run-6bg43n6l",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "fdc5ddbbc50687bfa8f385de59ab9a6716074035ac2b78cc851b84aabdbefd8a",
+        "log_sha256": "ad847e66ad3346d1d50586962af266efe556d70ad15dc1737b8082187ed73e5f"
+      },
+      "gl": {
+        "run": "run-wf55b4fb",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "fd6106063e82bcb24a6a852d588ccfc8f645fe3fd8314cb32d8bbd5c1fa47327",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-d4y8o7mh",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "5f4793d226e423422c27c03585c25e9ff1cecdb6a0a7c04d60cb592a43e21727",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-ibg7otgt",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "3aa7917cc98d65368d65a3e647b003f66ff5a6a1e5246ba18340d43130c76614",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "new_exported_functions": [
+      "glMapBufferRange",
+      "glUnmapBuffer",
+      "glFlushMappedBufferRange",
+      "glGetBufferPointerv"
+    ],
+    "mapped_gles3_names": 169,
+    "missing_gles3_names": 77,
+    "explicit_flush_relative_offsets_verified": true,
+    "mapped_vertex_index_ubo_rejection_verified": true,
+    "invalid_reinitialization_preserves_mapping": true,
+    "deletion_unmaps_vao_retained_buffer": true,
+    "snapshot_isolation_verified": true,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "CPU-backed staging on existing array, element, uniform and copy targets only.",
+      "No pixel pack/unpack, transform-feedback or GPU-written buffer synchronization.",
+      "Invalidation hints preserve old bytes; unflushed modifications have no promised GLES contents.",
+      "16 MiB per-buffer limit; mapping allocates an additional range-sized CPU block.",
+      "Real-client GLES3 gate remains unresolved."
+    ]
   }
 }

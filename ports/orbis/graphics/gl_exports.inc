@@ -200,3 +200,8 @@ GL_SYMBOL(glUniform4uiv)
 
 GL_SYMBOL(glCopyBufferSubData)
 GL_SYMBOL(glGetBufferParameteri64v)
+
+GL_SYMBOL(glMapBufferRange)
+GL_SYMBOL(glUnmapBuffer)
+GL_SYMBOL(glFlushMappedBufferRange)
+GL_SYMBOL(glGetBufferPointerv)
