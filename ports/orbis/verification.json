@@ -12759,5 +12759,81 @@
       "failed": 0,
       "ignored": 38
     }
+  },
+  "vertex_array_objects": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/graphics/VERTEX_ARRAYS.md",
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "runs": {
+      "integer_vao": {
+        "run": "run-iusmcc0u",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "83dac2fe7fa7cd31b2de9b3e45ec50ad3fd4f6f4053a09b39b062d131837652a",
+        "log_sha256": "5affab5aaf2c662dca6ddfcdb7e409d74b6c9b7dd554c431a415c61ad9a2f229"
+      },
+      "negative_name_lookup": {
+        "run": "run-yx1t86us",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "7dfc655ca267d4bcc4adae93a887abc38e5ce787db3bf1932da591b6063faab9",
+        "log_sha256": "d2ec557e0441ac838e3d054cbe35c7c081c3db04d016b836eb6451cd425783da",
+        "failure": "Reused-name lookup returns red instead of retained-object green."
+      },
+      "gl": {
+        "run": "run-awkdqg_l",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "dc1f1a382635d981abb5310ceb8e87b19333e68be696e217d4e24c5c7632fbbd",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-chbqkat0",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "a287a2151d5a1c60b6587c00898f874bcaa40f502ea3ff0c398148d372e4234a",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-dbxtbv8z",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "501ad34bd06338c6eb7b64bc69c966dfcc5c2d783f7333778874dcd18ad9dda7",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "new_exported_functions": [
+      "glGenVertexArrays",
+      "glBindVertexArray",
+      "glDeleteVertexArrays",
+      "glIsVertexArray"
+    ],
+    "named_array_limit": 128,
+    "mapped_gles3_names": 129,
+    "missing_gles3_names": 117,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Single context/render owner and bounded buffer/attribute limits remain.",
+      "Remaining vertex queries, uniforms, texture and other GLES3 semantics are incomplete.",
+      "Client capability gate remains unresolved."
+    ]
   }
 }

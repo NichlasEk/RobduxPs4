@@ -28,7 +28,7 @@ int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
   }
   ctx->next_query=1; ctx->next_shader=65536;
   ctx->next_framebuffer=1; ctx->next_renderbuffer=1;
-  ctx->next_buffer=1; ctx->next_texture=1; ctx->unpack_alignment=ctx->pack_alignment=4;
+  ctx->next_vertex_array=1; ctx->next_buffer=1; ctx->next_texture=1; ctx->unpack_alignment=ctx->pack_alignment=4;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) {
     ctx->attribs[i].size=4; ctx->attribs[i].type=GL_FLOAT; ctx->attribs[i].iconstant[3]=1; ctx->attribs[i].constant[3]=1;
   }
@@ -203,6 +203,7 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_UNPACK_ALIGNMENT) *values=current->unpack_alignment;
   else if(pname==GL_PACK_ALIGNMENT) *values=current->pack_alignment;
   else if(fixed_disabled_cap(pname)) *values=GL_FALSE;
+  else if (pname==GL_VERTEX_ARRAY_BINDING) *values=(GLint)current->vertex_array;
   else if (pname==GL_ELEMENT_ARRAY_BUFFER_BINDING) *values=(GLint)current->element_buffer;
   else if (pname==GL_ARRAY_BUFFER_BINDING) *values=(GLint)current->array_buffer;
   else if (pname==GL_CURRENT_PROGRAM) *values=current->program;
@@ -300,9 +301,10 @@ void glClear(GLbitfield mask) {
 }
 static PS4GLBuffer *find_buffer(PS4GLContext *ctx, GLuint name) {
   if(!name) return NULL;
-  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) if(ctx->buffers[i].name==name) return &ctx->buffers[i];
+  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) if(ctx->buffers[i].name==name && !ctx->buffers[i].deleted) return &ctx->buffers[i];
   return NULL;
 }
+#include "ps4gl-vao.inc"
 void glGenBuffers(GLsizei n, GLuint *names) {
   if(!current) return;
   if(n<0 || (n && !names)) { error(GL_INVALID_VALUE); return; }
@@ -331,7 +333,7 @@ void glBindBuffer(GLenum target, GLuint name) {
     b->created=GL_TRUE;
   }
   if(target==GL_ARRAY_BUFFER) current->array_buffer=name;
-  else current->element_buffer=name;
+  else {current->element_buffer=name;current->element_object=find_buffer(current,name);}
 }
 GLboolean glIsBuffer(GLuint name) {
   PS4GLBuffer *b=current ? find_buffer(current,name) : NULL;
@@ -344,15 +346,16 @@ void glDeleteBuffers(GLsizei n, const GLuint *names) {
     PS4GLBuffer *b=find_buffer(current,names[j]);
     if(!b) continue;
     if(current->array_buffer==names[j]) current->array_buffer=0;
-    if(current->element_buffer==names[j]) current->element_buffer=0;
+    if(current->element_object==b) {current->element_buffer=0;current->element_object=NULL;}
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a)
-      if(current->attribs[a].buffer==names[j]) current->attribs[a].buffer=0;
-    free(b->data); *b=(PS4GLBuffer){0};
+      if(current->attribs[a].object==b) {current->attribs[a].buffer=0;current->attribs[a].object=NULL;}
+    b->deleted=GL_TRUE;
+    collect_buffer(current,b);
   }
 }
 static PS4GLBuffer *bound_buffer(GLenum target) {
   if(target!=GL_ARRAY_BUFFER && target!=GL_ELEMENT_ARRAY_BUFFER) { error(GL_INVALID_ENUM); return NULL; }
-  PS4GLBuffer *b=find_buffer(current,target==GL_ARRAY_BUFFER ? current->array_buffer : current->element_buffer);
+  PS4GLBuffer *b=target==GL_ARRAY_BUFFER ? find_buffer(current,current->array_buffer) : current->element_object;
   if(!b || !b->created) { error(GL_INVALID_OPERATION); return NULL; }
   return b;
 }
@@ -390,7 +393,7 @@ void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean norm
   if(type!=GL_FLOAT) { error(GL_INVALID_ENUM); return; }
   if(!current->array_buffer) { error(GL_INVALID_OPERATION); return; }
   PS4GLAttrib *a=&current->attribs[index];
-  a->buffer=current->array_buffer; a->size=size; a->stride=stride;
+  a->buffer=current->array_buffer; a->object=find_buffer(current,current->array_buffer); a->size=size; a->stride=stride;
   a->offset=(uintptr_t)pointer; a->type=GL_FLOAT; a->integer=GL_FALSE;
 }
 static void constant_attrib(GLuint index, const GLfloat *value, unsigned size) {
@@ -421,7 +424,7 @@ void glVertexAttribIPointer(GLuint index,GLint size,GLenum type,GLsizei stride,c
   if(index>=PS4GL_MAX_ATTRIBS||size<1||size>4||stride<0){error(GL_INVALID_VALUE);return;}
   if(!integer_width(type)){error(GL_INVALID_ENUM);return;}
   if(!current->array_buffer){error(GL_INVALID_OPERATION);return;}
-  PS4GLAttrib* a=&current->attribs[index];a->buffer=current->array_buffer;a->size=size;
+  PS4GLAttrib* a=&current->attribs[index];a->buffer=current->array_buffer; a->object=find_buffer(current,current->array_buffer);a->size=size;
   a->stride=stride;a->offset=(uintptr_t)pointer;a->type=type;a->integer=GL_TRUE;
 }
 static void integer_constant(GLuint index,const void* values){
@@ -449,7 +452,7 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
   GLsizei rows=count>instances?count:instances;
   /* Validate every source range and input kind before touching output. */
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i] && ctx->attribs[i].enabled && count) {
-    PS4GLAttrib *a=&ctx->attribs[i]; PS4GLBuffer *b=find_buffer(ctx,a->buffer);
+    PS4GLAttrib *a=&ctx->attribs[i]; PS4GLBuffer *b=a->object;
     int integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
     unsigned component=a->integer?integer_width(a->type):4;
     size_t width=(size_t)a->size*component, stride=a->stride ? (size_t)a->stride : width;
@@ -467,7 +470,7 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
       int integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
       uint32_t bits[4]={0,0,0,integer?1u:0x3f800000u};
       if(a->enabled) {
-        PS4GLBuffer *b=find_buffer(ctx,a->buffer);
+        PS4GLBuffer *b=a->object;
         unsigned component=a->integer?integer_width(a->type):4;
         size_t stride=a->stride ? (size_t)a->stride : (size_t)a->size*component;
         if(v>=(a->divisor?instances:count)){memcpy(out,bits,p->components[i]*4);out+=p->components[i]*4;continue;}
@@ -486,7 +489,8 @@ void glVertexAttribDivisor(GLuint index,GLuint divisor){if(!current)return;if(in
 void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { free(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
-  ctx->array_buffer=ctx->element_buffer=0;
+  ctx->array_buffer=ctx->element_buffer=0;ctx->element_object=NULL;
+  memset(ctx->vertex_arrays,0,sizeof(ctx->vertex_arrays));ctx->vertex_array=0;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) ctx->attribs[i]=(PS4GLAttrib){.size=4,.type=GL_FLOAT,.iconstant={0,0,0,1},.constant={0,0,0,1}};
 }
 static PS4GLProgram *program(GLuint name) {
@@ -792,6 +796,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glGenBuffers); PROC(glBindBuffer); PROC(glDeleteBuffers); PROC(glIsBuffer);
   PROC(glBufferData); PROC(glBufferSubData); PROC(glGetBufferParameteriv);
   PROC(glVertexAttrib2fv); PROC(glVertexAttrib3fv); PROC(glVertexAttrib4fv);
+  PROC(glGenVertexArrays); PROC(glBindVertexArray); PROC(glDeleteVertexArrays); PROC(glIsVertexArray);
   PROC(glVertexAttribDivisor); PROC(glDrawArraysInstanced); PROC(glDrawElementsInstanced);
   PROC(glVertexAttribIPointer); PROC(glVertexAttribI4i); PROC(glVertexAttribI4ui); PROC(glVertexAttribI4iv); PROC(glVertexAttribI4uiv);
   PROC(glVertexAttribPointer); PROC(glEnableVertexAttribArray); PROC(glDisableVertexAttribArray);

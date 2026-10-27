@@ -24,8 +24,8 @@ python3 ports/orbis/graphics/audit-gles.py \
 ```
 
 `gles3-gap.json` records input hashes and complete lists: 246 GLES3 core entry
-points, 125 matching exported names, 121 missing names. This is name coverage,
-**not** 125 verified GLES3 implementations or a count of calls needed by Roblox.
+points, 129 matching exported names, 117 missing names. This is name coverage,
+**not** 129 verified GLES3 implementations or a count of calls needed by Roblox.
 The existing names also need semantic/format/limit checks.
 
 Integer attributes and instancing now have a bounded native implementation; see
@@ -33,9 +33,12 @@ Integer attributes and instancing now have a bounded native implementation; see
 connects shader-source compilation to integer attributes and instancing; see
 `ES300_TRANSLATION.md`. This does not remove the real-client capability gate.
 
+VAOs now retain vertex and element state with deferred buffer lifetimes; see
+`VERTEX_ARRAYS.md` for GPU verification and limits.
+
 Remaining groups include:
 
-- Vertex array objects, remaining vertex queries and modern shader interfaces.
+- Remaining vertex queries and modern shader interfaces.
 - Uniform blocks, indexed buffer bindings, mapped/copy buffers and unsigned uniforms.
 - Immutable texture storage, 3D/array textures, samplers and format queries.
 - Multiple render targets, layered targets, multisample storage and blits.

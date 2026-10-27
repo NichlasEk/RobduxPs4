@@ -13,7 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Bounded ES300 shader translation (latest increment)
+## Vertex array objects (latest increment)
+
+Native VAO creation/binding/deletion now captures vertex formats, buffer objects,
+strides/offsets, enables, divisors and the element buffer. Current generic values
+and ARRAY_BUFFER remain global. Inactive VAOs retain deleted buffers by object
+identity even when numeric names are reused. Native readbacks verify switching,
+deferred lifetime and constants. See `ports/orbis/graphics/VERTEX_ARRAYS.md` and
+verification.json `vertex_array_objects` for exact evidence and limits.
+
+Name inventory is now 129 mapped / 117 missing of 246 GLES3 core entries; this
+is not conformance. **Still no Roblox frame**, full GLES3 or physical-console
+result. Remaining work includes uniform blocks, textures and vertex queries.
+
+## Bounded ES300 shader translation (previous increment)
 
 GLSL ES 3.00 integer vertex inputs, explicit attribute locations, float varyings,
 one vec4 fragment output and vertex/instance IDs now pass through the ordinary
@@ -24,7 +37,7 @@ with diagnostics. See `ports/orbis/graphics/ES300_TRANSLATION.md` and
 verification.json `es300_shader_translation` for evidence and limits.
 
 **Still no Roblox image or full GLES3 support.** Version strings remain honest
-and unchanged. VAOs, uniform blocks, textures and other GLES semantics remain.
+and unchanged. Uniform blocks, textures and other GLES semantics remain.
 
 ## Sonic vertex/instancing reuse integrated (previous increment)
 

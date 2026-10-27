@@ -266,6 +266,8 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_FLOAT 0x1406
 #define PS4GL_MAX_BUFFERS 4096
 #define PS4GL_MAX_ATTRIBS 8
+#define PS4GL_MAX_VERTEX_ARRAYS 128
+#define GL_VERTEX_ARRAY_BINDING 0x85B5
 #define PS4GL_MAX_SNAPSHOTS 4096
 #define PS4GL_UPLOAD_PAGE_BYTES (1024u*1024u)
 #define PS4GL_UPLOAD_BUDGET (64u*1024u*1024u)
@@ -276,10 +278,11 @@ typedef struct PS4GLBuffer {
   unsigned char *data;
   size_t size;
   GLenum usage;
-  GLboolean created;
+  GLboolean created, deleted;
 } PS4GLBuffer;
 typedef struct PS4GLAttrib {
   GLuint buffer,divisor;
+  PS4GLBuffer *object;
   GLint size;
   GLsizei stride;
   uintptr_t offset;
@@ -288,6 +291,17 @@ typedef struct PS4GLAttrib {
   uint32_t iconstant[4];
   GLfloat constant[4]; /* Current generic value when the array is disabled. */
 } PS4GLAttrib;
+typedef struct PS4GLVertexArray {
+  GLuint name;
+  GLboolean created;
+  PS4GLAttrib attribs[PS4GL_MAX_ATTRIBS];
+  GLuint element_buffer;
+  PS4GLBuffer *element_object;
+} PS4GLVertexArray;
+void glGenVertexArrays(GLsizei, GLuint*);
+void glBindVertexArray(GLuint);
+void glDeleteVertexArrays(GLsizei, const GLuint*);
+GLboolean glIsVertexArray(GLuint);
 typedef struct PS4GLUploadPage {
   VkBuffer buffer;
   VkDeviceMemory memory;
@@ -494,6 +508,9 @@ typedef struct PS4GLContext {
   PS4GLBuffer buffers[PS4GL_MAX_BUFFERS];
   PS4GLAttrib attribs[PS4GL_MAX_ATTRIBS];
   GLuint array_buffer, element_buffer, next_buffer;
+  PS4GLBuffer *element_object;
+  PS4GLVertexArray vertex_arrays[PS4GL_MAX_VERTEX_ARRAYS+1];
+  GLuint vertex_array, next_vertex_array;
   PS4GLTexture textures[PS4GL_MAX_TEXTURES];
   PS4GLFramebuffer framebuffers[PS4GL_MAX_FRAMEBUFFERS];
   PS4GLRenderbuffer renderbuffers[PS4GL_MAX_RENDERBUFFERS];

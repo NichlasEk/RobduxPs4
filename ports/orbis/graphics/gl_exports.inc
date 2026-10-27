@@ -154,3 +154,8 @@ GL_SYMBOL(glVertexAttribI4uiv)
 GL_SYMBOL(glVertexAttribDivisor)
 GL_SYMBOL(glDrawArraysInstanced)
 GL_SYMBOL(glDrawElementsInstanced)
+
+GL_SYMBOL(glGenVertexArrays)
+GL_SYMBOL(glBindVertexArray)
+GL_SYMBOL(glDeleteVertexArrays)
+GL_SYMBOL(glIsVertexArray)

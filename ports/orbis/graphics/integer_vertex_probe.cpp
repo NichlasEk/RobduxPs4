@@ -23,6 +23,54 @@ static GLuint compile_program(FILE* out,const char* vertex,const char* fragment)
  if(!linked){glGetProgramInfoLog(program,sizeof(log),nullptr,log);std::fprintf(out,"FAIL ES300 link: %s\n",log);return 0;}
  glDeleteShader(shaders[0]);glDeleteShader(shaders[1]);return program;
 }
+static int vao_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ for(const char* name:{"glGenVertexArrays","glBindVertexArray","glDeleteVertexArrays","glIsVertexArray"})CHECK(cordial_gl_proc(name));
+ const char* vs="#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;layout(location=1) in ivec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(equal(value,ivec4(42,0,0,1)))?vec4(0,1,0,1):all(equal(value,ivec4(43,7,0,1)))?vec4(1,0,0,1):vec4(1,1,1,1);}";
+ const char* fs="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint vao[2],buffers[5];glGenVertexArrays(2,vao);CHECK(!glIsVertexArray(vao[0])&&!glIsVertexArray(0));
+ glGenBuffers(5,buffers);const float positions[]={-1,-1,1,-1,0,1};
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);
+ const uint16_t triangle[]={0,1,2},empty[]={0,0,0};
+ for(int i=0;i<2;++i){
+  glBindVertexArray(vao[i]);CHECK(glIsVertexArray(vao[i]));
+  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+  glBindBuffer(GL_ARRAY_BUFFER,buffers[1+i]);const int values[]={42+i,42+i,42+i};glBufferData(GL_ARRAY_BUFFER,sizeof(values),values,GL_STATIC_DRAW);
+  if(i){const int16_t packed[]={-1,43,7,-1,-1,43,7,-1,-1,43,7,-1};glBufferData(GL_ARRAY_BUFFER,sizeof(packed),packed,GL_STATIC_DRAW);glVertexAttribIPointer(1,2,GL_SHORT,8,(void*)2);}
+  else glVertexAttribIPointer(1,1,GL_INT,0,nullptr);
+  glEnableVertexAttribArray(1);glVertexAttribDivisor(1,i?0:1);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[3+i]);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(triangle),i?empty:triangle,GL_STATIC_DRAW);
+ }
+ auto sample=[&](int red,int green,int blue){
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawElementsInstanced(GL_TRIANGLES,3,GL_UNSIGNED_SHORT,nullptr,2);
+  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+  std::fprintf(out,"VAO PIXEL object=%u rgba=%u,%u,%u,%u expected=%d,%d,%d\n",ctx->vertex_array,pixel[0],pixel[1],pixel[2],pixel[3],red,green,blue);
+  return glGetError()==GL_NO_ERROR&&pixel[0]==red&&pixel[1]==green&&pixel[2]==blue&&pixel[3]==255&&!cordial_gl_present();
+ };
+ CHECK(sample(0,0,255));
+ glBindVertexArray(vao[0]);GLint binding=0;glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&binding);CHECK(binding==(GLint)buffers[2]);
+ glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&binding);CHECK(binding==(GLint)buffers[3]);CHECK(ctx->attribs[1].divisor==1);CHECK(sample(0,255,0));
+ glBindVertexArray(vao[1]);CHECK(ctx->attribs[1].divisor==0);glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(triangle),triangle);CHECK(sample(255,0,0));
+ // Deleting names while A is inactive must not replace A's referenced objects.
+ glDeleteBuffers(1,&buffers[1]);glDeleteBuffers(1,&buffers[3]);CHECK(!glIsBuffer(buffers[1])&&!glIsBuffer(buffers[3]));
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);const int wrong[]={43,43,43};glBufferData(GL_ARRAY_BUFFER,sizeof(wrong),wrong,GL_STATIC_DRAW);
+ glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[3]);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(empty),empty,GL_STATIC_DRAW);
+ glBindVertexArray(vao[0]);auto* retained_vertex=ctx->attribs[1].object;auto* retained_index=ctx->element_object;CHECK(retained_vertex->deleted&&retained_index->deleted);CHECK(sample(0,255,0));
+ glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(empty),empty);CHECK(sample(0,0,255));
+ glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(triangle),triangle);CHECK(sample(0,255,0));
+ glDisableVertexAttribArray(1);glVertexAttribI4i(1,42,0,0,1);
+ glBindVertexArray(vao[1]);glVertexAttribI4i(1,43,7,0,1);
+ glBindVertexArray(vao[0]);CHECK(!ctx->attribs[1].enabled);CHECK(sample(255,0,0));
+ glBindVertexArray(0xfffffffeu);CHECK(glGetError()==GL_INVALID_OPERATION);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&binding);CHECK(binding==(GLint)vao[0]);
+ glGenVertexArrays(-1,vao);CHECK(glGetError()==GL_INVALID_VALUE);
+ glDeleteVertexArrays(1,&vao[0]);CHECK(!glIsVertexArray(vao[0]));glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&binding);CHECK(binding==0);
+ CHECK(!retained_vertex->name&&!retained_index->name);
+ glBindVertexArray(vao[1]);glDeleteBuffers(1,&buffers[2]);CHECK(ctx->attribs[1].buffer==0&&ctx->attribs[1].object==nullptr);
+ glDeleteVertexArrays(1,&vao[1]);glDeleteBuffers(5,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS VAO switching/global constants/deferred buffer deletion/name reuse/GPU pixels\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -92,6 +140,7 @@ int main(){
   glVertexAttribDivisor(6,0);glDeleteBuffers(1,&indices);glDeleteProgram(program);
   std::fprintf(out,"PASS instanced arrays/indexed/divisor/builtin/zero/negative/GPU pixels\n");
  }
+ CHECK(!vao_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");
