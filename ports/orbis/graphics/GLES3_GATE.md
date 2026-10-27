@@ -51,7 +51,8 @@ Float constant setters and ranged indexed triangles/strips are now connected;
 see `VERTEX_RANGES.md` for GPU tests and bounded input/primitive support.
 
 Bounded Finish and synchronous Flush now submit and wait through the frame owner;
-see `COMMAND_COMPLETION.md`, including the remaining same-frame continuation gap.
+see `COMMAND_COMPLETION.md`. Same-frame colour/depth/stencil continuation is now
+verified in `FRAME_CONTINUATION.md`.
 
 Remaining groups include:
 
@@ -60,7 +61,7 @@ Remaining groups include:
 - Additional texture formats, immutable cube/3D/array storage and format queries.
 - Multiple render targets, layered targets, multisample storage and blits.
 - Fence synchronization, transform feedback, indexed queries and capability queries.
-- Existing GLES2 gaps such as complete reflection, precision queries and frame continuation.
+- Existing GLES2 gaps such as complete reflection, precision queries.
 
 Before claiming GLES3, the renderer needs shader-language and pipeline support
 as well as dispatch names. Extend real state, shader translation and native GPU

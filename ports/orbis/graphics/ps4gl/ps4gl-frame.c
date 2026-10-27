@@ -8,11 +8,11 @@ static int frame_result(PS4GLFrameOwner *f, VkResult r) {
   return 0;
 }
 #define FRAME_TRY(call) do { if(frame_result(f,(call))) return -1; } while(0)
-static void frame_barrier(PS4GLFrameOwner *f, int end) {
+static void frame_barrier(PS4GLFrameOwner *f, int end, int resume) {
   VkImageMemoryBarrier b={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-    .srcAccessMask=end ? VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT : 0,
+    .srcAccessMask=(end || resume) ? VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT : 0,
     .dstAccessMask=end ? 0 : VK_ACCESS_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-    .oldLayout=end ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
+    .oldLayout=end ? VK_IMAGE_LAYOUT_GENERAL : resume ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_UNDEFINED,
     .newLayout=end ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_GENERAL,
     .srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
     .image=f->images[f->image],.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1}};
@@ -39,21 +39,31 @@ fail:
 int ps4glFrameBegin(void *data) {
   PS4GLFrameOwner *f=data; PS4GLContext *c=ps4glCurrentContext();
   if(!f || f->failed || !f->command || !c || c->command || c->program_device!=f->device || c->program_pass!=f->pass) return -1;
-  if(f->state) return -1;
-  FRAME_TRY(vkResetFences(f->device,1,&f->fence));
-  FRAME_TRY(vkAcquireNextImageKHR(f->device,f->swap,1000000000ULL,VK_NULL_HANDLE,f->fence,&f->image));
-  FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,1000000000ULL));
+  if(f->state!=0 && f->state!=2) return -1;
+  int resume=f->state==2;
+  if(resume) {
+    if(f->context!=c)return -1;
+    /* Submit already waited for completion. Reset before retiring resources
+     * referenced by that recording, while retaining the acquired image. */
+    FRAME_TRY(vkResetCommandBuffer(f->command,0));
+    ps4glReleaseVertexSnapshots(c);
+  } else {
+    FRAME_TRY(vkResetFences(f->device,1,&f->fence));
+    FRAME_TRY(vkAcquireNextImageKHR(f->device,f->swap,1000000000ULL,VK_NULL_HANDLE,f->fence,&f->image));
+    FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,1000000000ULL));
+  }
   if(f->image>=2) { f->failed=1; return -1; }
   VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   FRAME_TRY(vkBeginCommandBuffer(f->command,&begin));
-  f->context=c; f->state=1; frame_barrier(f,0);
+  f->context=c; f->state=1; frame_barrier(f,0,resume);
   if(f->depth_images[f->image]) {
     VkImageMemoryBarrier depth={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-      .oldLayout=VK_IMAGE_LAYOUT_UNDEFINED,.newLayout=VK_IMAGE_LAYOUT_GENERAL,
+      .oldLayout=resume ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,.newLayout=VK_IMAGE_LAYOUT_GENERAL,
+      .srcAccessMask=resume ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : 0,
       .dstAccessMask=VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
       .srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
       .image=f->depth_images[f->image],.subresourceRange={VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT,0,1,0,1}};
-    vkCmdPipelineBarrier(f->command,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,0,NULL,1,&depth);
+    vkCmdPipelineBarrier(f->command,resume ? VK_PIPELINE_STAGE_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,0,NULL,1,&depth);
   }
   ps4glBeginFrame(f->command,f->pass,f->targets[f->image],f->width,f->height);
   c->default_image=f->images[f->image];
@@ -69,7 +79,7 @@ static void end_managed(PS4GLFrameOwner *f) {
 int ps4glFrameSubmit(PS4GLFrameOwner *f) {
   if(!f || f->failed || !f->state || !f->context) return -1;
   if(f->state==1) {
-    end_managed(f); frame_barrier(f,1);
+    end_managed(f); frame_barrier(f,1,0);
     FRAME_TRY(vkEndCommandBuffer(f->command)); f->state=2;
   }
   FRAME_TRY(vkResetFences(f->device,1,&f->fence));

@@ -11,7 +11,8 @@
   "new_implementation": [
     "GLES integer attribute state and signed/unsigned widening.",
     "GLES divisor expansion into immutable per-draw snapshots.",
-    "Pipeline variants keyed by instance-rate mask."
+    "Pipeline variants keyed by instance-rate mask.",
+    "Bounded GPU readback from VideoOut-owned swapchain source allocation."
   ],
   "license": "MIT; OpenGNM contributors 2026; see LICENSE.vertex-driver",
   "donor_sources": {

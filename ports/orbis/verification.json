@@ -14031,5 +14031,173 @@
       "Raw readback remains limited to supported offscreen targets.",
       "Real-client GLES3 capability gate remains unresolved."
     ]
+  },
+  "frame_continuation": {
+    "runs": {
+      "old_implicit_present_control": {
+        "run": "run-l6ts4uu3",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "b8662368709d69c46d605e7917d67e7f8484e0934f79229b79f4360ee17f9733",
+        "guest_libraries": {},
+        "log_sha256": "e572a1f884152326e6d3ec27cae052a0a97ca69f8284062084a1791a10ac5037"
+      },
+      "old_swapchain_readback_control": {
+        "run": "run-k3jcxx6q",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "7011b590ec6687d541c32f7dab2aa3a7505a381ea0a802276a8339e1ff14c23e",
+        "guest_libraries": {},
+        "log_sha256": "6806a6cd4410ed021a65a6142f9dd861d65308c9aa3cfeceadee369da26c96b3"
+      },
+      "native_readback_fixed_old_emulator": {
+        "run": "run-nabj1ts5",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "ad66f372a7d8c9eeb8addcdcd66700bdc9c32e617428f4875c9e069470d7a859",
+        "guest_libraries": {},
+        "log_sha256": "6806a6cd4410ed021a65a6142f9dd861d65308c9aa3cfeceadee369da26c96b3"
+      },
+      "identical_guest_old_emulator": {
+        "run": "run-nkyyx26_",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "15a3803d980f4a4d9df23058faab20de28bb38a53071ee82c9743b8baf4f17f7",
+        "guest_libraries": {},
+        "log_sha256": "6806a6cd4410ed021a65a6142f9dd861d65308c9aa3cfeceadee369da26c96b3"
+      },
+      "identical_guest_new_emulator": {
+        "run": "run-7cm5hypo",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "15a3803d980f4a4d9df23058faab20de28bb38a53071ee82c9743b8baf4f17f7",
+        "guest_libraries": {},
+        "log_sha256": "6e7a4f61ef0b7515a8c89880d6cea5af0199359fd2106b001c62af9c5ced82d6"
+      },
+      "integer_vertex": {
+        "run": "run-_g5tw6gm",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ad66f372a7d8c9eeb8addcdcd66700bdc9c32e617428f4875c9e069470d7a859",
+        "guest_libraries": {},
+        "log_sha256": "6e7a4f61ef0b7515a8c89880d6cea5af0199359fd2106b001c62af9c5ced82d6"
+      },
+      "integer_varying_control": {
+        "run": "run-awomlotr",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "ad66f372a7d8c9eeb8addcdcd66700bdc9c32e617428f4875c9e069470d7a859",
+        "guest_libraries": {},
+        "log_sha256": "8eba420a1bca8927869bbe4ba2d9417ba89cc495948a32f15b94a1d57842a072"
+      },
+      "renderbuffer": {
+        "run": "run-p8hrjnc_",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "f230a0c792fcf7e7b4481c1c6c72dc14e32ec881a4cc56611504fc59102704c6",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "71d43be1fd116d82ab2f92352f94e5b2b5cb5a7db873e6eea35ab177e75b1ebf"
+        },
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      },
+      "gl": {
+        "run": "run-k1cwd44y",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "4405235180c9d82e669d45c38b333e9c33928cbc8b8ea352cf7cb21c7e7be40c",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        },
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-v6_q6yl7",
+        "emulator_sha256": "f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "70cca426f4d56cce9f2fe8305a1916becfb473de6c017b76c71c22a38b11441d",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        },
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      }
+    },
+    "artifacts_sha256": {
+      "ports/orbis/graphics/prepare-vertex-driver.py": "307f6763aff54eec8d95a4687345592e5208e98e035e7a192a95907bbec55e4a",
+      "build/orbis-loader/graphics/vk_ps4_command.c": "e5fc04e3368486679ff9d258d2c06a008a4a9f7b1cda6607cc7902aabdc6790f",
+      "build/orbis-loader/graphics/libvulkan_vertex.a": "e884f2bdace4584a14e8c24fc76c2180722a273869bb319fc898279c255c81b4",
+      "ports/orbis/emulator/partial-image-dma-e3ce810.patch": "82657779ebc01f0f916b04ba58e3247f415306d0acdeb5f74dbdc1967120fdb9",
+      "build/continuation-ctest.log": "7c3b053a8cd09ef4a30b2d1393edf9eb2807aaa578e9631e96bbfa053aeb13c2",
+      "build/continuation-file-times-recheck.log": "120afccf06a0e0f1b3aed39d4ed99d09f8d62ccc9953a652ce01c583f514f1f1",
+      "build/continuation-ctest-final.log": "bd9b12a3fcd5035bbce27f8ff85c9d2881b7301b9ede341ba2ffbc7b426027db"
+    },
+    "host_ctest_initial": {
+      "passed": 75,
+      "failed": 1,
+      "failure": "android_file_times guest line 38 current-time bound; cause unestablished"
+    },
+    "host_file_times_repeats": {
+      "passed": 5,
+      "failed": 0
+    },
+    "host_ctest_final": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "same_acquired_image_verified": true,
+    "default_and_offscreen_color_depth_stencil_verified": true,
+    "finish_and_flush_continuation_verified": true,
+    "wrong_stencil_reference_control_verified": true,
+    "no_implicit_presentation_verified": true,
+    "single_explicit_and_empty_repeat_present_verified": true,
+    "native_swapchain_readback_enabled": true,
+    "emulator_partial_image_dma_fix_required": true,
+    "shad_fork": {
+      "branch": "fix/partial-image-dma-e3ce810",
+      "commit": "3a1854aecd06441ba6ec61674cc849641013f73f",
+      "base": "e3ce810f3a653f43ac64ebab63023de281a4103a",
+      "changed_source_identical_to_tested_local_verifier": true,
+      "standalone_branch_separately_built": false
+    },
+    "mapped_gles3_names": 180,
+    "missing_gles3_names": 66,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Single-context, synchronous submit/wait owner; no new asynchronous or cross-context behavior.",
+      "No GL sync objects or physical PS4 verification.",
+      "Native swapchain copy retains existing bounded RGBA8 surface/region restrictions.",
+      "Emulator patch targets pinned e3ce810 cache architecture, not the newer arena-based fork.",
+      "Real-client GLES3 capability gate remains unresolved."
+    ],
+    "supersedes": "command_completion same-frame continuation limitation"
   }
 }

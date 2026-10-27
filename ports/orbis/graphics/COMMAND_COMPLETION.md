@@ -43,10 +43,10 @@ the bounded emulator runner and raw guest GPU readback are used instead.
 
 This is the existing single-context, single-queue owner. It does not add GL sync
 objects, cross-context ordering or worker-thread submission. Finish/Flush itself
-does not present. The pre-existing bridge still presents a completed frame when
-a subsequent draw starts a new recording; continuing the same default framebuffer
-without that implicit swap remains a separate frame-owner gap. This increment
-tests explicit presentation between batches and does not claim that gap is fixed.
+does not present. Same-frame continuation was subsequently implemented and GPU-tested in
+`FRAME_CONTINUATION.md`: a new recording retains the acquired image and retires
+completed snapshots without presenting. The original completion fixture still
+tests explicit presentation between its batches.
 Framebuffer readback is still limited to supported offscreen colour targets.
 No real client was rerun, capability strings remain unchanged, and neither a
 Roblox frame nor physical PS4 operation is established.

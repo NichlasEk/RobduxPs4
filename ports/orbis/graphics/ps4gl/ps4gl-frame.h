@@ -17,7 +17,7 @@ typedef struct PS4GLFrameOwner {
 } PS4GLFrameOwner;
 int ps4glFrameInit(PS4GLFrameOwner *, VkDevice, VkQueue, VkSwapchainKHR, VkRenderPass,
                    const VkImage[2], const VkFramebuffer[2], int, int);
-int ps4glFrameBegin(void *);
+int ps4glFrameBegin(void *); /* Acquire when idle; resume the same image after a completed submit. */
 int ps4glFrameSubmit(PS4GLFrameOwner *); /* May replay the completed recording before present. */
 int ps4glFramePresent(void *);
 int ps4glFrameQuiesce(void *); /* Wait, discard recording, release snapshots; no presentation. */

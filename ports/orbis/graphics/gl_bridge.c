@@ -12,7 +12,6 @@ static PS4GLContext* context;
 #include "gl_reflection.inc"
 static int begin_frame(PS4GLContext* ctx) {
     (void)ctx;
-    if (frames.state == 2 && ps4glFramePresent(&frames)) return 0;
     return ps4glFrameBegin(&frames) == 0;
 }
 static int finish_commands(PS4GLContext* ctx){

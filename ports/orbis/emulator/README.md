@@ -1,5 +1,9 @@
 # Native runtime verification emulator
 
+The latest verifier also includes the split-image DMA source-space fix documented
+in [PARTIAL_IMAGE_DMA.md](PARTIAL_IMAGE_DMA.md), with identical-guest before/after
+pixel evidence. Use its current hash and explicit local executable path.
+
 The original e3ce810 AppImage remains untouched. Its file backend was observed
 to lose read-only write errno, recursively remove nonempty directories via
 rmdir, and report successful unlink for missing files. These are not valid

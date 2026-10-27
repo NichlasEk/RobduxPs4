@@ -565,6 +565,42 @@ static int finish_test(FILE* out){
  glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS Finish/Flush raw GPU readback/idle/repeat/no presentation/snapshot lifetime/missing owner/failure recovery\n");return 0;
 }
+static int continuation_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();CHECK(ctx);GLuint original=ctx->framebuffer;
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;uniform float depth;void main(){gl_Position=vec4(position,depth,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform vec4 tint;layout(location=0) out vec4 result;void main(){result=tint;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);GLint tint=glGetUniformLocation(program,"tint"),depth=glGetUniformLocation(program,"depth");CHECK(tint>=0&&depth>=0);
+ GLuint vao,buffer;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ GLuint textures[2],fbos[2],ds;glGenTextures(2,textures);glGenFramebuffers(2,fbos);
+ for(unsigned i=0;i<2;++i){glBindTexture(GL_TEXTURE_2D,textures[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glBindFramebuffer(GL_FRAMEBUFFER,fbos[i]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,textures[i],0);}
+ glGenRenderbuffers(1,&ds);glBindRenderbuffer(GL_RENDERBUFFER,ds);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,16,16);
+ glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,ds);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_STENCIL_ATTACHMENT,GL_RENDERBUFFER,ds);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ for(unsigned offscreen=0;offscreen<2;++offscreen)for(unsigned method=0;method<2;++method){
+  GLuint target=offscreen?fbos[1]:0;unsigned presents=cordial_gl_present_count();auto sync=method?glFlush:glFinish;
+  glBindFramebuffer(GL_FRAMEBUFFER,target);glDisable(GL_SCISSOR_TEST);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);glEnable(GL_STENCIL_TEST);glStencilMask(255);glStencilFunc(GL_ALWAYS,7,255);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClearDepth(1);glClearStencil(0);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+  glUniform1f(depth,-0.5f);glUniform4f(tint,1,0,0,1);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR);VkImage image=ctx->default_image;CHECK(image);
+  if(!offscreen){glBindTexture(GL_TEXTURE_2D,textures[0]);glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,16,16);CHECK(glGetError()==GL_NO_ERROR);}
+  sync();CHECK(glGetError()==GL_NO_ERROR&&cordial_gl_present_count()==presents);
+  if(!offscreen){glBindFramebuffer(GL_FRAMEBUFFER,fbos[0]);unsigned char initial[4];glReadPixels(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,initial);std::fprintf(out,"CONTINUATION initial default copy rgba=%u,%u,%u,%u\n",initial[0],initial[1],initial[2],initial[3]);CHECK(glGetError()==GL_NO_ERROR&&initial[0]==255&&initial[1]==0&&initial[2]==0&&initial[3]==255);glBindFramebuffer(GL_FRAMEBUFFER,target);}
+  auto check=[&](bool green){
+   if(!offscreen){glBindTexture(GL_TEXTURE_2D,textures[0]);glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,16,16);if(glGetError()!=GL_NO_ERROR||ctx->default_image!=image||cordial_gl_present_count()!=presents)return false;sync();glBindFramebuffer(GL_FRAMEBUFFER,fbos[0]);}
+   unsigned char pixels[16*16*4];glReadPixels(0,0,16,16,GL_RGBA,GL_UNSIGNED_BYTE,pixels);if(glGetError()!=GL_NO_ERROR)return false;
+   for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x){const auto* p=pixels+(y*16+x)*4;bool g=green&&x>=8;if(p[0]!=(g?0:255)||p[1]!=(g?255:0)||p[2]!=0||p[3]!=255){std::fprintf(out,"FAIL continuation target=%u method=%u xy=%u,%u rgba=%u,%u,%u,%u\n",offscreen,method,x,y,p[0],p[1],p[2],p[3]);return false;}}
+   glBindFramebuffer(GL_FRAMEBUFFER,target);return cordial_gl_present_count()==presents;
+  };
+  // Retained depth must reject a farther blue draw, including across submission.
+  glEnable(GL_SCISSOR_TEST);glScissor(8,0,8,16);glStencilFunc(GL_EQUAL,7,255);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);glUniform1f(depth,0.5f);glUniform4f(tint,0,0,1,1);glDrawArrays(GL_TRIANGLES,0,3);
+  CHECK(glGetError()==GL_NO_ERROR&&ctx->default_image==image&&cordial_gl_present_count()==presents);sync();CHECK(check(false));
+  // Retained stencil must admit the nearer green draw. Untouched left half stays red.
+  glUniform1f(depth,-0.75f);glUniform4f(tint,0,1,0,1);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR&&ctx->default_image==image&&cordial_gl_present_count()==presents);sync();CHECK(check(true));
+  // Wrong stencil reference is a negative control; it must not turn the right side blue.
+  glStencilFunc(GL_EQUAL,6,255);glUniform1f(depth,-0.9f);glUniform4f(tint,0,0,1,1);glDrawArrays(GL_TRIANGLES,0,3);sync();CHECK(check(true));
+  CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);CHECK(!cordial_gl_present()&&cordial_gl_present_count()==presents+1);
+  std::fprintf(out,"PASS continuation target=%u method=%u color/depth/stencil/image identity/single explicit present\n",offscreen,method);
+ }
+ glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glStencilMask(255);glBindFramebuffer(GL_FRAMEBUFFER,original);glDeleteFramebuffers(2,fbos);glDeleteRenderbuffers(1,&ds);glDeleteTextures(2,textures);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -645,6 +681,7 @@ int main(){
  CHECK(!texture_storage_test(out));
  CHECK(!vertex_gap_test(out));
  CHECK(!finish_test(out));
+ CHECK(!continuation_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

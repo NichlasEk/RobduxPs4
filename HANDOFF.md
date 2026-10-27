@@ -13,15 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Command completion (latest increment)
+## Same-frame continuation (latest increment)
+
+Completed submissions now resume the same acquired image without an implicit
+presentation. GPU tests preserve colour/depth/stencil on default and offscreen
+targets for Finish/Flush; one explicit swap advances the presentation count once.
+See `ports/orbis/graphics/FRAME_CONTINUATION.md` and verification.json
+`frame_continuation`. Native swapchain readback and a split-DMA source-buffer
+fix in the pinned verifier were required to verify the default image's pixels.
+The active verifier hash is now f89beb3ee701a73ed0f99e0fad6bafdbd52f53ff260b1b93b8c8627923ce60b3;
+see `ports/orbis/emulator/PARTIAL_IMAGE_DMA.md` for old/new identical-guest evidence.
+No real-client frame or physical PS4 verification is claimed.
+
+## Command completion
 
 `glFinish` now submits through the frame owner and waits for completion;
 `glFlush` uses the same synchronous path instead of leaving commands buffered.
 Raw GPU readback, bypassing the synchronizing readback wrapper, verifies real
 completion. Idle/repeat calls, snapshot lifetime and owner-failure controls pass.
 See `ports/orbis/graphics/COMMAND_COMPLETION.md` and verification.json
-`command_completion`. Subsequent recording still inherits the owner's implicit
-presentation of a completed frame; same-frame continuation is a remaining gap.
+`command_completion`. Same-frame continuation is implemented in the increment above.
 No GL sync objects, asynchronous flush or real Roblox rendering is claimed.
 
 ## Constant vertex setters and ranged draws

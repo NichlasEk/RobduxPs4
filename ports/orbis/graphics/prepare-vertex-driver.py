@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adapt the donor's bounded vertex format switch, without changing its checkout."""
+"""Adapt bounded vertex input and swapchain readback without changing the donor."""
 import sys
 import hashlib
 import json
@@ -47,4 +47,27 @@ old = '    sceGnmDrawCmdSetNumInstances(&cmd->gnm_cmd, instanceCount);'
 if text.count(old) != 2:
     raise SystemExit('draw instance setup changed')
 text = text.replace(old, '    sceGnmDrawCmdSetInstanceStepRate(&cmd->gnm_cmd, 1, 1);\n' + old)
+# VideoOut owns swapchain storage; unlike ordinary images it has no VkDeviceMemory.
+# Keep the existing bounded GPU readback, resolving only its source allocation.
+start = text.index('vk_ps4_CmdCopyImageToBuffer(VkCommandBuffer')
+end = text.index('/* === Render pass commands === */', start)
+copy = text[start:end]
+old = '''    if (!buffer || !image || !buffer->memory || !image->memory) return;
+    if (!buffer->memory->gnm_mem.mapped || !image->memory->gnm_mem.mapped) return;'''
+new = '''    if (!buffer || !image || !buffer->memory) return;
+    if (!buffer->memory->gnm_mem.mapped) return;
+    const void *source_address = image->is_swapchain_image ? image->swapchain_address :
+        image->memory ? image->memory->gnm_mem.mapped : NULL;
+    uint64_t source_size = image->is_swapchain_image ? image->swapchain_size :
+        image->memory ? image->memory->size : 0;
+    uint64_t source_offset = image->is_swapchain_image ? 0 : image->memory_offset;
+    if (!source_address || !source_size) {
+        cmd->resource_error = VK_ERROR_INITIALIZATION_FAILED; return;
+    }'''
+if copy.count(old) != 1:
+    raise SystemExit('readback source guard changed; review adaptation')
+copy = copy.replace(old, 'SOURCE_ALLOCATION_GUARD')
+copy = copy.replace('image->memory->size', 'source_size').replace('image->memory_offset', 'source_offset').replace('image->memory->gnm_mem.mapped', 'source_address')
+copy = copy.replace('SOURCE_ALLOCATION_GUARD', new)
+text = text[:start] + copy + text[end:]
 output.write_text(text)
