@@ -31,13 +31,14 @@ The scalar and vector API variants are both exercised. This does not add boolean
 vectors, integer varyings, integer samplers, additional matrix shapes, or uniform
 value getters. GLES3 conformance and a real Roblox frame remain unverified.
 
-## Open defect: vector conditional transferred through a varying
+## Resolved in the local verifier: vector conditional through a varying
 
 The first version of the fixture used a vertex expression
 `color = condition ? vec4(0,1,0,1) : vec4(1,0,0,1)` and returned that color from
 the fragment stage when its own uniform check passed. With the unsigned scalar
 case, valid uploads produced **yellow (255,255,0,255)** instead of green. This
-is a real unresolved rendering defect, not an accepted pixel tolerance.
+was a real rendering defect, not an accepted pixel tolerance. It now passes with
+the integer-absolute-value lowering patch; see `../emulator/INTEGER_ABS.md`.
 
 The exact failing case is retained in the same guest binary:
 
@@ -48,19 +49,17 @@ python3 ports/orbis/run-emulator.py \
   --timeout-seconds 60
 ```
 
-The control intentionally keeps the correct expected green assertion: the runner
-returns FAIL and records `integer_uniform_varying_control: true`. A normal PASS
-covers the independent-channel uniform test only; it does not resolve this defect.
-Diagnostic channel separation observed correct fragment conditions and vertex
-green values, but erroneous vertex red values for widths 1..3; width 4 behaved
-correctly. The faulty layer is not yet isolated between native shader generation,
-stage transport and emulator execution. A trial signed SPIR-V SAbs cast did not
-change the failure and was reverted, including restoring the emulator binary.
+The control keeps the correct expected green assertion. It FAILs on the old
+verifier and now PASSes all 40 cases with the patched verifier. The same guest
+binary was used on each. Independent-channel checks remain a separate test.
+The updated fixture additionally tests explicit integer `abs` in both stages,
+including zero, signs, large exact values and wrong-expectation controls.
 
-Next step: reduce this conditional-varying case further and compare the emitted
-vertex values against fragment-stage inputs. Local own-shader dumps are retained
-under `build/int-uniform-shader-diagnostic/`; no proprietary client disassembly
-was used. Exact accepted and failing runs are in `verification.json`.
+The original signed-type SAbs experiment was ineffective. Subsequent controlled
+shader replacements localized the issue to the SAbs pattern on this host; lowering
+to arithmetic shift/XOR/subtraction resolved it. Host/compiler/vendor root cause
+is not independently established. Historical failure evidence remains in
+verification.json `integer_uniforms`; current results are in `integer_abs_lowering`.
 
 The Cordial MCP cannot attach to this standalone Orbis fixture; the bounded
 emulator runner and synchronized guest readback are the appropriate test route.

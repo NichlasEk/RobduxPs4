@@ -96,7 +96,7 @@ def main():
     parser.add_argument("--client-activity", action="store_true", help="explicit Activity/Surface diagnostic after JNI; requires client APK")
     parser.add_argument("--client-apk", type=Path, help="local APK for explicit asset_audit or client Activity diagnostic")
     parser.add_argument("--gl-guest", type=Path, help="own GLES guest override for explicit gl_probe controls")
-    parser.add_argument("--integer-uniform-varying-control", action="store_true", help="reproduce unresolved integer-uniform vector-select varying defect")
+    parser.add_argument("--integer-uniform-varying-control", action="store_true", help="exercise integer-uniform vector-select varying regression")
     parser.add_argument("--stack-corrupt", action="store_true", help="negative stack_probe run; never counted as normal PASS")
     parser.add_argument("--fd-readonly", action="store_true", help="separate exact read-only write errno test")
     parser.add_argument("--immediate-exit", type=int, help="finalizers_probe immediate exit status")

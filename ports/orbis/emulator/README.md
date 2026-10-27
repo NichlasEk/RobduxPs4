@@ -217,3 +217,11 @@ GPU run IDs are in verification.json `uniform_scalar_vector_types`.
 The fix is also pushed to `NichlasEk/shadPS4` on `fix/unsigned-sopk-immediate`
 (commit `f46f75a6`); that branch is based on newer fork main, not this verifier.
 Neither the newer fork build nor physical PS4 execution is claimed here.
+
+## Integer absolute-value lowering
+
+Apply `integer-abs-lowering-e3ce810.patch` after the patches above. It avoids a
+misrendering SAbs pattern on this verifier host using 32-bit shift/XOR/subtraction.
+The unchanged guest's conditional-varying test fails before and passes after; see
+`INTEGER_ABS.md` for isolation, explicit abs tests and limits. This is a separate
+GPL-2.0-or-later emulator patch. Physical PS4 behavior is not established by it.

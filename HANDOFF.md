@@ -13,16 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Integer uniforms and open varying defect (latest increment)
+## Integer absolute-value lowering (latest increment)
 
-Default-block signed vectors and unsigned scalars/vectors now have typed uploads
-and ES300 translation/reflection. Forty independent-channel GPU checks verify
-both stages, arrays, exact integer bits, snapshot isolation and rejection paths.
-The original vector-conditional varying test still fails (yellow instead of green)
-and is retained behind `--integer-uniform-varying-control`. That rendering defect
-is the next investigation; see `ports/orbis/graphics/INTEGER_UNIFORMS.md` and
-verification.json `integer_uniforms`. The emulator experiment was reverted.
-No Roblox frame or GLES3 conformance is claimed.
+The former yellow-instead-of-green varying control now passes with the same
+guest binary after changing the verifier's IAbs32 backend to arithmetic shift,
+XOR and subtraction. Explicit abs tests add zero/sign/large-value GPU checks.
+See `ports/orbis/emulator/INTEGER_ABS.md` and verification.json
+`integer_abs_lowering` for evidence, patch and exact builds. The old executable is
+retained at `build/emulator-fd-build/shadps4-before-abs-lowering`.
+Both normal and `--integer-uniform-varying-control` probes must now pass on the
+patched verifier. The old verifier still fails the original control.
+
+Default-block integer uniforms remain covered in `INTEGER_UNIFORMS.md`. The
+underlying host/compiler cause of the SAbs pattern failure is not fully established.
+Next GLES work remains texture storage/formats, buffer mapping/copying and other
+missing semantics; there is still no Roblox frame or GLES3 conformance claim.
 
 ## Sampler objects
 

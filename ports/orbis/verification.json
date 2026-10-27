@@ -13303,5 +13303,104 @@
       "run": "run-d9mv9vtt",
       "result": "Failed to fix original varying case; emulator source and binary restored."
     }
+  },
+  "integer_abs_lowering": {
+    "date": "2026-10-27",
+    "documentation": "ports/orbis/emulator/INTEGER_ABS.md",
+    "patch": "ports/orbis/emulator/integer-abs-lowering-e3ce810.patch",
+    "fork_branch": "fix/integer-abs-lowering",
+    "fork_commit": "6b2f4ddd6aee9766c7383bc58ed8bcae17ad3c43",
+    "fork_branch_separately_built": false,
+    "verifier_base": "e3ce810",
+    "host_driver_observed": "NVIDIA 615.78.8.0",
+    "runs": {
+      "original_guest_after": {
+        "run": "run-nd3pl72b",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "b4a8c263f3d50db9939982ee3e9e2e4f04530e65b6efae73ef70e658551eba6f",
+        "log_sha256": "1f196c640abdd06ea50e228a6759fbd34b5d852bb7610fe8dd497fc1fe483c50"
+      },
+      "extended_control_after": {
+        "run": "run-o1zvblyg",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "244db0270fcdc73274be41f673326eae4a65d884b42240b77b73c383c2e45506",
+        "log_sha256": "ed4d2da462986e8f018ff001f7ec3f0727b74bea439ed1bc6e87e68be25be019"
+      },
+      "extended_control_before": {
+        "run": "run-dotbog6e",
+        "emulator_sha256": "e22c53211cdce599c92d65b064ecbe1c01b4938791400054956b3a0f2cdfec52",
+        "guest_pass": false,
+        "cleanup_complete": true,
+        "observed_before_cleanup": false,
+        "eboot_sha256": "244db0270fcdc73274be41f673326eae4a65d884b42240b77b73c383c2e45506",
+        "log_sha256": "70c03ce5621c16a51e5f8418414dd9b93145f37d5973c3969a091f8e1c3f3f91"
+      },
+      "normal_after": {
+        "run": "run-_h9kf8qm",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "244db0270fcdc73274be41f673326eae4a65d884b42240b77b73c383c2e45506",
+        "log_sha256": "2fc0f787cc5e5309461ec943b16bc61d62af0df0df7aff909980ab084fcf010e"
+      },
+      "gl": {
+        "run": "run-dq7d8xx4",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "cc1e8d4ab85391615af5816166fecfe1bf06b19bf5134c96ab08f2b2f0684d5b",
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-fnv4e886",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "4341a920647944d4cd8d694b724deb339a3875e0eb1ca7ae840b3b5d5ee1cb52",
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      },
+      "renderbuffer": {
+        "run": "run-6s_0ng5n",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "b7aa06a9094d6745fd2581cc6c5de12215a40124e7e489e479a140428d185fb0",
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      }
+    },
+    "conditional_varying_pixel_checks": 40,
+    "explicit_abs_pixel_checks": 18,
+    "conditional_varying_resolved_on_local_verifier": true,
+    "per_shader_replacement_used_in_acceptance": false,
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Host/compiler/vendor root cause of the SAbs pattern is not independently established.",
+      "Newer fork branch not separately built; test evidence is for the patched local e3ce810 verifier.",
+      "Real Roblox GLES3 gate remains unresolved."
+    ]
   }
 }

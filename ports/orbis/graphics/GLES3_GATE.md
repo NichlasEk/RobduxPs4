@@ -71,5 +71,5 @@ Sampler objects now supply bounded 2D per-unit filtering and wrapping overrides.
 See `SAMPLER_OBJECTS.md`; the ten new names do not imply full sampler semantics.
 
 Default-block integer setters and ES300 type support are now present; see
-`INTEGER_UNIFORMS.md`. The conditional-varying regression documented there remains
-unresolved, even though independent-channel uniform tests pass.
+`INTEGER_UNIFORMS.md`. The conditional-varying regression now passes with the verifier integer-abs
+lowering patch; see `../emulator/INTEGER_ABS.md`. This does not resolve the GLES3 gate.

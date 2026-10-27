@@ -258,7 +258,7 @@ static int integer_uniform_test(FILE* out){
   std::snprintf(vs,sizeof(vs),"#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;uniform %s data[2];uniform %s single;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=(%s)?vec4(0,1,0,1):vec4(1,0,0,1);}",type,type,condition);
   std::snprintf(fs,sizeof(fs),"#version 300 es\nprecision highp float;precision highp int;uniform %s data[2];uniform %s single;in vec4 color;layout(location=0) out vec4 result;void main(){result=(%s)?color:vec4(1,0,0,1);}",type,type,condition);
   if(!varying_control){
-   // Independent channels test each stage without the known failing vector-select varying case.
+   // Independent channels test each stage separately from the vector-select varying regression case.
    std::snprintf(vs,sizeof(vs),"#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;uniform %s data[2];uniform %s single;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=vec4(0,(%s)?1.0:0.0,0,1);}",type,type,condition);
    std::snprintf(fs,sizeof(fs),"#version 300 es\nprecision highp float;precision highp int;uniform %s data[2];uniform %s single;in vec4 color;layout(location=0) out vec4 result;void main(){result=vec4((%s)?0.0:1.0,color.g,0,1);}",type,type,condition);
   }
@@ -291,6 +291,26 @@ static int integer_uniform_test(FILE* out){
  }
  glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);
  std::fprintf(out,"PASS integer uniforms signed/unsigned/scalar/vector/array/two stages/snapshot/errors\n");return 0;
+}
+static int integer_abs_test(FILE* out){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ const char* vs="#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;uniform int input_value;uniform int expected;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=vec4(0,abs(input_value)==expected?1.0:0.0,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;precision highp int;uniform int input_value;uniform int expected;in vec4 color;layout(location=0) out vec4 result;void main(){result=vec4(abs(input_value)==expected?0.0:1.0,color.g,0,1);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint vao,buffer;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+ const float vertices[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ GLint input=glGetUniformLocation(program,"input_value"),expected=glGetUniformLocation(program,"expected");CHECK(input>=0&&expected>=0);
+ // INT_MIN is excluded: positive abs(INT_MIN) is not representable in GLSL int.
+ const GLint values[]={0,1,-1,65535,-65535,16777217,-16777217,INT32_MAX,-INT32_MAX};
+ for(GLint value:values)for(unsigned bad=0;bad<2;++bad){
+  GLint magnitude=value<0?-value:value;glUniform1i(input,value);glUniform1i(expected,magnitude^bad);
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR);
+  unsigned char pixel[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);
+  std::fprintf(out,"INTEGER ABS input=%d bad=%u rgba=%u,%u,%u,%u\n",value,bad,pixel[0],pixel[1],pixel[2],pixel[3]);
+  CHECK(pixel[0]==(bad?255:0)&&pixel[1]==(bad?0:255)&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
+ }
+ glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
+ std::fprintf(out,"PASS integer abs both stages/zero/sign/extrema/one-bit controls\n");return 0;
 }
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
@@ -366,6 +386,7 @@ int main(){
  CHECK(!ubo_types_test(out));
  CHECK(!sampler_test(out));
  CHECK(!integer_uniform_test(out));
+ CHECK(!integer_abs_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");
