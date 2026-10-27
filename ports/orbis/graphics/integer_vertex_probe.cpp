@@ -537,6 +537,34 @@ static int vertex_gap_test(FILE* out){
  glBindVertexArray(0);glDeleteVertexArrays(2,vaos);glDeleteBuffers(2,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS scalar vertex defaults/VAO constants/range indices/vertex IDs/guards/negative controls/snapshots\n");return 0;
 }
+static int finish_test(FILE* out){
+ auto finish=reinterpret_cast<void(*)()>(cordial_gl_proc("glFinish"));auto flush=reinterpret_cast<void(*)()>(cordial_gl_proc("glFlush"));CHECK(finish&&flush);
+ auto* ctx=ps4glCurrentContext();CHECK(ctx&&ctx->finish_commands);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform vec4 tint;layout(location=0) out vec4 result;void main(){result=tint;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);GLint tint=glGetUniformLocation(program,"tint");CHECK(tint>=0);
+ GLuint vao,buffer;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ const GLfloat colors[][4]={{1,0,0,1},{0,1,0,1},{1,1,0,1}};
+ for(unsigned method=0;method<2;++method)for(unsigned n=0;n<3;++n){
+  auto sync=method?flush:finish;unsigned presents=cordial_gl_present_count();sync();CHECK(glGetError()==GL_NO_ERROR&&cordial_gl_present_count()==presents&&!ctx->command);
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glUniform4fv(tint,1,colors[n]);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR&&ctx->command&&ctx->snapshot_count);
+  unsigned snapshots=ctx->snapshot_count;unsigned char pixel[4]={17,23,31,47},canary[4];std::memcpy(canary,pixel,4);
+  // Raw PS4GL readback refuses recording. Using the bridge wrapper here would
+  // hide a missing Finish implementation by submitting on our behalf.
+  glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_INVALID_OPERATION&&!std::memcmp(pixel,canary,4));
+  auto owner=ctx->finish_commands;
+  ctx->finish_commands=nullptr;sync();CHECK(glGetError()==GL_INVALID_OPERATION&&ctx->command);
+  ctx->finish_commands=[](PS4GLContext*){return 0;};sync();CHECK(glGetError()==GL_INVALID_OPERATION&&ctx->command);
+  ctx->finish_commands=owner;sync();CHECK(glGetError()==GL_NO_ERROR&&!ctx->command&&ctx->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
+  for(unsigned repeat=0;repeat<3;++repeat)sync();CHECK(glGetError()==GL_NO_ERROR&&!ctx->command&&ctx->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
+  glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);
+  std::fprintf(out,"FINISH method=%u color=%u rgba=%u,%u,%u,%u snapshots=%u\n",method,n,pixel[0],pixel[1],pixel[2],pixel[3],snapshots);
+  for(unsigned c=0;c<4;++c)CHECK(pixel[c]==static_cast<unsigned char>(colors[n][c]*255));
+  CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);
+ }
+ glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS Finish/Flush raw GPU readback/idle/repeat/no presentation/snapshot lifetime/missing owner/failure recovery\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
@@ -616,6 +644,7 @@ int main(){
  CHECK(!buffer_mapping_test(out));
  CHECK(!texture_storage_test(out));
  CHECK(!vertex_gap_test(out));
+ CHECK(!finish_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");

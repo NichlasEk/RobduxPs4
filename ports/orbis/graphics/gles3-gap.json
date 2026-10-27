@@ -1,7 +1,7 @@
 {
   "scope": "Name coverage only. Existing exports do not prove GLES semantics or conformance.",
   "header_sha256": "6c780120a8448b0f5f31b175e7dc2ed73b31400fc46d431c7513380095cf0ffe",
-  "exports_sha256": "1b599f7bc2fe6e92d90c5acbd62405a68f96a7a91c29812775574e849b1393c0",
+  "exports_sha256": "ef4170998753bede68278c0ec05bb8fb0c05c1dfbe69328a6a3ca8bdef4fc7c6",
   "core_entry_points": 246,
   "mapped_names": [
     "glActiveTexture",
@@ -59,6 +59,7 @@
     "glEnable",
     "glEnableVertexAttribArray",
     "glEndQuery",
+    "glFinish",
     "glFlush",
     "glFlushMappedBufferRange",
     "glFramebufferRenderbuffer",
@@ -203,7 +204,6 @@
     "glDrawBuffers",
     "glEndTransformFeedback",
     "glFenceSync",
-    "glFinish",
     "glFramebufferTextureLayer",
     "glGenTransformFeedbacks",
     "glGetActiveAttrib",

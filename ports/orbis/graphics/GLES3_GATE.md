@@ -24,8 +24,8 @@ python3 ports/orbis/graphics/audit-gles.py \
 ```
 
 `gles3-gap.json` records input hashes and complete lists: 246 GLES3 core entry
-points, 179 matching exported names, 67 missing names. This is name coverage,
-**not** 179 verified GLES3 implementations or a count of calls needed by Roblox.
+points, 180 matching exported names, 66 missing names. This is name coverage,
+**not** 180 verified GLES3 implementations or a count of calls needed by Roblox.
 The existing names also need semantic/format/limit checks.
 Earlier prose counts overstated coverage by one; current counts are computed
 directly from the checked-in inventory, and affected verification entries are corrected.
@@ -50,6 +50,9 @@ Bounded immutable 2D byte storage and mip uploads are now supported; see
 Float constant setters and ranged indexed triangles/strips are now connected;
 see `VERTEX_RANGES.md` for GPU tests and bounded input/primitive support.
 
+Bounded Finish and synchronous Flush now submit and wait through the frame owner;
+see `COMMAND_COMPLETION.md`, including the remaining same-frame continuation gap.
+
 Remaining groups include:
 
 - Remaining vertex queries and modern shader interfaces.
@@ -57,7 +60,7 @@ Remaining groups include:
 - Additional texture formats, immutable cube/3D/array storage and format queries.
 - Multiple render targets, layered targets, multisample storage and blits.
 - Fence synchronization, transform feedback, indexed queries and capability queries.
-- Existing GLES2 gaps such as complete reflection, precision queries and finish.
+- Existing GLES2 gaps such as complete reflection, precision queries and frame continuation.
 
 Before claiming GLES3, the renderer needs shader-language and pipeline support
 as well as dispatch names. Extend real state, shader translation and native GPU

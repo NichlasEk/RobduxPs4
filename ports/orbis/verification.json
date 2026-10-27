@@ -13935,5 +13935,101 @@
       "Out-of-declared-range INVALID_OPERATION is defensive local policy, not a required GLES error.",
       "Real-client GLES3 capability gate remains unresolved."
     ]
+  },
+  "command_completion": {
+    "runs": {
+      "integer_vertex": {
+        "run": "run-4hnyw7dz",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "1af65f715a5a31b16bcd0288302c19c42c1409d4e4a77418bc3b8a6ca1ed220b",
+        "guest_libraries": {},
+        "log_sha256": "c1fd06684b2282004310af8a3224e03cfd860f6daf6dd0b0fc44f62dee1f2eb3"
+      },
+      "integer_varying_control": {
+        "run": "run-p8ll1xu4",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "1af65f715a5a31b16bcd0288302c19c42c1409d4e4a77418bc3b8a6ca1ed220b",
+        "guest_libraries": {},
+        "log_sha256": "3f950e68c0ab5e3442e6ed9a165844f495f16f3c4da44ee5ac1b45eb6523926d"
+      },
+      "renderbuffer": {
+        "run": "run-r1oov75f",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "cd497b7480c95512bc6653801c7c7caa8987ad5d2ecc58faa881973370a7639a",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "71d43be1fd116d82ab2f92352f94e5b2b5cb5a7db873e6eea35ab177e75b1ebf"
+        },
+        "log_sha256": "4a0ddd30a6c65f2833325704cda446d7f333fa7390ba66c6e6a44fb740216c95"
+      },
+      "gl": {
+        "run": "run-hzlk9545",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "6ffb66e00af7df299cfa304455497864c4bb8be4bff417ff93bd6fb806c58615",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        },
+        "log_sha256": "21548745c5b81e6ed70810732bdbcf1dcf645d2aee5283d2b76ede234d4c2883"
+      },
+      "egl": {
+        "run": "run-zixl2c2c",
+        "emulator_sha256": "916b1853123efb18c5df841f637a5ac1fc508f76071e9ce820c9803ac9a18bd4",
+        "guest_pass": true,
+        "cleanup_complete": true,
+        "observed_before_cleanup": true,
+        "eboot_sha256": "19f64e806e2381e1d7725a33e6dc40d98a6a968bc00f6ea977478b2f6d2691bd",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        },
+        "log_sha256": "23138285a1f09ad931bc326148e7fc361cf5bd923e8b985166ec5283f88cca76"
+      }
+    },
+    "host_ctest": {
+      "passed": 76,
+      "failed": 0
+    },
+    "cargo_release_build": true,
+    "cargo_workspace_tests_serial": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "new_exported_functions": [
+      "glFinish"
+    ],
+    "corrected_existing_functions": [
+      "glFlush"
+    ],
+    "mapped_gles3_names": 180,
+    "missing_gles3_names": 66,
+    "raw_gpu_readback_without_bridge_submission_verified": true,
+    "before_completion_readback_rejected_with_canary_intact": true,
+    "idle_and_repeat_no_presentation_verified": true,
+    "snapshot_lifetime_until_presentation_verified": true,
+    "missing_owner_and_failure_recovery_controls_verified": true,
+    "version_strings_changed": false,
+    "client_rerun": false,
+    "physical_ps4_tested": false,
+    "roblox_frame_verified": false,
+    "gles3_conformance": false,
+    "limitations": [
+      "Flush waits synchronously; no asynchronous performance claim.",
+      "Existing single context and queue only; no GL sync objects or cross-context synchronization.",
+      "Subsequent recording still implicitly presents a completed frame; same-default-framebuffer continuation remains unresolved.",
+      "Owner retains bounded fence waits and poisoned state on actual Vulkan failure; failure controls test callback rejection, not device loss.",
+      "Raw readback remains limited to supported offscreen targets.",
+      "Real-client GLES3 capability gate remains unresolved."
+    ]
   }
 }

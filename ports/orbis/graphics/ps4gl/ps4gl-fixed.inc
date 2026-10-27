@@ -87,10 +87,17 @@ void glFrontFace(GLenum mode) {
   if(mode!=GL_CW && mode!=GL_CCW) { error(GL_INVALID_ENUM); return; }
   current->fixed.front_face=mode;
 }
+void glFinish(void) {
+  if(!fixed_outside())return;
+  /* The owner must submit and wait, not just end recording. An unmanaged
+   * command buffer cannot be completed safely by this adapter. */
+  if(current->finish_commands){if(!current->finish_commands(current))error(GL_INVALID_OPERATION);}
+  else if(current->command)error(GL_INVALID_OPERATION);
+}
 void glFlush(void) {
-  /* Draws have already entered the owner's ordered command buffer. Submission
-   * remains with the frame owner, as for the other bridge draw entrypoints. */
-  (void)fixed_outside();
+  /* This single-queue backend submits synchronously. Waiting is stronger than
+   * Flush requires, but guarantees forward progress without a later swap. */
+  glFinish();
 }
 void glTexEnvi(GLenum target, GLenum pname, GLint value) {
   if(!fixed_outside()) return;

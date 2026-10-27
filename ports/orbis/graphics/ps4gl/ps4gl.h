@@ -571,6 +571,7 @@ void glShadeModel(GLenum);
 void glCullFace(GLenum);
 void glFrontFace(GLenum);
 void glFlush(void);
+void glFinish(void);
 void glCompressedTexSubImage2D(GLenum,GLint,GLint,GLint,GLsizei,GLsizei,GLenum,GLsizei,const void*);
 void glCompressedTexImage2D(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *);
 typedef struct PS4GLContext {
@@ -648,6 +649,7 @@ typedef struct PS4GLContext {
   int (*begin_frame)(struct PS4GLContext *); /* optional lazy owner: 1 success */
   int (*copy_texture)(struct PS4GLContext *, PS4GLTexture *, GLint, GLint, GLint, GLint, GLsizei, GLsizei);
   int (*capture_texture)(struct PS4GLContext *, PS4GLTexture *, void *);
+  int (*finish_commands)(struct PS4GLContext *);
   int (*sync_texture)(struct PS4GLContext *, PS4GLTexture *);
   int (*read_pixels)(struct PS4GLContext *, GLint, GLint, GLsizei, GLsizei, void *);
   int (*upload_vertices)(struct PS4GLContext *, const void *, size_t, size_t, GLenum);

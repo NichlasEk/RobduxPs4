@@ -217,3 +217,5 @@ GL_SYMBOL(glVertexAttrib2f)
 GL_SYMBOL(glVertexAttrib3f)
 GL_SYMBOL(glVertexAttrib4f)
 GL_SYMBOL(glDrawRangeElements)
+
+GL_SYMBOL(glFinish)

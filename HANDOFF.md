@@ -13,7 +13,18 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Constant vertex setters and ranged draws (latest increment)
+## Command completion (latest increment)
+
+`glFinish` now submits through the frame owner and waits for completion;
+`glFlush` uses the same synchronous path instead of leaving commands buffered.
+Raw GPU readback, bypassing the synchronizing readback wrapper, verifies real
+completion. Idle/repeat calls, snapshot lifetime and owner-failure controls pass.
+See `ports/orbis/graphics/COMMAND_COMPLETION.md` and verification.json
+`command_completion`. Subsequent recording still inherits the owner's implicit
+presentation of a completed frame; same-frame continuation is a remaining gap.
+No GL sync objects, asynchronous flush or real Roblox rendering is claimed.
+
+## Constant vertex setters and ranged draws
 
 Five missing float constant setters and `glDrawRangeElements` now use the
 existing vertex packing/snapshot path. GPU tests cover default components,
@@ -97,7 +108,7 @@ from queried layout, checks against independent offsets, then verifies GPU pixel
 See `ports/orbis/graphics/UNIFORM_REFLECTION.md` and verification.json
 `uniform_reflection` for evidence and limits.
 
-Current name inventory is 179 mapped / 67 missing out of 246 GLES3 entries, not
+Current name inventory is 180 mapped / 66 missing out of 246 GLES3 entries, not
 conformance. Still no Roblox frame; additional shader/texture semantics remain.
 
 ## Scalar/vector uniform types and emulator compare fix (previous increment)

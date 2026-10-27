@@ -15,6 +15,15 @@ static int begin_frame(PS4GLContext* ctx) {
     if (frames.state == 2 && ps4glFramePresent(&frames)) return 0;
     return ps4glFrameBegin(&frames) == 0;
 }
+static int finish_commands(PS4GLContext* ctx){
+    if(ctx!=context || frames.failed)return 0;
+    if(frames.state==1){
+        if(frames.context!=ctx || ps4glFrameSubmit(&frames))return 0;
+    }
+    /* State 2 has already passed the queue fence wait. Never replay its draws
+       on repeated Finish/Flush calls, and leave presentation to the owner. */
+    return !ctx->command;
+}
 static int sync_texture(PS4GLContext* ctx,PS4GLTexture* texture){
     if(!texture->render_target || texture->cpu_contents_defined)return 1;
     if(frames.state==1 && ps4glFrameSubmit(&frames))return 0;
@@ -66,7 +75,7 @@ int cordial_gl_start(FILE* log) {
     context=calloc(1,sizeof(*context));
     if (!context || !ps4glInit(context,display.width,display.height) || !ps4glGLSLInitialize()) return 3;
     context->default_depth_stencil=1;
-    context->begin_frame=begin_frame; context->sync_texture=sync_texture;
+    context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
@@ -85,7 +94,7 @@ int cordial_gl_reset(void) {
     ps4glDestroyFramebuffers(context); ps4glDestroyRenderbuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
     ps4glDestroyPrograms(display.device,context);
     if (!ps4glInit(context,display.width,display.height)) return 1;
-    context->default_depth_stencil=1; context->begin_frame=begin_frame; context->sync_texture=sync_texture;
+    context->default_depth_stencil=1; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
