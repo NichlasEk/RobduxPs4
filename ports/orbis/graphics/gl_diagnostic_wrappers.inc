@@ -490,6 +490,7 @@ static void diagnostic_glLinkProgram(GLuint program){
   diagnostic_log("BEGIN glLinkProgram program=0x%llx\n", (unsigned long long)program);
   void (*call)(GLuint program)=(void(*)(GLuint program))cordial_gl_raw_proc("glLinkProgram");
   call(program);
+  diagnostic_program(program);
   diagnostic_log("END glLinkProgram error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
 static void diagnostic_glPixelStorei(GLenum pname, GLint param){

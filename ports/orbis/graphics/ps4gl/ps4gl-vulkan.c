@@ -141,16 +141,26 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
   PS4GLContext *ctx=ps4glCurrentContext();
   if(!ctx) return 0;
   GLenum err=GL_INVALID_OPERATION;
+  const char* failure="device/render-pass compatibility";
   if(!device || !pass || (ctx->program_device &&
       (ctx->program_device!=device || (ctx->program_pass && ctx->program_pass!=pass)))) goto fail;
+  failure="SPIR-V module validation";
   if(!vs || !fs || vs_size<20 || fs_size<20 || vs_size%4 || fs_size%4 ||
      vs[0]!=0x07230203 || fs[0]!=0x07230203) { err=GL_INVALID_VALUE; goto fail; }
   unsigned components[PS4GL_MAX_ATTRIBS]={0}, stride=0;
   GLenum types[PS4GL_MAX_ATTRIBS]={0};
-  if(!supported_interface(vs,vs_size,components,types) || !supported_interface(fs,fs_size,NULL,NULL)) goto fail;
+  failure="vertex interface";
+  if(!supported_interface(vs,vs_size,components,types)) goto fail;
+  failure="fragment interface";
+  if(!supported_interface(fs,fs_size,NULL,NULL)) goto fail;
   PS4GLProgram reflected={0};
-  if(!gl_reflect_uniforms(vs,vs_size,0,&reflected) || !gl_reflect_uniforms(fs,fs_size,1,&reflected)) goto fail;
+  failure="vertex uniforms";
+  if(!gl_reflect_uniforms(vs,vs_size,0,&reflected)) goto fail;
+  failure="fragment uniforms";
+  if(!gl_reflect_uniforms(fs,fs_size,1,&reflected)) goto fail;
+  failure="fragment samplers";
   if(!gl_reflect_samplers(fs,fs_size,1,&reflected)) goto fail;
+  failure="program slot";
   unsigned slot;
   if(ctx->link_destination) {
     slot=ctx->link_destination-1;
@@ -161,10 +171,11 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
   VkPipelineLayout layout=VK_NULL_HANDLE;
   VkPipeline pipeline=VK_NULL_HANDLE;
   VkDescriptorSetLayout descriptors=VK_NULL_HANDLE;
-  VkResult result;
+  VkResult result=VK_ERROR_INITIALIZATION_FAILED;
   for(unsigned i=0;i<2;++i) {
     VkShaderModuleCreateInfo ci={.sType=VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
       .codeSize=i?fs_size:vs_size,.pCode=i?fs:vs};
+    failure=i?"fragment shader module":"vertex shader module";
     result=vkCreateShaderModule(device,&ci,NULL,&modules[i]);
     if(result!=VK_SUCCESS) goto cleanup;
   }
@@ -178,16 +189,19 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
       bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=sampler+2,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         .descriptorCount=1,.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT};
     for(unsigned b=0;b<reflected.block_count;++b){
+      failure="uniform block stage mask";
       if(!reflected.blocks[b].stages)goto cleanup;
       bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=10+b,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.descriptorCount=1,
         .stageFlags=((reflected.blocks[b].stages&1)?VK_SHADER_STAGE_VERTEX_BIT:0)|((reflected.blocks[b].stages&2)?VK_SHADER_STAGE_FRAGMENT_BIT:0)};
     }
     VkDescriptorSetLayoutCreateInfo dci={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
       .bindingCount=count,.pBindings=bindings};
+    failure="descriptor layout";
     result=vkCreateDescriptorSetLayout(device,&dci,NULL,&descriptors);
     if(result!=VK_SUCCESS) goto cleanup;
     lci.setLayoutCount=1; lci.pSetLayouts=&descriptors;
   }
+  failure="pipeline layout";
   result=vkCreatePipelineLayout(device,&lci,NULL,&layout);
   if(result!=VK_SUCCESS) goto cleanup;
   /* Read compiler-emitted input names at explicit locations for GL queries. */
@@ -208,6 +222,7 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
   reflected.vertex_stride=stride;
   PS4GLBlend disabled={.src_rgb=GL_ONE,.src_alpha=GL_ONE,.equation_rgb=GL_FUNC_ADD,.equation_alpha=GL_FUNC_ADD};
   const PS4GLRaster raster=PS4GL_RASTER_DEFAULT;
+  failure="graphics pipeline";
   result=create_pipeline(device,pass,&reflected,modules,&disabled,&raster,&pipeline);
 cleanup:
   if(result!=VK_SUCCESS) {
@@ -225,6 +240,10 @@ cleanup:
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) ctx->programs[slot].components[i]=components[i];
   return slot+1;
 fail:
+  if(ctx->link_destination && ctx->link_destination<=PS4GL_MAX_PROGRAMS) {
+    PS4GLProgram* destination=&ctx->programs[ctx->link_destination-1];
+    if(destination->allocated)snprintf(destination->log,sizeof(destination->log),"Native program import rejected %s (0x%x)",failure,err);
+  }
   if(!ctx->error) ctx->error=err;
   return 0;
 }

@@ -97,3 +97,18 @@ in the evidence, without claiming their causes have been repaired.
 The later [shader storage increment](SHADER_STORAGE.md) supersedes the fixed
 32-object limitation and advances the real-client diagnostic run to texture
 initialization. The measurements above remain historical controls.
+
+## Link status and native import failures
+
+PROGRAM_LINK records the owned program's actual pipeline status, attached stage
+IDs, binding count and bounded info log immediately after glLinkProgram. GL error
+alone cannot indicate link success. This reads internal bridge state without
+calling glGetError or altering the client's program/error state. Native import
+failures name the phase (interface, reflection, module, layout or pipeline), and
+glLinkProgram preserves that reason. No shader sources are added to these logs.
+
+After the shared-file fix, run-ocdnkgjn still faults at the same worker PC.
+Unauthenticated run-s_q6dy4m isolates program1's native graphics-pipeline failure:
+VS compiles, PS returns unsupported resource (PSBC result7). Later programs link
+and observation completes. The relationship to the worker fault is unproven.
+Host82/82 and native GPU run-bn7xoau6 pass after the diagnostic change.

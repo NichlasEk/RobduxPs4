@@ -13,6 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Latest freeze after shared-file fix: still unresolved
+
+User reports another freeze in run-ocdnkgjn (2a2e3f3). Shared file mappings now
+succeed in HttpClient/apAssetCacheR, including16433152 bytes; worker B still
+faults at PC0x20371e503 reading0x11600. Last observation382 presentations,
+102 input events, arena backing128974848. No observed allocation exhaustion.
+The file-mapping correction did NOT fix the details-page crash.
+
+Link diagnostics previously only showed GL error, which is insufficient:
+link failure can legitimately leave GL error zero. PROGRAM_LINK now records
+actual linked status, stage IDs and the existing info log without consuming GL
+errors. The native importer identifies its rejection phase and preserves that
+reason through glLinkProgram. A previously uninitialised VkResult on the
+uniform-block cleanup path now defaults to an explicit failure.
+
+Unauthenticated control run-5d1funrk identifies program1 rejected on native
+import while later programs link. Refined run-s_q6dy4m narrows program1 to
+creation of the graphics pipeline: the vertex shader compiles; the fragment
+shader returns PSBC_RESULT_UNSUPPORTED_RESOURCE (7). Both runs reach observation
+completion; neither exercises the authenticated details-page crash. This is a
+reproducible compiler boundary, not proof of the worker crash cause. Next step:
+reduce that unsupported-resource case into an independent shader fixture before
+changing the PSBC resource checks. Preserve those checks until implemented.
+
+Validation after tracing: host82/82, native full GPU run-bn7xoau6 PASS. Standalone
+Orbis has no MCP endpoint; existing runner used. No new manual trial launched.
+
 ## Latest candidate: shared cache-file mappings
 
 The new user freeze is run-fc8ktw32: same worker fault PC0x20371e503 reading

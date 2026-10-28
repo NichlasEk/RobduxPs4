@@ -220,6 +220,16 @@ static void diagnostic_shader(GLuint name){
         errno=saved;return;
     }
 }
+/* Link failures do not set GL error. Inspect the owned program directly so
+ * diagnostics preserve sticky errors and distinguish compilation from import. */
+static void diagnostic_program(GLuint name){
+    PS4GLContext* ctx=ps4glCurrentContext();
+    if(!ctx || !name || name>PS4GL_MAX_PROGRAMS)return;
+    PS4GLProgram* program=&ctx->programs[name-1];
+    if(!program->allocated)return;
+    diagnostic_log("PROGRAM_LINK name=%u linked=%d vertex=%u fragment=%u bindings=%u reason=%.1024s\n",
+                   name,program->pipeline!=0,program->attached[0],program->attached[1],program->binding_count,program->log);
+}
 #include "gl_diagnostic_wrappers.inc"
 void* cordial_gl_proc(const char* name){
     if(!name)return NULL;

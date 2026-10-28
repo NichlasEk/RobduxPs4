@@ -29,6 +29,7 @@ for ret,name,params,names in functions:
   if name=='glGetString':
    print('  if(diagnostic_override && result){if(name==GL_VERSION)result=(const GLubyte*)"OpenGL ES 3.0 DIAGNOSTIC ONLY";if(name==GL_SHADING_LANGUAGE_VERSION)result=(const GLubyte*)"OpenGL ES GLSL ES 3.00 DIAGNOSTIC ONLY";}')
  if name=='glCompileShader': print('  diagnostic_shader(shader);')
+ if name=='glLinkProgram': print('  diagnostic_program(program);')
  if name=='glGetIntegerv': print('  if(ps4glCurrentContext() && !ps4glCurrentContext()->error && data)diagnostic_log("VALUE glGetIntegerv pname=0x%x first=%d\\n",pname,*data);')
  extra='' if ret=='void' else ', (unsigned long long)'+('(uintptr_t)' if '*' in ret or ret=='GLsync' else '')+'result'
  print(f'  diagnostic_log("END {name} error=0x%x'+(' result=0x%llx' if ret!='void' else '')+'\\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0'+extra+');')

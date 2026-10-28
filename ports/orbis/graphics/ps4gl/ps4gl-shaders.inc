@@ -158,7 +158,7 @@ void glLinkProgram(GLuint name) {
   if(!imported) {
     GLenum native_error=current->error; current->error=previous;
     if(native_error==GL_OUT_OF_MEMORY) error(GL_OUT_OF_MEMORY);
-    snprintf(p->log,sizeof(p->log),"Native program import rejected linked interface (0x%x)",native_error); return;
+    if(!p->log[0])snprintf(p->log,sizeof(p->log),"Native program import rejected linked interface (0x%x)",native_error); return;
   }
   current->error=previous;
   if(imported!=name) { *p=current->programs[imported-1]; current->programs[imported-1]=(PS4GLProgram){0}; }
