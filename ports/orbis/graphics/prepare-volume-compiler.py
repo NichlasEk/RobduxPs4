@@ -28,10 +28,10 @@ folder = output.parent / 'volume-compiler'
 folder.mkdir(parents=True, exist_ok=True)
 patched = folder / 'psbc_compile.c'
 text=text.replace(old,new)
-# The existing RADV/ACO path implements explicit gradients. Enable only the
+# The existing RADV/ACO path implements explicit gradients and bias. Enable only the
 # measured float, non-array 2D fragment case; retain all descriptor checks.
 guard_old='(tex->op != nir_texop_tex && tex->op != nir_texop_txl)'
-guard_new='(tex->op != nir_texop_tex && tex->op != nir_texop_txl && !(tex->op == nir_texop_txd && tex->sampler_dim == GLSL_SAMPLER_DIM_2D))'
+guard_new='(tex->op != nir_texop_tex && tex->op != nir_texop_txl && !((tex->op == nir_texop_txd || tex->op == nir_texop_txb) && tex->sampler_dim == GLSL_SAMPLER_DIM_2D))'
 if text.count(guard_old)!=1:
     raise SystemExit('Expected one texture operation guard')
 text=text.replace(guard_old,guard_new)

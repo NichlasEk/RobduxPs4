@@ -13,6 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Latest crash: two late mip-bias shaders fixed and replayed without login
+
+run-5aezvh5z still hits worker fault PC0x20371e503 reading0x11600. Dedicated
+link history now captures programs74/75 failing with PSBC unsupported resource.
+Their own bridge-owned saved GLSL sources use texture with explicit mip bias.
+Extracted read-only from local core build/details-link-crash.core (0600) using
+matching native ELF/global layout, not engine disassembly or execution.
+Source/core artifacts stay local and ignored. Do not upload them.
+
+The independent bias fixture reproduces old-guard failure run-zq92lrb2. Enabling
+bounded2D float fragment txb in the existing RADV/ACO path passes five bias mip
+readbacks plus the complete prior GPU suite, run-8_4lq8q6. Actual shader pairs
+replay through new shader_pair_probe: run-cavj8vic and run-qnt852lx both PASS.
+See graphics/TEXTURE_GRADIENTS.md for scope, CLI and evidence. No authenticated
+retry opened; worker crash causality/recovery remains UNPROVEN. Do not treat
+these compiler fixes as proof of a stable details page or gameplay.
+
 ## Latest manual trial still faults; link tracing now survives general trace cap
 
 run-sjr43fdw after38faf06 again faults at PC0x20371e503 reading0x11600.
