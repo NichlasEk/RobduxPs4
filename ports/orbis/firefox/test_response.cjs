@@ -14,3 +14,11 @@ assert.equal(JSON.stringify(sent[0].codes),'[7,8]');assert.equal(JSON.stringify(
 sent=[];listener(good);stream.ondata({data:Buffer.alloc(65537)});assert.equal(stream.disconnected,true);assert.equal(sent[0].result,'too_large');assert.equal(stream.writes[0].length,65537);
 sent=[];listener(good);timer();assert.equal(stream.disconnected,true);assert.equal(sent[0].result,'timeout');
 console.log('PASS failed-response scope, chunk passthrough, code-only redaction, size limit and timeout');
+for(const [value,expected] of [[{errorCode:17,errorMessage:'private-secret'},[17]],[{error:{code:18,message:'private-secret'}},[18]],[{challengeId:'private-secret',challengeType:'private-secret',challengeMetadata:'private-secret'},[]],[{errorCode:'private-secret'},[]]]){
+  sent=[];listener(good);const raw=Buffer.from(JSON.stringify(value));stream.ondata({data:raw});stream.onstop();
+  assert.equal(JSON.stringify(sent[0].codes),JSON.stringify(expected));
+  assert.equal(JSON.stringify(sent).includes('private-secret'),false);
+  assert.equal(Buffer.concat(stream.writes).toString(),raw.toString());
+  assert.equal(sent[0].shape.root,'object');
+}
+console.log('PASS flat/nested errors and challenge-shaped replies without exporting string values');

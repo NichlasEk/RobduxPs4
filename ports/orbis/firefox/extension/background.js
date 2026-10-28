@@ -104,6 +104,10 @@ port.onMessage.addListener(message => {
           status = 'Roblox kunde inte slutföra verifieringen. Försöket avbröts; detta bekräftar inte om användarnamnet eller lösenordet är rätt.';
         }
       }
+    } else if (message.type === 'ack' && message.operation === 'response_error' && !verifierFailed) {
+      const codes = Array.isArray(message.codes) ? message.codes.filter(Number.isSafeInteger) : [];
+      if ([401,403].includes(message.status))
+        status = `Ett verifieringsanrop fick HTTP ${message.status}${codes.length ? ' (felkod '+codes.join(', ')+')' : ' utan identifierad felkod'}. Detta avgör inte om användarnamnet eller lösenordet är rätt.`;
     } else if (message.type === 'ack' && message.operation === 'bridge') {
       finishReceipt(message.receipt, true);
     } else if (message.type === 'error') status='Bryggan avvisade ett meddelande. Kontrollera den lokala statusloggen.';

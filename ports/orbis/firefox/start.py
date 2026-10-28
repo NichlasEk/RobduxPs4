@@ -5,7 +5,8 @@ from pathlib import Path
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--directory',type=Path,required=True)
-    parser.add_argument('--fixture',action='store_true');args=parser.parse_args()
+    parser.add_argument('--fixture',action='store_true');parser.add_argument('--fixture-headed',action='store_true');args=parser.parse_args()
+    if args.fixture_headed and not args.fixture:parser.error('--fixture-headed requires --fixture')
     os.umask(0o077)
     here=Path(__file__).resolve().parent;root=here.parents[2]
     directory=args.directory.resolve();directory.mkdir(mode=0o700,parents=True,exist_ok=True);directory.chmod(0o700)
@@ -22,7 +23,7 @@ def main():
     if not executable.exists():raise SystemExit('Install pinned web-ext first; see README')
     env=os.environ.copy();env['CORDIAL_WEB_DIR']=str(directory);env['CORDIAL_WEB_FIXTURE']='1' if args.fixture else '0'
     command=[str(executable),'run','--source-dir',str(extension),'--firefox','/usr/bin/firefox','--no-reload','--start-url','about:blank']
-    if args.fixture:command+=['--arg=-headless']
+    if args.fixture and not args.fixture_headed:command+=['--arg=-headless']
     process=subprocess.Popen(command,env=env)
     def stop(*_):
         process.terminate()

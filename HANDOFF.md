@@ -13,7 +13,35 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Capture uncached verifier error codes (latest)
+## Autonomous isolated-display validation of error handling (latest)
+
+run-iccdntad reached the same four challenge lifecycle messages and captcha 403.
+The new response capture worked, but recorded json_other with no codes: the real
+JSON did not have an errors array. Its raw body was deliberately not retained;
+do not infer its fields or failure cause from the empty code list.
+
+The parser now also reads numeric code/errorCode from the root and error object,
+and reports types only for a closed set of error/challenge field names. String
+values, challenge metadata, tokens and arbitrary error messages stay excluded.
+The Firefox status page now displays observed HTTP/error codes with explicit
+credential-validity uncertainty. No new acknowledgements or authentication
+behavior were introduced.
+
+At the user's request, four autonomous Firefox GUI runs used isolated Xvfb
+1280x900 displays (MOZ_ENABLE_WAYLAND=0, WAYLAND_DISPLAY unset). Loopback-only
+fixtures supplied array, flat, nested and challenge-shaped no-store POST 403
+responses. Each passed exact-byte response preservation, redacted metadata and
+the existing bridge return path. These are synthetic API replies, NOT a solved
+Roblox challenge or a successful login. No real human-verification button was
+automated and no further login attempts were submitted.
+
+Validation: four headed Firefox fixtures; eight Python host cases; JS response
+scope/limits/shape/redaction and status tests; web-ext lint zero findings;
+80/80 host tests in build/webbridge-response-shapes-tests.log. Native binary
+unchanged. The remaining live blocker still needs user-completed verification
+and observation of the real response schema; no private response was reconstructed.
+
+## Capture uncached verifier error codes
 
 run-mcdlvccy identifies four real features: challengePageLoaded, challengeParsed,
 challengeInitialized, challengeDisplayed. All native calls returned within the

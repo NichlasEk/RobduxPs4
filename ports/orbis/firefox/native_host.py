@@ -193,9 +193,13 @@ class Session:
             codes, messages = request.get('codes'), request.get('messages')
             if not isinstance(codes,list) or len(codes)>16 or any(type(c) is not int or abs(c)>9007199254740991 for c in codes): raise ValueError('response codes')
             if not isinstance(messages,list) or len(messages)>16 or any(m not in ('csrf_validation_failed','authentication_token_missing','challenge_required') for m in messages): raise ValueError('response messages')
-            self.response_errors = (self.response_errors + [{'host':urlsplit(origin).hostname,'status':code,'route':route,'result':result,'codes':codes,'messages':messages}])[-16:]
+            shape = request.get('shape', {})
+            fields = ('root','errors','error','code','errorCode','errorMessage','message','success','challengeId','challengeType','challengeMetadata')
+            types = ('null','array','object','string','number','boolean')
+            if not isinstance(shape,dict) or any(k not in fields or v not in types for k,v in shape.items()): raise ValueError('response shape')
+            self.response_errors = (self.response_errors + [{'host':urlsplit(origin).hostname,'status':code,'route':route,'result':result,'codes':codes,'messages':messages,'shape':shape}])[-16:]
             self.status('response error observed')
-            return {'type':'ack','operation':kind}
+            return {'type':'ack','operation':kind,'status':code,'codes':codes}
         if kind == 'network':
             if request.get('id') != self.window: raise ValueError('stale diagnostic')
             code = request.get('status')

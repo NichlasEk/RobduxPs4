@@ -18,6 +18,9 @@ console.log('PASS Firefox tab/frame/current-origin and JSON bounds; allowed brid
 
 (async()=>{
   await reply;
+  nativeListener({type:'ack',operation:'response_error',status:403,codes:[73]});
+  await vm.runInContext('chain',context);
+  assert.match(await listener({type:'status'},{url:browser.runtime.getURL('status.html')}),/HTTP 403 \(felkod 73\)/);
   nativeListener({type:'events',events:[{type:'failure',reason:'generic_challenge_failed'}]});
   await vm.runInContext('chain',context);
   const status=await listener({type:'status'},{url:browser.runtime.getURL('status.html')});

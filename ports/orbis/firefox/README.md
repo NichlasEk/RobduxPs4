@@ -59,6 +59,20 @@ time bound. No response body is logged. This covers errors that are not cached.
 The real browser fixture verifies a no-store POST 403 is unchanged at the page
 while only its numeric code reaches the diagnostic status.
 
+Error-code extraction accepts `errors[].code`, root `code`/`errorCode`, and
+`error.code`/`error.errorCode`. Unknown replies report only types of known
+error/challenge fields. The status page shows observed HTTP and numeric error
+codes without claiming credentials were rejected.
+
+For isolated GUI tests, run (requires Xvfb):
+
+```sh
+env -u WAYLAND_DISPLAY MOZ_ENABLE_WAYLAND=0 xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' python3 ports/orbis/firefox/test_firefox.py --headed --response-shape flat
+```
+
+Repeat with `array`, `nested`, or `challenge`. These loopback fixtures exercise
+our adapter with synthetic responses; they never sign in or solve a CAPTCHA.
+
 ## Boundaries
 
 - The daily Firefox profile is untouched. `web-ext run` creates its temporary
