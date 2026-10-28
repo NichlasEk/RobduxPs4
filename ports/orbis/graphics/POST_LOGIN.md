@@ -46,3 +46,21 @@ implements that encoding; only the flat-provoking change is new there.
 These are compilation counts, not 135 proven native render paths. Proprietary
 sources and auth state are not distributed. Actual authenticated homepage and
 physical PS4 execution remain unverified after these changes.
+
+## Follow-up: actual homepage draw staging failure
+
+run-46o43pjo reaches the authenticated homepage (user screenshot) and400
+presentations before crash at ~120s. Flexible pool has16KiB available;
+1MiB and32KiB allocation attempts fail. draw_common malloc at line841 produces
+GL_OUT_OF_MEMORY and the real client aborts glDrawElements. This differs from
+the earlier map staging failure.
+
+Packed draw data now uses paired direct backing. Small allocations first use
+libc but fall back to direct allocation on exhaustion. Native run-yd_mw_ef
+passes both512MiB cycles and a65535-byte fallback under actual flexible-heap
+exhaustion, readback and release. Sparse indices8192..8194 force >64KiB packed
+draw data in the GPU fixture; pixel readback and direct-byte accounting verify
+upload lifetime. Texture/compiler heaps remain outside this change.
+
+Full native GPU suite run-6wzdn5to passes, including bulk draw readback/release.
+Host suite remains81/81 (build/draw-staging-host-tests.log).

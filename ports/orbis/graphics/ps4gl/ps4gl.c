@@ -837,7 +837,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
     size_t vertex_bytes=(size_t)rows*p->vertex_stride;
     if(index_bytes>PS4GL_MAX_BUFFER_BYTES-vertex_bytes) { error(GL_OUT_OF_MEMORY); return; }
     size_t bytes=vertex_bytes+index_bytes;
-    void *packed=malloc(bytes);
+    void *packed=ps4glBufferAlloc(bytes);
     if(!packed) { error(GL_OUT_OF_MEMORY); return; }
     int ok=!p->vertex_stride || pack_instances(current,p,(GLsizei)vertices,instances,packed);
     if(ok && strip) {
@@ -855,7 +855,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
       for(uint32_t i=0;i<draw_count;++i)out[i]=index_data[i];
     } else if(ok && index_bytes) memcpy((unsigned char *)packed+vertex_bytes,index_data,index_bytes);
     if(ok) ok=current->upload_vertices(current,packed,bytes,vertex_bytes,draw_type);
-    free(packed);
+    ps4glBufferFree(packed);
     if(!ok) return;
   }
   /* GL window coordinates have a bottom-left origin. Render-to-texture

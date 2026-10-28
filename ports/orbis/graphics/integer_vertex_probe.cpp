@@ -1,6 +1,7 @@
 #include "gl_bridge.h"
 extern "C" {
 #include "ps4gl.h"
+#include "ps4gl-buffer-memory.h"
 #include "ps4gl-glsl.h"
 }
 #include <cstdio>
@@ -66,7 +67,19 @@ static int flat_varying_test(FILE* out){
  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
  std::fprintf(out,"FLAT PIXEL rgba=%u,%u,%u,%u expected=203,0,0,255\n",pixel[0],pixel[1],pixel[2],pixel[3]);
  CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
- CHECK(!cordial_gl_present());glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);glBindFramebuffer(GL_FRAMEBUFFER,previous_framebuffer);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
+ CHECK(!cordial_gl_present());
+ // Sparse high indices force >64KiB draw packing while only three vertices draw.
+ const unsigned base=8192;const uint32_t indices[]={base,base+1,base+2};
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,(base+3)*sizeof(float)*2,nullptr,GL_STATIC_DRAW);glBufferSubData(GL_ARRAY_BUFFER,base*sizeof(float)*2,sizeof(positions),positions);
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,(base+3)*sizeof(unsigned),nullptr,GL_STATIC_DRAW);glBufferSubData(GL_ARRAY_BUFFER,base*sizeof(unsigned),sizeof(values),values);
+ GLuint ibo;glGenBuffers(1,&ibo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ibo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
+ size_t backing_before=ps4glBufferDirectBytes();
+ glClear(GL_COLOR_BUFFER_BIT);glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
+ CHECK(ps4glBufferDirectBytes()==backing_before); // synchronous upload releases scratch
+ read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
+ CHECK(!cordial_gl_present());glDeleteBuffers(1,&ibo);
+ std::fprintf(out,"PASS bulk indexed draw staging/readback/release\n");
+ glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);glBindFramebuffer(GL_FRAMEBUFFER,previous_framebuffer);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  std::fprintf(out,"PASS flat uint varying last provoking vertex and pixel readback\n");return 0;
 }
 static int vao_test(FILE* out,unsigned position=0,unsigned value=1){

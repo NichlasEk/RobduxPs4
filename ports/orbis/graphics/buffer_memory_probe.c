@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <errno.h>
+#include <stdlib.h>
 #define CHECK(x) do{if(!(x)){fprintf(out,"FAIL buffer memory line=%d\n",__LINE__);return 1;}}while(0)
 int main(void){
 #ifdef __ORBIS__
@@ -25,6 +26,24 @@ int main(void){
         ps4glBufferFree(b);ps4glBufferFree(small);ps4glBufferFree(a);ps4glBufferFree(NULL);
         CHECK(!ps4glBufferDirectBytes());
     }
+#ifdef __ORBIS__
+    /* Exercise fallback against actual flexible-pool exhaustion, not a stub. */
+    void *pressure[1024];size_t count=0;
+    while(count<1024 && (pressure[count]=malloc(1024*1024)))++count;
+    CHECK(count<1024);
+    while(count<1024 && (pressure[count]=malloc(16384)))++count;
+    CHECK(count<1024);
+    /* Pick a request large enough to exceed allocator fragments, below 64KiB. */
+    size_t before=ps4glBufferDirectBytes();
+    unsigned char *scratch=ps4glBufferAlloc(65535);
+    int valid=scratch!=NULL;
+    if(scratch){scratch[0]=19;scratch[65534]=23;valid&=scratch[0]==19&&scratch[65534]==23;}
+    int used_direct=ps4glBufferDirectBytes()>before;
+    ps4glBufferFree(scratch);
+    while(count)free(pressure[--count]);
+    CHECK(valid&&used_direct&&ps4glBufferDirectBytes()==before);
+    fprintf(out,"PASS small staging fallback with exhausted flexible heap/readback/release\n");
+#endif
     fprintf(out,"PASS graphics buffer direct backing 512MiB/readback/overflow/two release cycles\n");
     if(out!=stdout)fclose(out);return 0;
 }

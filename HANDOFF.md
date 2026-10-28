@@ -13,6 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Authenticated homepage reached; draw staging OOM follow-up (2026-10-28)
+
+User's screenshot from run-46o43pjo shows authenticated Home, account UI and a
+game tile, with many thumbnail placeholders. It is real partial rendering,
+not proof of a completed homepage or gameplay. Run exits -5 after ~120 seconds:
+PS4GL error505 line841 is draw_common's malloc for packed vertices/indices,
+followed by RBXCRASH OutOfMemoryGraphics(glDrawElements). Flexible pool has only
+0x4000 left; requests0x100000 and0x8000 fail. Presentations advance to400 before
+crash, so this was not an indefinitely stalled login challenge.
+
+Draw packing now uses the same paired direct-backed allocator as buffer stores.
+Small allocations fall back to direct backing if libc malloc fails. The native
+pressure fixture deliberately exhausts the flexible heap, validates a65535-byte
+fallback/readback/free, then releases the pressure allocations. run-yd_mw_ef
+passes this plus the512MiB/two-cycle tests. Independent sparse-index GPU test
+forces >64KiB packing and checks pixel203 and scratch release.
+Texture/compiler heaps still use libc and can remain a subsequent pressure
+source. This change is not yet verified in the authenticated client.
+
 ## Post-login memory and shader corrections (2026-10-28)
 
 User reports successful official Quick Sign-in, then an almost-correct page with

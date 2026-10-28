@@ -19,8 +19,10 @@ void *ps4glBufferAlloc(size_t bytes){
     if(bytes>SIZE_MAX-sizeof(Header)-(page-1)){errno=ENOMEM;return NULL;}
     Header *h;
     if(bytes<65536){
-        h=malloc(sizeof(*h)+bytes);if(!h)return NULL;
-        h->value.mapped=0;h->value.physical=0;return h+1;
+        h=malloc(sizeof(*h)+bytes);
+        if(h){h->value.mapped=0;h->value.physical=0;return h+1;}
+        /* A depleted flexible heap must not block small drawing scratch space
+         * when real direct backing is still available. */
     }
     size_t mapped=(bytes+sizeof(*h)+page-1)&~(page-1);
 #ifdef __ORBIS__
