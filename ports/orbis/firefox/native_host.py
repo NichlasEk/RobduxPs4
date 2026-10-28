@@ -38,12 +38,14 @@ class Session:
         self.keys = None
         self.window = None
         self.fixture = os.environ.get('CORDIAL_WEB_FIXTURE') == '1'
+        self.log_offsets = {}
+        self.failure = None
         self.commands = []
         self.network_errors = []
         self.counts = {'opened': 0, 'bridge_delivered': 0, 'closed': 0, 'rejected': 0}
 
     def status(self, event):
-        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors}).encode())
+        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors, 'failure': self.failure}).encode())
 
     def send(self, kind, payload):
         data = (kind + '\n' + payload).encode('utf-8')
@@ -59,6 +61,34 @@ class Session:
                 return found[1]
         raise ValueError('client version unavailable')
 
+    def observe_failure(self):
+        # Only a fixed engine marker is exported. Never expose raw log lines.
+        # Incremental, bounded reads; carry only the marker-sized boundary tail.
+        marker = b'Load generic challenge failed'
+        failed = False
+        for path in (self.directory.parent / 'cordial-activity/appData/logs').glob('*last.log'):
+            if path.is_symlink():
+                continue
+            try:
+                info = path.stat()
+                offset, tail, inode = self.log_offsets.get(path, (0, b'', info.st_ino))
+                if inode != info.st_ino or info.st_size < offset:
+                    offset, tail = 0, b''
+                with path.open('rb') as stream:
+                    stream.seek(offset)
+                    data = stream.read(65536)
+                    offset = stream.tell()
+            except OSError:
+                continue  # Log rotation must not interrupt bridge delivery.
+            if self.counts['opened'] and marker in tail + data:
+                failed = True
+            self.log_offsets[path] = (offset, (tail + data)[-len(marker)+1:], info.st_ino)
+        if failed and self.failure is None:
+            self.failure = 'generic_challenge_failed'
+            self.status('engine reported verifier failure')
+            return {'type': 'failure', 'reason': self.failure}
+        return None
+
     def handle(self, request):
         kind = request.get('type')
         if kind == 'hello':
@@ -67,6 +97,7 @@ class Session:
             return {'type': 'hello', 'fixture': self.fixture}
         if kind == 'poll':
             events = []
+            failure = self.observe_failure()
             for _ in range(8):
                 p = self.directory / f'out-{self.read_seq:08d}.msg'
                 if not p.exists():
@@ -85,6 +116,8 @@ class Session:
                     if not (permitted_url(url) or fixture_url): raise ValueError('unsupported URL')
                     version = '0.0.0.0' if fixture_url else self.version()
                     if self.window: events.append({'type': 'close', 'id': self.window})
+                    self.failure = None
+                    failure = None  # A prior attempt must not fail the new window.
                     self.window = secrets.token_hex(16)
                     ua = f'ROBLOX Android App {version} Tablet Hybrid() Cordial RobloxApp/{version} (GlobalDist; Cordial)'
                     events.append({'type': 'open', 'id': self.window, 'url': url, 'ua': ua})
@@ -94,6 +127,7 @@ class Session:
                     self.window = None; self.status('engine closed window')
                 else:
                     raise ValueError('unsupported engine event')
+            if failure: events.append(failure)
             return {'type': 'events', 'events': events}
         if kind in ('bridge', 'closed'):
             if not self.window or request.get('id') != self.window:
@@ -116,12 +150,12 @@ class Session:
                 if isinstance(params, dict) and isinstance(params.get('params'), dict):
                     feature = params['params'].get('feature')
                     # Only known lifecycle constants, never arbitrary user-defined values.
-                    if feature in ('CaptchaShown', 'CaptchaHidden', 'GenericChallengeCompleted', 'GenericChallengeDisplayed'):
+                    if feature in ('CaptchaShown', 'CaptchaSuccess', 'CaptchaHidden', 'GenericChallengeCompleted', 'GenericChallengeDisplayed'):
                         entry['feature'] = feature
                 self.commands = (self.commands + [entry])[-16:]
                 self.send('bridge', payload)
                 self.counts['bridge_delivered'] += 1; self.status('bridge delivered')
-            return {'type': 'ack', 'operation': kind}
+            return {'type': 'ack', 'operation': kind, 'receipt': request.get('receipt')}
         if kind == 'network':
             if request.get('id') != self.window: raise ValueError('stale diagnostic')
             code = request.get('status')

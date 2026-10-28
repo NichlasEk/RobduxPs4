@@ -25,6 +25,19 @@ The next retry records only bridge module/function names, known lifecycle
 features and failed Roblox HTTP status/hostname pairs to distinguish a missing
 platform response from failed page loading.
 
+The Firefox adapter now implements the narrow `CaptchaShown`/`CaptchaSuccess`
+page callback contract already present in `cordial-shell/src/webview_captcha.rs`.
+It answers only a page-originated event with a bounded callback ID, after the
+native host confirms mailbox delivery. Other commands receive no fabricated
+reply, and only the engine closes the tab automatically. Mailbox delivery does
+not prove that the engine acted on the message. A real headless Firefox fixture
+checks the complete return path; a fresh manual Roblox attempt is still needed.
+
+When the local engine log reports `Load generic challenge failed`, the Firefox
+status page now explains the failed verification and explicitly leaves credential
+validity unknown. The incremental reader exports only that fixed marker, never
+log contents. An engine close also clears the misleading waiting message.
+
 ## Boundaries
 
 - The daily Firefox profile is untouched. `web-ext run` creates its temporary
@@ -56,6 +69,7 @@ platform response from failed page loading.
 ```sh
 python3 ports/orbis/firefox/test_host.py
 node ports/orbis/firefox/test_extension.cjs
+node ports/orbis/firefox/test_content.cjs
 python3 ports/orbis/firefox/test_firefox.py
 ctest --test-dir build/orbis-loader-host --output-on-failure
 ```

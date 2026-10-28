@@ -22,4 +22,20 @@ class HostTests(unittest.TestCase):
    with self.assertRaises(ValueError):s.handle({'type':'closed','id':event['id']})
    status=(p/'browser-status.json').read_text();self.assertNotIn(event['url'],status);self.assertNotIn('fixture',status)
    self.assertIn('commands',json.loads(status))
+ def test_failure_log(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);mailbox=root/'cordial-web';mailbox.mkdir(mode=0o700)
+   logs=root/'cordial-activity/appData/logs';logs.mkdir(parents=True)
+   log=logs/'fixture_last.log';log.write_bytes(b'Load generic challenge failed\n')
+   s=host.Session(mailbox)
+   self.assertEqual(s.handle({'type':'poll'})['events'],[]) # ignore pre-window failure
+   s.counts['opened']=1
+   with log.open('ab') as f:f.write(b'private-token Load generic chall')
+   self.assertEqual(s.handle({'type':'poll'})['events'],[])
+   with log.open('ab') as f:f.write(b'enge failed private-password\n')
+   self.assertEqual(s.handle({'type':'poll'})['events'],[{'type':'failure','reason':'generic_challenge_failed'}])
+   self.assertEqual(s.handle({'type':'poll'})['events'],[]) # no replay
+   status=(mailbox/'browser-status.json').read_text()
+   self.assertNotIn('private-',status)
+   self.assertEqual(json.loads(status)['failure'],'generic_challenge_failed')
 if __name__=='__main__':unittest.main()

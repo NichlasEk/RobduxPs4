@@ -9,9 +9,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):
   body=b'''<!doctype html><meta charset="utf-8"><title>Bridge fixture</title><script>
+  let answers=0;
+  window.Roblox={Hybrid:{Bridge:{nativeCallback(id,ok,value){
+    if(id !== 'fixture-callback' || ok !== true || Object.keys(value).length !== 0) throw Error('bad reply');
+    answers++;
+    window.__globalRobloxAndroidBridge__.executeRoblox(JSON.stringify({moduleID:'Fixture',functionName:'answered',params:{answers}}));
+  }}}};
   window.addEventListener('load',()=>{
-    if(navigator.userAgent.includes('Firefox/')&&navigator.userAgent.includes('ROBLOX Android App')&&navigator.userAgent.includes('Hybrid()'))
-      window.__globalRobloxAndroidBridge__.executeRoblox(JSON.stringify({moduleID:'Fixture',functionName:'ping',params:{fixture:true}}));
+    if(navigator.userAgent.includes('Firefox/')&&navigator.userAgent.includes('ROBLOX Android App')&&navigator.userAgent.includes('Hybrid()')) {
+      window.__globalRobloxAndroidBridge__.executeRoblox(JSON.stringify({moduleID:'Navigation',functionName:'navigateToFeature',params:{params:{feature:'CaptchaShown'}},callbackID:'fixture-callback'}));
+    }
   });</script>Fixture only.'''
   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(body)
 def wait(predicate,seconds=40):
@@ -32,11 +39,14 @@ def main():
     atomic(p/'out-00000001.msg',b'open\n{"url":"http://127.0.0.1:18764/fixture.html"}')
     wait(lambda:(p/'in-00000000.msg').exists())
     kind,body=(p/'in-00000000.msg').read_text().split('\n',1)
-    assert kind=='bridge' and json.loads(body)=={'moduleID':'Fixture','functionName':'ping','params':{'fixture':True}}
+    assert kind=='bridge' and json.loads(body)=={'moduleID':'Navigation','functionName':'navigateToFeature','params':{'params':{'feature':'CaptchaShown'}},'callbackID':'fixture-callback'}
+    wait(lambda:(p/'in-00000001.msg').exists())
+    kind,body=(p/'in-00000001.msg').read_text().split('\n',1)
+    assert kind=='bridge' and json.loads(body)=={'moduleID':'Fixture','functionName':'answered','params':{'answers':1}}
     atomic(p/'out-00000002.msg',b'close\n{}')
     wait(lambda:json.loads((p/'browser-status.json').read_text())['event']=='engine closed window')
-    assert not (p/'in-00000001.msg').exists(), 'engine close must not echo user close'
-    print('PASS real Firefox document-start UA and bridge -> native host -> mailbox; engine close')
+    assert not (p/'in-00000002.msg').exists(), 'engine close must not echo user close'
+    print('PASS real Firefox UA, page -> mailbox -> receipt -> page nativeCallback -> mailbox; engine close')
    finally:
     os.killpg(process.pid,signal.SIGTERM)
     try:process.wait(timeout=8)

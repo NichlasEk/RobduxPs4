@@ -1,5 +1,12 @@
 /* Only this extension's controlled tab may reach the native bridge. */
 let port, active = null, registration = null, fixture = false;
+let receiptSequence = 0, verifierFailed = false;
+const pending = new Map();
+function finishReceipt(receipt, forwarded) {
+  const item = pending.get(receipt);
+  if (!item) return;
+  pending.delete(receipt); clearTimeout(item.timer); item.resolve({forwarded});
+}
 let status = 'Ansluter till shad…';
 function permitted(url) {
   try { const u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password &&
@@ -11,9 +18,12 @@ function send(message) { if (port) port.postMessage(message); }
 async function closeWindow(id) {
   if (!active || active.id !== id) return;
   const tab = active.tab; active = null;
+  for (const receipt of pending.keys()) finishReceipt(receipt, false);
+  if (!verifierFailed) status = 'Roblox stängde verifieringen. Kontrollera inloggningsrutan i shad; inloggning är inte bekräftad.';
   await browser.tabs.remove(tab).catch(() => {});
 }
 async function openWindow(event) {
+  verifierFailed = false;
   if (!allowed(event.url)) throw new Error('origin');
   // Keep Firefox's real browser identity; add only the Android app bridge tokens.
   const ua = navigator.userAgent + ' ' + event.ua;
@@ -47,13 +57,22 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'bridge' && typeof message.payload === 'string' && message.payload.length <= 131072) {
     let value; try {value=JSON.parse(message.payload);} catch (_) {return;}
     if (!value || Array.isArray(value) || typeof value !== 'object') return;
-    send({type:'bridge',id:active.id,url:sender.url,payload:message.payload});
-    status = 'Svar skickat till Roblox. Väntar på klienten…';
+    if (pending.size >= 64) return Promise.resolve({forwarded:false});
+    const receipt = ++receiptSequence;
+    const result = new Promise(resolve => {
+      const timer = setTimeout(() => finishReceipt(receipt, false), 10000);
+      pending.set(receipt, {resolve, timer});
+    });
+    send({type:'bridge',id:active.id,url:sender.url,payload:message.payload,receipt});
+    status = 'Meddelande skickat från verifieringssidan. Väntar på klienten…';
+    return result;
   }
 });
 browser.tabs.onRemoved.addListener(tab => {
   if (active && active.tab === tab) {
-    send({type:'closed',id:active.id}); active=null; status='Verifieringsfönstret stängdes.';
+    send({type:'closed',id:active.id}); active=null;
+    for (const receipt of pending.keys()) finishReceipt(receipt, false);
+    if (!verifierFailed) status='Verifieringsfönstret stängdes.';
   }
 });
 let chain = Promise.resolve();
@@ -67,10 +86,16 @@ port.onMessage.addListener(message => {
       for (const event of message.events) {
         if (event.type === 'open') await openWindow(event);
         else if (event.type === 'close') await closeWindow(event.id);
+        else if (event.type === 'failure' && event.reason === 'generic_challenge_failed') {
+          verifierFailed = true;
+          status = 'Roblox kunde inte slutföra verifieringen. Försöket avbröts; detta bekräftar inte om användarnamnet eller lösenordet är rätt.';
+        }
       }
+    } else if (message.type === 'ack' && message.operation === 'bridge') {
+      finishReceipt(message.receipt, true);
     } else if (message.type === 'error') status='Bryggan avvisade ett meddelande. Kontrollera den lokala statusloggen.';
   }).catch(() => {status='Kunde inte öppna verifieringen.';send({type:'error'});});
 });
-port.onDisconnect.addListener(() => {port=null;status='Anslutningen till shad är stängd.';});
+port.onDisconnect.addListener(() => {port=null;for (const receipt of pending.keys()) finishReceipt(receipt, false);status='Anslutningen till shad är stängd.';});
 send({type:'hello'});
 setInterval(() => send({type:'poll'}), 150);

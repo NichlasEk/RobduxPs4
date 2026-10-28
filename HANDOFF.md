@@ -13,7 +13,35 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## IME mouse handoff correction (latest)
+## Firefox verifier callback and failure feedback (latest)
+
+Manual run-584f0gv0 reached login after both fields could be entered. The engine
+reported /v2/login HTTP 403 with "Challenge is required to authorize the request",
+then "Load generic challenge failed" about 61 seconds later. Four Navigation
+commands reached the mailbox; apis.roblox.com returned an unidentified 401 and
+metrics.roblox.com a transport failure. This does not establish bad credentials.
+
+The Firefox bridge lacked the page callback implemented by Linux Cordial's
+webview_captcha.rs. It now acknowledges only page-originated CaptchaShown and
+CaptchaSuccess after a correlated native-host receipt confirms mailbox delivery.
+Unknown commands receive no answer. IDs cross Firefox compartments as data,
+with control-character/1024-byte limits; no scripts or completion events are
+fabricated. The engine remains responsible for closing its verifier tab.
+This is a verified missing adapter function, not yet a demonstrated fix for the
+four commands in the real failed run (their lifecycle features were not captured).
+
+The status page now reports the engine's exact generic-challenge failure via
+bounded incremental log reads; only a constant error code leaves the reader.
+Closing a window no longer leaves a stale "waiting" status. Credential validity
+is explicitly unknown. Tests: 80/80 host tests (build/webbridge-reply-tests.log),
+JS sender/receipt/failure checks, callback positive/negative policy checks, and
+a real headless Firefox page -> native mailbox -> receipt -> page nativeCallback
+-> second mailbox message. All use dummy content, no Roblox authentication.
+No new visible timed login run was opened; the next step needs manual login.
+Standalone Orbis probes cannot be driven by the Linux Cordial MCP, hence these
+private-mailbox/browser fixtures. No native graphics/input code changed.
+
+## IME mouse handoff correction
 
 User run-36cpi28d repeatedly opened and immediately aborted the keyboard when
 clicking near (670,312), at the upper part of the username field. The old
