@@ -13,7 +13,40 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Native WebView protocol initialization added (latest)
+## Completion follow-up: availability handler and initialization order (latest)
+
+run-p5qmfyk0 (user reports correct credentials) sent challengeCompleted after
+pageLoaded/parsed/initialized; the native call returned within 1 ms. The engine
+still timed out and logged the same complete command to WebViewService at timeout.
+No captcha 403 was recorded in that attempt. Do not equate JNI return with the
+engine consuming completion, or close the window to pretend login succeeded.
+
+Compared the existing vendored mocktail bridge and upstream commit 291a3a2
+(ignored checkout build/mocktail-reference). Both install an availability request
+handler and window subscriptions BEFORE initializeAndroidWebViewProtocol, because
+the initializer can publish synchronously. Our preceding fix followed Cordial's
+Linux ordering and omitted that handler. Corrected Orbis to register receivers
+before initialization. Full JSON forwarding matches the reference; no guessed
+payload unwrapping or broad completion acknowledgement was added.
+
+RequestHandlerRaw.run returns the client-getter-named availability boolean based
+on browser-ready in this explicit diagnostic mailbox. Without Firefox readiness
+it returns false; this is transport availability, never authentication success.
+Names come from getProtocolName/getIsAvailableId/getAvailableKey. The current APK
+declares setRequestHandlerRaw(String,String,RequestHandlerRaw)V; the handler's
+String->String run contract follows native/clipboard.cpp and mocktail's dispatcher.
+Availability requests are counted as booleans only in browser-status.json.
+
+Validation: host fixture asks during initializer execution, verifies false then
+true after browser-ready, and tests missing-init rejection before subscriptions.
+80/80 host tests pass (build/webbridge-availability-tests.log), plus nine Python
+host cases. Rebuilt native client and ran shad+Firefox together on isolated Xvfb:
+run-9tr4w6ha guest_pass=true, ten-second observation complete, cleanup complete.
+No availability request occurred during idle startup (availability=[]), so real
+challenge behavior remains unverified. A fresh manual valid-credential attempt
+is still needed. No verification control was automated, no cookies transferred.
+
+## Native WebView protocol initialization added
 
 Comparing the Orbis bridge against cordial-runtime::webview::arm found an omitted
 lifecycle call: initializeAndroidWebViewProtocol. The Linux implementation invokes

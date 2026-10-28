@@ -24,6 +24,17 @@ public:std::shared_ptr<cordial::WebEvents> events;std::string kind;
     events->pending.emplace_back(kind,*payload);
  }
 };
+class Availability:public Object {
+public:std::string directory,key;std::shared_ptr<cordial::WebEvents> events;
+ std::shared_ptr<String> run(std::shared_ptr<String>){
+  const bool ready=access((directory+"/browser-ready").c_str(),F_OK)==0;
+  {std::lock_guard<std::mutex> lock(events->mutex);
+   if(events->pending.size()>=64)events->failed=true;
+   else events->pending.emplace_back("availability",ready?"true":"false");
+  }
+  return std::make_shared<String>("{\""+key+"\":"+(ready?"true":"false")+"}");
+ }
+};
 struct Frame {JNIEnv* e;Frame(JNIEnv* e):e(e){if(e->PushLocalFrame(64)<0)throw std::runtime_error("web local frame");}~Frame(){e->PopLocalFrame(nullptr);}};
 std::string string_value(JNIEnv* e,jstring value){
  if(!value)throw std::runtime_error("missing protocol string");
@@ -42,6 +53,7 @@ void register_web_classes(ENV* env){
  if(env->GetVM()->classes.count(connection))return;
  env->GetClass<Connection>(connection)->Hook(env,"<init>",&Connection::init);
  env->GetClass<Callback>("com/roblox/universalapp/messagebus/RawCallback")->Hook(env,"run",&Callback::run);
+ env->GetClass<Availability>("com/roblox/universalapp/messagebus/RequestHandlerRaw")->Hook(env,"run",&Availability::run);
  env->GetClass(bus);env->GetClass(protocol);
 }
 bool WebBridge::arm(const std::function<void*(const char*)>& resolve,const std::string& directory){
@@ -50,12 +62,8 @@ bool WebBridge::arm(const std::function<void*(const char*)>& resolve,const std::
   register_web_classes(env_);auto* e=env_->GetJNIEnv();Frame frame(e);
   if(e->ExceptionCheck())throw std::runtime_error("pending exception");
   auto native=[&](const char* prefix,const char* name){auto symbol=std::string(prefix)+name;auto f=resolve(symbol.c_str());if(!f)throw std::runtime_error("web export absent");return f;};
-  // Match cordial-runtime::webview::arm: this lifecycle native is declared
-  // ()V by the APK and must precede protocol subscriptions. A subscribed window
-  // alone does not establish that the return path has been initialized.
+  // Resolve before subscribing; invoke only after receivers are installed.
   auto initialize=native("Java_com_roblox_protocols_webview_WebViewProtocol_","initializeAndroidWebViewProtocol");
-  reinterpret_cast<void(*)(JNIEnv*,jclass)>(initialize)(e,e->FindClass(protocol));
-  if(e->ExceptionCheck())throw std::runtime_error("web protocol initialization exception");
   auto getter=[&](const char* name){return string_value(e,reinterpret_cast<jstring(*)(JNIEnv*,jclass)>(native("Java_com_roblox_protocols_webview_WebViewProtocol_",name))(e,e->FindClass(protocol)));};
   auto protocol_name=getter("getProtocolName");
   auto message_id=native("Java_com_roblox_universalapp_messagebus_MessageBus_","getMessageId");
@@ -77,7 +85,19 @@ bool WebBridge::arm(const std::function<void*(const char*)>& resolve,const std::
    if(!conn||!conn->handle||!reinterpret_cast<jboolean(*)(JNIEnv*,jclass,jlong)>(connected)(e,e->FindClass(connection),conn->handle))throw std::runtime_error("web subscription disconnected");
    roots_.push_back(e->NewGlobalRef(obj));
   }
-  if(e->ExceptionCheck())throw std::runtime_error("web JNI exception");armed_=true;return true;
+  auto available=std::make_shared<Availability>();available->directory=directory_;available->events=events_;
+  available->key=getter("getAvailableKey");
+  if(available->key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")!=std::string::npos)throw std::runtime_error("web availability key");
+  auto handler=JNITypes<std::shared_ptr<Availability>>::ToJNIType(env_,available);roots_.push_back(e->NewGlobalRef(handler));
+  auto set_handler=native("Java_com_roblox_universalapp_messagebus_MessageBus_","setRequestHandlerRaw");
+  auto availability_id=getter("getIsAvailableId");
+  reinterpret_cast<void(*)(JNIEnv*,jclass,jstring,jstring,jobject)>(set_handler)(e,e->FindClass(bus),e->NewStringUTF(protocol_name.c_str()),e->NewStringUTF(availability_id.c_str()),handler);
+  if(e->ExceptionCheck())throw std::runtime_error("web request handler exception");
+  // The reference bridge installs request/window receivers before initialization,
+  // which can publish synchronously. Availability means transport readiness only.
+  reinterpret_cast<void(*)(JNIEnv*,jclass)>(initialize)(e,e->FindClass(protocol));
+  if(e->ExceptionCheck())throw std::runtime_error("web protocol initialization exception");
+  armed_=true;return true;
  }catch(...){error_="web bridge arm failed (exports/subscription/transport)";return false;}
 }
 bool WebBridge::poll(){

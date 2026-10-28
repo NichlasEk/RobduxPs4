@@ -68,6 +68,13 @@ class HostTests(unittest.TestCase):
    for bad in [{**good,'codes':['secret']},{**good,'messages':['secret']},{**good,'origin':'https://evil.test'},{**good,'id':'stale'},{**good,'shape':{'root':'secret'}},{**good,'shape':{'secret':'string'}}]:
     with self.assertRaises(ValueError):s.handle(bad)
    self.assertNotIn('secret',(p/'browser-status.json').read_text())
+ def test_native_availability(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp);s=host.Session(p)
+   host.atomic(p/'out-00000000.msg',b'availability\nfalse')
+   host.atomic(p/'out-00000001.msg',b'availability\ntrue')
+   self.assertEqual(s.handle({'type':'poll'})['events'],[])
+   self.assertEqual(json.loads((p/'browser-status.json').read_text())['availability'],[False,True])
  def test_failure_log(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);mailbox=root/'cordial-web';mailbox.mkdir(mode=0o700)

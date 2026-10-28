@@ -45,10 +45,11 @@ class Session:
         self.commands = []
         self.network_errors = []
         self.response_errors = []
+        self.availability = []
         self.counts = {'opened': 0, 'bridge_delivered': 0, 'closed': 0, 'rejected': 0}
 
     def status(self, event):
-        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors, 'failure': self.failure, 'dispatches': self.dispatches, 'response_errors': self.response_errors}).encode())
+        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors, 'failure': self.failure, 'dispatches': self.dispatches, 'response_errors': self.response_errors, 'availability': self.availability}).encode())
 
     def send(self, kind, payload):
         data = (kind + '\n' + payload).encode('utf-8')
@@ -125,6 +126,10 @@ class Session:
                     ua = f'ROBLOX Android App {version} Tablet Hybrid() Cordial RobloxApp/{version} (GlobalDist; Cordial)'
                     events.append({'type': 'open', 'id': self.window, 'url': url, 'ua': ua})
                     self.counts['opened'] += 1; self.status('window requested')
+                elif op == 'availability':
+                    if payload not in ('true','false'): raise ValueError('availability metadata')
+                    self.availability = (self.availability + [payload == 'true'])[-16:]
+                    self.status('availability answered')
                 elif op == 'dispatch':
                     obj = json.loads(payload)
                     seq, state, elapsed = obj.get('sequence'), obj.get('state'), obj.get('elapsed_ms')
