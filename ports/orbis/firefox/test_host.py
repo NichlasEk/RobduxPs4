@@ -22,6 +22,19 @@ class HostTests(unittest.TestCase):
    with self.assertRaises(ValueError):s.handle({'type':'closed','id':event['id']})
    status=(p/'browser-status.json').read_text();self.assertNotIn(event['url'],status);self.assertNotIn('fixture',status)
    self.assertIn('commands',json.loads(status))
+ def test_metadata_shapes_and_redaction(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp);s=host.Session(p);s.window='owned'
+   for params in [ {'feature':'CaptchaShown'}, {'params':{'feature':'CaptchaShown'}}, json.dumps({'params':{'feature':'CaptchaShown'}}) ]:
+    payload=json.dumps({'moduleID':'Navigation','functionName':'navigateToFeature','params':params,'callbackID':'secret-callback'})
+    reply=s.handle({'type':'bridge','id':'owned','url':'https://www.roblox.com/','payload':payload,'receipt':42})
+    self.assertEqual(reply['receipt'],42)
+    self.assertEqual(s.commands[-1]['feature'],'CaptchaShown')
+   payload=json.dumps({'params':{'feature':'secret-account-value'}})
+   s.handle({'type':'bridge','id':'owned','url':'https://www.roblox.com/','payload':payload})
+   s.handle({'type':'network','id':'owned','origin':'https://apis.roblox.com','status':401,'route':'secret-path'})
+   self.assertEqual(s.network_errors[-1]['route'],'other')
+   self.assertNotIn('secret-',(p/'browser-status.json').read_text())
  def test_failure_log(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);mailbox=root/'cordial-web';mailbox.mkdir(mode=0o700)

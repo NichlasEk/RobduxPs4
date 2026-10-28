@@ -13,7 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Firefox verifier callback and failure feedback (latest)
+## Manual callback retry still stalls (latest)
+
+run-glg71t_x again reached the verifier at 100%, delivered four Navigation
+navigateToFeature commands and received apis.roblox.com HTTP 401. No recognised
+lifecycle feature appeared. The engine subsequently reported generic challenge
+failure and closed its window; browser-status.json correctly retained that
+failure. The callback implementation did NOT resolve this observed login attempt.
+
+The next browser launch records params/nested-params types and recognises known
+lifecycle labels even in direct or stringified wrappers, without changing the
+forwarded message or broadening acknowledgements. Network failures now carry
+only a closed route enum (challenge/rostile/captcha/login/metrics/other), never
+paths or queries. Host tests cover direct/nested/stringified metadata and secret
+redaction; real Firefox return-path fixture still passes. Need a fresh manual
+attempt to learn the actual envelope and failed route, not another guessed reply.
+
+## Firefox verifier callback and failure feedback
 
 Manual run-584f0gv0 reached login after both fields could be entered. The engine
 reported /v2/login HTTP 403 with "Challenge is required to authorize the request",

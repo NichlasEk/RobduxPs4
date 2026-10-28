@@ -47,7 +47,9 @@ browser.webRequest.onBeforeSendHeaders.addListener(details => {
 }, {urls:['https://roblox.com/*','https://*.roblox.com/*']}, ['blocking','requestHeaders']);
 function networkFailure(details) {
   if (!active || details.tabId !== active.tab || !permitted(details.url)) return;
-  send({type:'network',id:active.id,origin:new URL(details.url).origin,status:details.statusCode || 0});
+  const url = new URL(details.url);
+  const route = ['challenge','rostile','captcha','login','metrics'].find(part => url.pathname.split('/').includes(part)) || 'other';
+  send({type:'network',id:active.id,origin:url.origin,status:details.statusCode || 0,route});
 }
 browser.webRequest.onCompleted.addListener(details => {if(details.statusCode >= 400) networkFailure(details);}, {urls:['https://roblox.com/*','https://*.roblox.com/*']});
 browser.webRequest.onErrorOccurred.addListener(networkFailure, {urls:['https://roblox.com/*','https://*.roblox.com/*']});

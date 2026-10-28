@@ -147,11 +147,25 @@ class Session:
                     return v if isinstance(v, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.]{0,63}', v) else '?'
                 entry = {'module': name(value.get('moduleID')), 'function': name(value.get('functionName'))}
                 params = value.get('params')
-                if isinstance(params, dict) and isinstance(params.get('params'), dict):
-                    feature = params['params'].get('feature')
-                    # Only known lifecycle constants, never arbitrary user-defined values.
-                    if feature in ('CaptchaShown', 'CaptchaSuccess', 'CaptchaHidden', 'GenericChallengeCompleted', 'GenericChallengeDisplayed'):
-                        entry['feature'] = feature
+                # Structure only: identify wrapped/stringified envelopes without
+                # exporting their contents, callback IDs or challenge tokens.
+                def shape(v):
+                    return 'object' if isinstance(v, dict) else 'string' if isinstance(v, str) else 'other'
+                entry['params_type'] = shape(params)
+                if isinstance(params, str):
+                    try: params = json.loads(params)
+                    except ValueError: params = None
+                if isinstance(params, dict):
+                    entry['nested_params_type'] = shape(params.get('params'))
+                    navigation = params.get('params', params)
+                    if isinstance(navigation, str):
+                        try: navigation = json.loads(navigation)
+                        except ValueError: navigation = None
+                    if isinstance(navigation, dict):
+                        feature = navigation.get('feature')
+                        entry['feature_present'] = isinstance(feature, str)
+                        if feature in ('CaptchaShown', 'CaptchaSuccess', 'CaptchaHidden', 'GenericChallengeCompleted', 'GenericChallengeDisplayed'):
+                            entry['feature'] = feature
                 self.commands = (self.commands + [entry])[-16:]
                 self.send('bridge', payload)
                 self.counts['bridge_delivered'] += 1; self.status('bridge delivered')
@@ -164,7 +178,11 @@ class Session:
             origin = request.get('origin')
             if not isinstance(origin, str) or not permitted_url(origin) or urlsplit(origin).path not in ('', '/'):
                 raise ValueError('network origin')
-            self.network_errors = (self.network_errors + [{'host': urlsplit(origin).hostname, 'status': code}])[-16:]
+            # Route labels are closed enums; never store paths, IDs or queries.
+            route = request.get('route')
+            if route not in ('challenge', 'rostile', 'captcha', 'login', 'metrics', 'other'):
+                route = 'other'
+            self.network_errors = (self.network_errors + [{'host': urlsplit(origin).hostname, 'status': code, 'route': route}])[-16:]
             self.status('network failure observed')
             return {'type': 'ack', 'operation': 'network'}
         if kind == 'error':
