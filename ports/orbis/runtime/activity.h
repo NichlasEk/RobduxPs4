@@ -25,6 +25,7 @@ public:
     bool start();
     bool stop(); // Explicit lifecycle teardown; never called implicitly by destructor.
     bool attach_input();
+    bool pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back);
     bool initialize_assets(void* fn);
     bool configure_storage(const std::array<void*,5>& exports,const char* files,const char* cache,const char* external);
     bool set_app_params(void* fn,const char* content);

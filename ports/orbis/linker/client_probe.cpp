@@ -19,6 +19,9 @@
 #include "../runtime/media.h"
 #ifdef CORDIAL_NATIVE_GL
 #include "gl_bridge.h"
+#include "../runtime/pad_pointer.h"
+#include <orbis/Pad.h>
+#include <orbis/UserService.h>
 #include "egl_abi.h"
 #endif
 #include <cstdio>
@@ -279,12 +282,55 @@ int main(int argc, char** argv) {
                         int read=std::fscanf(duration,"%u",&observation_seconds);std::fclose(duration);
                         if(read!=1 || observation_seconds<1 || observation_seconds>60){std::fprintf(out,"FAIL invalid observation duration\n");return 1;}
                     }
+                    bool pad_enabled=false,scripted_click=false;
+                    if(FILE* marker=std::fopen("/app0/client-pad","r")){pad_enabled=true;std::fclose(marker);}
+                    if(FILE* marker=std::fopen("/app0/client-input-click-test","r")){scripted_click=true;std::fclose(marker);}
+                    std::array<void*,3> input_exports{};
+                    int pad_handle=-1;
+                    if(pad_enabled||scripted_click){
+                        const char* names[]={"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseMove","Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseButton","Java_com_roblox_engine_jni_NativeGLInterface_nativePassKeyEvent"};
+                        for(int i=0;i<3;++i){input_exports[i]=linker::dlsym(guest,names[i]);if(!input_exports[i]){std::fprintf(out,"FAIL missing input export %s\n",names[i]);return 1;}}
+                        if(pad_enabled){
+                            sceUserServiceInitialize(nullptr);int user=-1;
+                            int init=scePadInit(),usr=sceUserServiceGetInitialUser(&user);
+                            if(init<0||usr<0||(pad_handle=scePadOpen(user,0,0,nullptr))<0){std::fprintf(out,"FAIL pad setup init=%d user=%d handle=%d\n",init,usr,pad_handle);return 1;}
+                            std::fprintf(out,"INPUT pad opened; left stick/dpad=pointer cross=click circle=back; initial pointer=640,397\n");
+                        }
+                    }
+                    cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;
+                    auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
                     unsigned polls=0;
                     std::fprintf(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
-                        if(poll(50,nullptr,nullptr,nullptr)==-4){std::fprintf(out,"FAIL client main looper poll\n");return 1;}
+                        if(poll(pad_enabled||scripted_click?16:50,nullptr,nullptr,nullptr)==-4){std::fprintf(out,"FAIL client main looper poll\n");return 1;}
+                        if(pad_enabled||scripted_click){
+                            const auto now=cordial::MonotonicClock::now();float dt=std::chrono::duration<float>(now-previous_input).count();previous_input=now;
+                            OrbisPadData data{};int result=0;
+                            if(pad_enabled){
+                                result=scePadReadState(pad_handle,&data);
+                                int status=result<0?result:int(data.connected);
+                                if(status!=pad_status){std::fprintf(out,"INPUT pad status read=%d connected=%u\n",result,unsigned(data.connected));pad_status=status;}
+                            }
+                            else {data.connected=1;data.leftStick.x=data.leftStick.y=128;
+                                if(test_phase==0&&cordial_egl_presentations()>=4){test_phase=1;test_pressed=now;}
+                                if(test_phase==1&&now-test_pressed>std::chrono::milliseconds(150))test_phase=2;
+                                data.buttons=test_phase==1?0x4000:0;
+                            }
+                            auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
+                            if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
+                                if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){std::fprintf(out,"FAIL input dispatch: %s\n",activity->error());return 1;}
+                                pointer_sent=true;++input_events;
+                                std::fprintf(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                            }
+                        }
                         ++polls;
+                    }
+                    if(pad_enabled||scripted_click){
+                        auto release=pointer.update(false,0,128,128,0);
+                        if(release.click_changed||release.back_changed)activity->pointer_input(input_exports,release.x,release.y,0,0,false,release.click_changed?0:-1,release.back_changed?0:-1);
+                        if(pad_handle>=0)scePadClose(pad_handle);
+                        std::fprintf(out,"INPUT completed events=%u scripted_phase=%u\n",input_events,test_phase);
                     }
                     const unsigned after=cordial_egl_presentations();
                     const auto helper=activity->helper_snapshot();

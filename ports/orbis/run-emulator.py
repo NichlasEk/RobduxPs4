@@ -121,6 +121,9 @@ def main():
                         help="local client ELF, only with explicit --probe client_probe")
     parser.add_argument("--client-jni-onload", action="store_true", help="explicit bounded JNI_OnLoad diagnostic; no Android framework or gameplay claim")
     parser.add_argument("--timeout-seconds", type=int, default=30, choices=range(1,121), metavar="1..120", help="bounded per-probe emulator deadline (default 30 seconds)")
+    parser.add_argument("--client-pad", action="store_true", help="poll native scePad and drive Roblox UI pointer")
+    parser.add_argument("--client-input-click-test", action="store_true", help="synthetic Sign In click through the pad adapter; no hardware-input claim")
+    parser.add_argument("--visible", action="store_true", help="show emulator on current display instead of Xvfb")
     parser.add_argument("--client-android-api-diagnostic", type=int, choices=[26,33], help="explicit API-level parameter experiment; no Android conformance claim")
     parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,61), help="bounded Activity observation window (1-60 seconds)")
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
@@ -173,6 +176,10 @@ def main():
         parser.error("--client-jni-onload requires --probe client_probe")
     if args.client_direct_memory and (args.probe != "client_probe" or not args.client_activity):
         parser.error("--client-direct-memory requires --probe client_probe --client-activity")
+    if (args.client_pad or args.client_input_click_test) and not args.client_activity:
+        parser.error("input requires --client-activity")
+    if args.client_pad and args.client_input_click_test:
+        parser.error("select real pad or synthetic click, not both")
     if args.client_android_api_diagnostic and args.client_gl_diagnostic!="gles3":
         parser.error("--client-android-api-diagnostic requires --client-gl-diagnostic gles3")
     if args.client_observation_seconds!=5 and not args.client_activity:
@@ -548,6 +555,8 @@ def main():
             shutil.copy2(build / "linker/cordial-assets.apk", stage)
         if name == "client_probe":
             shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
+            if args.client_pad:(stage / "client-pad").write_text("1\n")
+            if args.client_input_click_test:(stage / "client-input-click-test").write_text("1\n")
             if args.client_android_api_diagnostic:(stage / "client-android-api-diagnostic").write_text(str(args.client_android_api_diagnostic)+"\n")
             if args.client_activity:(stage / "client-observation-seconds").write_text(str(args.client_observation_seconds)+"\n")
             if args.client_direct_memory:(stage / "client-direct-memory").write_text("1\n")
@@ -621,7 +630,7 @@ def main():
         env = dict(os.environ, SDL_VIDEODRIVER="x11",
                    XDG_DATA_HOME=str(profile), XDG_CONFIG_HOME=str(stage / "config"),
                    XDG_CACHE_HOME=str(stage / "cache"))
-        command = ["xvfb-run", "-a", str(emulator), "--", str(stage / "eboot.bin")]
+        command = ([] if args.visible else ["xvfb-run", "-a"]) + [str(emulator), "--", str(stage / "eboot.bin")]
         if name == "descriptors_probe":
             stats = os.statvfs(stage)
             # Only flags representable by the native BSD adapter are compared.
@@ -739,8 +748,9 @@ def main():
                             eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
+                            client_pad_requested=args.client_pad, synthetic_click_requested=args.client_input_click_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         label="DIAGNOSTIC ONLY " if args.client_gl_diagnostic else ""

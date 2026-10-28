@@ -191,6 +191,7 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     c->Hook(env,"setImeEditorInfoFields",&Activity::setImeEditorInfoFields);
     WindowInsetsCompatType::Register(env);
     register_activity_input(env);
+    env->GetClass("com/roblox/engine/jni/NativeInputInterface");
     auto insets=env->GetClass<Insets>("androidx/core/graphics/Insets");
     insets->HookInstance(env,"left",&Insets::left);insets->HookInstance(env,"top",&Insets::top);
     insets->HookInstance(env,"right",&Insets::right);insets->HookInstance(env,"bottom",&Insets::bottom);
@@ -299,6 +300,20 @@ bool ActivityBoundary::configure_storage(const std::array<void*,5>& exports,cons
         }
         return true;
     }catch(...){state_=State::failed;error_="storage callback threw";return false;}
+}
+// Same exported JNI UI path as native/game_activity.cpp; AGDK touch alone does not hit-test the shell.
+bool ActivityBoundary::pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back){
+    if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!exports[0]||!exports[1]||!exports[2]||click < -1||click>1||back < -1||back>1){error_="invalid pointer input state/exports";return false;}
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending input exception";return false;}
+    try{
+        AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeInputInterface");
+        auto gl=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
+        if(!cls||!gl){error_="missing input class";return false;}
+        if(move)reinterpret_cast<void(*)(JNIEnv*,jclass,jfloat,jfloat,jfloat,jfloat)>(exports[0])(e,cls,x,y,dx,dy);
+        if(!e->ExceptionCheck()&&click>=0)reinterpret_cast<void(*)(JNIEnv*,jclass,jfloat,jfloat,jboolean,jint)>(exports[1])(e,cls,x,y,click?JNI_TRUE:JNI_FALSE,0);
+        if(!e->ExceptionCheck()&&back>=0)reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jint,jint,jboolean)>(exports[2])(e,gl,back?JNI_TRUE:JNI_FALSE,4,0,JNI_FALSE);
+        if(e->ExceptionCheck()){error_="input callback exception";return false;}return true;
+    }catch(...){error_="input callback threw";return false;}
 }
 bool ActivityBoundary::set_app_params(void* fn,const char* content){
     if(state_!=State::initialized||!assets_initialized_||params_called_||!fn||!content){error_="invalid InitParams state/arguments";return false;}

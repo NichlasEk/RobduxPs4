@@ -1,4 +1,5 @@
 #include "app_params.h"
+#include "pad_pointer.h"
 #include "activity.h"
 #include "surface.h"
 #include "window.h"
@@ -7,8 +8,16 @@
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 namespace cordial {
 namespace {
+bool valid=true;
+int pointer_calls=0;bool pointer_throw=false;
+void pointer_move(JNIEnv* e,jclass cls,jfloat x,jfloat y,jfloat dx,jfloat dy){
+    valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeInputInterface"))&&x==20&&y==30&&dx==2&&dy==3;++pointer_calls;
+    if(pointer_throw)e->ThrowNew(e->FindClass("java/lang/Throwable"),"input failure");
+}
+void pointer_click(JNIEnv* e,jclass cls,jfloat x,jfloat y,jboolean down,jint button){valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeInputInterface"))&&x==20&&y==30&&down==JNI_TRUE&&button==0;++pointer_calls;}
+void pointer_back(JNIEnv* e,jclass cls,jboolean down,jint key,jint mods,jboolean repeat){valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"))&&down==JNI_FALSE&&key==4&&!mods&&!repeat;++pointer_calls;}
 int asset_calls=0;bool asset_throws=false;
-int stage=0,fail_stage=-1;bool valid=true;void* window=nullptr;jobject activity=nullptr;
+int stage=0,fail_stage=-1;void* window=nullptr;jobject activity=nullptr;
 void step(JNIEnv* e,jobject self,jlong handle,int expected){
     valid=valid&&stage==expected&&handle==1234&&e->IsSameObject(self,activity);++stage;
     if(expected==fail_stage)e->ThrowNew(e->FindClass("java/lang/Throwable"),"injected lifecycle error");
@@ -143,6 +152,17 @@ JNINativeMethod methods[]={
  {const_cast<char*>("onWindowFocusChangedNative"),const_cast<char*>("(JZ)V"),reinterpret_cast<void*>(focus)}};
 }
 int test_activity_boundary(){
+    {
+        PadPointer p;auto c=p.update(true,0,128,128,.1f);CHECK(!c.moved&&!c.click_changed);
+        c=p.update(true,0x4000,128,128,.1f);CHECK(c.click_changed&&c.click);
+        c=p.update(true,0x4000,128,128,.1f);CHECK(!c.click_changed);
+        c=p.update(false,0x4000,0,0,.1f);CHECK(c.click_changed&&!c.click&&!c.moved);
+        c=p.update(true,0x20,128,128,.1f);CHECK(c.dx==50&&c.dy==0);
+        p.x=1270;c=p.update(true,0,255,128,10);CHECK(c.x==1279&&c.dx==9);
+        c=p.update(true,0x2000,128,128,.1f);CHECK(c.back_changed&&c.back);
+        c=p.update(false,0,128,128,.1f);CHECK(c.back_changed&&!c.back);
+    }
+
 #ifdef CORDIAL_ORBIS
     CHECK(mkdir(storage_external,0700)==0);
 #endif
@@ -250,6 +270,11 @@ int test_activity_boundary(){
                     auto missing=preparation();missing[4]=nullptr;CHECK(!context.prepare_app(missing)&&prep_stage==0);
                     CHECK(prepare(context)&&prep_stage==6&&valid);CHECK(!prepare(context)&&prep_stage==6);
                     CHECK(context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1&&valid);
+                    std::array<void*,3> inputs{reinterpret_cast<void*>(pointer_move),reinterpret_cast<void*>(pointer_click),reinterpret_cast<void*>(pointer_back)};
+                    pointer_calls=0;CHECK(!context.pointer_input({},20,30,2,3,true,1,0)&&pointer_calls==0);
+                    CHECK(context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==3&&valid);
+                    pointer_calls=0;pointer_throw=true;CHECK(!context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==1&&e->ExceptionCheck());e->ExceptionClear();pointer_throw=false;
+
                     CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
                 }
             }

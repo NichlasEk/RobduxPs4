@@ -15952,5 +15952,27 @@
     "android_compatibility_verified": false,
     "physical_ps4_tested": false,
     "gameplay_verified": false
+  },
+  "ui_pointer_input": {
+    "login_form_observed_run": "run-gvh6tix5",
+    "login_form_frames": [
+      7,
+      15
+    ],
+    "login_form_run_passed": false,
+    "synthetic_delivery_pass_run": "run-gpxg2d82",
+    "native_pad_control_pass_run": "run-6qadylqo",
+    "visible_native_pad_run": "run-di99i71p",
+    "visible_native_pad_connected": true,
+    "visible_run_passed": false,
+    "physical_button_activation_verified": false,
+    "text_entry_verified": false,
+    "known_crash": "read 0x91 at code 0x203d8890b",
+    "host_tests_passed": 76,
+    "final_retry": {
+      "run": "run-cxno6da8",
+      "passed": false,
+      "failure": "flexible graphics memory exhausted before click, glTexStorage2D"
+    }
   }
 }

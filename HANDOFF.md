@@ -13,7 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Android API diagnostic reaches the welcome screen (latest increment)
+## UI input adapter (latest increment)
+
+`ports/orbis/play-input.sh` opens a visible shadPS4 session with native scePad
+polling: stick/D-pad move the UI pointer, Cross clicks, Circle sends Back.
+Initial pointer is over Sign In. An explicit synthetic click opened the real
+login form (run-gvh6tix5, frames 7/15), but that longer run later hit the known
+0x91 crash. A five-second click run and a five-second native-pad control pass.
+The visible run-di99i71p reads connected=1, then crashes without any button
+transition. Real human/controller interaction is therefore still unverified.
+See [input instructions and exact evidence](ports/orbis/INPUT.md).
+
+Final retry run-cxno6da8 instead exhausts flexible graphics memory before the
+click; this intermittent startup blocker also remains. All 76 host tests pass. Next blocker for a useful interactive session is the
+existing read-0x91 crash; text entry is not yet connected. Keep failures separate
+from the observed login-form rendering and successful bounded input delivery.
+
+## Android API diagnostic reaches the welcome screen (previous increment)
 
 Explicit `--client-gl-diagnostic gles3 --client-android-api-diagnostic 26`
 now renders Create Account / Sign In, Terms and Privacy at 1280x720.
