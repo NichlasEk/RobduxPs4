@@ -15852,5 +15852,90 @@
     },
     "production_control_run": "run-3f82671z",
     "production_control_passed": true
+  },
+  "first_visible_client_frame": {
+    "date": "2026-10-28",
+    "manually_inspected_client_ui": true,
+    "visible_content": "Roblox Android version update warning",
+    "diagnostic_gles3_override_required": true,
+    "production_versions_changed": false,
+    "physical_ps4_tested": false,
+    "gameplay_verified": false,
+    "repeated_runs": [
+      "run-zxapb2pz",
+      "run-vod0v4_y"
+    ],
+    "ppm_sha256": "9e6a5efdf179c66b8a706adc381b8dd3414f5d649cf514f1f6da4dcc40ae86d9",
+    "ppm_bytes": 2764816,
+    "image_dimensions": [
+      1280,
+      720
+    ],
+    "precise_gpu_readbacks_mode": 2,
+    "host_tests_passed": 76,
+    "rust_release_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "release_build_passed": true,
+    "negative_controls": {
+      "draw_selection": "run-s87eivmh",
+      "rg_channels": "run-snakhqj7",
+      "normalization": "run-99ewzai7",
+      "packed_alpha": "run-pi2zpj38"
+    },
+    "final_regression_runs": {
+      "renderbuffer_probe": {
+        "run": "run-4mn42h2i",
+        "passed": true,
+        "eboot_sha256": "25713c8eb2638288fb9fca6a939b8fe9e5f90eb9d767f96911a50b4101e24a73",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "bff01c31097b7d9f3fa2b984c31e34dac1cd0bf774a7c643daa646e0de849b00"
+        }
+      },
+      "integer_vertex_probe": {
+        "run": "run-z8j2vozp",
+        "passed": true,
+        "eboot_sha256": "a38038bc58c1e17b3704722d3431fe0edd3eaac91a5ff084717bd0ac2419f1ae",
+        "guest_libraries": {}
+      },
+      "gl_probe": {
+        "run": "run-cwrj20el",
+        "passed": true,
+        "eboot_sha256": "50b19ae834867f35698e40406bf2163289c50e59fbc531a3841c056b206b9b93",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        }
+      },
+      "egl_probe": {
+        "run": "run-80rda9nb",
+        "passed": true,
+        "eboot_sha256": "abceaf04526d9a1793a8095ec2ceaa4b39ee6348b1e4415f84752605b3f3ebe5",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        }
+      },
+      "shader_probe": {
+        "run": "run-tiorjwgu",
+        "passed": true,
+        "eboot_sha256": "88c7cfaf6715edb3ef941bd592384aeda536288f1bd6943a7e730020fae1e052",
+        "guest_libraries": {}
+      },
+      "client_probe": {
+        "run": "run-tlycqnir",
+        "passed": true,
+        "eboot_sha256": "f32d724f194489b9cf7d7bf6fd155f22f43bb3db1e6c0ddd520c67b45356a157",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        }
+      }
+    },
+    "limitations": [
+      "Visible Android-version warning; osVersion fields empty",
+      "GLES3 completeness unproven",
+      "Longer 0x91 fault and intermittent flexible-memory exhaustion unresolved",
+      "No login, gameplay or physical console proof"
+    ]
   }
 }

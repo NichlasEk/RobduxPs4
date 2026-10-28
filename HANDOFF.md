@@ -13,7 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Packed colour targets (latest increment)
+## First visible client frame (latest increment)
+
+The Android client now renders a readable 1280x720 Roblox warning page in
+shadPS4. It asks to update Android; both Orbis osVersion fields are currently
+empty. Runs `run-zxapb2pz` and `run-vod0v4_y` independently show four presentations
+and byte-identical final captures. See [first client frame](ports/orbis/graphics/FIRST_CLIENT_FRAME.md).
+The inspected local image is `build/first-roblox-frame.png`.
+
+The diagnostic client must use `GPU.readbacks_mode=2`; prior mode-0 screenshots
+were invalid evidence. The runner now sets this for diagnostic captures.
+Production GLES versions remain unchanged. This is a visible client UI under
+the explicit diagnostic override, not gameplay, a completed Android platform,
+or a physical PS4 result. Next: investigate the API-level parameter gate with
+controlled input. The older 0x91 fault can still recur during longer observation.
+
+## Packed colour targets (previous increment)
 
 Native single-level RGB10_A2 2D textures retain real 10/10/10/2 precision through
 upload, clear, draw, readback and sampling. DEPTH_COMPONENT32F renderbuffers now

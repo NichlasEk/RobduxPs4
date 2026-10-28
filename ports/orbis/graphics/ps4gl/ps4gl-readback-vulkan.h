@@ -1,19 +1,8 @@
 /* Completed offscreen raw 32-bit colour capture. The frame owner has already waited for
  * its fence; active recordings and the presentation-owned default target are
  * deliberately rejected by the public entrypoint. */
-static int read_texture_pixels(PS4GLContext *c, PS4GLTexture *texture, GLint x, GLint y, GLsizei width, GLsizei height, size_t stride, void *out) {
-  if(!texture || width>texture->width || height>texture->height ||
-      x>texture->width-width || y>texture->height-height) {
-    if(!c->error) c->error=GL_INVALID_VALUE;
-    return 0;
-  }
+static int read_target_pixels(PS4GLContext *c,PS4GLRenderTarget* target,GLint x,GLint y,GLsizei width,GLsizei height,size_t stride,void* out){
   size_t row=(size_t)width*4;
-  if(!texture->render_target) {
-    if(!texture->pixels) return 0;
-    for(GLsizei j=0;j<height;++j) memcpy((char *)out+j*stride,texture->pixels+((size_t)(y+j)*texture->width+x)*4,row);
-    return 1;
-  }
-  PS4GLRenderTarget *target=&c->targets[texture->render_target-1];
   VkDevice device=c->program_device;
   VkBuffer buffer=VK_NULL_HANDLE; VkDeviceMemory memory=VK_NULL_HANDLE;
   VkCommandPool pool=VK_NULL_HANDLE; VkFence fence=VK_NULL_HANDLE;
@@ -75,6 +64,26 @@ done:
   if(buffer) vkDestroyBuffer(device,buffer,NULL);
   if(memory) vkFreeMemory(device,memory,NULL);
   return ok;
+}
+
+static int read_texture_pixels(PS4GLContext *c, PS4GLTexture *texture, GLint x, GLint y, GLsizei width, GLsizei height, size_t stride, void *out) {
+  if(!texture || width>texture->width || height>texture->height ||
+      x>texture->width-width || y>texture->height-height) {
+    if(!c->error) c->error=GL_INVALID_VALUE;
+    return 0;
+  }
+  size_t row=(size_t)width*4;
+  if(!texture->render_target) {
+    if(!texture->pixels) return 0;
+    for(GLsizei j=0;j<height;++j) memcpy((char *)out+j*stride,texture->pixels+((size_t)(y+j)*texture->width+x)*4,row);
+    return 1;
+  }
+  return read_target_pixels(c,&c->targets[texture->render_target-1],x,y,width,height,stride,out);
+}
+int ps4glReadNativeImage(PS4GLContext* c,VkImage image,GLsizei width,GLsizei height,void* out){
+  if(!c || c->command || !c->program_device || !image || !out || width<1 || height<1 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT)return 0;
+  PS4GLRenderTarget target={.image=image,.width=width,.height=height,.layout=VK_IMAGE_LAYOUT_GENERAL};
+  return read_target_pixels(c,&target,0,0,width,height,(size_t)width*4,out);
 }
 
 static int read_pixels(PS4GLContext *c, GLint x, GLint y, GLsizei width, GLsizei height, void *out){

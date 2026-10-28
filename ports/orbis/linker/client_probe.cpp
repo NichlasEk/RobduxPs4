@@ -267,9 +267,14 @@ int main(int argc, char** argv) {
                     std::fprintf(out,"END client engine AppBridge start; rendering unverified\n");
                     auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));
                     const unsigned before=cordial_egl_presentations();
-                    const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(5);
+                    unsigned observation_seconds=5;
+                    if(FILE* duration=std::fopen("/app0/client-observation-seconds","r")){
+                        int read=std::fscanf(duration,"%u",&observation_seconds);std::fclose(duration);
+                        if(read!=1 || observation_seconds<1 || observation_seconds>60){std::fprintf(out,"FAIL invalid observation duration\n");return 1;}
+                    }
+                    const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
                     unsigned polls=0;
-                    std::fprintf(out,"BEGIN client main looper observation presentations=%u duration_ms=5000\n",before);
+                    std::fprintf(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
                         if(poll(50,nullptr,nullptr,nullptr)==-4){std::fprintf(out,"FAIL client main looper poll\n");return 1;}
                         ++polls;

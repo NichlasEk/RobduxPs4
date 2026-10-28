@@ -194,6 +194,9 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_MATRIX_MODE) *values=current->fixed.matrix_mode ? GL_PROJECTION : GL_MODELVIEW;
   else if(pname==GL_RENDERBUFFER_BINDING) *values=current->renderbuffer;
   else if(pname==GL_MAX_RENDERBUFFER_SIZE) *values=PS4GL_TEXTURE_LIMIT;
+  else if(pname==0x0b91) *values=current->clear_stencil;
+  else if(pname==GL_MAX_DRAW_BUFFERS) *values=1;
+  else if(pname==GL_DRAW_BUFFER0) *values=ps4glColorDrawEnabled(current)?(current->framebuffer?GL_COLOR_ATTACHMENT0:GL_BACK):0;
   else if(pname==GL_FRAMEBUFFER_BINDING) *values=current->framebuffer;
   else if(pname==GL_ACTIVE_TEXTURE) *values=GL_TEXTURE0+current->active_texture;
   else if(pname==GL_TEXTURE_BINDING_3D) *values=current->volume_bindings[current->active_texture];
@@ -228,6 +231,10 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_MAX_TEXTURE_SIZE) *values=PS4GL_TEXTURE_LIMIT;
   else if(pname==GL_MAX_VERTEX_ATTRIBS) *values=PS4GL_MAX_ATTRIBS;
   else if(pname==GL_MAX_TEXTURE_IMAGE_UNITS || pname==GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) *values=PS4GL_MAX_SAMPLERS;
+  else if((pname==GL_RED_BITS || pname==GL_GREEN_BITS || pname==GL_BLUE_BITS || pname==GL_ALPHA_BITS) && ps4glFramebufferTextureObject(current) && ps4glFormatMask(ps4glFramebufferTextureObject(current)->internal_format)!=15){
+    unsigned bit=pname==GL_RED_BITS?1:pname==GL_GREEN_BITS?2:pname==GL_BLUE_BITS?4:8;
+    *values=ps4glFormatMask(ps4glFramebufferTextureObject(current)->internal_format)&bit?8:0;
+  }
   else if(pname==GL_ALPHA_BITS && ps4glFramebufferTextureObject(current) && ps4glFramebufferTextureObject(current)->rgb_storage) *values=0;
   else if((pname==GL_RED_BITS || pname==GL_GREEN_BITS || pname==GL_BLUE_BITS || pname==GL_ALPHA_BITS) && ps4glFramebufferTextureObject(current) && ps4glFramebufferTextureObject(current)->internal_format==GL_RGB10_A2) *values=pname==GL_ALPHA_BITS?2:10;
   else if(pname==GL_RED_BITS || pname==GL_GREEN_BITS || pname==GL_BLUE_BITS || pname==GL_ALPHA_BITS) *values=8;
@@ -266,6 +273,32 @@ void glGetFloatv(GLenum pname, GLfloat *values) {
   else if (pname==GL_COLOR_CLEAR_VALUE) memcpy(values,current->clear,sizeof(current->clear));
   else error(GL_INVALID_ENUM);
 }
+/* Explicit buffer clears reuse the completed native clear path without
+ * changing the persistent clear values observed by subsequent glClear calls. */
+void glClearBufferfv(GLenum buffer,GLint drawbuffer,const GLfloat* value){
+  if(!current)return;
+  if(buffer!=0x1800 && buffer!=0x1801){error(GL_INVALID_ENUM);return;}
+  if(drawbuffer!=0 || !value){error(GL_INVALID_VALUE);return;}
+  if(buffer==0x1800){
+    GLfloat saved[4];memcpy(saved,current->clear,sizeof(saved));
+    glClearColor(value[0],value[1],value[2],value[3]);glClear(GL_COLOR_BUFFER_BIT);
+    memcpy(current->clear,saved,sizeof(saved));
+  }else{GLfloat saved=current->clear_depth;glClearDepth(value[0]);glClear(GL_DEPTH_BUFFER_BIT);current->clear_depth=saved;}
+}
+void glClearBufferiv(GLenum buffer,GLint drawbuffer,const GLint* value){
+  if(!current)return;
+  if(buffer!=0x1802){error(GL_INVALID_ENUM);return;}
+  if(drawbuffer!=0 || !value){error(GL_INVALID_VALUE);return;}
+  GLint saved=current->clear_stencil;glClearStencil(*value);glClear(GL_STENCIL_BUFFER_BIT);current->clear_stencil=saved;
+}
+void glClearBufferfi(GLenum buffer,GLint drawbuffer,GLfloat depth,GLint stencil){
+  if(!current)return;
+  if(buffer!=0x84f9){error(GL_INVALID_ENUM);return;}
+  if(drawbuffer!=0){error(GL_INVALID_VALUE);return;}
+  GLfloat saved_depth=current->clear_depth;GLint saved_stencil=current->clear_stencil;
+  glClearDepth(depth);glClearStencil(stencil);glClear(GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+  current->clear_depth=saved_depth;current->clear_stencil=saved_stencil;
+}
 void glClear(GLbitfield mask) {
   if (!current) return;
   if (mask & ~(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT)) {
@@ -277,9 +310,10 @@ void glClear(GLbitfield mask) {
   else if((mask&GL_STENCIL_BUFFER_BIT) && current->raster.stencil_write_mask!=255){error(GL_INVALID_OPERATION);return;}
   PS4GLTexture* color=ps4glFramebufferTextureObject(current);
   int rgb=color && color->rgb_storage;
-  unsigned color_mask=current->raster.color_mask & (rgb?7:15);
+  unsigned present_mask=rgb?7:color?ps4glFormatMask(color->internal_format):15;
+  unsigned color_mask=ps4glColorDrawEnabled(current)?current->raster.color_mask & present_mask:0;
   if(!color_mask) mask&=~GL_COLOR_BUFFER_BIT;
-  else if((mask&GL_COLOR_BUFFER_BIT) && color_mask!=(rgb?7:15)) { error(GL_INVALID_OPERATION); return; }
+  else if((mask&GL_COLOR_BUFFER_BIT) && color_mask!=present_mask) { error(GL_INVALID_OPERATION); return; }
   if(!mask) return;
   if (!current->command && current->begin_frame && !current->begin_frame(current)) { error(GL_INVALID_OPERATION); return; }
   if (!current->command) { error(GL_INVALID_OPERATION); return; }
@@ -300,7 +334,9 @@ void glClear(GLbitfield mask) {
   if(x1<=x0 || y1<=y0) return;
   VkClearAttachment clear={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.colorAttachment=0};
   memcpy(clear.clearValue.color.float32,current->clear,sizeof(current->clear));
-  if(rgb)clear.clearValue.color.float32[3]=1;
+  if(!(present_mask&2))clear.clearValue.color.float32[1]=0;
+  if(!(present_mask&4))clear.clearValue.color.float32[2]=0;
+  if(!(present_mask&8))clear.clearValue.color.float32[3]=1;
   /* GL is bottom-left; the native attachment's rows are top-left. */
   VkClearRect rect={{{(int32_t)x0,(int32_t)(current->active_target ? y0 : current->height-y1)},
                     {(uint32_t)(x1-x0),(uint32_t)(y1-y0)}},0,1};
@@ -437,16 +473,16 @@ void glGetBufferParameteriv(GLenum target,GLenum pname,GLint *value){
   if(!value){error(GL_INVALID_VALUE);return;}
   int64_t v;if(buffer_parameter(b,pname,&v))*value=v>INT32_MAX?INT32_MAX:(GLint)v;
 }
+static unsigned integer_width(GLenum);
 void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized,
                            GLsizei stride, const void *pointer) {
-  (void)normalized; /* Floating point inputs are never normalized. */
   if(!current) return;
   if(index>=PS4GL_MAX_ATTRIBS || size<1 || size>4 || stride<0) { error(GL_INVALID_VALUE); return; }
-  if(type!=GL_FLOAT) { error(GL_INVALID_ENUM); return; }
+  if(type!=GL_FLOAT && !integer_width(type)) { error(GL_INVALID_ENUM); return; }
   if(!current->array_buffer) { error(GL_INVALID_OPERATION); return; }
   PS4GLAttrib *a=&current->attribs[index];
   a->buffer=current->array_buffer; a->object=find_buffer(current,current->array_buffer); a->size=size; a->stride=stride;
-  a->offset=(uintptr_t)pointer; a->type=GL_FLOAT; a->integer=GL_FALSE;
+  a->offset=(uintptr_t)pointer; a->type=type; a->integer=GL_FALSE;a->normalized=!!normalized;
 }
 static void constant_attrib(GLuint index, const GLfloat *value, unsigned size) {
   if(!current) return;
@@ -482,7 +518,7 @@ void glVertexAttribIPointer(GLuint index,GLint size,GLenum type,GLsizei stride,c
   if(!integer_width(type)){error(GL_INVALID_ENUM);return;}
   if(!current->array_buffer){error(GL_INVALID_OPERATION);return;}
   PS4GLAttrib* a=&current->attribs[index];a->buffer=current->array_buffer; a->object=find_buffer(current,current->array_buffer);a->size=size;
-  a->stride=stride;a->offset=(uintptr_t)pointer;a->type=type;a->integer=GL_TRUE;
+  a->stride=stride;a->offset=(uintptr_t)pointer;a->type=type;a->integer=GL_TRUE;a->normalized=GL_FALSE;
 }
 static void integer_constant(GLuint index,const void* values){
   if(!current)return;
@@ -511,7 +547,7 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i] && ctx->attribs[i].enabled && count) {
     PS4GLAttrib *a=&ctx->attribs[i]; PS4GLBuffer *b=a->object;
     int integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
-    unsigned component=a->integer?integer_width(a->type):4;
+    unsigned component=a->type==GL_FLOAT?4:integer_width(a->type);
     size_t width=(size_t)a->size*component, stride=a->stride ? (size_t)a->stride : width;
     size_t source_count=a->divisor?((size_t)instances-1)/a->divisor+1:(size_t)count;
     if(integer!=!!a->integer || !component || !b || !b->created || b->map_data || a->offset>b->size || width>b->size-a->offset ||
@@ -528,13 +564,24 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
       uint32_t bits[4]={0,0,0,integer?1u:0x3f800000u};
       if(a->enabled) {
         PS4GLBuffer *b=a->object;
-        unsigned component=a->integer?integer_width(a->type):4;
+        unsigned component=a->type==GL_FLOAT?4:integer_width(a->type);
         size_t stride=a->stride ? (size_t)a->stride : (size_t)a->size*component;
         if(v>=(a->divisor?instances:count)){memcpy(out,bits,p->components[i]*4);out+=p->components[i]*4;continue;}
         size_t source_index=a->divisor?(size_t)v/a->divisor:(size_t)v;
         const unsigned char* input=b->data+a->offset+source_index*stride;
         if(integer)for(int j=0;j<a->size;++j)bits[j]=integer_component(input+j*component,a->type);
-        else memcpy(bits,input,(size_t)a->size*4);
+        else if(a->type==GL_FLOAT)memcpy(bits,input,(size_t)a->size*4);
+        else for(int j=0;j<a->size;++j){
+          uint32_t raw=integer_component(input+j*component,a->type);
+          int sign=a->type==GL_BYTE || a->type==GL_SHORT || a->type==GL_INT;
+          double v=sign?(double)(int32_t)raw:(double)raw;
+          if(a->normalized){
+            double maximum=sign?(component==1?127.0:component==2?32767.0:2147483647.0):
+              (component==1?255.0:component==2?65535.0:4294967295.0);
+            v/=maximum;if(v < -1)v=-1;
+          }
+          GLfloat value=(GLfloat)v;memcpy(&bits[j],&value,4);
+        }
       } else memcpy(bits,integer?(const void*)a->iconstant:(const void*)a->constant,sizeof(bits));
       memcpy(out,bits,p->components[i]*4); out+=p->components[i]*4;
     }
@@ -885,7 +932,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glEnable); PROC(glDisable); PROC(glIsEnabled); PROC(glGetError);
   PROC(glPolygonOffset); PROC(glDepthMask); PROC(glGetBooleanv); PROC(glGetIntegerv); PROC(glGetString); PROC(glGetFloatv);
   PROC(glUseProgram); PROC(glDeleteProgram); PROC(glIsProgram);
-  PROC(glGenFramebuffers); PROC(glBindFramebuffer); PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
+  PROC(glInvalidateFramebuffer); PROC(glClearBufferfv); PROC(glClearBufferiv); PROC(glClearBufferfi); PROC(glDrawBuffers); PROC(glGenFramebuffers); PROC(glBindFramebuffer); PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
   PROC(glGenerateMipmap);
   PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
   PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
@@ -1079,6 +1126,7 @@ void glTexParameteri(GLenum target, GLenum pname, GLint value) {
 static unsigned texture_pixel_bytes(GLenum format, GLenum type) {
   if(format!=GL_BGR && format!=GL_BGRA && format!=GL_RED && format!=GL_RG && format!=GL_RGB && format!=GL_RGBA && format!=GL_ALPHA && format!=GL_LUMINANCE && format!=GL_LUMINANCE_ALPHA) { error(GL_INVALID_ENUM); return 0; }
   if(type==GL_UNSIGNED_BYTE) return (format==GL_RGB || format==GL_BGR) ? 3 : (format==GL_RGBA || format==GL_BGRA) ? 4 : (format==GL_LUMINANCE_ALPHA || format==GL_RG) ? 2 : 1;
+  if(type==GL_UNSIGNED_SHORT_5_5_5_1){if(format==GL_RGBA)return 2;error(GL_INVALID_OPERATION);return 0;}
   if(type==GL_UNSIGNED_SHORT_5_6_5) {
     if(format==GL_RGB) return 2;
     error(GL_INVALID_OPERATION); return 0;
@@ -1105,11 +1153,16 @@ static void texture_copy(unsigned char *dst, size_t dst_stride, const void *pixe
       out[0]=out[1]=out[2]=src[0]; out[3]=format==GL_LUMINANCE_ALPHA ? src[1] : 255;
     } else if(bpp==2) {
       uint16_t packed; memcpy(&packed,src,2); /* Unaligned client pointers are valid. */
+      if(format==GL_RGBA){
+        out[0]=(((packed>>11)&31)*255+15)/31;out[1]=(((packed>>6)&31)*255+15)/31;
+        out[2]=(((packed>>1)&31)*255+15)/31;out[3]=(packed&1)?255:0;
+      }else{
       out[0]=(unsigned char)((((packed>>11)&31)*255+15)/31);
       out[1]=(unsigned char)((((packed>>5)&63)*255+31)/63);
-      out[2]=(unsigned char)(((packed&31)*255+15)/31);
+      out[2]=(unsigned char)(((packed&31)*255+15)/31);out[3]=255;
+      }
     } else memcpy(out,src,3);
-    if(format==GL_RGB || format==GL_RGBA) out[3]=bpp==4 ? src[3] : 255;
+    if((format==GL_RGB || format==GL_RGBA) && bpp!=2) out[3]=bpp==4 ? src[3] : 255;
     if(rgb) out[3]=255;
     if(internal==GL_RED || internal==GL_RG || internal==GL_R8 || internal==GL_RG8) {if(internal==GL_RED || internal==GL_R8) out[1]=0;out[2]=0;out[3]=255;}
     if(internal==GL_ALPHA) out[0]=out[1]=out[2]=0;
@@ -1137,9 +1190,9 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   if(face>=0 && t->pixels) memcpy(copy,t->pixels,bytes);
   unsigned char *destination=copy ? copy+(face>=0 ? (size_t)face*width*height*4 : 0) : NULL;
   if(pixels && bytes) texture_copy(destination,(size_t)width*4,pixels,width,height,bpp,format,internal);
-  else if(rgb) for(size_t i=3;i<(size_t)width*height*4;i+=4) destination[i]=255;
+  else if(rgb || ps4glFormatMask(internal)!=15) for(size_t i=3;i<(size_t)width*height*4;i+=4) destination[i]=255;
   end_target(); t->render_target=0; t->revision=++current->next_texture_revision;
-  free(t->pixels); t->compressed_storage=GL_FALSE; t->compressed_format=0; t->cpu_contents_defined=pixels!=NULL; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
+  free(t->pixels); t->compressed_storage=GL_FALSE; t->compressed_format=0; t->cpu_contents_defined=pixels!=NULL || ps4glFormatMask(internal)!=15; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
 }
 void glTexImage1D(GLenum target, GLint level, GLint internal, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels) {
   if(target!=GL_TEXTURE_1D) {error(GL_INVALID_ENUM);return;}
@@ -1186,7 +1239,7 @@ void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width
   unsigned tw=t->width,th=t->height/faces;size_t offset=0;
   for(GLint i=1;i<=level;++i){tw=tw>1?tw/2:1;th=th>1?th/2:1;if(i<level)offset+=(size_t)tw*th*4*faces;}
   if(x<0 || y<0 || width<0 || height<0 || (unsigned)x>tw || (unsigned)y>th || (unsigned)width>tw-(unsigned)x || (unsigned)height>th-(unsigned)y){error(GL_INVALID_VALUE);return;}
-  if(t->immutable && !packed && (type!=GL_UNSIGNED_BYTE || format!=(t->internal_format==GL_R8?GL_RED:t->internal_format==GL_RG8?GL_RG:t->internal_format==GL_RGB8?GL_RGB:GL_RGBA))){error(GL_INVALID_OPERATION);return;}
+  if(t->immutable && !packed && !((t->internal_format==GL_RGB5_A1 || t->internal_format==GL_RGBA8) && format==GL_RGBA && type==GL_UNSIGNED_SHORT_5_5_5_1) && (type!=GL_UNSIGNED_BYTE || format!=(t->internal_format==GL_R8?GL_RED:t->internal_format==GL_RG8?GL_RG:t->internal_format==GL_RGB8?GL_RGB:GL_RGBA))){error(GL_INVALID_OPERATION);return;}
   if(!width || !height) return;
   if(t->render_target) { error(GL_INVALID_OPERATION); return; }
   if(!pixels || !t->pixels) { error(GL_INVALID_OPERATION); return; }
@@ -1233,6 +1286,37 @@ void ps4glFramebufferDepthStencil(void) {
   /* Opt in before storage is first used; never discard recorded color work. */
   if(t->render_target) { error(GL_INVALID_OPERATION); return; }
   t->owned_depth_stencil=GL_TRUE;
+}
+int ps4glColorDrawEnabled(const PS4GLContext* ctx){
+  if(!ctx->framebuffer)return !ctx->default_draw_disabled;
+  for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i)
+    if(ctx->framebuffers[i].name==ctx->framebuffer)return !ctx->framebuffers[i].draw_disabled;
+  return 0;
+}
+void glInvalidateFramebuffer(GLenum target,GLsizei count,const GLenum* attachments){
+  if(!current)return;
+  if(target!=GL_FRAMEBUFFER){error(GL_INVALID_ENUM);return;}
+  if(count<0 || (count&&!attachments)){error(GL_INVALID_VALUE);return;}
+  for(GLsizei i=0;i<count;++i){
+    GLenum a=attachments[i];
+    int valid=current->framebuffer?(a==GL_COLOR_ATTACHMENT0 || a==GL_DEPTH_ATTACHMENT || a==GL_STENCIL_ATTACHMENT):
+      (a==0x1800 || a==0x1801 || a==0x1802);
+    if(!valid){error(GL_INVALID_ENUM);return;}
+  }
+  /* Invalidation permits discarding contents; retaining them is legal.
+   * Keep allocations and pending draws alive until their normal fence boundary. */
+}
+void glDrawBuffers(GLsizei count,const GLenum* buffers){
+  if(!current)return;
+  if(count<0 || count>1 || (count&&!buffers)){error(GL_INVALID_VALUE);return;}
+  GLenum selected=count?buffers[0]:0;
+  if(selected && selected!=(current->framebuffer?GL_COLOR_ATTACHMENT0:GL_BACK)){error(GL_INVALID_OPERATION);return;}
+  /* Selection belongs to each framebuffer, independently of ColorMask.
+   * NONE suppresses colour clears/writes while depth and stencil still execute. */
+  if(current->framebuffer){
+    PS4GLFramebuffer* f=framebuffer_name(current,current->framebuffer);
+    if(!f){error(GL_INVALID_OPERATION);return;}f->draw_disabled=!selected;
+  }else current->default_draw_disabled=!selected;
 }
 void glGenFramebuffers(GLsizei count, GLuint *names) {
   if(!current) return;
@@ -1307,7 +1391,7 @@ GLenum glCheckFramebufferStatus(GLenum target) {
   // The native Vulkan pass currently requires color and a single DS image.
   if(!t || (f->depth_slot && f->stencil_slot && f->depth_slot!=f->stencil_slot))return GL_FRAMEBUFFER_UNSUPPORTED;
   /* RGB textures still need attachment alpha handling. */
-  return (t->rgb_storage || t->internal_format==GL_R8 || t->internal_format==GL_RG8) && !f->renderbuffer_slot ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE;
+  return t->rgb_storage && !f->renderbuffer_slot ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE;
 }
 void ps4glDestroyFramebuffers(PS4GLContext *ctx) {
   if(!ctx) return;

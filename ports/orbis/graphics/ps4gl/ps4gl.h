@@ -83,7 +83,17 @@ void glGetSynciv(GLsync,GLenum,GLsizei,GLsizei*,GLint*);
 #define GL_INVALID_FRAMEBUFFER_OPERATION 0x0506
 #define PS4GL_MAX_FRAMEBUFFERS 16
 #define PS4GL_MAX_TARGETS 32
-typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created; } PS4GLFramebuffer;
+typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created, draw_disabled; } PS4GLFramebuffer;
+#define GL_DRAW_BUFFER0 0x8825
+#define GL_MAX_DRAW_BUFFERS 0x8824
+void glDrawBuffers(GLsizei,const GLenum*);
+void glInvalidateFramebuffer(GLenum,GLsizei,const GLenum*);
+void glClearBufferfv(GLenum,GLint,const GLfloat*);
+void glClearBufferiv(GLenum,GLint,const GLint*);
+void glClearBufferfi(GLenum,GLint,GLfloat,GLint);
+struct PS4GLContext;
+int ps4glColorDrawEnabled(const struct PS4GLContext*);
+#define GL_UNSIGNED_SHORT_5_5_5_1 0x8034
 #define GL_RGB10_A2 0x8059
 #define GL_UNSIGNED_INT_2_10_10_10_REV 0x8368
 static inline VkFormat ps4glColorFormat(GLenum internal) { return internal==GL_RGB10_A2 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM; }
@@ -345,7 +355,7 @@ typedef struct PS4GLAttrib {
   GLint size;
   GLsizei stride;
   uintptr_t offset;
-  GLboolean enabled, integer;
+  GLboolean enabled, integer, normalized;
   GLenum type;
   uint32_t iconstant[4];
   GLfloat constant[4]; /* Current generic value when the array is disabled. */
@@ -650,6 +660,7 @@ typedef struct PS4GLContext {
   PS4GLDepthStore depth_stores[PS4GL_MAX_DEPTH_STORES];
   PS4GLAttachmentTarget attachment_targets[PS4GL_MAX_ATTACHMENT_TARGETS];
   size_t target_bytes;
+  GLboolean default_draw_disabled;
   VkRenderPass offscreen_pass, offscreen_depth_pass, rgb10_pass, rgb10_depth_pass, active_pass, default_pass;
   VkFramebuffer default_framebuffer;
   VkImage default_image;
@@ -875,4 +886,8 @@ void glGetBooleanv(GLenum, GLboolean *);
 GLenum glGetError(void);
 void glGetIntegerv(GLenum, GLint *);
 void glGetFloatv(GLenum, GLfloat *);
+static inline unsigned ps4glFormatMask(GLenum internal){
+  return internal==GL_R8 || internal==GL_RED ? 1 : internal==GL_RG8 || internal==GL_RG ? 3 : 15;
+}
+int ps4glReadNativeImage(PS4GLContext*,VkImage,GLsizei,GLsizei,void*);
 #endif

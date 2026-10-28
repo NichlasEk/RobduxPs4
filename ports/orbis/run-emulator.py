@@ -45,7 +45,9 @@ def gl_diagnostic_evidence(data):
     return {"trace_present": True, "sha256": hashlib.sha256(raw).hexdigest(),
             "bytes": len(raw), "lines": len(text.splitlines()), "utf8_valid": valid,
             "trace_limit_reached": "TRACE_LIMIT reached" in text,
-            "first_failed_shader_captures": captures}
+            "first_failed_shader_captures": captures,
+            "frame_captures": {p.name: {"bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                               for p in sorted(data.glob("cordial-frame-*.ppm"))}}
 
 
 def group_running(group):
@@ -119,6 +121,7 @@ def main():
                         help="local client ELF, only with explicit --probe client_probe")
     parser.add_argument("--client-jni-onload", action="store_true", help="explicit bounded JNI_OnLoad diagnostic; no Android framework or gameplay claim")
     parser.add_argument("--timeout-seconds", type=int, default=30, choices=range(1,121), metavar="1..120", help="bounded per-probe emulator deadline (default 30 seconds)")
+    parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,61), help="bounded Activity observation window (1-60 seconds)")
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
     parser.add_argument("--client-settings", type=Path, help="explicit local official settings JSON for Activity bootstrap")
     parser.add_argument("--client-gl-diagnostic", choices=["trace","gles3"], help="explicit tracing/optional false version experiment; never GLES3 acceptance")
@@ -169,6 +172,8 @@ def main():
         parser.error("--client-jni-onload requires --probe client_probe")
     if args.client_direct_memory and (args.probe != "client_probe" or not args.client_activity):
         parser.error("--client-direct-memory requires --probe client_probe --client-activity")
+    if args.client_observation_seconds!=5 and not args.client_activity:
+        parser.error("--client-observation-seconds requires --client-activity")
     if args.client_gl_diagnostic and not args.client_activity:
         parser.error("--client-gl-diagnostic requires --client-activity")
     if args.client_settings and not args.client_activity:
@@ -540,6 +545,7 @@ def main():
             shutil.copy2(build / "linker/cordial-assets.apk", stage)
         if name == "client_probe":
             shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
+            if args.client_activity:(stage / "client-observation-seconds").write_text(str(args.client_observation_seconds)+"\n")
             if args.client_direct_memory:(stage / "client-direct-memory").write_text("1\n")
             if args.client_gl_diagnostic:(stage / "client-gl-diagnostic").write_text("1\n" if args.client_gl_diagnostic=="gles3" else "0\n")
             if args.client_jni_onload:(stage / "client-jni-onload").write_text("1\n")
@@ -598,7 +604,7 @@ def main():
                       "links":{entry:os.readlink(fixture/entry) for entry in links}}
             (stage/"lstat-fixture.manifest").write_text(json.dumps(manifest,sort_keys=True))
 
-        if name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe"):
+        if (name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)):
             # Match the existing ScummVM GPU readback runner for this pinned emulator.
             config_path = profile / "shadPS4/config.json"
             config_path.parent.mkdir(parents=True, exist_ok=True)
@@ -696,7 +702,7 @@ def main():
                             immediate_exit_status=args.immediate_exit, exit_finalizers_control=args.exit_finalizers_control,
                             host_process_identity=host_identity, identity_matches_host=identity_verified,
                             lock_readbacks=lock_readbacks or None,
-                            gpu_readbacks_mode=2 if name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") else None,
+                            gpu_readbacks_mode=2 if (name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)) else None,
                             client_started=False if name=="asset_audit" and passed else None,
                             client_activity_requested=args.client_activity if name=="client_probe" else None,
                             activity_init_entered=("BEGIN client Activity initializeNativeCode" in guest_text) if name=="client_probe" else None,
@@ -730,7 +736,7 @@ def main():
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         label="DIAGNOSTIC ONLY " if args.client_gl_diagnostic else ""

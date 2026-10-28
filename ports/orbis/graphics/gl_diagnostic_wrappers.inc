@@ -836,6 +836,12 @@ static void diagnostic_glGetBufferPointerv(GLenum target, GLenum pname, void **p
   call(target, pname, params);
   diagnostic_log("END glGetBufferPointerv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
+static void diagnostic_glDrawBuffers(GLsizei n, const GLenum *bufs){
+  diagnostic_log("BEGIN glDrawBuffers n=0x%llx bufs=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)bufs);
+  void (*call)(GLsizei n, const GLenum *bufs)=(void(*)(GLsizei n, const GLenum *bufs))cordial_gl_raw_proc("glDrawBuffers");
+  call(n, bufs);
+  diagnostic_log("END glDrawBuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
 static void * diagnostic_glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access){
   diagnostic_log("BEGIN glMapBufferRange target=0x%llx offset=0x%llx length=0x%llx access=0x%llx\n", (unsigned long long)target, (unsigned long long)offset, (unsigned long long)length, (unsigned long long)access);
   void * (*call)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access)=(void *(*)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access))cordial_gl_raw_proc("glMapBufferRange");
@@ -969,6 +975,24 @@ static void diagnostic_glUniform4uiv(GLint location, GLsizei count, const GLuint
   void (*call)(GLint location, GLsizei count, const GLuint *value)=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform4uiv");
   call(location, count, value);
   diagnostic_log("END glUniform4uiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
+static void diagnostic_glClearBufferiv(GLenum buffer, GLint drawbuffer, const GLint *value){
+  diagnostic_log("BEGIN glClearBufferiv buffer=0x%llx drawbuffer=0x%llx value=0x%llx\n", (unsigned long long)buffer, (unsigned long long)drawbuffer, (unsigned long long)(uintptr_t)value);
+  void (*call)(GLenum buffer, GLint drawbuffer, const GLint *value)=(void(*)(GLenum buffer, GLint drawbuffer, const GLint *value))cordial_gl_raw_proc("glClearBufferiv");
+  call(buffer, drawbuffer, value);
+  diagnostic_log("END glClearBufferiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
+static void diagnostic_glClearBufferfv(GLenum buffer, GLint drawbuffer, const GLfloat *value){
+  diagnostic_log("BEGIN glClearBufferfv buffer=0x%llx drawbuffer=0x%llx value=0x%llx\n", (unsigned long long)buffer, (unsigned long long)drawbuffer, (unsigned long long)(uintptr_t)value);
+  void (*call)(GLenum buffer, GLint drawbuffer, const GLfloat *value)=(void(*)(GLenum buffer, GLint drawbuffer, const GLfloat *value))cordial_gl_raw_proc("glClearBufferfv");
+  call(buffer, drawbuffer, value);
+  diagnostic_log("END glClearBufferfv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
+static void diagnostic_glClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil){
+  diagnostic_log("BEGIN glClearBufferfi buffer=0x%llx drawbuffer=0x%llx depth=%g stencil=0x%llx\n", (unsigned long long)buffer, (unsigned long long)drawbuffer, (double)depth, (unsigned long long)stencil);
+  void (*call)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil)=(void(*)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil))cordial_gl_raw_proc("glClearBufferfi");
+  call(buffer, drawbuffer, depth, stencil);
+  diagnostic_log("END glClearBufferfi error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
 static void diagnostic_glCopyBufferSubData(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size){
   diagnostic_log("BEGIN glCopyBufferSubData readTarget=0x%llx writeTarget=0x%llx readOffset=0x%llx writeOffset=0x%llx size=0x%llx\n", (unsigned long long)readTarget, (unsigned long long)writeTarget, (unsigned long long)readOffset, (unsigned long long)writeOffset, (unsigned long long)size);
@@ -1143,6 +1167,12 @@ static void diagnostic_glVertexAttribDivisor(GLuint index, GLuint divisor){
   call(index, divisor);
   diagnostic_log("END glVertexAttribDivisor error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
+static void diagnostic_glInvalidateFramebuffer(GLenum target, GLsizei numAttachments, const GLenum *attachments){
+  diagnostic_log("BEGIN glInvalidateFramebuffer target=0x%llx numAttachments=0x%llx attachments=0x%llx\n", (unsigned long long)target, (unsigned long long)numAttachments, (unsigned long long)(uintptr_t)attachments);
+  void (*call)(GLenum target, GLsizei numAttachments, const GLenum *attachments)=(void(*)(GLenum target, GLsizei numAttachments, const GLenum *attachments))cordial_gl_raw_proc("glInvalidateFramebuffer");
+  call(target, numAttachments, attachments);
+  diagnostic_log("END glInvalidateFramebuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
 static void diagnostic_glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height){
   diagnostic_log("BEGIN glTexStorage2D target=0x%llx levels=0x%llx internalformat=0x%llx width=0x%llx height=0x%llx\n", (unsigned long long)target, (unsigned long long)levels, (unsigned long long)internalformat, (unsigned long long)width, (unsigned long long)height);
   void (*call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height)=(void(*)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height))cordial_gl_raw_proc("glTexStorage2D");
@@ -1292,6 +1322,7 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glGetQueryObjectuiv"))return (void*)diagnostic_glGetQueryObjectuiv;
   if(!strcmp(name,"glUnmapBuffer"))return (void*)diagnostic_glUnmapBuffer;
   if(!strcmp(name,"glGetBufferPointerv"))return (void*)diagnostic_glGetBufferPointerv;
+  if(!strcmp(name,"glDrawBuffers"))return (void*)diagnostic_glDrawBuffers;
   if(!strcmp(name,"glMapBufferRange"))return (void*)diagnostic_glMapBufferRange;
   if(!strcmp(name,"glFlushMappedBufferRange"))return (void*)diagnostic_glFlushMappedBufferRange;
   if(!strcmp(name,"glBindVertexArray"))return (void*)diagnostic_glBindVertexArray;
@@ -1314,6 +1345,9 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glUniform2uiv"))return (void*)diagnostic_glUniform2uiv;
   if(!strcmp(name,"glUniform3uiv"))return (void*)diagnostic_glUniform3uiv;
   if(!strcmp(name,"glUniform4uiv"))return (void*)diagnostic_glUniform4uiv;
+  if(!strcmp(name,"glClearBufferiv"))return (void*)diagnostic_glClearBufferiv;
+  if(!strcmp(name,"glClearBufferfv"))return (void*)diagnostic_glClearBufferfv;
+  if(!strcmp(name,"glClearBufferfi"))return (void*)diagnostic_glClearBufferfi;
   if(!strcmp(name,"glCopyBufferSubData"))return (void*)diagnostic_glCopyBufferSubData;
   if(!strcmp(name,"glGetUniformIndices"))return (void*)diagnostic_glGetUniformIndices;
   if(!strcmp(name,"glGetActiveUniformsiv"))return (void*)diagnostic_glGetActiveUniformsiv;
@@ -1342,6 +1376,7 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glGetSamplerParameteriv"))return (void*)diagnostic_glGetSamplerParameteriv;
   if(!strcmp(name,"glGetSamplerParameterfv"))return (void*)diagnostic_glGetSamplerParameterfv;
   if(!strcmp(name,"glVertexAttribDivisor"))return (void*)diagnostic_glVertexAttribDivisor;
+  if(!strcmp(name,"glInvalidateFramebuffer"))return (void*)diagnostic_glInvalidateFramebuffer;
   if(!strcmp(name,"glTexStorage2D"))return (void*)diagnostic_glTexStorage2D;
   if(!strcmp(name,"glTexStorage3D"))return (void*)diagnostic_glTexStorage3D;
   return NULL;

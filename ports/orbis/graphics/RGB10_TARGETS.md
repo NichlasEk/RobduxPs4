@@ -75,3 +75,6 @@ final native regression run IDs and artifact hashes.
 Production lifecycle control `run-3f82671z` passes with the original GLES gate
 and teardown. Native integer vertex, GL, EGL and shader regressions pass in
 `run-fd8_k89f`, `run-3vktqm8_`, `run-qlpjsior` and `run-vps1255u`.
+
+Later work reaches a [visible client frame](FIRST_CLIENT_FRAME.md), implements
+R8/RG8 attachments and exercises RGB10 sampling at 1280x720.

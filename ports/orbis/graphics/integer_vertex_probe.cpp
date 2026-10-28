@@ -694,10 +694,46 @@ static int continuation_test(FILE* out){
  }
  glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glStencilMask(255);glBindFramebuffer(GL_FRAMEBUFFER,original);glDeleteFramebuffers(2,fbos);glDeleteRenderbuffers(1,&ds);glDeleteTextures(2,textures);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);return 0;
 }
+static int normalized_vertex_test(FILE* out){
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(location=1) in vec4 value;uniform vec4 expected;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(lessThan(abs(value-expected),vec4(.00001)))?vec4(0,1,0,1):vec4(1,0,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLint expected=glGetUniformLocation(program,"expected");CHECK(expected>=0);
+ GLuint texture,fb,buffer[2];glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
+ glGenBuffers(2,buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer[0]);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);glEnableVertexAttribArray(1);glViewport(0,0,16,16);
+ const GLenum types[]={GL_BYTE,GL_UNSIGNED_BYTE,GL_SHORT,GL_UNSIGNED_SHORT,GL_INT,GL_UNSIGNED_INT};
+ const unsigned widths[]={1,1,2,2,4,4};
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ for(unsigned t=0;t<6;++t)for(unsigned normal=0;normal<2;++normal){
+  unsigned w=widths[t],stride=3*w+1;bool sign=!(t&1);
+  uint32_t maximum=sign?(w==1?127u:w==2?32767u:0x7fffffffu):(w==1?255u:w==2?65535u:0xffffffffu);
+  uint32_t values[]={normal?(sign?~maximum:0u):(sign?uint32_t(-2):2u),normal?maximum/2:3u,normal?maximum:5u};
+  GLfloat wanted[]={normal?(sign?-1.f:0.f):(sign?-2.f:2.f),normal?(GLfloat)((double)(maximum/2)/maximum):3.f,normal?1.f:5.f,1.f};
+  unsigned char data[64]={};for(unsigned v=0;v<3;++v)for(unsigned c=0;c<3;++c)std::memcpy(data+1+v*stride+c*w,&values[c],w);
+  glBindBuffer(GL_ARRAY_BUFFER,buffer[1]);glBufferData(GL_ARRAY_BUFFER,sizeof(data),data,GL_STATIC_DRAW);glVertexAttribPointer(1,3,types[t],normal,stride,(void*)1);
+  glUniform4f(expected,wanted[0],wanted[1],wanted[2],1);glDrawArrays(GL_TRIANGLES,0,3);
+  unsigned char pixel[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==0 && pixel[0]==0 && pixel[1]==255 && pixel[2]==0 && pixel[3]==255);
+  CHECK(!cordial_gl_present());
+ }
+ glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(2,buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
+ std::fprintf(out,"PASS normalized/raw signed/unsigned 8/16/32-bit float attributes, unaligned interleaving and default W\n");return 0;
+}
+static int native_frame_capture_test(FILE* out){
+ int width,height;CHECK(!cordial_gl_geometry(&width,&height));glBindFramebuffer(GL_FRAMEBUFFER,0);
+ glDisable(GL_SCISSOR_TEST);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
+ glEnable(GL_SCISSOR_TEST);glScissor(0,0,16,16);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glDisable(GL_SCISSOR_TEST);
+ size_t bytes=(size_t)width*height*4;auto* pixels=static_cast<unsigned char*>(std::malloc(bytes));CHECK(pixels);
+ CHECK(cordial_gl_read_frame(pixels,bytes));
+ for(int y=0;y<height;++y)for(int x=0;x<width;++x){auto* p=pixels+((size_t)y*width+x)*4;bool red=x<16 && y>=height-16;CHECK(p[0]==(red?255:0) && p[1]==0 && p[2]==(red?0:255) && p[3]==255);}
+ std::free(pixels);CHECK(glGetError()==0 && !cordial_gl_present());std::fprintf(out,"PASS full native frame readback and top-left orientation %dx%d\n",width,height);return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
  CHECK(!shader_growth_test(out));
+ CHECK(!normalized_vertex_test(out));
+ CHECK(!native_frame_capture_test(out));
  for(const char* name:{"glGetUniformIndices","glGetActiveUniformsiv","glGetActiveUniform","glVertexAttribIPointer","glVertexAttribI4i","glVertexAttribI4ui","glVertexAttribI4iv","glVertexAttribI4uiv","glVertexAttribDivisor","glDrawArraysInstanced","glDrawElementsInstanced"})CHECK(cordial_gl_proc(name));
  auto pointer=reinterpret_cast<void(*)(GLuint,GLint,GLenum,GLsizei,const void*)>(cordial_gl_proc("glVertexAttribIPointer"));
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(pointer&&read);

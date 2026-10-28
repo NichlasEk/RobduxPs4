@@ -89,7 +89,16 @@ int cordial_gl_bind(int active) {
     ps4glMakeCurrent(active ? context : NULL);
     return 0;
 }
-int cordial_gl_present(void) { return ps4glFramePresent(&frames); }
+int cordial_gl_read_frame(void* pixels,size_t bytes){
+    if(!context || !frames.state || !pixels || bytes<(size_t)frames.width*frames.height*4)return 0;
+    if(frames.state==1 && ps4glFrameSubmit(&frames))return 0;
+    return ps4glReadNativeImage(context,frames.images[frames.image],frames.width,frames.height,pixels);
+}
+static void diagnostic_frame(void);
+int cordial_gl_present(void) {
+    diagnostic_frame();
+    return ps4glFramePresent(&frames);
+}
 unsigned cordial_gl_present_count(void) { return frames.frames; }
 int cordial_gl_reset(void) {
     if (ps4glFrameQuiesce(&frames)) return 1;
@@ -136,7 +145,7 @@ static void* cordial_gl_raw_proc(const char* name) {
 static int diagnostic_fd=-1,diagnostic_override;
 static unsigned char diagnostic_lock;
 static unsigned diagnostic_lines;
-enum { diagnostic_record_limit=65536 };
+enum { diagnostic_record_limit=262144 };
 static void diagnostic_log(const char* format,...){
     if(diagnostic_fd<0)return;
     int saved=errno;char buffer[1024];va_list args;va_start(args,format);
@@ -149,6 +158,26 @@ static void diagnostic_log(const char* format,...){
         while(offset<(size_t)length){ssize_t n=write(diagnostic_fd,buffer+offset,length-offset);if(n>0)offset+=n;else if(n<0&&errno==EINTR)continue;else break;}
     }else if(diagnostic_lines==diagnostic_record_limit+1){const char limit[]="TRACE_LIMIT reached\n";write(diagnostic_fd,limit,sizeof(limit)-1);}
     __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);errno=saved;
+}
+static void diagnostic_frame(void){
+    if(diagnostic_fd<0 || (frames.frames>=4 && frames.frames!=7 && frames.frames!=15 && frames.frames!=31) || !frames.state)return;
+    if(frames.state==1 && ps4glFrameSubmit(&frames))return;
+    size_t pixels=(size_t)frames.width*frames.height;
+    unsigned char* data=malloc(pixels*4);
+    if(!data)return;
+    if(cordial_gl_read_frame(data,pixels*4)){
+        char path[96];snprintf(path,sizeof(path),"/data/cordial-frame-%u.ppm",frames.frames);
+        int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0600);
+        if(fd>=0){
+            char header[64];int n=snprintf(header,sizeof(header),"P6\n%d %d\n255\n",frames.width,frames.height);
+            /* Readback is native top-left row order; PPM has the same order. */
+            for(size_t i=0;i<pixels;++i)memmove(data+i*3,data+i*4,3);
+            int ok=write(fd,header,n)==n;size_t offset=0;
+            while(ok && offset<pixels*3){ssize_t w=write(fd,data+offset,pixels*3-offset);if(w>0)offset+=w;else if(w<0&&errno==EINTR)continue;else ok=0;}
+            close(fd);if(!ok)unlink(path);
+        }
+    }
+    free(data);
 }
 int cordial_gl_diagnostic(int override_version){
     if(diagnostic_fd>=0 || (override_version!=0&&override_version!=1))return 1;

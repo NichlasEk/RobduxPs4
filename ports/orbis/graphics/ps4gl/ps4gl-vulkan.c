@@ -459,7 +459,8 @@ static VkPipeline select_pipeline(PS4GLContext *ctx, PS4GLProgram *p) {
   PS4GLRaster raster=ctx->raster, defaults=PS4GL_RASTER_DEFAULT;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)if(p->components[i]&&ctx->attribs[i].divisor)raster.instance_mask|=1u<<i;
   PS4GLTexture* color=ps4glFramebufferTextureObject(ctx);
-  if(color && color->rgb_storage)raster.color_mask&=7;
+  if(color)raster.color_mask&=color->rgb_storage?7:ps4glFormatMask(color->internal_format);
+  if(!ps4glColorDrawEnabled(ctx))raster.color_mask=0;
   unsigned aspects=ps4glHasDepthStencil(ctx);
   if(!(aspects&1))raster.depth_enabled=0;
   if(!(aspects&2))raster.stencil_enabled=0;

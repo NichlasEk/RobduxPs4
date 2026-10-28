@@ -1,4 +1,4 @@
-#include <GLES2/gl2.h>
+#include <GLES3/gl3.h>
 #include <stdint.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 unsigned char cordial_depth_observed[4];
@@ -59,6 +59,9 @@ int cordial_renderbuffer_depth_test(void){
  // A depth-only attachment must not enable the physical image's hidden stencil.
  glEnable(GL_STENCIL_TEST);glStencilFunc(GL_NEVER,0,255);glStencilMask(255);
  glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glClearDepthf(1);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ GLenum none=GL_NONE,colour=GL_COLOR_ATTACHMENT0;glDrawBuffers(1,&none);draw(-.5f,1,0,0);
+ glDrawBuffers(1,&colour);draw(.75f,0,1,0);CHECK(pixel(0,0,255));
+ glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glClearDepthf(1);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  draw(.25f,1,0,0);draw(.75f,0,1,0);CHECK(pixel(255,0,0));
  glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glClear(GL_COLOR_BUFFER_BIT);draw(.75f,0,1,0);CHECK(pixel(0,0,255));
  draw(.125f,1,1,0);CHECK(pixel(255,255,0));
@@ -80,15 +83,16 @@ int cordial_renderbuffer_depth_test(void){
  glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glClearStencil(0);glClear(GL_COLOR_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);draw(.5f,1,0,0);CHECK(pixel(255,0,0));
  glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glClear(GL_COLOR_BUFFER_BIT);glStencilFunc(GL_EQUAL,3,255);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);draw(.5f,0,1,0);CHECK(pixel(0,255,0));
  glStencilFunc(GL_EQUAL,4,255);draw(.5f,1,1,0);CHECK(pixel(0,255,0));
- glClearStencil(4);glClear(GL_STENCIL_BUFFER_BIT);draw(.5f,1,1,0);CHECK(pixel(255,255,0));
+ GLint four=4;glClearBufferiv(GL_STENCIL,0,&four);glGetIntegerv(GL_STENCIL_CLEAR_VALUE,&value);CHECK(value==0);draw(.5f,1,1,0);CHECK(pixel(255,255,0));
  glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);draw(.5f,0,1,1);CHECK(pixel(0,255,255));
  // Packed storage can expose both aspects, while distinct DS images remain unsupported.
  glBindRenderbuffer(GL_RENDERBUFFER,rb[3]);glRenderbufferStorage(GL_RENDERBUFFER,0x88f0,16,16);
  glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,rb[3]);
  CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
  glGetIntegerv(GL_DEPTH_BITS,&value);CHECK(value==32);glGetIntegerv(GL_STENCIL_BITS,&value);CHECK(value==8);
- glDepthFunc(GL_LESS);glStencilFunc(GL_EQUAL,2,255);glClearDepthf(1);glClearStencil(2);
- glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+ glDepthFunc(GL_LESS);glStencilFunc(GL_EQUAL,2,255);glClearDepthf(.125f);glClearStencil(9);
+ glClear(GL_COLOR_BUFFER_BIT);glClearBufferfi(GL_DEPTH_STENCIL,0,1,2);
+ glGetIntegerv(GL_STENCIL_CLEAR_VALUE,&value);CHECK(value==9);GLfloat retained;glGetFloatv(GL_DEPTH_CLEAR_VALUE,&retained);CHECK(retained==.125f);
  draw(.25f,1,0,0);draw(.75f,0,1,0);CHECK(pixel(255,0,0));
  glStencilFunc(GL_NEVER,2,255);draw(.125f,1,1,0);CHECK(pixel(255,0,0));
  glStencilFunc(GL_ALWAYS,2,255);draw(.125f,1,1,0);CHECK(pixel(255,255,0));
