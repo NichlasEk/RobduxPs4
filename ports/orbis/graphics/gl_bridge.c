@@ -1,5 +1,6 @@
 #include "gl_bridge.h"
 #include "ps4gl.h"
+#include "ps4gl-buffer-memory.h"
 #include "ps4gl-glsl.h"
 #include "ps4gl-display.h"
 #include "ps4gl-frame.h"
@@ -32,10 +33,10 @@ static int sync_texture(PS4GLContext* ctx,PS4GLTexture* texture){
     if(frames.state==1 && ps4glFrameSubmit(&frames))return 0;
     if(ctx->command || !ctx->capture_texture)return 0;
     size_t bytes=(size_t)texture->width*texture->height*4;
-    unsigned char* pixels=bytes?malloc(bytes):NULL;
+    unsigned char* pixels=bytes?ps4glBufferAlloc(bytes):NULL;
     if(!pixels)return 0;
-    if(!ctx->capture_texture(ctx,texture,pixels)){free(pixels);return 0;}
-    free(texture->pixels);texture->pixels=pixels;texture->cpu_contents_defined=GL_TRUE;
+    if(!ctx->capture_texture(ctx,texture,pixels)){ps4glBufferFree(pixels);return 0;}
+    ps4glBufferFree(texture->pixels);texture->pixels=pixels;texture->cpu_contents_defined=GL_TRUE;
     return 1;
 }
 static void read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, void* out) {

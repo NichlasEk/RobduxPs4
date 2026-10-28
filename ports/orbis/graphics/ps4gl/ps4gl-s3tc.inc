@@ -50,14 +50,14 @@ void glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei w
   if(!bound_texture(target)) return;
   size_t bytes=(size_t)width*height*4;
   if(bytes>PS4GL_TEXTURE_BUDGET) { error(GL_OUT_OF_MEMORY); return; }
-  unsigned char *pixels=malloc(bytes);
+  unsigned char *pixels=ps4glBufferAlloc(bytes);
   if(!pixels) { error(GL_OUT_OF_MEMORY); return; }
   s3tc_decode(format,width,height,data,pixels);
   unsigned align=current->unpack_alignment; current->unpack_alignment=1;
   PS4GLTexture* object=bound_texture(target);uint64_t revision=object?object->revision:0;
   glTexImage2D(target,0,GL_RGBA,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
   if(object && object->revision!=revision){object->compressed_storage=GL_TRUE;object->compressed_format=format;}
-  current->unpack_alignment=align; free(pixels);
+  current->unpack_alignment=align; ps4glBufferFree(pixels);
 }
 
 void glCompressedTexSubImage2D(GLenum target,GLint level,GLint x,GLint y,GLsizei width,GLsizei height,
@@ -72,11 +72,11 @@ void glCompressedTexSubImage2D(GLenum target,GLint level,GLint x,GLint y,GLsizei
   if((size_t)size!=required || (required && !data)){error(GL_INVALID_VALUE);return;}
   if(!width || !height)return;
   size_t bytes=(size_t)width*height*4;
-  unsigned char* pixels=malloc(bytes);if(!pixels){error(GL_OUT_OF_MEMORY);return;}
+  unsigned char* pixels=ps4glBufferAlloc(bytes);if(!pixels){error(GL_OUT_OF_MEMORY);return;}
   /* Decode before touching the destination. Validation/allocation failures must
    * preserve both its pixels and the revision used by cached GPU snapshots. */
   s3tc_decode(format,width,height,data,pixels);
   unsigned align=current->unpack_alignment;current->unpack_alignment=1;
   glTexSubImage2D(target,0,x,y,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
-  current->unpack_alignment=align;free(pixels);
+  current->unpack_alignment=align;ps4glBufferFree(pixels);
 }

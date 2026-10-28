@@ -14,14 +14,14 @@ static int copy_texture(PS4GLContext *c, PS4GLTexture *texture, GLint dx, GLint 
   if(!source) return 0;
   GLint sy=source_target ? y : c->height-y-height;
   size_t bytes=(size_t)width*height*4;
-  VkBufferImageCopy *rows=calloc((size_t)height,sizeof(*rows));if(!rows) return allocation_failure(c,"copy region allocation");
+  VkBufferImageCopy *rows=ps4glBufferAllocZero((size_t)height*sizeof(*rows));if(!rows) return allocation_failure(c,"copy region allocation");
   end_render_target(c);
   c->discard_target_contents=dx==0 && dy==0 && width==texture->width && height==texture->height;
   int ready=texture->render_target || create_target(c,texture);c->discard_target_contents=0;
-  if(!ready) {free(rows);return 0;}
-  if(!ps4glMarkTextureWritten(c,texture)){free(rows);return 0;}
+  if(!ready) {ps4glBufferFree(rows);return 0;}
+  if(!ps4glMarkTextureWritten(c,texture)){ps4glBufferFree(rows);return 0;}
   PS4GLRenderTarget *dest=&c->targets[texture->render_target-1];
-  if(dest->image==source || !upload_vertices(c,texture->pixels,bytes,0,0)) {free(rows);return 0;}
+  if(dest->image==source || !upload_vertices(c,texture->pixels,bytes,0,0)) {ps4glBufferFree(rows);return 0;}
   PS4GLSnapshot *staging=&c->snapshots[c->snapshot_count-1];
   VkImageMemoryBarrier barrier={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
     .srcAccessMask=VK_ACCESS_MEMORY_WRITE_BIT|VK_ACCESS_MEMORY_READ_BIT,.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT,
@@ -42,7 +42,7 @@ static int copy_texture(PS4GLContext *c, PS4GLTexture *texture, GLint dx, GLint 
     .bufferOffset=staging->offset+(size_t)(source_target ? row : height-1-row)*width*4,
     .imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},.imageOffset={dx,dy+row,0},.imageExtent={(uint32_t)width,1,1}};
   vkCmdCopyBufferToImage(c->command,staging->buffer,dest->image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,height,rows);
-  free(rows);
+  ps4glBufferFree(rows);
   barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_GENERAL;
   barrier.srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;barrier.dstAccessMask=VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT;
   vkCmdPipelineBarrier(c->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,0,NULL,1,&barrier);

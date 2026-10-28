@@ -12,6 +12,9 @@ int main(void){
 #endif
     if(!out)return 2;
     setvbuf(out,NULL,_IONBF,0);
+    unsigned char *zero=ps4glBufferAllocZero(131071);CHECK(zero);
+    for(size_t i=0;i<131071;++i)CHECK(zero[i]==0);
+    zero[131070]=23;ps4glBufferFree(zero);CHECK(!ps4glBufferDirectBytes());
     const size_t bytes=256u*1024u*1024u;
     for(int cycle=0;cycle<2;++cycle){
         unsigned char *a=ps4glBufferAlloc(bytes),*b=ps4glBufferAlloc(bytes),*small=ps4glBufferAlloc(127);

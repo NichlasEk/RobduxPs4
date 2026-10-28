@@ -13,6 +13,27 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Second homepage crash: snapshot records and pixel heaps (2026-10-28)
+
+run-s_zdw6x_ also reaches Home and advances to 577 presentations before crash
+around 120s. Exact failure is now `snapshot host allocation` with 128 records,
+1,145,392 bytes queued payload,2MiB upload pages,61,567,588 texture bytes and
+8,811,840 target bytes. Flexible memory available is 0; HttpClient and worker
+allocations also fail. Draw scratch fallback alone did not solve total pressure.
+
+Current follow-up moves snapshot list growth from libc realloc to paired
+allocation/copy/free, preserving existing records on allocation failure.
+Owned CPU texture base/mip stores, renderbuffer pixels, cube face slices,
+compressed decode/atlas staging, copy rows and GPU-to-CPU texture capture use
+the same direct-backed allocator. Record structs and shader compiler heaps
+remain libc. Zeroed allocation explicitly preserves previous calloc semantics.
+All texture ownership paths include gl_bridge.c's sync_texture callback.
+
+Native fixtures verify 1024x1024 texture base/mips, corner GPU readback,
+GPU-authored mip regeneration and complete backing release, plus queued draw
+snapshot growth past 128 and preserved GPU pixels. See graphics/POST_LOGIN.md
+for final run IDs. Real authenticated result still requires another manual run.
+
 ## Authenticated homepage reached; draw staging OOM follow-up (2026-10-28)
 
 User's screenshot from run-46o43pjo shows authenticated Home, account UI and a

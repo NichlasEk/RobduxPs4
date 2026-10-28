@@ -64,3 +64,27 @@ upload lifetime. Texture/compiler heaps remain outside this change.
 
 Full native GPU suite run-6wzdn5to passes, including bulk draw readback/release.
 Host suite remains81/81 (build/draw-staging-host-tests.log).
+
+## Second crash: snapshot records and image memory
+
+run-s_zdw6x_ advances to 577 presentations then aborts at ~120s. Exact diagnostic:
+`snapshot host allocation`, snapshots 128, payload 1145392, reserved 2097152,
+textures 61567588, targets 8811840. Flexible pool is 0 and HTTP/worker allocations
+also fail. The previous draw scratch correction did not remove total pressure.
+
+Snapshot array growth now allocates new owned storage, copies live records,
+then frees old storage only on success. Texture base/mip stores, renderbuffer
+pixels, cube slices, compressed decode/atlas staging, copy rows and texture
+capture all use paired graphics backing. Large allocations use direct memory;
+small ones retain libc with direct fallback. Shader compiler and small object
+records remain libc. No global allocator interception or memory-cap increase.
+
+New native fixtures exercise a 1024x1024 immutable texture with 3 mip levels,
+GPU corner readback, GPU-authored mip regeneration, and backing returning to
+baseline after deletion/presentation; another fixture queues enough indexed
+draws to grow snapshot records past 128 and checks resulting pixels. Prior
+texture/deletion/deferred-lifetime/cube/volume tests remain in the GPU suite.
+
+Final checks: native GPU suite run-kl3x7qem (snapshot growth past 128), native
+zero-fill/exhaustion/512MiB pressure run-qjattx7r, host 81/81 in
+build/texture-memory-host-tests.log. Authenticated client still needs retest.

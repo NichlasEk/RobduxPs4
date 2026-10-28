@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <string.h>
 #include <sys/mman.h>
 #ifdef __ORBIS__
 #include <orbis/libkernel.h>
@@ -42,6 +43,11 @@ void *ps4glBufferAlloc(size_t bytes){
     h->value.mapped=mapped;
     __atomic_fetch_add(&direct_bytes,mapped,__ATOMIC_RELAXED);
     return h+1;
+}
+void *ps4glBufferAllocZero(size_t bytes){
+    void *p=ps4glBufferAlloc(bytes);
+    if(p)memset(p,0,bytes);
+    return p;
 }
 void ps4glBufferFree(void *pointer){
     if(!pointer)return;

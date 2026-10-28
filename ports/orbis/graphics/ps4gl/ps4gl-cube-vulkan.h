@@ -8,7 +8,7 @@ static int cube_texture_snapshot(PS4GLContext* ctx,const PS4GLTexture* source,PS
   if(!count || count>PS4GL_MIP_LEVELS)return 0;
   size_t bytes=((size_t)source->width*source->height*4+(mip?source->mip_bytes:0))/6*32;
   if(bytes>PS4GL_TEXTURE_BUDGET)return 0;
-  unsigned char* packed=calloc(1,bytes);if(!packed)return 0;
+  unsigned char* packed=ps4glBufferAllocZero(bytes);if(!packed)return 0;
   const unsigned char* levels[PS4GL_MIP_LEVELS]={0};
   unsigned side=source->width;size_t dest_offset=0,src_offset=0;
   for(unsigned level=0;level<count;++level){
@@ -26,7 +26,7 @@ static int cube_texture_snapshot(PS4GLContext* ctx,const PS4GLTexture* source,PS
   }
   PS4GLTexture atlas=*source;atlas.target=GL_TEXTURE_2D;atlas.width=source->width*8;atlas.height=source->width*4;
   int ok=dest_offset==bytes && ps4glCreateMipSnapshot(ctx,&atlas,count,levels,out);
-  free(packed);
+  ps4glBufferFree(packed);
   if(ok){texture_snapshot_key(out,source);++ctx->texture_snapshot_uploads;}
   return ok;
 }

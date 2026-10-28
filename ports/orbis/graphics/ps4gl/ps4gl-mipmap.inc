@@ -17,7 +17,7 @@ void glGenerateMipmap(GLenum target){
   unsigned count=1,w=t->width,h=face_height;size_t bytes=0;
   while(count<limit && (w>1 || h>1)){w=w>1?w/2:1;h=h>1?h/2:1;bytes+=(size_t)w*h*4*faces;++count;}
   if(current->next_texture_revision==UINT64_MAX || bytes>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-t->mip_bytes)){error(GL_OUT_OF_MEMORY);return;}
-  unsigned char* chain=bytes?malloc(bytes):NULL;
+  unsigned char* chain=bytes?ps4glBufferAlloc(bytes):NULL;
   if(bytes&&!chain){error(GL_OUT_OF_MEMORY);return;}
   const unsigned char* src=t->pixels;unsigned char* dst=chain;w=t->width;h=face_height;
   for(unsigned level=1;level<count;++level){
@@ -43,7 +43,7 @@ void glGenerateMipmap(GLenum target){
     }
     src=dst;dst+=(size_t)nw*nh*4*faces;w=nw;h=nh;
   }
-  free(t->mip_pixels);current->texture_bytes-=t->mip_bytes;current->texture_bytes+=bytes;
+  ps4glBufferFree(t->mip_pixels);current->texture_bytes-=t->mip_bytes;current->texture_bytes+=bytes;
   t->mip_pixels=chain;t->mip_bytes=bytes;t->mip_count=count;t->mip_internal_format=t->internal_format;t->mip_width=t->width;t->mip_height=t->height;
   t->revision=++current->next_texture_revision;
 }

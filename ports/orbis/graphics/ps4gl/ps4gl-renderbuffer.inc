@@ -14,7 +14,7 @@ static void collect_deleted_renderbuffers(PS4GLContext* ctx){
     if(attached)continue;
     PS4GLRenderbuffer* r=&ctx->renderbuffers[i];
     if(r->storage.pixels)ctx->renderbuffer_bytes-=(size_t)r->storage.width*r->storage.height*4;
-    free(r->storage.pixels);*r=(PS4GLRenderbuffer){0};
+    ps4glBufferFree(r->storage.pixels);*r=(PS4GLRenderbuffer){0};
   }
 }
 void glGenRenderbuffers(GLsizei count,GLuint* names){
@@ -72,11 +72,11 @@ void glRenderbufferStorage(GLenum target,GLenum format,GLsizei width,GLsizei hei
   int depth=format==GL_DEPTH_COMPONENT16 || format==GL_DEPTH_COMPONENT32F || format==GL_STENCIL_INDEX8 || format==GL_DEPTH24_STENCIL8;
   size_t bytes=depth?0:(size_t)width*height*4,old=r->storage.pixels?(size_t)r->storage.width*r->storage.height*4:0;
   if(bytes>PS4GL_TEXTURE_BUDGET-(current->renderbuffer_bytes-old)){error(GL_OUT_OF_MEMORY);return;}
-  unsigned char* data=bytes?calloc(1,bytes):NULL;
+  unsigned char* data=bytes?ps4glBufferAllocZero(bytes):NULL;
   if(bytes&&!data){error(GL_OUT_OF_MEMORY);return;}
   int rgb=format==GL_RGB565;
   if(rgb)for(size_t i=3;i<bytes;i+=4)data[i]=255;
-  end_target();free(r->storage.pixels);
+  end_target();ps4glBufferFree(r->storage.pixels);
   r->storage=(PS4GLTexture){.pixels=data,.width=width,.height=height,.internal_format=GL_RGBA8,.rgb_storage=rgb,.cpu_contents_defined=rgb};
   r->format=format;r->depth_storage=0;current->renderbuffer_bytes+=bytes;current->renderbuffer_bytes-=old;
 }
@@ -111,7 +111,7 @@ void glFramebufferRenderbuffer(GLenum target,GLenum attachment,GLenum rbtarget,G
 void ps4glDestroyRenderbuffers(PS4GLContext* ctx){
   if(!ctx)return;
   if(ctx->command){if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return;}
-  for(unsigned i=0;i<PS4GL_MAX_RENDERBUFFERS;++i){free(ctx->renderbuffers[i].storage.pixels);ctx->renderbuffers[i]=(PS4GLRenderbuffer){0};}
+  for(unsigned i=0;i<PS4GL_MAX_RENDERBUFFERS;++i){ps4glBufferFree(ctx->renderbuffers[i].storage.pixels);ctx->renderbuffers[i]=(PS4GLRenderbuffer){0};}
   ctx->renderbuffer=0;ctx->renderbuffer_bytes=0;
 }
 

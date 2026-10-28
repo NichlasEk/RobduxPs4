@@ -24,6 +24,23 @@ static GLuint compile_program(FILE* out,const char* vertex,const char* fragment)
  if(!linked){glGetProgramInfoLog(program,sizeof(log),nullptr,log);std::fprintf(out,"FAIL ES300 link: %s\n",log);return 0;}
  glDeleteShader(shaders[0]);glDeleteShader(shaders[1]);return program;
 }
+static int bulk_texture_backing_test(FILE* out){
+ GLint previous=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous);
+ size_t baseline=ps4glBufferDirectBytes();GLuint tex,fbo;
+ glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);
+ glTexStorage2D(GL_TEXTURE_2D,3,GL_RGBA8,1024,1024);
+ CHECK(glGetError()==GL_NO_ERROR&&ps4glBufferDirectBytes()>baseline+5*1024*1024);
+ glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ unsigned char pixel[4]={};read(1023,1023,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==0&&pixel[1]==255&&pixel[2]==0&&pixel[3]==255);
+ glGenerateMipmap(GL_TEXTURE_2D);CHECK(glGetError()==GL_NO_ERROR);
+ glBindFramebuffer(GL_FRAMEBUFFER,previous);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&tex);
+ CHECK(!cordial_gl_present());
+ std::fprintf(out,"BULK TEXTURE backing before=%zu after=%zu\n",baseline,ps4glBufferDirectBytes());
+ CHECK(ps4glBufferDirectBytes()==baseline);
+ std::fprintf(out,"PASS bulk texture base/mips GPU corner readback/regeneration/release\n");return 0;
+}
 static int facing_depth_test(FILE* out){
  GLint previous_framebuffer=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous_framebuffer);
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
@@ -75,10 +92,17 @@ static int flat_varying_test(FILE* out){
  GLuint ibo;glGenBuffers(1,&ibo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ibo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
  size_t backing_before=ps4glBufferDirectBytes();
  glClear(GL_COLOR_BUFFER_BIT);glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
- CHECK(ps4glBufferDirectBytes()==backing_before); // synchronous upload releases scratch
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
- CHECK(!cordial_gl_present());glDeleteBuffers(1,&ibo);
+ CHECK(!cordial_gl_present());
+ CHECK(ps4glBufferDirectBytes()==backing_before); // scratch and completed frame records released
  std::fprintf(out,"PASS bulk indexed draw staging/readback/release\n");
+ auto* ctx=ps4glCurrentContext();unsigned old_capacity=ctx->snapshot_capacity>128?ctx->snapshot_capacity:128;
+ CHECK(old_capacity<PS4GL_MAX_SNAPSHOTS/2);
+ for(unsigned i=0;ctx->snapshot_count<=old_capacity && i<=old_capacity+1;++i){glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_NO_ERROR);}
+ CHECK(ctx->snapshot_count>old_capacity&&ctx->snapshot_capacity>old_capacity);
+ read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
+ glDeleteBuffers(1,&ibo);
+ std::fprintf(out,"PASS snapshot growth old_capacity=%u preserved queued draws/pixels\n",old_capacity);
  glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);glBindFramebuffer(GL_FRAMEBUFFER,previous_framebuffer);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  std::fprintf(out,"PASS flat uint varying last provoking vertex and pixel readback\n");return 0;
 }
@@ -790,6 +814,7 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
  CHECK(!normalized_vertex_test(out));
  CHECK(!native_frame_capture_test(out));

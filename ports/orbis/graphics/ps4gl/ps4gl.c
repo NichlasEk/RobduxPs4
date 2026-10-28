@@ -1041,7 +1041,7 @@ static void collect_deleted_textures(PS4GLContext *ctx) {
     if(attached) continue;
     PS4GLTexture *t=&ctx->textures[i];
     ctx->texture_bytes-=(size_t)t->width*t->height*4+t->mip_bytes;
-    free(t->pixels); free(t->mip_pixels); *t=(PS4GLTexture){0};
+    ps4glBufferFree(t->pixels); ps4glBufferFree(t->mip_pixels); *t=(PS4GLTexture){0};
   }
 }
 void glDeleteTextures(GLsizei count, const GLuint *names) {
@@ -1070,7 +1070,7 @@ void glDeleteTextures(GLsizei count, const GLuint *names) {
 void ps4glDestroyTextures(PS4GLContext *ctx) {
   if(!ctx) return;
   for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i)destroy_framebuffer_slice(&ctx->framebuffers[i]);
-  for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) { free(ctx->textures[i].pixels); free(ctx->textures[i].mip_pixels); ctx->textures[i]=(PS4GLTexture){0}; }
+  for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) { ps4glBufferFree(ctx->textures[i].pixels); ps4glBufferFree(ctx->textures[i].mip_pixels); ctx->textures[i]=(PS4GLTexture){0}; }
   memset(ctx->volume_bindings,0,sizeof(ctx->volume_bindings));
   memset(ctx->texture_bindings,0,sizeof(ctx->texture_bindings)); ctx->texture_bytes=0;
 }
@@ -1195,14 +1195,14 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   size_t bytes=(size_t)width*storage_height*4, old=(size_t)t->width*t->height*4;
   if(bytes>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-old)) { fprintf(stderr,"PS4GL texture budget: texture=%u size=%dx%d requested=%zu resident=%zu limit=%u\n",t->name,width,height,bytes,current->texture_bytes,(unsigned)PS4GL_TEXTURE_BUDGET); error(GL_OUT_OF_MEMORY); return; }
   if(current->next_texture_revision==UINT64_MAX) { error(GL_OUT_OF_MEMORY); return; }
-  unsigned char *copy=bytes ? calloc(1,bytes) : NULL;
+  unsigned char *copy=bytes ? ps4glBufferAllocZero(bytes) : NULL;
   if(bytes && !copy) { error(GL_OUT_OF_MEMORY); return; }
   if(face>=0 && t->pixels) memcpy(copy,t->pixels,bytes);
   unsigned char *destination=copy ? copy+(face>=0 ? (size_t)face*width*height*4 : 0) : NULL;
   if(pixels && bytes) texture_copy(destination,(size_t)width*4,pixels,width,height,bpp,format,internal);
   else if(rgb || ps4glFormatMask(internal)!=15) for(size_t i=3;i<(size_t)width*height*4;i+=4) destination[i]=255;
   end_target(); t->render_target=0; t->revision=++current->next_texture_revision;
-  free(t->pixels); t->compressed_storage=GL_FALSE; t->compressed_format=0; t->cpu_contents_defined=pixels!=NULL || ps4glFormatMask(internal)!=15; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
+  ps4glBufferFree(t->pixels); t->compressed_storage=GL_FALSE; t->compressed_format=0; t->cpu_contents_defined=pixels!=NULL || ps4glFormatMask(internal)!=15; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
 }
 void glTexImage1D(GLenum target, GLint level, GLint internal, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels) {
   if(target!=GL_TEXTURE_1D) {error(GL_INVALID_ENUM);return;}
@@ -1276,7 +1276,7 @@ static unsigned char* slice_pixels(PS4GLTexture* t,unsigned face,unsigned level,
   *width=w;return (level?t->mip_pixels+offset:t->pixels)+(size_t)face*w*w*4;
 }
 static void destroy_framebuffer_slice(PS4GLFramebuffer* f){
-  if(f->slice){free(f->slice->pixels);free(f->slice);f->slice=NULL;}f->slice_revision=0;
+  if(f->slice){ps4glBufferFree(f->slice->pixels);free(f->slice);f->slice=NULL;}f->slice_revision=0;
 }
 static int sync_framebuffer_slice(PS4GLContext* ctx){
   PS4GLFramebuffer* f=framebuffer_name(ctx,ctx->framebuffer);
@@ -1294,8 +1294,8 @@ static PS4GLTexture* framebuffer_slice(PS4GLContext* ctx,PS4GLFramebuffer* f,PS4
   unsigned width=0;unsigned char* source=slice_pixels(parent,f->slice_face,f->slice_level,&width);if(!source)return NULL;
   if(!f->slice){f->slice=calloc(1,sizeof(*f->slice));if(!f->slice)return NULL;}
   if(f->slice_revision!=parent->revision){
-    unsigned char* data=malloc((size_t)width*width*4);if(!data)return NULL;
-    memcpy(data,source,(size_t)width*width*4);free(f->slice->pixels);
+    unsigned char* data=ps4glBufferAlloc((size_t)width*width*4);if(!data)return NULL;
+    memcpy(data,source,(size_t)width*width*4);ps4glBufferFree(f->slice->pixels);
     *f->slice=(PS4GLTexture){.pixels=data,.width=width,.height=width,.internal_format=parent->internal_format,.target=GL_TEXTURE_2D,
       .cpu_contents_defined=GL_TRUE,.rgb_storage=parent->rgb_storage,.revision=parent->revision};
     f->slice_revision=parent->revision;

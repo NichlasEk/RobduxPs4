@@ -1,4 +1,5 @@
 #include "ps4gl.h"
+#include "ps4gl-buffer-memory.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -274,8 +275,10 @@ static int reserve_snapshot(PS4GLContext *ctx) {
   if(ctx->snapshot_count<ctx->snapshot_capacity) return 1;
   unsigned capacity=ctx->snapshot_capacity ? ctx->snapshot_capacity*2 : 64;
   if(capacity>PS4GL_MAX_SNAPSHOTS) capacity=PS4GL_MAX_SNAPSHOTS;
-  PS4GLSnapshot *records=realloc(ctx->snapshots,capacity*sizeof(*records));
+  PS4GLSnapshot *records=ps4glBufferAlloc(capacity*sizeof(*records));
   if(!records) return allocation_failure(ctx,"snapshot host allocation");
+  if(ctx->snapshot_count)memcpy(records,ctx->snapshots,ctx->snapshot_count*sizeof(*records));
+  ps4glBufferFree(ctx->snapshots);
   ctx->snapshots=records; ctx->snapshot_capacity=capacity;
   return 1;
 }
@@ -509,7 +512,7 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
     }
     ctx->snapshots[i]=(PS4GLSnapshot){0};
   }
-  free(ctx->snapshots); ctx->snapshots=NULL; ctx->snapshot_capacity=0;
+  ps4glBufferFree(ctx->snapshots); ctx->snapshots=NULL; ctx->snapshot_capacity=0;
   for(unsigned i=0;i<ctx->upload_page_count;++i) {
     PS4GLUploadPage *p=&ctx->upload_pages[i];
     if(p->mapped) vkUnmapMemory(ctx->program_device,p->memory);

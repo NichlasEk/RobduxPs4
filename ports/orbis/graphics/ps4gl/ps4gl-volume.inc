@@ -14,10 +14,10 @@ void glTexStorage3D(GLenum target,GLsizei levels,GLenum internal,GLsizei width,G
   for(GLsizei i=1;i<levels;++i){w=w>1?w/2:1;h=h>1?h/2:1;d=d>1?d/2:1;mips+=(size_t)w*h*d*4;}
   size_t old=(size_t)t->width*t->height*4+t->mip_bytes;
   if(base+mips>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-old)||current->next_texture_revision==UINT64_MAX){error(GL_OUT_OF_MEMORY);return;}
-  unsigned char* pixels=calloc(1,base),*chain=mips?calloc(1,mips):NULL;
-  if(!pixels||(mips&&!chain)){free(pixels);free(chain);error(GL_OUT_OF_MEMORY);return;}
+  unsigned char* pixels=ps4glBufferAllocZero(base),*chain=mips?ps4glBufferAllocZero(mips):NULL;
+  if(!pixels||(mips&&!chain)){ps4glBufferFree(pixels);ps4glBufferFree(chain);error(GL_OUT_OF_MEMORY);return;}
   if(internal!=GL_RGBA8){for(size_t i=3;i<base;i+=4)pixels[i]=255;for(size_t i=3;i<mips;i+=4)chain[i]=255;}
-  free(t->pixels);free(t->mip_pixels);t->pixels=pixels;t->mip_pixels=chain;
+  ps4glBufferFree(t->pixels);ps4glBufferFree(t->mip_pixels);t->pixels=pixels;t->mip_pixels=chain;
   t->width=width;t->height=height*depth;t->volume_depth=depth;t->internal_format=internal;
   t->mip_bytes=mips;t->mip_count=levels;t->mip_width=width;t->mip_height=t->height;t->mip_internal_format=internal;
   t->immutable=GL_TRUE;t->immutable_levels=levels;t->rgb_storage=internal==GL_RGB8;t->cpu_contents_defined=GL_FALSE;
