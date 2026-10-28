@@ -13,6 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Details-page candidate: narrow fragment outputs and boundary tracing
+
+The access violation is still unconfirmed fixed. A concrete shader gap was
+corrected: ES300 location0 fragment output now accepts float/vec2/vec3 as well
+as vec4. Integer/matrix/array/multiple-output restrictions remain. Independent
+native GPU readback run-zzsmv_ru passes all four widths and the full prior
+pixel suite. Only written components are asserted; absent channels are not
+invented. Replay of52 unique failed stage/hash sources from run-bhb4_00f now
+compiles8 (all fragment);44 remain. These are compiler results, not a claim
+that all client rendering or the worker crash is fixed.
+
+Added bounded numeric boundary logs for rejected file/shared mmap and native
+posix_fallocate failure, sampled first16 then powers of2. No paths, content,
+credentials or false success results are logged. The storage behavior remains
+unsupported as documented; errno contracts preserved. Native descriptors probe
+run-1cm8owxg PASS; host81/81 PASS. The existing runner is used because the
+standalone Orbis process has no Cordial MCP endpoint.
+
+Next manual trial: Quick Sign-in, open the same game information page, no Play.
+Compare with saved run-bhb4_00f and inspect BOUNDARY diagnostics if it faults.
+This is a tested graphics correction plus discriminating diagnostics, not a
+claimed complete crash fix.
+
 ## Current blocker: game details page, before Play (2026-10-28)
 
 User explicitly clarifies: only one game tile appeared; clicking it partially

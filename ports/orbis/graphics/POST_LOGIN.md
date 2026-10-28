@@ -88,3 +88,15 @@ texture/deletion/deferred-lifetime/cube/volume tests remain in the GPU suite.
 Final checks: native GPU suite run-kl3x7qem (snapshot growth past 128), native
 zero-fill/exhaustion/512MiB pressure run-qjattx7r, host 81/81 in
 build/texture-memory-host-tests.log. Authenticated client still needs retest.
+
+## Details-page shader gap
+
+ES300 single location0 float/vec2/vec3 outputs now pass the translator alongside
+vec4. Unsupported integer, array, matrix and multiple render-target outputs
+remain rejected. Independent native pixel test run-zzsmv_ru reads the written
+components for widths1..4 (approximately64/128/191/255) and passes the entire
+existing GPU suite. Unwritten channels are unspecified, so not asserted.
+Eight of52 distinct failed captured stage/hash sources from run-bhb4_00f now
+compile (all fragment);44 still fail. Captured proprietary GLSL stays local.
+This corrects a demonstrated rendering limitation; the pre-Play game-details
+worker access violation still requires a new interactive verification.

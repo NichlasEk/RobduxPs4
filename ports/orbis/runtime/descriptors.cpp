@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <climits>
 #include <cstdio>
+#include <atomic>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 extern "C" int* vector_kernel_errno() __asm__("__error");
@@ -245,7 +246,15 @@ int bridge_posix_fallocate(int fd, off_t offset, off_t length) {
     if (cordial::events::owns(fd) || cordial_epoll_owned(fd) || cordial_timer_owned(fd)) return 95;
     Error preserve;
     int result = ::posix_fallocate(fd, offset, length);
-    return result ? cordial::guest_error(result < 0 ? (errno ? errno : EIO) : result, false) : 0;
+    int error=result ? cordial::guest_error(result < 0 ? (errno ? errno : EIO) : result, false) : 0;
+#ifdef CORDIAL_ORBIS
+    if(error){
+        static std::atomic<unsigned> rejected{0};
+        unsigned event=rejected.fetch_add(1,std::memory_order_relaxed)+1;
+        if(event<=16 || !(event&(event-1)))std::fprintf(stderr,"BOUNDARY posix_fallocate rejected event=%u bytes=%lld offset=%lld errno=%d\n",event,(long long)length,(long long)offset,error);
+    }
+#endif
+    return error;
 }
 int bridge_ftruncate(int fd,off_t length){if(length<0||cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
 int bridge_fsync(int fd){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::fsync(fd));}

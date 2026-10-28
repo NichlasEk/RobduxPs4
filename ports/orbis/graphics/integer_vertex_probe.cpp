@@ -24,6 +24,27 @@ static GLuint compile_program(FILE* out,const char* vertex,const char* fragment)
  if(!linked){glGetProgramInfoLog(program,sizeof(log),nullptr,log);std::fprintf(out,"FAIL ES300 link: %s\n",log);return 0;}
  glDeleteShader(shaders[0]);glDeleteShader(shaders[1]);return program;
 }
+static int fragment_output_width_test(FILE* out){
+ GLint previous=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous);
+ GLuint texture,fbo,vao,vbo;glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);
+ const float positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ const char* vertex="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* types[]={"float","vec2","vec3","vec4"};const char* values[]={"0.25","vec2(0.25,0.5)","vec3(0.25,0.5,0.75)","vec4(0.25,0.5,0.75,1)"};
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ for(unsigned width=1;width<=4;++width){
+  char fragment[512];std::snprintf(fragment,sizeof(fragment),"#version 300 es\nprecision highp float;layout(location=0) out %s color;void main(){color=%s;}",types[width-1],values[width-1]);
+  GLuint program=compile_program(out,vertex,fragment);CHECK(program);glUseProgram(program);glViewport(0,0,16,16);glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);
+  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);
+  const unsigned expected[]={64,128,191,255};
+  std::fprintf(out,"OUTPUT width=%u rgba=%u,%u,%u,%u\n",width,pixel[0],pixel[1],pixel[2],pixel[3]);
+  for(unsigned i=0;i<width;++i)CHECK(pixel[i]>=expected[i]-1&&pixel[i]<=expected[i]+1);
+  CHECK(!cordial_gl_present());glDeleteProgram(program);
+ }
+ glBindFramebuffer(GL_FRAMEBUFFER,previous);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&texture);glDeleteVertexArrays(1,&vao);glDeleteBuffers(1,&vbo);
+ std::fprintf(out,"PASS scalar/vector fragment outputs GPU component readback\n");return 0;
+}
 static int bulk_texture_backing_test(FILE* out){
  GLint previous=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous);
  size_t baseline=ps4glBufferDirectBytes();GLuint tex,fbo;
@@ -814,6 +835,7 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!fragment_output_width_test(out));
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
  CHECK(!normalized_vertex_test(out));

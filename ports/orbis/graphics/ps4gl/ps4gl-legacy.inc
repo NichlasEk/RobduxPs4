@@ -255,7 +255,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
     if(legacy_sampler(d->type) && (d->count || !fragment || strcmp(d->kind,"uniform"))) goto unsupported;
     if(fragment && !strcmp(d->kind,"attribute")) goto unsupported;
     if(d->has_location&&strcmp(d->kind,"attribute")&&strcmp(d->kind,"result"))goto unsupported;
-    if(!strcmp(d->kind,"result")&&(!out->es300||strcmp(d->type,"vec4")||d->count||d->location||out->outputs++))goto unsupported;
+    if(!strcmp(d->kind,"result")&&(!out->es300||(strcmp(d->type,"float")&&strcmp(d->type,"vec2")&&strcmp(d->type,"vec3")&&strcmp(d->type,"vec4"))||d->count||d->location||out->outputs++))goto unsupported;
     for(unsigned i=0;i<out->count;++i) if(!strcmp(out->decl[i].name,d->name)) goto unsupported;
     d->end=at; ++out->count;
   }
@@ -267,7 +267,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
   }
   return 1;
 unsupported:
-  diagnostic(log,cap,"Unsupported declaration in bounded shader translator (uniforms, vertex inputs, float/flat integer varyings, one vec4 output)"); return 0;
+  diagnostic(log,cap,"Unsupported declaration in bounded shader translator (uniforms, vertex inputs, float/flat integer varyings, one float/vector output)"); return 0;
 }
 static int legacy_find(const LegacySource *source, const char *kind, const char *name) {
   for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].kind,kind) && !strcmp(source->decl[i].name,name)) return (int)i;

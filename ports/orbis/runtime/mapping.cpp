@@ -59,6 +59,14 @@ void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64
     // The loader's eager private copy cannot implement general file mappings.
     // Keep these unavailable until COW/shared writeback have their own proof.
     if((flags&~(priv|shared|fixed|anon|noreserve)) || !(flags&anon) || (flags&shared)) {
+        // Numeric boundary evidence only: no filenames or mapped contents.
+        static std::atomic<unsigned> rejected{0};
+        unsigned event=rejected.fetch_add(1,std::memory_order_relaxed)+1;
+        if(event<=16 || !(event&(event-1)))if(auto* report=mapping_report.load()){
+            int saved=errno;
+            std::fprintf(report,"BOUNDARY mmap unsupported event=%u bytes=%zu protection=%d flags=0x%x file_backed=%d shared=%d errno=95\n",event,bytes,protection,flags,!(flags&anon),!!(flags&shared));
+            errno=saved;
+        }
         reject(95);return MAP_FAILED;
     }
     if((flags&fixed)&&reinterpret_cast<uintptr_t>(address)>UINTPTR_MAX-bytes){reject(22);return MAP_FAILED;}
