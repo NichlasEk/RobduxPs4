@@ -1,0 +1,29 @@
+{
+  "manifest_version": 2,
+  "name": "Robdux shad verifier",
+  "version": "0.1.0",
+  "description": "Local diagnostic bridge for the Roblox verifier opened by RobduxPs4.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "robdux-verifier@eutherworks.local",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "tabs",
+    "webRequest",
+    "webRequestBlocking",
+    "https://roblox.com/*",
+    "https://*.roblox.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  }
+}

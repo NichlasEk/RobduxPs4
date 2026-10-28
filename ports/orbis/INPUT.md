@@ -89,3 +89,8 @@ value. This is a synthetic callback test, not automated host typing. The first
 run's frame 31 visibly shows the dummy username after focus changes. Try Done
 and then select the other field; visible text in a still-focused field has not
 been verified. No authentication attempt is made by the test.
+
+For the experimental Firefox verifier, use `ports/orbis/play-web.sh`. See
+[Firefox setup and limits](firefox/README.md). The verifier opens and sends
+messages, but the real challenge currently stalls and times out; authentication
+is not verified. This adapter is separate from the future PS4 system browser.

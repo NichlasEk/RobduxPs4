@@ -9,6 +9,7 @@
 #include "../runtime/signals.h"
 #include "../runtime/android.h"
 #include "../runtime/framework.h"
+#include "../runtime/web_bridge.h"
 #include "../runtime/activity.h"
 #include "../runtime/client_bootstrap.h"
 #include <chrono>
@@ -276,6 +277,12 @@ int main(int argc, char** argv) {
                     if(cordial_egl_release_owner()){cordial::diagnostic_report(out,"FAIL native graphics bootstrap ownership release\n");return 1;}
                     cordial::diagnostic_report(out,"PASS native graphics released for engine render thread\n");
                     if(!activity->prepare_app(app_exports)){cordial::diagnostic_report(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
+                    cordial::WebBridge* web=nullptr;
+                    if(FILE* marker=std::fopen("/app0/client-webbridge","r")){
+                        std::fclose(marker);web=new cordial::WebBridge(vm->GetEnv().get());
+                        if(!web->arm([&](const char* symbol){return linker::dlsym(guest,symbol);},"/data/cordial-web")){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
+                        cordial::diagnostic_report(out,"WEB subscriptions connected; Firefox transport enabled\n");
+                    }
                     cordial::diagnostic_report(out,"BEGIN client engine AppBridge start\n");
                     auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
                     if(!activity->start_app(start_app)){cordial::diagnostic_report(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
@@ -312,6 +319,7 @@ int main(int argc, char** argv) {
                     cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;uint32_t previous_buttons=0;unsigned previous_axes=0x8080;
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
+                    unsigned web_deliveries=0;
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                     cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
@@ -371,6 +379,8 @@ int main(int argc, char** argv) {
                             auto release=pointer.update(false,0,128,128,0);
                             if(!activity->pointer_input(input_exports,release.x,release.y,0,0,false,release.click_changed?0:-1,release.back_changed?0:-1))return 1;
                         }
+                        if(web&&!web->poll()){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
+                        if(web&&web->deliveries()!=web_deliveries){web_deliveries=web->deliveries();cordial::diagnostic_report(out,"WEB inbound callbacks returned=%u; authentication unverified\n",web_deliveries);}
                         ++polls;
                         if(cordial::MonotonicClock::now()>=heartbeat){
                             cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);

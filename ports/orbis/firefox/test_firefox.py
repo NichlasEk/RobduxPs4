@@ -1,0 +1,46 @@
+"""Real headless Firefox: document-start bridge -> native host -> private mailbox.
+Local fixture only. Never signs in or contacts Roblox.
+"""
+import http.server, threading, tempfile, subprocess, os, signal, time, json
+from pathlib import Path
+from native_host import atomic
+ROOT=Path(__file__).resolve().parents[3]
+class Handler(http.server.BaseHTTPRequestHandler):
+ def log_message(self,*args):pass
+ def do_GET(self):
+  body=b'''<!doctype html><meta charset="utf-8"><title>Bridge fixture</title><script>
+  window.addEventListener('load',()=>{
+    if(navigator.userAgent.includes('Firefox/')&&navigator.userAgent.includes('ROBLOX Android App')&&navigator.userAgent.includes('Hybrid()'))
+      window.__globalRobloxAndroidBridge__.executeRoblox(JSON.stringify({moduleID:'Fixture',functionName:'ping',params:{fixture:true}}));
+  });</script>Fixture only.'''
+  self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(body)
+def wait(predicate,seconds=40):
+ deadline=time.monotonic()+seconds
+ while time.monotonic()<deadline:
+  if predicate():return
+  time.sleep(.1)
+ raise RuntimeError('Firefox fixture timed out; inspect build/webbridge-firefox-fixture.log')
+def main():
+ server=http.server.HTTPServer(('127.0.0.1',18764),Handler);threading.Thread(target=server.serve_forever,daemon=True).start()
+ try:
+  with tempfile.TemporaryDirectory(prefix='firefox-fixture-',dir=ROOT/'build') as tmp:
+   p=Path(tmp);out=(ROOT/'build/webbridge-firefox-fixture.log').open('w')
+   process=subprocess.Popen(['python3',str(Path(__file__).with_name('start.py')),'--directory',str(p),'--fixture'],stdout=out,stderr=out,start_new_session=True)
+   try:
+    wait(lambda:(p/'browser-ready').exists())
+    atomic(p/'out-00000000.msg',b'vocabulary\nurl\ntitle')
+    atomic(p/'out-00000001.msg',b'open\n{"url":"http://127.0.0.1:18764/fixture.html"}')
+    wait(lambda:(p/'in-00000000.msg').exists())
+    kind,body=(p/'in-00000000.msg').read_text().split('\n',1)
+    assert kind=='bridge' and json.loads(body)=={'moduleID':'Fixture','functionName':'ping','params':{'fixture':True}}
+    atomic(p/'out-00000002.msg',b'close\n{}')
+    wait(lambda:json.loads((p/'browser-status.json').read_text())['event']=='engine closed window')
+    assert not (p/'in-00000001.msg').exists(), 'engine close must not echo user close'
+    print('PASS real Firefox document-start UA and bridge -> native host -> mailbox; engine close')
+   finally:
+    os.killpg(process.pid,signal.SIGTERM)
+    try:process.wait(timeout=8)
+    except subprocess.TimeoutExpired:os.killpg(process.pid,signal.SIGKILL);process.wait()
+    out.close()
+ finally:server.shutdown();server.server_close()
+if __name__=='__main__':main()

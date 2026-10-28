@@ -13,6 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Firefox verifier adapter (latest)
+
+`ports/orbis/play-web.sh` starts a temporary Firefox extension/profile and shad.
+The native messagebus classes are registered before JNI_OnLoad; the live
+WebView.openWindow/closeWindow subscriptions use the client's own vocabulary.
+A private diagnostic mailbox connects to Firefox native messaging. Only the
+controlled top-level HTTPS Roblox tab can forward hybrid bridge messages.
+Normal daily Firefox profiles are untouched; no cookies/passwords are extracted.
+
+80 host tests pass; real headless Firefox fixture passes repeatedly. Native
+run-o2hfd2o4 connects both subscriptions and completes ten seconds. Real user
+run-dx1xzqlz opens the bot-verification page and forwards four messages into the
+client, but stalls at 100%. At 88.156 seconds the engine reports
+ChallengeHybridWebView; at 148.866 seconds it reports Load generic challenge
+failed and closes the browser window. Authentication is NOT working yet.
+Next build records only command names and failed HTTP status/hostnames for the
+next manual login retry. It also preserves Firefox's actual User-Agent and adds
+only the Android Hybrid app markers, instead of copying the WebKit base UA.
+Whether that identity mismatch caused the verifier stall remains unverified. Do not infer completion from the page's 100% indicator.
+
+See ports/orbis/firefox/README.md for launcher, architecture, tests and limits.
+The real PS4 browser adapter remains separate work; shad WebBrowserDialog is
+currently stubbed. No CAPTCHA solving or fabricated completion is implemented.
+
 ## Text completion correction (latest)
 
 User run `run-z14arjnf` proved host typing/Done, but text did not populate the

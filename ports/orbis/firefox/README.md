@@ -1,0 +1,77 @@
+# Firefox verifier for the shad diagnostic
+
+Run from the Cordial checkout:
+
+```sh
+npm install --prefix build/firefox-tools --no-audit --no-fund web-ext@10.8.0
+ports/orbis/play-web.sh
+```
+
+The runner starts a disposable Firefox profile with a temporary extension,
+waits for native-messaging readiness, then opens shad for the existing
+five-minute diagnostic. Sign in manually in shad. Roblox's `openWindow` request
+opens the verifier in Firefox. Follow that page normally; the extension relays
+its Android hybrid messages through the native host to the client's exported
+`WebViewProtocol.signalJavascriptCallback`. Closing the tab reports
+`WebView.handleWindowClose`; an engine close removes its owned tab without
+reporting a second user close.
+
+This is an emulator transport, not a PS4 browser implementation or a completed
+login solution. The real-user run `run-dx1xzqlz` opened the verifier and delivered
+four messages back to the client, but the page remained at 100% and Roblox
+reported `Load generic challenge failed` after approximately 60 seconds.
+Authentication is NOT verified. No CAPTCHA is solved or approval fabricated.
+The next retry records only bridge module/function names, known lifecycle
+features and failed Roblox HTTP status/hostname pairs to distinguish a missing
+platform response from failed page loading.
+
+## Boundaries
+
+- The daily Firefox profile is untouched. `web-ext run` creates its temporary
+  profile. A native-host registration is installed at
+  `~/.mozilla/native-messaging-hosts/org.eutherworks.robdux_web.json`; it grants
+  access only to `robdux-verifier@eutherworks.local` and contains no credentials.
+- The controlled top-level tab and its current HTTPS Roblox origin are checked
+  for every page message. Other tabs, frames, origins, malformed JSON and large
+  messages are rejected. The extension neither reads cookies nor fills passwords.
+- The host and guest exchange bounded records under the run's
+  `profile/shadPS4/data/cordial-web` directory (0700; records 0600). URLs and
+  message bodies remain local and are removed after delivery. They are never
+  logged or committed. Diagnostics report counters and protocol names only.
+- The vocabulary comes from this client's exported getters. Connection objects
+  and callback roots live for the diagnostic process lifetime. Polling/delivery
+  happen on the Activity thread; guest callbacks enqueue under a mutex.
+- Only the verifier tab gets the Android Hybrid app tokens, appended to
+  Firefox's actual User-Agent (not the Linux WebKit browser identity). The client version is
+  read from its own local engine log filename; the engine HTTP identity stays
+  unchanged. The protocol and identity shape follow Cordial's existing
+  `webview.rs` and ADR-063.
+- `--client-webbridge` enables the native mailbox. `--firefox-webbridge` also
+  launches the host/browser. Both are opt-in; `play-web.sh` selects both.
+- The PS4 system WebBrowserDialog needs separate work. shad's current Open
+  function is a stub, not a usable browser.
+
+## Verification
+
+```sh
+python3 ports/orbis/firefox/test_host.py
+node ports/orbis/firefox/test_extension.cjs
+python3 ports/orbis/firefox/test_firefox.py
+ctest --test-dir build/orbis-loader-host --output-on-failure
+```
+
+80 host tests pass, including native JNI subscription/connection/callback
+fixtures and mailbox dispatch/rejection. The JS test rejects wrong tabs,
+frames, origins and invalid JSON. The real headless Firefox fixture passes
+repeatedly: document-start Android bridge and UA -> native messaging host ->
+private mailbox. It serves dummy content on loopback port 18764, with a
+separate fixture-only extension copy; production does not permit localhost.
+The fixture also emits an engine-close command; it does not prove successful
+Roblox authentication. `run-o2hfd2o4` completes a ten-second native client run
+with both engine subscriptions connected. Linux Cordial MCP cannot attach to
+standalone Orbis probes, hence the native runner and these host fixtures.
+
+Mozilla references:
+[temporary extension execution](https://extensionworkshop.com/documentation/develop/web-ext-command-reference/),
+[native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging),
+[sharing page objects](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Sharing_objects_with_page_scripts).

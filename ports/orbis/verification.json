@@ -16037,5 +16037,16 @@
     "focused_text_rendering_verified": false,
     "authentication_verified": false,
     "client_probe_sha256": "e142befd427094e07921f23535ea304ae6048ac7ba9594dd6e975c5db0b8334f"
+  },
+  "firefox_verifier_bridge": {
+    "host_tests_passed": 80,
+    "real_firefox_local_fixture_passed": true,
+    "native_subscription_run": "run-o2hfd2o4",
+    "user_run": "run-dx1xzqlz",
+    "real_verifier_opened": true,
+    "bridge_messages_dispatched": 4,
+    "authentication_verified": false,
+    "observed_blocker": "generic challenge page remains at 100%; engine timeout after about 60 seconds",
+    "physical_ps4_browser_implemented": false
   }
 }

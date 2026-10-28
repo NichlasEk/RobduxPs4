@@ -121,6 +121,8 @@ def main():
                         help="local client ELF, only with explicit --probe client_probe")
     parser.add_argument("--client-jni-onload", action="store_true", help="explicit bounded JNI_OnLoad diagnostic; no Android framework or gameplay claim")
     parser.add_argument("--timeout-seconds", type=int, default=30, choices=range(1,421), metavar="1..420", help="bounded per-probe emulator deadline (default 30 seconds)")
+    parser.add_argument("--client-webbridge", action="store_true", help="enable diagnostic WebView message transport")
+    parser.add_argument("--firefox-webbridge", action="store_true", help="start isolated Firefox verifier for --client-webbridge")
     parser.add_argument("--client-pad", action="store_true", help="poll native scePad and drive Roblox UI pointer")
     parser.add_argument("--client-text-roundtrip-test", action="store_true", help="synthetic dummy text callback, password focus and username readback; not host typing")
     parser.add_argument("--client-text-dialog-test", action="store_true", help="synthetic Sign In then username focus; verifies dialog opening only")
@@ -180,6 +182,10 @@ def main():
         parser.error("--client-direct-memory requires --probe client_probe --client-activity")
     if (args.client_pad or args.client_input_click_test) and not args.client_activity:
         parser.error("input requires --client-activity")
+    if args.client_webbridge and not args.client_activity:
+        parser.error("web bridge requires --client-activity")
+    if args.firefox_webbridge and not args.client_webbridge:
+        parser.error("Firefox requires --client-webbridge")
     if args.client_text_roundtrip_test and not args.client_text_dialog_test:
         parser.error("--client-text-roundtrip-test requires --client-text-dialog-test")
     if args.client_text_dialog_test and not args.client_input_click_test:
@@ -561,6 +567,7 @@ def main():
             shutil.copy2(build / "linker/cordial-assets.apk", stage)
         if name == "client_probe":
             shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
+            if args.client_webbridge:(stage / "client-webbridge").write_text("1\n")
             if args.client_pad:(stage / "client-pad").write_text("1\n")
             if args.client_text_roundtrip_test:(stage / "client-text-roundtrip-test").write_text("1\n")
             if args.client_text_dialog_test:(stage / "client-text-dialog-test").write_text("1\n")
@@ -587,7 +594,7 @@ def main():
             for mode in ("emulated", "native"):
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
         profile = stage / "profile"
-        profile.mkdir()
+        profile.mkdir(mode=0o700)
         if name == "client_probe" and args.client_activity:
             cert = stage / "assets/ssl/cacert.pem"
             if not cert.is_file():
@@ -669,6 +676,21 @@ def main():
         lock_readbacks = []
         lock_baseline = None
         cleanup_requested = False
+        firefox_process = None
+        firefox_output = None
+        if args.firefox_webbridge:
+            web_directory = profile / "shadPS4/data/cordial-web"
+            web_directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+            web_directory.chmod(0o700)
+            firefox_output = (stage / "firefox.log").open("w")
+            (stage / "firefox.log").chmod(0o600)
+            firefox_process = subprocess.Popen([sys.executable, str(Path(__file__).parent / "firefox/start.py"), "--directory", str(web_directory)], stdout=firefox_output, stderr=subprocess.STDOUT, start_new_session=True)
+            browser_deadline = time.monotonic()+45
+            while not (web_directory / "browser-ready").exists():
+                if firefox_process.poll() is not None or time.monotonic()>=browser_deadline:
+                    stop_process_group(firefox_process);firefox_output.close()
+                    raise RuntimeError("Firefox verifier did not connect; inspect private firefox.log")
+                time.sleep(.1)
         with (stage / "emulator.log").open("w") as output:
             process = subprocess.Popen(command, env=env, stdout=output,
                                        stderr=subprocess.STDOUT, start_new_session=True)
@@ -699,6 +721,8 @@ def main():
                 # dialog, which can keep Xvfb alive. Stop only our process group
                 # after observing the result, or after the bounded deadline.
                 cleanup_requested, cleanup_forced, cleanup_complete = stop_process_group(process)
+                if firefox_process is not None:
+                    stop_process_group(firefox_process);firefox_output.close()
         passed = (observed or (not cleanup_requested and observe())) and cleanup_complete
         identity_verified = None
         if name=="descriptors_probe":
@@ -756,9 +780,9 @@ def main():
                             eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
-                            client_pad_requested=args.client_pad, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
+                            webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         label="DIAGNOSTIC ONLY " if args.client_gl_diagnostic else ""

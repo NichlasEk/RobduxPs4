@@ -1,5 +1,6 @@
 #include "framework.h"
 #include "native_textbox.h"
+#include "web_bridge.h"
 #include <algorithm>
 #include <stdexcept>
 #include <codecvt>
@@ -68,6 +69,7 @@ void register_bootstrap_framework(ENV* env,const FrameworkIdentity& identity){
     if(!identity.android_api_diagnostic.empty() && identity.android_api_diagnostic!="26" && identity.android_api_diagnostic!="33")throw std::runtime_error("unsupported diagnostic Android API");
     auto* vm=env->GetVM();
     register_native_textbox(env);
+    register_web_classes(env);
     if(vm->classes.count("java/lang/ClassLoader"))throw std::runtime_error("bootstrap framework already registered");
     env->GetClass<ClassNotFound>("java/lang/ClassNotFoundException");
     env->GetClass<NullName>("java/lang/NullPointerException");
