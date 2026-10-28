@@ -27,7 +27,13 @@ static void delay(){
     usleep(50000);
 #endif
 }
-static void* worker(void*){errno=1234;int result=test();if(!result&&errno!=1234)result=-2;return reinterpret_cast<void*>(static_cast<intptr_t>(result));}
+static void* worker(void*){
+    errno=1234;int result=test();
+    auto snapshots=cordial::looper_snapshots();
+    if(!result&&(snapshots.size()!=1||!snapshots[0].polls||snapshots[0].callbacks!=1||snapshots[0].timeouts<3||!snapshots[0].wakes||snapshots[0].registrations))result=-3;
+    if(!result&&errno!=1234)result=-2;
+    return reinterpret_cast<void*>(static_cast<intptr_t>(result));
+}
 int main(int argc,char** argv){
 #ifdef CORDIAL_ORBIS
     FILE* output=std::fopen("/data/cordial-looper-probe.log","w");
@@ -55,7 +61,7 @@ int main(int argc,char** argv){
         int error=pthread_create(&thread,nullptr,worker,nullptr);
         if(!error)error=pthread_join(thread,&result);
 #endif
-        if(error||result||fd_count()!=before){std::fprintf(output,"FAIL looper run %d line %ld thread %d fds %d/%d\n",i,reinterpret_cast<intptr_t>(result),error,fd_count(),before);return 1;}
+        if(error||result||fd_count()!=before||!cordial::looper_snapshots().empty()){std::fprintf(output,"FAIL looper run %d line %ld thread %d fds %d/%d\n",i,reinterpret_cast<intptr_t>(result),error,fd_count(),before);return 1;}
     }
     if(linker::dlclose(library))return 1;
     std::fprintf(output,"PASS Android looper TLS/refcounts/poll/wake/FD callbacks/replacement/HUP/NVAL; four lifecycles without FD leaks\n");

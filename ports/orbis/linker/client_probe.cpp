@@ -324,6 +324,7 @@ int main(int argc, char** argv) {
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
                     unsigned web_deliveries=0;
+                    auto looper_report=cordial::MonotonicClock::now();
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                     cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
@@ -391,6 +392,12 @@ int main(int argc, char** argv) {
                         }
                         if(web&&!web->poll()){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
                         if(web&&web->deliveries()!=web_deliveries){web_deliveries=web->deliveries();cordial::diagnostic_report(out,"WEB inbound callbacks returned=%u; authentication unverified\n",web_deliveries);}
+                        if(web&&cordial::MonotonicClock::now()>=looper_report){
+                            for(const auto& l:cordial::looper_snapshots())
+                                cordial::diagnostic_report(out,"LOOPER id=%llu polls=%llu callbacks=%llu timeouts=%llu errors=%llu wakes=%llu registered=%u pending=%u timeout_ms=%d\n",
+                                    (unsigned long long)l.id,(unsigned long long)l.polls,(unsigned long long)l.callbacks,(unsigned long long)l.timeouts,(unsigned long long)l.errors,(unsigned long long)l.wakes,l.registrations,l.pending,l.last_timeout);
+                            looper_report=cordial::MonotonicClock::now()+std::chrono::seconds(10);
+                        }
                         ++polls;
                         if(cordial::MonotonicClock::now()>=heartbeat){
                             cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);

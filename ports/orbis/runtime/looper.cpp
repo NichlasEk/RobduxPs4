@@ -20,7 +20,14 @@ namespace {
 using Callback=int(*)(int,int,void*);
 struct Registration {int fd,ident,events;Callback callback;void* data;uint64_t generation;};
 struct Response {Registration registration;int events;};
+struct Looper;
+std::mutex registry_mutex;
+std::vector<Looper*> registry;
+uint64_t next_id=0;
 struct Looper {
+    uint64_t id=0;
+    std::atomic<uint64_t> polls{0},callbacks{0},timeouts{0},errors{0},wakes{0};
+    std::atomic<int> last_timeout{0};
     std::atomic<unsigned> refs{1}; // The preparing thread owns one reference.
     std::mutex mutex;
     std::vector<Registration> registrations;
@@ -33,7 +40,11 @@ struct Looper {
 };
 struct NativeError {int saved=errno;~NativeError(){errno=saved;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
-void release(Looper* looper){NativeError saved;if(looper&&looper->refs.fetch_sub(1,std::memory_order_acq_rel)==1)delete looper;}
+void release(Looper* looper){NativeError saved;if(looper&&looper->refs.fetch_sub(1,std::memory_order_acq_rel)==1){
+    std::lock_guard<std::mutex> lock(registry_mutex);
+    registry.erase(std::remove(registry.begin(),registry.end(),looper),registry.end());
+    delete looper;
+}}
 void acquire(Looper* looper){if(looper)looper->refs.fetch_add(1,std::memory_order_relaxed);}
 pthread_key_t key;
 std::once_flag key_once;
@@ -69,6 +80,15 @@ Looper* prepare(int options){
     int error=cordial::guest_error(pthread_setspecific(key,looper));
 #endif
     if(error){delete looper;fail(error);return nullptr;}
+    try{std::lock_guard<std::mutex> lock(registry_mutex);looper->id=++next_id;registry.push_back(looper);}
+    catch(const std::bad_alloc&){
+#ifdef CORDIAL_ORBIS
+        scePthreadSetspecific(key,nullptr);
+#else
+        pthread_setspecific(key,nullptr);
+#endif
+        delete looper;fail(12);return nullptr;
+    }
     return looper;
 }
 void wake(Looper* looper){
@@ -117,7 +137,7 @@ int take_pending(Looper* looper,int* fd,int* events,void** data){
     }
     return -1;
 }
-int poll_once(int timeout,int* out_fd,int* out_events,void** out_data){
+int poll_once_impl(int timeout,int* out_fd,int* out_events,void** out_data){
     NativeError saved;
     if(out_fd)*out_fd=0;if(out_events)*out_events=0;if(out_data)*out_data=nullptr;
     auto* looper=for_thread();if(!looper){fail(22);return -4;}
@@ -133,6 +153,7 @@ int poll_once(int timeout,int* out_fd,int* out_events,void** out_data){
         if(!count)return -3;
         if(fds[0].revents&(POLLERR|POLLHUP|POLLNVAL)){fail(5);return -4;}
         if(fds[0].revents&POLLIN){
+            looper->wakes.fetch_add(1,std::memory_order_relaxed);
             char bytes[128];ssize_t n;
             do{n=::read(looper->wake_read,bytes,sizeof(bytes));}while(n>0||(n<0&&errno==EINTR));
             if(n==0||(n<0&&errno!=EAGAIN)){fail(5);return -4;}
@@ -144,6 +165,7 @@ int poll_once(int timeout,int* out_fd,int* out_events,void** out_data){
             {std::lock_guard<std::mutex> lock(looper->mutex);if(!matches(looper,r))continue;}
             if(r.callback){
                 callbacks=true;
+                looper->callbacks.fetch_add(1,std::memory_order_relaxed);
                 int keep=r.callback(r.fd,events,r.data);
                 if(!keep){
                     std::lock_guard<std::mutex> lock(looper->mutex);
@@ -158,8 +180,26 @@ int poll_once(int timeout,int* out_fd,int* out_events,void** out_data){
         return ready>=0?ready:callbacks?-2:-1;
     }catch(const std::bad_alloc&){fail(12);return -4;}
 }
+int poll_once(int timeout,int* fd,int* events,void** data){
+    auto* looper=for_thread();
+    if(looper){looper->polls.fetch_add(1,std::memory_order_relaxed);looper->last_timeout.store(timeout,std::memory_order_relaxed);}
+    int result=poll_once_impl(timeout,fd,events,data);
+    if(looper&&result==-3)looper->timeouts.fetch_add(1,std::memory_order_relaxed);
+    if(looper&&result==-4)looper->errors.fetch_add(1,std::memory_order_relaxed);
+    return result;
+}
 }
 namespace cordial {
+std::vector<LooperSnapshot> looper_snapshots(){
+    NativeError saved;
+    std::vector<LooperSnapshot> result;
+    std::lock_guard<std::mutex> registry_lock(registry_mutex);
+    for(auto* l:registry){
+        std::lock_guard<std::mutex> lock(l->mutex);
+        result.push_back({l->id,l->polls.load(),l->callbacks.load(),l->timeouts.load(),l->errors.load(),l->wakes.load(),static_cast<unsigned>(l->registrations.size()),static_cast<unsigned>(l->pending.size()),l->last_timeout.load()});
+    }
+    return result;
+}
 Symbols looper_symbols(){return {
     {"ALooper_prepare",reinterpret_cast<void*>(&prepare)},
     {"ALooper_forThread",reinterpret_cast<void*>(&for_thread)},

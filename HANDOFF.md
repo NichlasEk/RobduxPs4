@@ -13,6 +13,42 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Latest manual stall and looper control (2026-10-28)
+
+run-5_myyrya again forwarded challengePageLoaded/Parsed/Initialized/Completed;
+all four JNI calls returned below 1 ms. Both post-completion stack samples show
+Game:Main in poll_once. Crucially presentations KEEP INCREASING after completion
+(607 -> 664 -> 690 -> 746 -> 805): this is not evidence of a global rendering
+freeze. The second guest looper is actively polling in both samples.
+
+At engine time 144.051 s, CreatorWarning says "Load generic challenge failed";
+at 144.058 s WebView logs the completion envelope. Completion was dispatched
+at browser session time 93.872 s (different clock origin). The event's native
+return is still not proof of successful WebViewService handling. The failure's
+cause remains unproven. Do not call it a mutex deadlock or CAPTCHA rejection.
+
+Added metadata-only per-looper snapshots: poll/callback/timeout/error/wake
+counters, registration/pending counts and requested timeout. No descriptors,
+addresses or authentication payloads are emitted. Web-enabled probe reports
+these every ten seconds. Registry removal is synchronized with snapshots and
+thread-exit reference cleanup. Existing guest lifecycle probe now checks counters
+and that snapshots vanish after each worker exits, in addition to FD cleanup.
+
+Validation: 80/80 host tests passed; native client rebuilt. Isolated no-login
+run-ekl0uygo passed with complete cleanup. Guest looper 2 already polls with
+zero timeout ~400,000 times/sec in idle (2,577,311 -> 6,724,816 -> 10,685,378),
+with zero callbacks/errors and one registration. Main looper 1 has two callbacks
+and regular 50 ms waits. This baseline prevents mislabelling busy polling as a
+login-only fault. No busy-loop backoff or authentication behavior was changed.
+
+Engine-side HTTP errors were reviewed by status/host only: sign-in returns 403
+before the challenge (expected challenge path); subsequent WebView failure has
+no corresponding newly logged HTTP error. This does not prove networking sound.
+Ordinary signed-out 401s, settings 403s and profiler fallocate errors are not
+established causes. Next: correlate looper counts during a manual challenge and
+inspect service event delivery/lifecycle, preserving the full-envelope contract.
+No further manual attempt was launched in this follow-up.
+
 ## Debugger follow-up: completion still stalls (2026-10-28)
 
 Manual run-rledlm8u reproduced the stall with challengeCompleted and four native
