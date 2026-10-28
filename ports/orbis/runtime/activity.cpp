@@ -1,4 +1,5 @@
 #include "app_params.h"
+#include "native_textbox.h"
 #include <sys/stat.h>
 #include "activity.h"
 #include "activity_input.h"
@@ -44,6 +45,14 @@ public:
 
 class NativeHelper:public Object {
 public:
+    std::shared_ptr<cordial::TextBoxState> textbox;
+    void showKeyboard(jlong handle,jboolean,std::shared_ptr<Array<jbyte>> current,std::shared_ptr<cordial::NativeTextBoxInfo> info){
+        cordial::TextBoxSnapshot next;next.handle=handle;next.requested=true;
+        next.password=!info||info->input_type==5||info->input_type==9||info->input_type==10;
+        if(current)for(jsize i=0;i<current->getSize()&&(*current)[i];++i)next.text.push_back(char((*current)[i]));
+        std::lock_guard<std::mutex> lock(textbox->mutex);next.generation=textbox->value.generation+1;textbox->value=std::move(next);
+    }
+    void hideKeyboard(){std::lock_guard<std::mutex> lock(textbox->mutex);textbox->value.requested=false;textbox->value.text.clear();++textbox->value.generation;}
     std::shared_ptr<cordial::HelperState> state;
     void onGameLoaded(jlong place){
         if(!state)throw std::logic_error("unowned NativeHelper");
@@ -188,6 +197,8 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     if(env->GetVM()->classes.count(name))throw std::runtime_error("Activity already registered");
     auto c=env->GetClass<Activity>(name);c->Hook(env,"bootstrapTheApp",&Activity::bootstrapTheApp);
     c->Hook(env,"finish",&Activity::finish);
+    register_native_textbox(env);
+
     c->Hook(env,"setImeEditorInfoFields",&Activity::setImeEditorInfoFields);
     WindowInsetsCompatType::Register(env);
     register_activity_input(env);
@@ -222,6 +233,8 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     c->Hook(env,"getResources",&Activity::getResources);
     auto nh=env->GetClass<NativeHelper>("com/roblox/client/startup/NativeHelper");
     nh->Hook(env,"gameActivity_onFlagsFailed",&NativeHelper::onFlagsFailed);nh->Hook(env,"gameActivity_onFlagsLoaded",&NativeHelper::onFlagsLoaded);nh->Hook(env,"gameActivity_onAppReady",&NativeHelper::onAppReady);
+    nh->Hook(env,"gameActivity_showKeyboard",&NativeHelper::showKeyboard);
+    nh->Hook(env,"gameActivity_hideKeyboard",&NativeHelper::hideKeyboard);
     nh->Hook(env,"gameActivity_onGameLoaded",&NativeHelper::onGameLoaded);
     nh->Hook(env,"gameActivity_onScreenOrientationChanged",&NativeHelper::onOrientation);
     c->Hook(env,"getNativeHelper",&Activity::getNativeHelper);
@@ -231,7 +244,7 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
 #undef T
     auto input=env->GetClass<InputConnection>("com/google/androidgamesdk/gametextinput/InputConnection");
     input->Hook(env,"setState",&InputConnection::setState);input->Hook(env,"setSoftKeyboardActive",&InputConnection::setSoftKeyboardActive);input->Hook(env,"restartInput",&InputConnection::restartInput);
-    auto a=std::make_shared<Activity>();a->bootstrap=std::move(bootstrap);a->finish_request=finish_;a->editor=editor_;a->helper=std::make_shared<NativeHelper>();a->helper->state=helper_;
+    auto a=std::make_shared<Activity>();a->bootstrap=std::move(bootstrap);a->finish_request=finish_;a->editor=editor_;a->helper=std::make_shared<NativeHelper>();a->helper->state=helper_;a->helper->textbox=textbox_;
     auto cfg=std::make_shared<Configuration>();cfg->locale=std::make_shared<JavaLocale>();cfg->locale->language=language;cfg->locale->country=country;cfg->screenWidthDp=width_;cfg->screenHeightDp=height_;
     cfg->smallestScreenWidthDp=std::min(width_,height_);cfg->orientation=width_>=height_?2:1;
     auto res_instance=std::make_shared<Resources>();res_instance->configuration=cfg;res_instance->assets=std::make_shared<Assets>();
@@ -302,6 +315,23 @@ bool ActivityBoundary::configure_storage(const std::array<void*,5>& exports,cons
     }catch(...){state_=State::failed;error_="storage callback threw";return false;}
 }
 // Same exported JNI UI path as native/game_activity.cpp; AGDK touch alone does not hit-test the shell.
+TextBoxSnapshot ActivityBoundary::textbox_snapshot()const{
+    std::lock_guard<std::mutex> lock(textbox_->mutex);return textbox_->value;
+}
+bool ActivityBoundary::finish_text(void* sync,void* finish,jlong handle,const std::u16string& text){
+    if(state_!=State::started||!app_ready_||!sync||!finish||text.size()>2048){error_="invalid text input state";return false;}
+    auto current=textbox_snapshot();if(!current.requested||current.handle!=handle){error_="stale text focus";return false;}
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending text exception";return false;}
+    try{
+        AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
+        auto value=e->NewString(reinterpret_cast<const jchar*>(text.data()),text.size());
+        if(!cls||!value){error_="text JNI allocation failed";return false;}
+        reinterpret_cast<void(*)(JNIEnv*,jclass,jstring,jint)>(sync)(e,cls,value,text.size());
+        if(!e->ExceptionCheck())reinterpret_cast<void(*)(JNIEnv*,jclass,jlong,jstring,jboolean,jint)>(finish)(e,cls,handle,value,JNI_FALSE,text.size());
+        if(e->ExceptionCheck()){error_="text callback exception";return false;}
+        return true;
+    }catch(...){error_="text callback threw";return false;}
+}
 bool ActivityBoundary::pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back){
     if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!exports[0]||!exports[1]||!exports[2]||click < -1||click>1||back < -1||back>1){error_="invalid pointer input state/exports";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending input exception";return false;}

@@ -128,7 +128,7 @@ static int ubo_test(FILE* out,unsigned elements=2){
  glUniform4f(glGetUniformLocation(program,"bias"),0,0,0,0);
  GLuint vao,buffers[3];glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(3,buffers);
  const float positions[]={-1,-1,1,-1,0,1};glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
- float data[1664]={};for(unsigned base:{0u,range_offset/4}){for(int i=0;i<4;++i)data[base+i*5]=1;data[base+tail+3]=1;}data[tail+1]=1;data[range_offset/4+tail]=1;
+ float data[4096]={};for(unsigned base:{0u,range_offset/4}){for(int i=0;i<4;++i)data[base+i*5]=1;data[base+tail+3]=1;}data[tail+1]=1;data[range_offset/4+tail]=1;
  glBindBuffer(GL_UNIFORM_BUFFER,buffers[1]);glBufferData(GL_UNIFORM_BUFFER,sizeof(data),data,GL_DYNAMIC_DRAW);
  glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],range_offset,block_bytes);
  glBindBuffer(GL_UNIFORM_BUFFER,buffers[2]);const float white[]={1,1,1,1};glBufferData(GL_UNIFORM_BUFFER,16,white,GL_STATIC_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,5,buffers[2]);
@@ -803,6 +803,7 @@ int main(){
  CHECK(!vao_test(out));
  CHECK(!ubo_test(out));
  CHECK(!ubo_test(out,192));
+ CHECK(!ubo_test(out,508)); // mat4 + 508 vec4s exercises the full 8 KiB buffer.
  CHECK(!ubo_types_test(out));
  CHECK(!sampler_test(out));
  CHECK(!integer_uniform_test(out));

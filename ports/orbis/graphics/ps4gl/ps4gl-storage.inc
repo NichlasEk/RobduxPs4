@@ -6,7 +6,7 @@ void glTexStorage2D(GLenum target,GLsizei levels,GLenum internal,GLsizei width,G
   PS4GLTexture *t=bound_texture(target);if(!t)return;
   if(t->immutable){error(GL_INVALID_OPERATION);return;}
   if(internal!=GL_R8 && internal!=GL_RG8 && internal!=GL_RGB8 && internal!=GL_RGBA8 && internal!=GL_RGB5_A1 && internal!=GL_RGB10_A2){error(GL_INVALID_ENUM);return;}
-  if(internal==GL_RGB10_A2 && (target!=GL_TEXTURE_2D || levels!=1)){error(GL_INVALID_OPERATION);return;}
+  if(internal==GL_RGB10_A2 && target==GL_TEXTURE_2D && levels!=1){error(GL_INVALID_OPERATION);return;}
   if(levels<1 || width<1 || height<1 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT){error(GL_INVALID_VALUE);return;}
   unsigned faces=target==GL_TEXTURE_CUBE_MAP?6:1;
   if(faces==6 && (width!=height || width>256 || (width&(width-1)))){error(GL_INVALID_VALUE);return;}

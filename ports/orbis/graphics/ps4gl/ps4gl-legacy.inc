@@ -196,9 +196,9 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
              !legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
           if(!strcmp(t,"[")) {
             char *end;if(!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
-            /* Covers observed 192-vec4 blocks; reflection still validates
+            /* Covers full 512-vec4 (8 KiB) blocks; reflection still validates
              * the independent 8 KiB storage/stride/overlap limits. */
-            unsigned long n=strtoul(t,&end,10);if(*end||!n||n>256)goto unsupported;f->count=(unsigned)n;
+            unsigned long n=strtoul(t,&end,10);if(*end||!n||n>512)goto unsupported;f->count=(unsigned)n;
             if(!legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,"]")||!legacy_token(out->text,&probe,t,sizeof(t)))goto unsupported;
           }
           if(strcmp(t,";"))goto unsupported;

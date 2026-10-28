@@ -32,6 +32,7 @@ static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GL
   const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
   if(cached) { *t=*cached; t->borrowed_snapshot=1; ++ctx->texture_snapshot_reuses; return 1; }
   VkDevice device=ctx->program_device;
+  if(source->target==GL_TEXTURE_CUBE_MAP)return cube_texture_snapshot(ctx,source,t);
   if(source->internal_format==GL_RGB10_A2 && !source->render_target){
     const unsigned char* levels[]={source->pixels};
     int ok=ps4glCreateMipSnapshot(ctx,source,1,levels,t);
@@ -48,7 +49,6 @@ static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GL
     int ok=ps4glCreateMipSnapshot(ctx,&volume,count,levels,t);
     if(ok){texture_snapshot_key(t,source);++ctx->texture_snapshot_uploads;}return ok;
   }
-  if(source->target==GL_TEXTURE_CUBE_MAP)return cube_texture_snapshot(ctx,source,t);
   if(source->min_filter>=GL_NEAREST_MIPMAP_NEAREST && source->min_filter<=GL_LINEAR_MIPMAP_LINEAR){
     const unsigned char* levels[PS4GL_MIP_LEVELS]={source->pixels};size_t offset=0;
     unsigned w=source->width,h=source->height;

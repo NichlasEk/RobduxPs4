@@ -54,8 +54,12 @@ static int prepare_target(void) {
   if(current->framebuffer) { error(GL_INVALID_OPERATION); return 0; }
   return 1;
 }
-static void end_target(void) {
+static int sync_framebuffer_slice(PS4GLContext*);
+static void destroy_framebuffer_slice(PS4GLFramebuffer*);
+static int end_target(void) {
+  if(current && !sync_framebuffer_slice(current)){error(GL_INVALID_OPERATION);return 0;}
   if(current && current->managed_frame && current->end_target) current->end_target(current);
+  return 1;
 }
 GLenum glGetError(void) {
   if (!current) return GL_INVALID_OPERATION;
@@ -746,6 +750,10 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   if (count<0 || first<0 || instances<0) { error(GL_INVALID_VALUE); return; }
   if(!instances)return;
   PS4GLProgram *p=program(current->program);
+  if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if(p->cube_sampler_mask&(1u<<i)){
+    unsigned unit=(unsigned)p->sampler_units[i];
+    if(current->framebuffer && unit<PS4GL_TEXTURE_UNITS && current->cube_bindings[unit]==ps4glFramebufferTexture(current)){error(GL_INVALID_OPERATION);return;}
+  }
   // Capture before beginning this draw's render pass: readback may submit the previous frame.
   if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->sampler_mask&(1u<<i)) && !((p->volume_sampler_mask|p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i))){
     PS4GLTexture* source=ps4glTextureAtUnit(current,(unsigned)p->sampler_units[i]);
@@ -1060,6 +1068,7 @@ void glDeleteTextures(GLsizei count, const GLuint *names) {
 }
 void ps4glDestroyTextures(PS4GLContext *ctx) {
   if(!ctx) return;
+  for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i)destroy_framebuffer_slice(&ctx->framebuffers[i]);
   for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) { free(ctx->textures[i].pixels); free(ctx->textures[i].mip_pixels); ctx->textures[i]=(PS4GLTexture){0}; }
   memset(ctx->volume_bindings,0,sizeof(ctx->volume_bindings));
   memset(ctx->texture_bindings,0,sizeof(ctx->texture_bindings)); ctx->texture_bytes=0;
@@ -1230,6 +1239,7 @@ void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width
   int face=target>=GL_TEXTURE_CUBE_MAP_POSITIVE_X && target<GL_TEXTURE_CUBE_MAP_POSITIVE_X+6?(int)(target-GL_TEXTURE_CUBE_MAP_POSITIVE_X):-1;
   if(face<0 && target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return; }
   PS4GLTexture *t=bound_texture(face>=0?GL_TEXTURE_CUBE_MAP:target); if(!t) return;
+  if(face>=0 && ps4glFramebufferTexture(current)==t->name)end_target();
   int packed=t->internal_format==GL_RGB10_A2;
   if(packed && (format!=GL_RGBA || type!=GL_UNSIGNED_INT_2_10_10_10_REV)){error(GL_INVALID_OPERATION);return;}
   unsigned bpp=packed?4:texture_pixel_bytes(format,type); if(!bpp) return;
@@ -1255,13 +1265,49 @@ static PS4GLFramebuffer *framebuffer_name(PS4GLContext *ctx, GLuint name) {
   for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i) if(ctx->framebuffers[i].name==name) return &ctx->framebuffers[i];
   return NULL;
 }
+/* A cube attachment is a real 2D render target for one face/mip. Synchronize
+ * its completed GPU writes into the parent's packed CPU chain on target switch.
+ * This deliberately uses readback until the native backend has image subviews. */
+static unsigned char* slice_pixels(PS4GLTexture* t,unsigned face,unsigned level,unsigned* width){
+  if(t->target!=GL_TEXTURE_CUBE_MAP || face>=6 || level>=t->mip_count || t->cube_faces!=63)return NULL;
+  unsigned w=t->width;size_t offset=0;
+  for(unsigned i=1;i<=level;++i){w=w>1?w/2:1;if(i<level)offset+=(size_t)w*w*6*4;}
+  *width=w;return (level?t->mip_pixels+offset:t->pixels)+(size_t)face*w*w*4;
+}
+static void destroy_framebuffer_slice(PS4GLFramebuffer* f){
+  if(f->slice){free(f->slice->pixels);free(f->slice);f->slice=NULL;}f->slice_revision=0;
+}
+static int sync_framebuffer_slice(PS4GLContext* ctx){
+  PS4GLFramebuffer* f=framebuffer_name(ctx,ctx->framebuffer);
+  if(!f || !f->slice || !f->slice->render_target || f->slice->cpu_contents_defined)return 1;
+  if(!f->texture_slot || !ctx->sync_texture || !ctx->sync_texture(ctx,f->slice))return 0;
+  PS4GLTexture* parent=&ctx->textures[f->texture_slot-1];unsigned width=0;
+  unsigned char* destination=slice_pixels(parent,f->slice_face,f->slice_level,&width);
+  if(!destination || width!=(unsigned)f->slice->width || ctx->next_texture_revision==UINT64_MAX)return 0;
+  memcpy(destination,f->slice->pixels,(size_t)width*width*4);
+  parent->revision=++ctx->next_texture_revision;f->slice_revision=parent->revision;
+  return 1;
+}
+static PS4GLTexture* framebuffer_slice(PS4GLContext* ctx,PS4GLFramebuffer* f,PS4GLTexture* parent){
+  if(parent->target!=GL_TEXTURE_CUBE_MAP)return parent;
+  unsigned width=0;unsigned char* source=slice_pixels(parent,f->slice_face,f->slice_level,&width);if(!source)return NULL;
+  if(!f->slice){f->slice=calloc(1,sizeof(*f->slice));if(!f->slice)return NULL;}
+  if(f->slice_revision!=parent->revision){
+    unsigned char* data=malloc((size_t)width*width*4);if(!data)return NULL;
+    memcpy(data,source,(size_t)width*width*4);free(f->slice->pixels);
+    *f->slice=(PS4GLTexture){.pixels=data,.width=width,.height=width,.internal_format=parent->internal_format,.target=GL_TEXTURE_2D,
+      .cpu_contents_defined=GL_TRUE,.rgb_storage=parent->rgb_storage,.revision=parent->revision};
+    f->slice_revision=parent->revision;
+  }
+  return f->slice;
+}
 PS4GLTexture *ps4glFramebufferTextureObject(PS4GLContext *ctx) {
   if(!ctx || !ctx->framebuffer) return NULL;
   for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i) if(ctx->framebuffers[i].name==ctx->framebuffer) {
     unsigned rb=ctx->framebuffers[i].renderbuffer_slot;
     if(rb && rb<=PS4GL_MAX_RENDERBUFFERS)return &ctx->renderbuffers[rb-1].storage;
     unsigned slot=ctx->framebuffers[i].texture_slot;
-    return slot && slot<=PS4GL_MAX_TEXTURES ? &ctx->textures[slot-1] : NULL;
+    return slot && slot<=PS4GL_MAX_TEXTURES ? framebuffer_slice(ctx,&ctx->framebuffers[i],&ctx->textures[slot-1]) : NULL;
   }
   return NULL;
 }
@@ -1343,7 +1389,7 @@ void glBindFramebuffer(GLenum target, GLuint name) {
     if(!f) { error(GL_OUT_OF_MEMORY); return; }
     f->created=1;
   }
-  if(current->framebuffer!=name) end_target();
+  if(current->framebuffer!=name && !end_target())return;
   current->framebuffer=name;
 }
 GLboolean glIsFramebuffer(GLuint name) {
@@ -1355,23 +1401,27 @@ void glDeleteFramebuffers(GLsizei count, const GLuint *names) {
   for(GLsizei n=0;n<count;++n) {
     PS4GLFramebuffer *f=framebuffer_name(current,names[n]); if(!f) continue;
     if(current->framebuffer==names[n]) { end_target(); current->framebuffer=0; }
+    destroy_framebuffer_slice(f);
     *f=(PS4GLFramebuffer){0};
   }
   collect_deleted_textures(current); collect_deleted_renderbuffers(current);
 }
 void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
-  if(!current) return;
-  if(target!=GL_FRAMEBUFFER || attachment!=GL_COLOR_ATTACHMENT0 || textarget!=GL_TEXTURE_2D) { error(GL_INVALID_ENUM); return; }
-  if(level) { error(GL_INVALID_VALUE); return; }
-  PS4GLFramebuffer *f=framebuffer_name(current,current->framebuffer);
-  if(!f || (texture && !glIsTexture(texture))) { error(GL_INVALID_OPERATION); return; }
-  PS4GLTexture *t=texture ? texture_name(current,texture) : NULL;
-  unsigned slot=t ? (unsigned)(t-current->textures)+1 : 0;
-  if(f->texture_slot!=slot) end_target();
-  if(f->renderbuffer_slot)end_target();
-  f->renderbuffer_slot=0; f->texture=texture; f->texture_slot=slot;
-  collect_deleted_renderbuffers(current);
-  collect_deleted_textures(current);
+  if(!current)return;
+  int face=textarget>=GL_TEXTURE_CUBE_MAP_POSITIVE_X&&textarget<GL_TEXTURE_CUBE_MAP_POSITIVE_X+6?(int)(textarget-GL_TEXTURE_CUBE_MAP_POSITIVE_X):-1;
+  if(target!=GL_FRAMEBUFFER || attachment!=GL_COLOR_ATTACHMENT0 || (textarget!=GL_TEXTURE_2D&&face<0)){error(GL_INVALID_ENUM);return;}
+  if(level<0 || (face<0&&level)){error(GL_INVALID_VALUE);return;}
+  PS4GLFramebuffer* f=framebuffer_name(current,current->framebuffer);
+  if(!f || (texture&&!glIsTexture(texture))){error(GL_INVALID_OPERATION);return;}
+  PS4GLTexture* t=texture?texture_name(current,texture):NULL;
+  if(t && t->target!=(face<0?GL_TEXTURE_2D:GL_TEXTURE_CUBE_MAP)){error(GL_INVALID_OPERATION);return;}
+  if(t && face>=0 && (unsigned)level>=t->mip_count){error(GL_INVALID_VALUE);return;}
+  unsigned slot=t?(unsigned)(t-current->textures)+1:0;
+  if(f->texture_slot!=slot || f->slice_face!=(unsigned)(face<0?0:face) || f->slice_level!=(unsigned)level || f->renderbuffer_slot){
+    if(!end_target())return;destroy_framebuffer_slice(f);
+  }
+  f->renderbuffer_slot=0;f->texture=texture;f->texture_slot=slot;f->slice_face=face<0?0:face;f->slice_level=level;
+  collect_deleted_renderbuffers(current);collect_deleted_textures(current);
 }
 GLenum glCheckFramebufferStatus(GLenum target) {
   if(!current) return 0;
@@ -1396,6 +1446,7 @@ GLenum glCheckFramebufferStatus(GLenum target) {
 void ps4glDestroyFramebuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
+  for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i)destroy_framebuffer_slice(&ctx->framebuffers[i]);
   memset(ctx->framebuffers,0,sizeof(ctx->framebuffers)); ctx->framebuffer=0;
   collect_deleted_textures(ctx); collect_deleted_renderbuffers(ctx);
 }

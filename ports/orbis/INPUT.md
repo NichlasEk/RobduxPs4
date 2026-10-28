@@ -7,8 +7,8 @@ ports/orbis/play-input.sh
 ```
 
 Uses the existing local APK/client/settings and opens a separate shadPS4 profile
-on the current X11/XWayland display. It observes for up to 60 seconds, then
-performs teardown; startup plus observation has a 120-second deadline.
+on the current X11/XWayland display. It observes for up to 300 seconds, then
+performs teardown; startup plus observation has a 420-second deadline.
 No credentials are supplied or saved by this launcher.
 
 | Input | Action |
@@ -20,7 +20,10 @@ No credentials are supplied or saved by this launcher.
 Keyboard bindings are shadPS4 defaults in this isolated profile. The pointer
 starts at (640,397), over Sign In on the initial 1280x720 welcome page. Roblox
 renders its own pointer. This is a controller-to-mouse adapter for menus, not
-native Roblox gamepad movement. Text entry is not connected yet. Back delivery
+native Roblox gamepad movement. Selecting a text field now opens the Orbis IME
+dialog. Click its text area with the mouse, type, then select OK; Cancel keeps
+the prior value. Start with dummy text. Actual keyboard entry and authentication
+still need an interactive check. Back delivery
 is covered by a JNI fixture; its effect in the real client is unverified.
 Disconnect/read failure releases held buttons. Input is polled on the Activity
 controlling thread, with per-call JNI local frames and checked exceptions.
@@ -44,11 +47,29 @@ controlling thread, with per-call JNI local frames and checked exceptions.
 - 76 host tests pass, including JNI argument/class checks, exception short
   circuiting, deadzone, clamping, held-button edges and disconnect release.
 
-The known crash also occurs without a click. Longer interactive sessions are
-not stable yet; the launcher is a diagnostic, not a playable release. Android
+The failures above describe the previous build. The corrected graphics and heap
+paths now complete run-d67hh62m (300 seconds, 587 presentations) and run-n6cf80g6
+(30 seconds, 142 presentations). The user confirms pointer movement without a
+crash in the five-minute run. This remains a diagnostic, not a playable release. Android
 API 26 and GLES3 remain explicit diagnostic settings. Physical PS4, gameplay,
 authentication and text input remain unverified.
 
 The standalone Orbis runner is used because Linux Cordial MCP cannot attach to
 these native PS4 probes. Synthetic input is explicitly named and kept separate
 from native scePad observations. No client code or private captures are committed.
+
+Text entry work: the client asks for `gameActivity_showKeyboard` with the field
+handle and initial text. NativeTextBoxInfo must be registered before JNI_OnLoad.
+The platform dialog edits UTF-16; only accepting it dispatches syncTextbox and
+nativePassText. Cancelling preserves the engine contents; pad navigation is
+suppressed while editing. The dialog text is never written to port logs.
+The emulator password patch also masks PASSWORD dialogs and removes plaintext
+and character-code logging. Full interactive text verification is pending.
+
+Dialog opening is observed twice: run-phzs0i4w and run-wlbly09x. The latter
+requires an actual dialog-open event or fails. Earlier runs 2fts3zr4 and 5snuv4ow
+completed their general lifecycle but FAILED the text objective: the first
+cached a missing class, and the second addressed the wrong receiver class. The
+observed receiver is com/roblox/client/startup/NativeHelper. All 78 host tests
+pass, including UTF-16 supplementary characters, stale handles, cancellation
+state, password types and the exact constructor/callback descriptors.

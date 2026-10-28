@@ -9,4 +9,4 @@ exec python3 ports/orbis/run-emulator.py \
   --client-settings build/roblox-input/client-settings.json \
   --client-direct-memory --client-gl-diagnostic gles3 \
   --client-android-api-diagnostic 26 --client-pad --visible \
-  --client-observation-seconds 60 --timeout-seconds 120 "$@"
+  --client-observation-seconds 300 --timeout-seconds 420 "$@"

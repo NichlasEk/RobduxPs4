@@ -15974,5 +15974,53 @@
       "passed": false,
       "failure": "flexible graphics memory exhausted before click, glTexStorage2D"
     }
+  },
+  "interactive_stability_and_text_dialog": {
+    "host_tests_passed": 78,
+    "rust_tests_rerun": false,
+    "physical_ps4_tested": false,
+    "stability_runs": {
+      "run-d67hh62m": {
+        "seconds": 300,
+        "presentations": 587,
+        "human_pointer_movement": true,
+        "result": "diagnostic_pass"
+      },
+      "run-n6cf80g6": {
+        "seconds": 30,
+        "presentations": 142,
+        "result": "diagnostic_pass"
+      }
+    },
+    "graphics_regressions": {
+      "renderbuffer": "run-k90kcqrb",
+      "integer_vertex": "run-6tz0modv",
+      "shader": "run-g0czo51z",
+      "gl": "run-v27myo4h",
+      "egl": "run-se0v5cns"
+    },
+    "negative_controls": {
+      "cube_writeback_removed": "run-ac9wpydd failed",
+      "uniform_limit_256": "large-block host case 4 failed"
+    },
+    "failed_prior_run": "run-gke45_t3: log UTF-8 corruption; not a pass",
+    "dialog_open_runs": [
+      "run-phzs0i4w",
+      "run-wlbly09x"
+    ],
+    "pre_fix_text_controls": [
+      "run-2fts3zr4: cached missing NativeTextBoxInfo and missing helper method",
+      "run-5snuv4ow: missing NativeHelper gameActivity_showKeyboard"
+    ],
+    "keyboard_typing_in_emulator_verified": false,
+    "authentication_verified": false,
+    "emulator_sha256": "cf26a65187730ffd37587d8c10d03da29926849f4dd5a6af436dd2a5c86385df",
+    "client_probe_sha256": "eeeee2963c303819c57d3e276dc8603ee988e9201e07181d7a69c0d557226858",
+    "limits": [
+      "API26 and GLES3 remain diagnostic",
+      "GL trace capped at 262144 calls",
+      "dialog accept delivers text; no per-keystroke engine sync",
+      "not a playable package"
+    ]
   }
 }

@@ -30,12 +30,14 @@ static void collect_targets(PS4GLContext *c, int all) {
     int keep=0;
     if(!all) for(unsigned j=0;j<PS4GL_MAX_TEXTURES;++j) if(c->textures[j].render_target==i+1) keep=1;
     if(!all)for(unsigned j=0;j<PS4GL_MAX_RENDERBUFFERS;++j)if(c->renderbuffers[j].storage.render_target==i+1)keep=1;
+    if(!all)for(unsigned j=0;j<PS4GL_MAX_FRAMEBUFFERS;++j)if(c->framebuffers[j].slice&&c->framebuffers[j].slice->render_target==i+1)keep=1;
     if(!keep) {
       c->target_bytes-=(size_t)c->targets[i].width*c->targets[i].height*4+c->targets[i].depth_bytes;
       destroy_target(c,&c->targets[i]);
     }
   }
-  if(all) {for(unsigned j=0;j<PS4GL_MAX_TEXTURES;++j)c->textures[j].render_target=0;
+  if(all) {for(unsigned j=0;j<PS4GL_MAX_FRAMEBUFFERS;++j)if(c->framebuffers[j].slice)c->framebuffers[j].slice->render_target=0;
+    for(unsigned j=0;j<PS4GL_MAX_TEXTURES;++j)c->textures[j].render_target=0;
     for(unsigned j=0;j<PS4GL_MAX_RENDERBUFFERS;++j)c->renderbuffers[j].storage.render_target=0;}
 }
 static void end_render_target(PS4GLContext *c) {

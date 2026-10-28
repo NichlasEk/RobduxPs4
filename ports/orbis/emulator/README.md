@@ -229,3 +229,12 @@ misrendering SAbs pattern on this verifier host using 32-bit shift/XOR/subtracti
 The unchanged guest's conditional-varying test fails before and passes after; see
 `INTEGER_ABS.md` for isolation, explicit abs tests and limits. This is a separate
 GPL-2.0-or-later emulator patch. Physical PS4 behavior is not established by it.
+
+## IME password dialog correction
+
+`ime-dialog-password-e3ce810.patch` adds PASSWORD masking to the existing
+ImGui dialog, preserves the flag on moves, forces password dialogs to the
+single-line masked editor, and removes plaintext/character-code logging.
+The local emulator was rebuilt with it. Real Roblox opens the dialog twice
+through NativeHelper; host typing and password masking still require the
+interactive user check. This patch is separate from the port's JNI/IME adapter.

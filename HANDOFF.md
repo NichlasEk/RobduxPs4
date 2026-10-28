@@ -13,21 +13,37 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## UI input adapter (latest increment)
+## Interactive stability and text input (latest increment)
 
-`ports/orbis/play-input.sh` opens a visible shadPS4 session with native scePad
-polling: stick/D-pad move the UI pointer, Cross clicks, Circle sends Back.
-Initial pointer is over Sign In. An explicit synthetic click opened the real
-login form (run-gvh6tix5, frames 7/15), but that longer run later hit the known
-0x91 crash. A five-second click run and a five-second native-pad control pass.
-The visible run-di99i71p reads connected=1, then crashes without any button
-transition. Real human/controller interaction is therefore still unverified.
-See [input instructions and exact evidence](ports/orbis/INPUT.md).
+The visible native-pad run `run-d67hh62m` completed 300 seconds, 18,626 polls
+and 587 presentations, with clean teardown/finalizers. The user moved the
+pointer and reported no crash, then reported that username/password typing
+was unavailable. This is shadPS4 evidence, not physical PS4 or authentication.
 
-Final retry run-cxno6da8 instead exhausts flexible graphics memory before the
-click; this intermittent startup blocker also remains. All 76 host tests pass. Next blocker for a useful interactive session is the
-existing read-0x91 crash; text entry is not yet connected. Keep failures separate
-from the observed login-form rendering and successful bounded input delivery.
+The old read-0x91 was a null FramebufferGL passed into DeviceContextGL after
+unsupported cube-face/mip framebuffer attachment. Cube FBO views now write
+back to their parent texture; the framebuffer table is 256 (previously 16).
+RGB10_A2 cube storage/mips preserve 10-bit components. The uniform block limit
+now matches the existing 8 KiB backing (512 vec4). Native heap growth caps
+speculative allocations at 1 MiB and retries the exact request; real requests
+are never reduced. Concurrent diagnostic records avoid racing FILE buffers.
+
+78 host tests pass. Five native graphics regressions pass: renderbuffer
+run-k90kcqrb, integer_vertex run-6tz0modv, shader run-g0czo51z, gl run-v27myo4h,
+egl run-se0v5cns. Removing cube writeback fails run-ac9wpydd; reverting the
+uniform limit fails the large-block host control. Client run-n6cf80g6 also
+passes 30 seconds/142 presentations. run-gke45_t3 remains FAILED due to a
+corrupted UTF-8 log before the logging fix, despite presenting frames.
+
+Text work follows the observed missing `gameActivity_showKeyboard` and
+`NativeTextBoxInfo` constructor, not an assumed Android hardware keyboard.
+The class must exist BEFORE JNI_OnLoad, which caches it. Text entry uses an
+Orbis IME dialog and the existing Linux sync/finish JNI contracts. NativeHelper receives the instance callback. Dialog opening is verified twice
+(run-phzs0i4w, run-wlbly09x); the final runner fails if no dialog opens. Keyboard
+typing/accepting into the real client remains for the interactive user test.
+Do not claim typing or login yet.
+See ports/orbis/INPUT.md. Private captures/client files remain ignored.
+The GL trace reaches its 262144-call cap: these are not complete long-run traces.
 
 ## Android API diagnostic reaches the welcome screen (previous increment)
 

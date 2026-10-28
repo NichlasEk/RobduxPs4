@@ -189,6 +189,7 @@ int cordial_gl_diagnostic(int override_version){
 }
 static void diagnostic_shader(GLuint name){
     static unsigned captured;
+    static size_t failure_capture_bytes;
     PS4GLContext* context=ps4glCurrentContext();
     if(!context)return;
     for(unsigned i=0;i<context->shader_capacity;++i){
@@ -196,6 +197,17 @@ static void diagnostic_shader(GLuint name){
         if(shader->name!=name || !shader->source)continue;
         diagnostic_log("SHADER_COMPILE name=%u stage=0x%x compiled=%d source_bytes=%llu\n",name,shader->type,shader->compiled,(unsigned long long)strlen(shader->source));
         if(shader->compiled)return;
+        /* Private diagnostic artifacts only; bounded aggregate capture lets us
+         * correlate later compiler failures with the client's named errors. */
+        size_t failed_size=strlen(shader->source);
+        if(failed_size<=256u*1024u && failure_capture_bytes+failed_size<=16u*1024u*1024u){
+            char failed_path[96];snprintf(failed_path,sizeof(failed_path),"/data/cordial-gl-failed-%u.glsl",name);
+            int saved_errno=errno,failed_fd=open(failed_path,O_WRONLY|O_CREAT|O_TRUNC,0600);size_t done=0;
+            if(failed_fd>=0){while(done<failed_size){ssize_t n=write(failed_fd,shader->source+done,failed_size-done);if(n>0)done+=n;else if(n<0&&errno==EINTR)continue;else break;}close(failed_fd);}
+            failure_capture_bytes+=failed_size;
+            diagnostic_log("SHADER_FAILURE name=%u bytes=%llu saved=%d reason=%.256s\n",name,(unsigned long long)failed_size,done==failed_size,shader->log);
+            errno=saved_errno;
+        }
         unsigned bit=shader->type==GL_FRAGMENT_SHADER?1:2;
         if(captured&bit)return;
         const char* path=bit==1?"/data/cordial-gl-first-fragment.glsl":"/data/cordial-gl-first-vertex.glsl";

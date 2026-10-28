@@ -10,6 +10,8 @@ struct EditorSnapshot {
     jint selectionStart=0,selectionEnd=0,composingStart=-1,composingEnd=-1;
     bool keyboard_requested=false;jint keyboard_flags=0;unsigned restart_requests=0;
 };
+struct TextBoxSnapshot {jlong handle=0;unsigned generation=0;bool requested=false,password=true;std::string text;};
+struct TextBoxState {std::mutex mutex;TextBoxSnapshot value;};
 struct HelperSnapshot {unsigned flags_loaded=0,flags_failed=0;jlong flag_bytes=0;std::string app_ready;unsigned game_loaded=0,orientation_changes=0;jlong place_id=0;jint orientation=0;bool orientation_locked=false;};
 struct HelperState {std::mutex mutex;HelperSnapshot value;};
 struct EditorState {std::mutex mutex;EditorSnapshot value;};
@@ -26,6 +28,8 @@ public:
     bool stop(); // Explicit lifecycle teardown; never called implicitly by destructor.
     bool attach_input();
     bool pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back);
+    TextBoxSnapshot textbox_snapshot()const;
+    bool finish_text(void* sync,void* finish,jlong handle,const std::u16string& text);
     bool initialize_assets(void* fn);
     bool configure_storage(const std::array<void*,5>& exports,const char* files,const char* cache,const char* external);
     bool set_app_params(void* fn,const char* content);
@@ -44,6 +48,7 @@ private:
     std::string content_,android_api_diagnostic_;
     bool params_called_=false,params_ready_=false,app_called_=false,prepare_called_=false,app_ready_=false;
     bool input_attached_=false,assets_initialized_=false,storage_called_=false;
+    std::shared_ptr<TextBoxState> textbox_=std::make_shared<TextBoxState>();
     std::shared_ptr<HelperState> helper_=std::make_shared<HelperState>();
     std::shared_ptr<EditorState> editor_=std::make_shared<EditorState>();
     std::shared_ptr<std::atomic<bool>> finish_=std::make_shared<std::atomic<bool>>(false);

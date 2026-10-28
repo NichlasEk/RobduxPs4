@@ -1,5 +1,6 @@
 #include <GLES3/gl3.h>
 #include <stddef.h>
+#include <stdint.h>
 #define CHECK(x) do{if(!(x)){unsigned e=glGetError();if(e)cordial_cube_error=e;return __LINE__;}}while(0)
 unsigned char cordial_cube_observed[4];unsigned cordial_cube_error,cordial_cube_face;
 static const unsigned char colors[6][3]={{255,0,0},{0,255,0},{0,0,255},{255,255,0},{0,255,255},{255,0,255}};
@@ -66,29 +67,30 @@ int cordial_mipmap_cube_test(void){
 }
 
 /* Independent ES300 fixture: each face and mip has a distinct known color. */
-int cordial_cube_storage_test(void){
+static int cube_storage_format(int packed){
  GLuint texture,output,fb,vbo;glGenTextures(1,&texture);glGenTextures(1,&output);glGenFramebuffers(1,&fb);
  glBindTexture(GL_TEXTURE_2D,output);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
  glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,output,0);
  glBindTexture(GL_TEXTURE_CUBE_MAP,texture);
- glTexStorage2D(GL_TEXTURE_CUBE_MAP,3,GL_RGBA8,4,4);CHECK(!glGetError());
+ glTexStorage2D(GL_TEXTURE_CUBE_MAP,3,packed?GL_RGB10_A2:GL_RGBA8,4,4);CHECK(!glGetError());
  GLint levels=0;glGetTexParameteriv(GL_TEXTURE_CUBE_MAP,GL_TEXTURE_IMMUTABLE_LEVELS,&levels);CHECK(levels==3);
- unsigned char data[4*4*4];const unsigned intensity[3]={32,96,224};
+ unsigned char data[4*4*4];uint32_t words[16];const unsigned intensity[3]={32,96,224};
  for(unsigned level=0;level<3;++level)for(unsigned face=0;face<6;++face){
   unsigned width=4>>level;
   for(unsigned i=0;i<width*width;++i){for(unsigned c=0;c<3;++c)data[i*4+c]=colors[face][c]?intensity[level]:0;data[i*4+3]=255;}
-  glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X+face,level,0,0,width,width,GL_RGBA,GL_UNSIGNED_BYTE,data);CHECK(!glGetError());
+  for(unsigned i=0;i<width*width;++i)words[i]=((uint32_t)data[i*4]*1023/255)|(((uint32_t)data[i*4+1]*1023/255)<<10)|(((uint32_t)data[i*4+2]*1023/255)<<20)|(3u<<30);
+  glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X+face,level,0,0,width,width,GL_RGBA,packed?GL_UNSIGNED_INT_2_10_10_10_REV:GL_UNSIGNED_BYTE,packed?(void*)words:(void*)data);CHECK(!glGetError());
  }
  glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,0,GL_RGBA,4,4,0,GL_RGBA,GL_UNSIGNED_BYTE,data);CHECK(glGetError()==GL_INVALID_OPERATION);
- glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,3,0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,data);CHECK(glGetError()==GL_INVALID_VALUE);
- glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,1,2,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,data);CHECK(glGetError()==GL_INVALID_VALUE);
+ glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,3,0,0,1,1,GL_RGBA,packed?GL_UNSIGNED_INT_2_10_10_10_REV:GL_UNSIGNED_BYTE,packed?(void*)words:(void*)data);CHECK(glGetError()==GL_INVALID_VALUE);
+ glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,1,2,0,1,1,GL_RGBA,packed?GL_UNSIGNED_INT_2_10_10_10_REV:GL_UNSIGNED_BYTE,packed?(void*)words:(void*)data);CHECK(glGetError()==GL_INVALID_VALUE);
  glTexParameteri(GL_TEXTURE_CUBE_MAP,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_CUBE_MAP,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
  const char* vertex="#version 300 es\nlayout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
- const char* fragment="#version 300 es\nprecision highp float;uniform samplerCube image;uniform vec3 direction;uniform float lod;out vec4 result;void main(){result=textureLod(image,direction,lod);}";
+ const char* fragment="#version 300 es\nprecision highp float;uniform samplerCube image;uniform vec3 direction;uniform float lod;uniform float gain;out vec4 result;void main(){result=textureLod(image,direction,lod)*gain;}";
  GLuint vs=glCreateShader(GL_VERTEX_SHADER),fs=glCreateShader(GL_FRAGMENT_SHADER);GLint ok=0;
  glShaderSource(vs,1,&vertex,NULL);glCompileShader(vs);glGetShaderiv(vs,GL_COMPILE_STATUS,&ok);CHECK(ok);
  glShaderSource(fs,1,&fragment,NULL);glCompileShader(fs);glGetShaderiv(fs,GL_COMPILE_STATUS,&ok);CHECK(ok);
- GLuint program=glCreateProgram();glAttachShader(program,vs);glAttachShader(program,fs);glLinkProgram(program);glGetProgramiv(program,GL_LINK_STATUS,&ok);CHECK(ok);glUseProgram(program);
+ GLuint program=glCreateProgram();glAttachShader(program,vs);glAttachShader(program,fs);glLinkProgram(program);glGetProgramiv(program,GL_LINK_STATUS,&ok);CHECK(ok);glUseProgram(program);glUniform1f(glGetUniformLocation(program,"gain"),1);
  GLint direction=glGetUniformLocation(program,"direction"),lod=glGetUniformLocation(program,"lod");CHECK(direction>=0&&lod>=0);glUniform1i(glGetUniformLocation(program,"image"),0);
  const GLfloat vertices[]={-1,-1,3,-1,-1,3};glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,0);glEnableVertexAttribArray(0);glViewport(0,0,16,16);
  const GLfloat directions[6][3]={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
@@ -99,14 +101,41 @@ int cordial_cube_storage_test(void){
   for(unsigned c=0;c<3;++c){int delta=(int)cordial_cube_observed[c]-(colors[face][c]?(int)expected[test]:0);CHECK(delta>=-2&&delta<=2);}CHECK(cordial_cube_observed[3]==255);
  }
  glUniform3f(direction,1,.25,.25);glUniform1f(lod,0);glDrawArrays(GL_TRIANGLES,0,3);
- const unsigned char white[4]={255,255,255,255};glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,0,1,1,1,1,GL_RGBA,GL_UNSIGNED_BYTE,white);CHECK(!glGetError());
+ const unsigned char white[4]={255,255,255,255};const uint32_t packed_white=0xffffffff;glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,0,1,1,1,1,GL_RGBA,packed?GL_UNSIGNED_INT_2_10_10_10_REV:GL_UNSIGNED_BYTE,packed?(const void*)&packed_white:(const void*)white);CHECK(!glGetError());
  glReadPixels(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,cordial_cube_observed);CHECK(!glGetError()&&cordial_cube_observed[0]==32&&cordial_cube_observed[1]==0);
  glDrawArrays(GL_TRIANGLES,0,3);glReadPixels(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,cordial_cube_observed);CHECK(!glGetError());
  for(unsigned c=0;c<4;++c)CHECK(cordial_cube_observed[c]==255);
  glUniform1f(lod,1);glDrawArrays(GL_TRIANGLES,0,3);glReadPixels(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,cordial_cube_observed);CHECK(!glGetError()&&cordial_cube_observed[0]==96&&cordial_cube_observed[1]==0);
+ // Render to each cube face and mip, then sample it after switching targets.
+ GLuint cube_fb;glGenFramebuffers(1,&cube_fb);
+ for(unsigned level=0;level<3;++level)for(unsigned face=0;face<6;++face){
+  glBindFramebuffer(GL_FRAMEBUFFER,cube_fb);
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_CUBE_MAP_POSITIVE_X+face,texture,level);CHECK(!glGetError());
+  CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+  GLint attached=0;glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL,&attached);CHECK(attached==(GLint)level);
+  glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE,&attached);CHECK(attached==(GLint)(GL_TEXTURE_CUBE_MAP_POSITIVE_X+face));
+  float r=colors[face][0]?0.25f:0,g=colors[face][1]?0.5f:0,b=colors[face][2]?0.75f:0;
+  glClearColor(r,g,b,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!glGetError());
+  glBindFramebuffer(GL_FRAMEBUFFER,fb);CHECK(!glGetError());
+  glUniform3fv(direction,1,directions[face]);glUniform1f(lod,(float)level);glDrawArrays(GL_TRIANGLES,0,3);
+  glReadPixels(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,cordial_cube_observed);CHECK(!glGetError());
+  int want[4]={colors[face][0]?64:0,colors[face][1]?128:0,colors[face][2]?191:0,255};
+  for(unsigned c=0;c<4;++c){int delta=(int)cordial_cube_observed[c]-want[c];CHECK(delta>=-1&&delta<=1);}
+ }
+ glDeleteFramebuffers(1,&cube_fb);CHECK(!glGetError());
+ if(packed){
+  // Two adjacent 10-bit values average to one; 8-bit conversion would lose it.
+  for(unsigned i=0;i<16;++i)words[i]=(3u<<30)|((i&1)?2u:0u);
+  for(unsigned face=0;face<6;++face)glTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X+face,0,0,0,4,4,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,words);
+  glGenerateMipmap(GL_TEXTURE_CUBE_MAP);CHECK(!glGetError());
+  glUniform1f(glGetUniformLocation(program,"gain"),1023);glUniform1f(lod,1);
+  for(unsigned face=0;face<6;++face){glUniform3fv(direction,1,directions[face]);glDrawArrays(GL_TRIANGLES,0,3);glReadPixels(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,cordial_cube_observed);CHECK(!glGetError());CHECK(cordial_cube_observed[0]>=254&&cordial_cube_observed[1]==0&&cordial_cube_observed[2]==0&&cordial_cube_observed[3]==255);}
+ }
  glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&vbo);glDeleteProgram(program);glDeleteShader(vs);glDeleteShader(fs);
  glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);glDeleteTextures(1,&output);CHECK(!glGetError());return 0;
 }
+
+int cordial_cube_storage_test(void){int result=cube_storage_format(0);return result?result:cube_storage_format(1);}
 
 int cordial_volume_test(void){
  GLuint texture,output,fb,vbo;glGenTextures(1,&texture);glGenTextures(1,&output);glGenFramebuffers(1,&fb);

@@ -16,6 +16,13 @@ void pointer_move(JNIEnv* e,jclass cls,jfloat x,jfloat y,jfloat dx,jfloat dy){
 }
 void pointer_click(JNIEnv* e,jclass cls,jfloat x,jfloat y,jboolean down,jint button){valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeInputInterface"))&&x==20&&y==30&&down==JNI_TRUE&&button==0;++pointer_calls;}
 void pointer_back(JNIEnv* e,jclass cls,jboolean down,jint key,jint mods,jboolean repeat){valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"))&&down==JNI_FALSE&&key==4&&!mods&&!repeat;++pointer_calls;}
+int text_calls=0;
+void sync_text(JNIEnv* e,jclass cls,jstring text,jint cursor){
+    auto chars=e->GetStringChars(text,nullptr);
+    valid=valid&&text_calls==0&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"))&&cursor==4&&e->GetStringLength(text)==4&&chars[0]=='A'&&chars[1]==0xe5&&chars[2]==0xd83d&&chars[3]==0xde80;
+    e->ReleaseStringChars(text,chars);++text_calls;
+}
+void finish_text(JNIEnv*,jclass,jlong handle,jstring,jboolean flag,jint cursor){valid=valid&&text_calls==1&&handle==4321&&!flag&&cursor==4;++text_calls;}
 int asset_calls=0;bool asset_throws=false;
 int stage=0,fail_stage=-1;void* window=nullptr;jobject activity=nullptr;
 void step(JNIEnv* e,jobject self,jlong handle,int expected){
@@ -275,6 +282,22 @@ int test_activity_boundary(){
                     CHECK(context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==3&&valid);
                     pointer_calls=0;pointer_throw=true;CHECK(!context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==1&&e->ExceptionCheck());e->ExceptionClear();pointer_throw=false;
 
+                    auto tc=e->FindClass("com/roblox/engine/jni/model/NativeTextBoxInfo");CHECK(tc);
+                    auto ctor=e->GetMethodID(tc,"<init>","(FFFFFZIIIIIIZZZ)V");CHECK(ctor);
+                    auto show=e->GetMethodID(hc,"gameActivity_showKeyboard","(JZ[BLcom/roblox/engine/jni/model/NativeTextBoxInfo;)V");
+                    auto hide=e->GetMethodID(hc,"gameActivity_hideKeyboard","()V");CHECK(show&&hide);
+                    auto bytes=e->NewByteArray(3);jbyte data[3]={'a','b',0};e->SetByteArrayRegion(bytes,0,3,data);
+                    for(int type:{0,5,9,10}){
+                        auto spec=e->NewObject(tc,ctor,0.,0.,0.,0.,0.,0,0,0,0,0,type,0,0,0,0);CHECK(spec);
+                        e->CallVoidMethod(helper,show,jlong(4321),0,bytes,spec);CHECK(!e->ExceptionCheck());
+                        auto focus=context.textbox_snapshot();CHECK(focus.requested&&focus.handle==4321&&focus.text=="ab"&&focus.password==(type!=0));
+                        text_calls=0;CHECK(!context.finish_text((void*)sync_text,(void*)finish_text,999,u"test")&&!text_calls);
+                        CHECK(context.finish_text((void*)sync_text,(void*)finish_text,4321,u"A\u00e5\U0001f680")&&text_calls==2&&valid);
+                        e->CallVoidMethod(helper,hide);CHECK(!context.textbox_snapshot().requested&&context.textbox_snapshot().text.empty());
+                        CHECK(!context.finish_text((void*)sync_text,(void*)finish_text,4321,u"x"));
+                        e->DeleteLocalRef(spec);
+                    }
+                    e->DeleteLocalRef(bytes);
                     CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1);
                 }
             }

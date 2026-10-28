@@ -23,6 +23,15 @@ int main(){
  FILE* out=std::fopen("/data/cordial-renderbuffer-probe.log","w");if(!out)return 1;
  std::setvbuf(out,nullptr,_IONBF,0);
  if(cordial_gl_start(out))return 1;
+ {
+  GLuint names[PS4GL_MAX_FRAMEBUFFERS],extra=0xdeadbeef;
+  glGenFramebuffers(PS4GL_MAX_FRAMEBUFFERS,names);if(glGetError())return 1;
+  for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i){glBindFramebuffer(GL_FRAMEBUFFER,names[i]);if(!glIsFramebuffer(names[i])||glGetError())return 1;}
+  glGenFramebuffers(1,&extra);if(glGetError()!=GL_OUT_OF_MEMORY||extra!=0xdeadbeef)return 1;
+  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(PS4GL_MAX_FRAMEBUFFERS,names);glGenFramebuffers(1,&extra);if(glGetError()||!extra)return 1;glDeleteFramebuffers(1,&extra);
+  std::fprintf(out,"PASS framebuffer capacity=%u exhaustion preserves output and released slot is reusable\n",PS4GL_MAX_FRAMEBUFFERS);
+ }
+
  if(FILE* flag=std::fopen("/app0/mipmap-stale-capture","r")){std::fclose(flag);ps4glCurrentContext()->sync_texture=stale_capture;}
  linker::init();auto symbols=cordial::gl_symbols();
  // Exercise the same provider and proc lookup used by the real client.

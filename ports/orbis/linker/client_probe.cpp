@@ -1,3 +1,4 @@
+#include "../runtime/diagnostic_report.h"
 #include "../runtime/finalizer_trace.h"
 #include "../runtime/monotonic_clock.h"
 #include <mcpelauncher/linker.h>
@@ -20,6 +21,7 @@
 #ifdef CORDIAL_NATIVE_GL
 #include "gl_bridge.h"
 #include "../runtime/pad_pointer.h"
+#include "../runtime/text_dialog.h"
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include "egl_abi.h"
@@ -43,7 +45,7 @@ jint invoke_attach(JavaVM*,JNIEnv** env,void* args){return owned_invocation->Att
 jint invoke_daemon(JavaVM*,JNIEnv** env,void* args){return owned_invocation->AttachCurrentThreadAsDaemon(owned_vm,env,args);}
 jint invoke_detach(JavaVM*){return owned_invocation->DetachCurrentThread(owned_vm);}
 jint invoke_getenv(JavaVM* supplied,void** env,jint version){
-    std::fprintf(jni_report,"JNI GetEnv version=0x%x public_vm=%d reserved_owner=%d\n",version,supplied==&public_vm,supplied&&supplied->functions&&supplied->functions->reserved0!=nullptr);
+    cordial::diagnostic_report(jni_report,"JNI GetEnv version=0x%x public_vm=%d reserved_owner=%d\n",version,supplied==&public_vm,supplied&&supplied->functions&&supplied->functions->reserved0!=nullptr);
     return owned_invocation->GetEnv(owned_vm,env,version);
 }
 JavaVM* invocation_vm(jnivm::VM* vm){
@@ -59,19 +61,22 @@ JavaVM* invocation_vm(jnivm::VM* vm){
 auto real_get_field=jnivm::VM::GetNativeInterfaceTemplate<true>().GetFieldID;
 jfieldID traced_get_field(JNIEnv* env,jclass type,const char* name,const char* signature){
     auto value=real_get_field(env,type,name,signature);
-    if(!value)std::fprintf(jni_report,"JNI missing instance field %s %s\n",name?name:"<null>",signature?signature:"<null>");return value;
+    if(!value)cordial::diagnostic_report(jni_report,"JNI missing instance field %s %s\n",name?name:"<null>",signature?signature:"<null>");return value;
 }
 auto real_get_method=jnivm::VM::GetNativeInterfaceTemplate<true>().GetMethodID;
 jmethodID traced_get_method(JNIEnv* env,jclass type,const char* name,const char* signature){
     auto value=real_get_method(env,type,name,signature);
-    if(!value)std::fprintf(jni_report,"JNI missing instance method %s %s\n",name?name:"<null>",signature?signature:"<null>");
+    if(!value){
+        auto cls=jnivm::JNITypes<std::shared_ptr<jnivm::Class>>::JNICast(jnivm::ENV::FromJNIEnv(env),type);
+        cordial::diagnostic_report(jni_report,"JNI missing instance method %s %s class=%s\n",name?name:"<null>",signature?signature:"<null>",cls?cls->getName().c_str():"<null>");
+    }
     return value;
 }
 auto real_find_class=jnivm::VM::GetNativeInterfaceTemplate<true>().FindClass;
 jclass traced_find_class(JNIEnv* env,const char* name){
-    std::fprintf(jni_report,"BEGIN JNI FindClass %s\n",name?name:"<null>");
+    cordial::diagnostic_report(jni_report,"BEGIN JNI FindClass %s\n",name?name:"<null>");
     jclass value=real_find_class(env,name);
-    std::fprintf(jni_report,"END JNI FindClass %s: %s\n",name?name:"<null>",value?"found":"missing");return value;
+    cordial::diagnostic_report(jni_report,"END JNI FindClass %s: %s\n",name?name:"<null>",value?"found":"missing");return value;
 }
 }
 
@@ -87,29 +92,29 @@ int main(int argc, char** argv) {
     std::string android_api_diagnostic;
     if(FILE* api=std::fopen("/app0/client-android-api-diagnostic","r")){
         unsigned level=0;int read=std::fscanf(api,"%u",&level);std::fclose(api);
-        if(read!=1 || (level!=26 && level!=33)){std::fprintf(out,"FAIL Android API diagnostic setup\n");return 1;}
+        if(read!=1 || (level!=26 && level!=33)){cordial::diagnostic_report(out,"FAIL Android API diagnostic setup\n");return 1;}
         android_api_diagnostic=std::to_string(level);
-        std::fprintf(out,"DIAGNOSTIC Android API parameter=%u; platform compatibility unverified\n",level);
+        cordial::diagnostic_report(out,"DIAGNOSTIC Android API parameter=%u; platform compatibility unverified\n",level);
     }
 #ifdef CORDIAL_NATIVE_GL
     if(FILE* mode=std::fopen("/app0/client-gl-diagnostic","r")){
         int override_version=-1;int read=std::fscanf(mode,"%d",&override_version);std::fclose(mode);
-        if(read!=1||cordial_gl_diagnostic(override_version)){std::fprintf(out,"FAIL GL diagnostic setup\n");return 1;}
-        std::fprintf(out,"DIAGNOSTIC GL version_override=%d; no GLES3 or rendering acceptance\n",override_version);
+        if(read!=1||cordial_gl_diagnostic(override_version)){cordial::diagnostic_report(out,"FAIL GL diagnostic setup\n");return 1;}
+        cordial::diagnostic_report(out,"DIAGNOSTIC GL version_override=%d; no GLES3 or rendering acceptance\n",override_version);
     }
 #endif
 #ifdef CORDIAL_ORBIS
     if(FILE* direct=std::fopen("/app0/client-direct-memory","r")){
         std::fclose(direct);cordial::enable_direct_mappings(true);
-        std::fprintf(out,"ENABLED direct backing for large anonymous mappings\n");
+        cordial::diagnostic_report(out,"ENABLED direct backing for large anonymous mappings\n");
     }
 #endif
 #ifdef CORDIAL_ORBIS
     if(FILE* activity=std::fopen("/app0/client-activity","r")){
         std::fclose(activity);
-        if(mkdir("/data/cordial-activity",0700)&&errno!=EEXIST){std::fprintf(out,"FAIL working directory creation\n");return 1;}
-        if(!cordial::set_initial_guest_directory("/data/cordial-activity")){std::fprintf(out,"FAIL initial guest directory\n");return 1;}
-        std::fprintf(out,"PASS private writable guest working directory\n");
+        if(mkdir("/data/cordial-activity",0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL working directory creation\n");return 1;}
+        if(!cordial::set_initial_guest_directory("/data/cordial-activity")){cordial::diagnostic_report(out,"FAIL initial guest directory\n");return 1;}
+        cordial::diagnostic_report(out,"PASS private writable guest working directory\n");
     }
 #endif
     const char* path = argc > 1 ? argv[1] : "/app0/libroblox.so";
@@ -145,28 +150,28 @@ int main(int argc, char** argv) {
     // media entry points and verify runtime feature lookup still fails.
     void* openmax = register_library("libOpenMAXAL.so", {});
     if (!openmax || linker::dlsym(openmax, "xaCreateEngine") || !linker::dlerror() || linker::dlerror()) {
-        std::fprintf(out, "FAIL unsupported OpenMAXAL engine lookup contract\n");
+        cordial::diagnostic_report(out, "FAIL unsupported OpenMAXAL engine lookup contract\n");
         return 1;
     }
-    std::fprintf(out, "PASS OpenMAXAL dependency present; xaCreateEngine unavailable\n");
+    cordial::diagnostic_report(out, "PASS OpenMAXAL dependency present; xaCreateEngine unavailable\n");
     // This inspected APK has no static OpenSL imports. Keep dynamic feature
     // discovery honest until there is a native audio backend.
     void* opensl = register_library("libOpenSLES.so", {});
     if (!opensl || linker::dlsym(opensl,"slCreateEngine") || !linker::dlerror() || linker::dlerror()) {
-        std::fprintf(out,"FAIL unsupported OpenSLES engine lookup contract\n");return 1;
+        cordial::diagnostic_report(out,"FAIL unsupported OpenSLES engine lookup contract\n");return 1;
     }
-    std::fprintf(out,"PASS OpenSLES dependency present; slCreateEngine unavailable\n");
+    cordial::diagnostic_report(out,"PASS OpenSLES dependency present; slCreateEngine unavailable\n");
 #ifdef CORDIAL_NATIVE_GL
     if (cordial_egl_attach(out)) return 1;
     auto graphics = cordial::gl_symbols();
     void* gles = register_library("libGLESv2.so", graphics);
     if (!register_library("libEGL.so",cordial::egl_symbols())) return 1;
-    std::fprintf(out,"PASS bounded native EGL/native-window providers registered; client Surface not created\n");
+    cordial::diagnostic_report(out,"PASS bounded native EGL/native-window providers registered; client Surface not created\n");
     if (!gles || !linker::dlsym(gles,"glGetActiveUniform")) return 1;
     if (!linker::dlsym(gles,"glGenRenderbuffers") || !linker::dlsym(gles,"glGenerateMipmap") || linker::dlerror()) {
-        std::fprintf(out,"FAIL shared GLES renderbuffer lookup\n");return 1;
+        cordial::diagnostic_report(out,"FAIL shared GLES renderbuffer lookup\n");return 1;
     }
-    std::fprintf(out,"PASS native GLES provider registered: %zu entries; renderbuffers registered\n",graphics.size());
+    cordial::diagnostic_report(out,"PASS native GLES provider registered: %zu entries; renderbuffers registered\n",graphics.size());
 #endif
 #ifdef CORDIAL_ORBIS
     // Capture the registrations from this exact executable, not a source grep.
@@ -175,16 +180,16 @@ int main(int argc, char** argv) {
     if(!inventory)return 1;
     bool written=true;
     for(const auto& symbol:providers)for(const auto& library:symbol.second)
-        if(std::fprintf(inventory,"%s\t%s\n",symbol.first.c_str(),library.c_str())<0)written=false;
+        if(cordial::diagnostic_report(inventory,"%s\t%s\n",symbol.first.c_str(),library.c_str())<0)written=false;
     if(std::fclose(inventory)||!written)return 1;
-    std::fprintf(out,"PASS provider inventory written: %zu distinct symbols\n",providers.size());
+    cordial::diagnostic_report(out,"PASS provider inventory written: %zu distinct symbols\n",providers.size());
 #endif
-    std::fprintf(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media/codec providers registered; H264 byte buffers only\n");
+    cordial::diagnostic_report(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media/codec providers registered; H264 byte buffers only\n");
     void* guest = linker::dlopen(path, 2);
     if (guest) {
         void* entry=linker::dlsym(guest,"JNI_OnLoad");
-        if(!entry){std::fprintf(out,"FAIL client loaded without JNI_OnLoad: %s\n",linker::dlerror());return 1;}
-        std::fprintf(out,"PASS client relocation and constructors returned; JNI_OnLoad NOT called\n");
+        if(!entry){cordial::diagnostic_report(out,"FAIL client loaded without JNI_OnLoad: %s\n",linker::dlerror());return 1;}
+        cordial::diagnostic_report(out,"PASS client relocation and constructors returned; JNI_OnLoad NOT called\n");
 #ifdef CORDIAL_ORBIS
         FILE* flag=std::fopen("/app0/client-jni-onload","r");
         if(flag){
@@ -205,21 +210,21 @@ int main(int argc, char** argv) {
                 JNIInvokeInterface copied=*exposed->functions;copied.reserved0=nullptr;
                 JavaVM copied_vm;copied_vm.functions=&copied;void* checked_env=nullptr;
                 if(copied_vm.GetEnv(&checked_env,JNI_VERSION_1_6)!=JNI_OK||checked_env!=vm->GetJNIEnv())throw std::runtime_error("JNI owner forwarding self-check failed");
-                std::fprintf(out,"PASS JNI invocation copy with cleared reserved owner delegates to owned VM\n");
-                std::fprintf(out,"BEGIN client JNI_OnLoad with strict bootstrap framework; Activity not created\n");
+                cordial::diagnostic_report(out,"PASS JNI invocation copy with cleared reserved owner delegates to owned VM\n");
+                cordial::diagnostic_report(out,"BEGIN client JNI_OnLoad with strict bootstrap framework; Activity not created\n");
                 const jint version=onload(exposed,nullptr);
-                std::fprintf(out,"END client JNI_OnLoad version=0x%x pending_exception=%d\n",version,vm->GetJNIEnv()->ExceptionCheck());
+                cordial::diagnostic_report(out,"END client JNI_OnLoad version=0x%x pending_exception=%d\n",version,vm->GetJNIEnv()->ExceptionCheck());
                 if((version!=JNI_VERSION_1_6&&version!=JNI_VERSION_1_4&&version!=JNI_VERSION_1_2)||vm->GetJNIEnv()->ExceptionCheck())return 1;
-                std::fprintf(out,"PASS client JNI_OnLoad returned; framework/gameplay unverified\n");
+                cordial::diagnostic_report(out,"PASS client JNI_OnLoad returned; framework/gameplay unverified\n");
                 FILE* activity_flag=std::fopen("/app0/client-activity","r");
                 if(activity_flag){
                     std::fclose(activity_flag);
 #ifndef CORDIAL_NATIVE_GL
-                    std::fprintf(out,"FAIL Activity requires native graphics backend\n");return 1;
+                    cordial::diagnostic_report(out,"FAIL Activity requires native graphics backend\n");return 1;
 #else
-                    if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk("/app0/assets.apk")){std::fprintf(out,"FAIL Activity APK install\n");return 1;}
+                    if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk("/app0/assets.apk")){cordial::diagnostic_report(out,"FAIL Activity APK install\n");return 1;}
                     for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external","/data/cordial-activity/cache"})
-                        if(mkdir(path,0700)&&errno!=EEXIST){std::fprintf(out,"FAIL Activity directory\n");return 1;}
+                        if(mkdir(path,0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL Activity directory\n");return 1;}
                     // Process lifetime: initializeNativeCode may retain references
                     // and start workers even when it never returns a handle.
                     cordial::ClientBootstrap* bootstrap=nullptr;
@@ -233,137 +238,161 @@ int main(int argc, char** argv) {
                     }
                     auto* activity=new cordial::ActivityBoundary(vm->GetEnv().get(),cordial_egl_native_window(),[out,bootstrap]{
                         if(bootstrap)return bootstrap->run();
-                        std::fprintf(out,"FAIL Activity bootstrap: launch flags/InitParams not ported\n");return false;
+                        cordial::diagnostic_report(out,"FAIL Activity bootstrap: launch flags/InitParams not ported\n");return false;
                     },"en","US",android_api_diagnostic.c_str());
-                    activity->set_trace([out](const char* method,bool begin){std::fprintf(out,"%s client Activity callback %s\n",begin?"BEGIN":"END",method);});
+                    activity->set_trace([out](const char* method,bool begin){cordial::diagnostic_report(out,"%s client Activity callback %s\n",begin?"BEGIN":"END",method);});
                     auto init=linker::dlsym(guest,"Java_com_google_androidgamesdk_GameActivity_initializeNativeCode");
                     auto loopers=cordial::looper_symbols();
                     auto prepare=reinterpret_cast<void*(*)(int)>(loopers.at("ALooper_prepare"));
                     auto current=reinterpret_cast<void*(*)()>(loopers.at("ALooper_forThread"));
                     void* main_looper=prepare(0);
-                    if(!main_looper||current()!=main_looper){std::fprintf(out,"FAIL Activity main-thread looper prepare\n");return 1;}
-                    std::fprintf(out,"PASS Activity main-thread looper prepared\n");
-                    std::fprintf(out,"BEGIN client Activity initializeNativeCode\n");
+                    if(!main_looper||current()!=main_looper){cordial::diagnostic_report(out,"FAIL Activity main-thread looper prepare\n");return 1;}
+                    cordial::diagnostic_report(out,"PASS Activity main-thread looper prepared\n");
+                    cordial::diagnostic_report(out,"BEGIN client Activity initializeNativeCode\n");
                     if(!activity->initialize(init,"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external")){
-                        std::fprintf(out,"FAIL client Activity initialize: %s\n",activity->error());return 1;
+                        cordial::diagnostic_report(out,"FAIL client Activity initialize: %s\n",activity->error());return 1;
                     }
-                    std::fprintf(out,"END client Activity initializeNativeCode handle=%lld\n",(long long)activity->handle());
-                    if(!activity->attach_input()){std::fprintf(out,"FAIL client Activity input attachment: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"PASS client Activity input connection attached\n");
+                    cordial::diagnostic_report(out,"END client Activity initializeNativeCode handle=%lld\n",(long long)activity->handle());
+                    if(!activity->attach_input()){cordial::diagnostic_report(out,"FAIL client Activity input attachment: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"PASS client Activity input connection attached\n");
                     auto asset_init=linker::dlsym(guest,"Java_com_roblox_client_JNIAAssetManagerSetup_initNative");
-                    std::fprintf(out,"BEGIN client engine asset-manager initialization\n");
-                    if(!activity->initialize_assets(asset_init)){std::fprintf(out,"FAIL client engine assets: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"END client engine asset-manager initialization; resource reads unverified\n");
+                    cordial::diagnostic_report(out,"BEGIN client engine asset-manager initialization\n");
+                    if(!activity->initialize_assets(asset_init)){cordial::diagnostic_report(out,"FAIL client engine assets: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"END client engine asset-manager initialization; resource reads unverified\n");
                     std::array<void*,5> storage_exports{};
                     const char* storage_names[]={"nativeSetFilesDirectory","nativeSetCacheDirectory","nativeSetExternalDirectory","nativeSetBaseDataDirectories"};
                     for(int i=0;i<4;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeSettingsInterface_")+storage_names[i];storage_exports[i]=linker::dlsym(guest,symbol.c_str());}
                     storage_exports[4]=linker::dlsym(guest,"Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3");
-                    if(!activity->configure_storage(storage_exports,"/data/cordial-activity","/data/cordial-activity/cache","/data/cordial-activity/external")){std::fprintf(out,"FAIL client storage: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"BEGIN client engine InitParams\n");
+                    if(!activity->configure_storage(storage_exports,"/data/cordial-activity","/data/cordial-activity/cache","/data/cordial-activity/external")){cordial::diagnostic_report(out,"FAIL client storage: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"BEGIN client engine InitParams\n");
                     auto set_params=linker::dlsym(guest,"Java_com_roblox_client_startup_MainGameActivity_nativeAppBridgeSetInitParams");
-                    if(!activity->set_app_params(set_params,"/app0/assets/content")){std::fprintf(out,"FAIL client InitParams: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"END client engine InitParams\n");
-                    if(!activity->start()){std::fprintf(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
+                    if(!activity->set_app_params(set_params,"/app0/assets/content")){cordial::diagnostic_report(out,"FAIL client InitParams: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"END client engine InitParams\n");
+                    if(!activity->start()){cordial::diagnostic_report(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
                     std::array<void*,6> app_exports{};
                     const char* app_names[]={"nativePostClientSettingsLoadedInitialization3","nativeGameGlobalInit","nativeUpdateAdapterInit","nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM","setTaskSchedulerBackgroundMode"};
                     for(int i=0;i<6;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeGLInterface_")+app_names[i];app_exports[i]=linker::dlsym(guest,symbol.c_str());}
-                    if(cordial_egl_release_owner()){std::fprintf(out,"FAIL native graphics bootstrap ownership release\n");return 1;}
-                    std::fprintf(out,"PASS native graphics released for engine render thread\n");
-                    if(!activity->prepare_app(app_exports)){std::fprintf(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"BEGIN client engine AppBridge start\n");
+                    if(cordial_egl_release_owner()){cordial::diagnostic_report(out,"FAIL native graphics bootstrap ownership release\n");return 1;}
+                    cordial::diagnostic_report(out,"PASS native graphics released for engine render thread\n");
+                    if(!activity->prepare_app(app_exports)){cordial::diagnostic_report(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"BEGIN client engine AppBridge start\n");
                     auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
-                    if(!activity->start_app(start_app)){std::fprintf(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"END client engine AppBridge start; rendering unverified\n");
+                    if(!activity->start_app(start_app)){cordial::diagnostic_report(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"END client engine AppBridge start; rendering unverified\n");
                     auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));
                     const unsigned before=cordial_egl_presentations();
                     unsigned observation_seconds=5;
                     if(FILE* duration=std::fopen("/app0/client-observation-seconds","r")){
                         int read=std::fscanf(duration,"%u",&observation_seconds);std::fclose(duration);
-                        if(read!=1 || observation_seconds<1 || observation_seconds>60){std::fprintf(out,"FAIL invalid observation duration\n");return 1;}
+                        if(read!=1 || observation_seconds<1 || observation_seconds>300){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
                     }
-                    bool pad_enabled=false,scripted_click=false;
+                    bool pad_enabled=false,scripted_click=false,scripted_text=false;
+                    if(FILE* marker=std::fopen("/app0/client-text-dialog-test","r")){scripted_text=true;std::fclose(marker);sceUserServiceInitialize(nullptr);}
                     if(FILE* marker=std::fopen("/app0/client-pad","r")){pad_enabled=true;std::fclose(marker);}
                     if(FILE* marker=std::fopen("/app0/client-input-click-test","r")){scripted_click=true;std::fclose(marker);}
                     std::array<void*,3> input_exports{};
                     int pad_handle=-1;
                     if(pad_enabled||scripted_click){
                         const char* names[]={"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseMove","Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseButton","Java_com_roblox_engine_jni_NativeGLInterface_nativePassKeyEvent"};
-                        for(int i=0;i<3;++i){input_exports[i]=linker::dlsym(guest,names[i]);if(!input_exports[i]){std::fprintf(out,"FAIL missing input export %s\n",names[i]);return 1;}}
+                        for(int i=0;i<3;++i){input_exports[i]=linker::dlsym(guest,names[i]);if(!input_exports[i]){cordial::diagnostic_report(out,"FAIL missing input export %s\n",names[i]);return 1;}}
                         if(pad_enabled){
                             sceUserServiceInitialize(nullptr);int user=-1;
                             int init=scePadInit(),usr=sceUserServiceGetInitialUser(&user);
-                            if(init<0||usr<0||(pad_handle=scePadOpen(user,0,0,nullptr))<0){std::fprintf(out,"FAIL pad setup init=%d user=%d handle=%d\n",init,usr,pad_handle);return 1;}
-                            std::fprintf(out,"INPUT pad opened; left stick/dpad=pointer cross=click circle=back; initial pointer=640,397\n");
+                            if(init<0||usr<0||(pad_handle=scePadOpen(user,0,0,nullptr))<0){cordial::diagnostic_report(out,"FAIL pad setup init=%d user=%d handle=%d\n",init,usr,pad_handle);return 1;}
+                            cordial::diagnostic_report(out,"INPUT pad opened; left stick/dpad=pointer cross=click circle=back; initial pointer=640,397\n");
                         }
                     }
-                    cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;
+                    cordial::TextDialog text_dialog;
+                    void* text_sync=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_syncTextboxTextAndCursorPosition2");
+                    void* text_finish=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativePassText");
+                    cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;uint32_t previous_buttons=0;unsigned previous_axes=0x8080;
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
-                    unsigned polls=0;
-                    std::fprintf(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
+                    unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
+                    cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
-                        if(poll(pad_enabled||scripted_click?16:50,nullptr,nullptr,nullptr)==-4){std::fprintf(out,"FAIL client main looper poll\n");return 1;}
-                        if(pad_enabled||scripted_click){
+                        if(poll(pad_enabled||scripted_click?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
+                        if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out))return 1;
+                        if((pad_enabled||scripted_click)&&!text_dialog.active()){
                             const auto now=cordial::MonotonicClock::now();float dt=std::chrono::duration<float>(now-previous_input).count();previous_input=now;
                             OrbisPadData data{};int result=0;
                             if(pad_enabled){
                                 result=scePadReadState(pad_handle,&data);
                                 int status=result<0?result:int(data.connected);
-                                if(status!=pad_status){std::fprintf(out,"INPUT pad status read=%d connected=%u\n",result,unsigned(data.connected));pad_status=status;}
+                                unsigned axes=(unsigned(data.leftStick.x)<<8)|data.leftStick.y;
+                                if(result>=0&&data.connected&&(data.buttons!=previous_buttons||axes!=previous_axes)){
+                                    cordial::diagnostic_report(out,"INPUT raw buttons=0x%x left=%u,%u\n",data.buttons,unsigned(data.leftStick.x),unsigned(data.leftStick.y));
+                                    previous_buttons=data.buttons;previous_axes=axes;
+                                }
+                                if(status!=pad_status){cordial::diagnostic_report(out,"INPUT pad status read=%d connected=%u\n",result,unsigned(data.connected));pad_status=status;}
                             }
                             else {data.connected=1;data.leftStick.x=data.leftStick.y=128;
                                 if(test_phase==0&&cordial_egl_presentations()>=4){test_phase=1;test_pressed=now;}
                                 if(test_phase==1&&now-test_pressed>std::chrono::milliseconds(150))test_phase=2;
-                                data.buttons=test_phase==1?0x4000:0;
+                                if(scripted_text&&test_phase==2&&now-test_pressed>std::chrono::seconds(4)){
+                                    test_phase=3;test_pressed=now;pointer.x=640;pointer.y=323;
+                                    if(!activity->pointer_input(input_exports,640,323,0,-74,true,-1,-1))return 1;
+                                }
+                                if(test_phase==3&&now-test_pressed>std::chrono::milliseconds(150))test_phase=4;
+                                data.buttons=(test_phase==1||test_phase==3)?0x4000:0;
                             }
                             auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
                             if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
-                                if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){std::fprintf(out,"FAIL input dispatch: %s\n",activity->error());return 1;}
+                                if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\n",activity->error());return 1;}
                                 pointer_sent=true;++input_events;
-                                std::fprintf(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                                cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
                             }
                         }
+                        if(text_dialog.active()&&(pointer.click||pointer.back)){
+                            auto release=pointer.update(false,0,128,128,0);
+                            if(!activity->pointer_input(input_exports,release.x,release.y,0,0,false,release.click_changed?0:-1,release.back_changed?0:-1))return 1;
+                        }
                         ++polls;
+                        if(cordial::MonotonicClock::now()>=heartbeat){
+                            cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);
+                            heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
+                        }
                     }
                     if(pad_enabled||scripted_click){
                         auto release=pointer.update(false,0,128,128,0);
                         if(release.click_changed||release.back_changed)activity->pointer_input(input_exports,release.x,release.y,0,0,false,release.click_changed?0:-1,release.back_changed?0:-1);
                         if(pad_handle>=0)scePadClose(pad_handle);
-                        std::fprintf(out,"INPUT completed events=%u scripted_phase=%u\n",input_events,test_phase);
+                        cordial::diagnostic_report(out,"INPUT completed events=%u scripted_phase=%u\n",input_events,test_phase);
                     }
+                    if(scripted_text&&!text_dialog.opened()){cordial::diagnostic_report(out,"FAIL synthetic text focus did not open dialog\n");return 1;}
                     const unsigned after=cordial_egl_presentations();
                     const auto helper=activity->helper_snapshot();
-                    std::fprintf(out,"END client main looper observation polls=%u presentations_before=%u presentations_after=%u flags_loaded=%u flags_failed=%u app_ready_bytes=%zu\n",polls,before,after,helper.flags_loaded,helper.flags_failed,helper.app_ready.size());
-                    std::fprintf(out,"OBSERVED engine notifications game_loaded=%u orientation_changes=%u; neither proves rendering or gameplay\n",helper.game_loaded,helper.orientation_changes);
-                    std::fprintf(out,"PASS client Activity and bounded main looper observation; rendering unverified\n");
-                    std::fprintf(out,after>before?"OBSERVED client EGL presentations; frame content unverified\n":"BLOCKED client EGL presentations remain unchanged; rendering unavailable\n");
+                    cordial::diagnostic_report(out,"END client main looper observation polls=%u presentations_before=%u presentations_after=%u flags_loaded=%u flags_failed=%u app_ready_bytes=%zu\n",polls,before,after,helper.flags_loaded,helper.flags_failed,helper.app_ready.size());
+                    cordial::diagnostic_report(out,"OBSERVED engine notifications game_loaded=%u orientation_changes=%u; neither proves rendering or gameplay\n",helper.game_loaded,helper.orientation_changes);
+                    cordial::diagnostic_report(out,"PASS client Activity and bounded main looper observation; rendering unverified\n");
+                    cordial::diagnostic_report(out,after>before?"OBSERVED client EGL presentations; frame content unverified\n":"BLOCKED client EGL presentations remain unchanged; rendering unavailable\n");
 
-                    std::fprintf(out,"BEGIN client Activity teardown\n");
-                    if(!activity->stop()){std::fprintf(out,"FAIL client Activity teardown: %s\n",activity->error());return 1;}
-                    std::fprintf(out,"END client Activity teardown; process finalization unverified\n");
+                    cordial::diagnostic_report(out,"BEGIN client Activity teardown\n");
+                    if(!activity->stop()){cordial::diagnostic_report(out,"FAIL client Activity teardown: %s\n",activity->error());return 1;}
+                    cordial::diagnostic_report(out,"END client Activity teardown; process finalization unverified\n");
                     const auto grace=cordial::MonotonicClock::now()+std::chrono::milliseconds(500);
                     while(cordial::MonotonicClock::now()<grace)poll(50,nullptr,nullptr,nullptr);
-                    std::fprintf(out,"END client teardown looper grace\n");
+                    cordial::diagnostic_report(out,"END client teardown looper grace\n");
 #endif
                 }
-            } catch(const std::exception& error){std::fprintf(out,"FAIL client JNI_OnLoad exception: %s\n",error.what());return 1;}
-            catch(...){std::fprintf(out,"FAIL client JNI_OnLoad unknown exception\n");return 1;}
+            } catch(const std::exception& error){cordial::diagnostic_report(out,"FAIL client JNI_OnLoad exception: %s\n",error.what());return 1;}
+            catch(...){cordial::diagnostic_report(out,"FAIL client JNI_OnLoad unknown exception\n");return 1;}
         }
 #endif
         // Native workers retain this diagnostic stream through finalization.
         // Closing it here would leave their JNI/Activity traces dangling.
-        std::fprintf(out,"BEGIN client process finalization\n");std::fflush(out);return 0;
+        cordial::diagnostic_report(out,"BEGIN client process finalization\n");std::fflush(out);return 0;
     }
     const char* error = linker::dlerror();
-    std::fprintf(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
+    cordial::diagnostic_report(out, "CLIENT LOAD REFUSED: %s\n", error ? error : "missing diagnostic");
     if (!error) return 1;
 #ifdef CORDIAL_NATIVE_GL
     return 1;
 #else
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;
 #endif
-    std::fprintf(out, "PASS client missing platform prerequisite reported; client NOT started\n");
+    cordial::diagnostic_report(out, "PASS client missing platform prerequisite reported; client NOT started\n");
     if (out != stdout) std::fclose(out);
     return 0;
 }

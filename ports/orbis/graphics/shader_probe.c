@@ -90,8 +90,8 @@ static int unused_struct_test(FILE* out) {
         "#version 300 es\nprecision highp float;struct Used {vec4 a[2];};uniform Used value;out vec4 color;void main(){color=value.a[0];}",
         "#version 300 es\nprecision highp float;struct Invalid {missing_type a;};out vec4 color;void main(){color=vec4(1);}",
         "#version 300 es\nprecision highp float;struct Used {vec4 a;};uniform Used value;out vec4 color;void main(){color=value.a;}",
-        "#version 300 es\nprecision highp float;layout(std140) uniform Large {vec4 values[192];};out vec4 color;void main(){color=values[191];}",
-        "#version 300 es\nprecision highp float;layout(std140) uniform TooLarge {vec4 values[257];};out vec4 color;void main(){color=values[256];}"
+        "#version 300 es\nprecision highp float;layout(std140) uniform Large {vec4 values[512];};out vec4 color;void main(){color=values[511];}",
+        "#version 300 es\nprecision highp float;layout(std140) uniform TooLarge {vec4 values[513];};out vec4 color;void main(){color=values[512];}"
     };
     const int expected[] = {1,0,0,1,1,0};
     for (unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {

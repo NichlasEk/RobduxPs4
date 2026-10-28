@@ -81,9 +81,9 @@ void glGetSynciv(GLsync,GLenum,GLsizei,GLsizei*,GLint*);
 #define GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT 0x8cd6
 #define GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT 0x8cd7
 #define GL_INVALID_FRAMEBUFFER_OPERATION 0x0506
-#define PS4GL_MAX_FRAMEBUFFERS 16
+#define PS4GL_MAX_FRAMEBUFFERS 256
 #define PS4GL_MAX_TARGETS 32
-typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created, draw_disabled; } PS4GLFramebuffer;
+typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created, draw_disabled; struct PS4GLTexture *slice; unsigned slice_face,slice_level; uint64_t slice_revision; } PS4GLFramebuffer;
 #define GL_DRAW_BUFFER0 0x8825
 #define GL_MAX_DRAW_BUFFERS 0x8824
 void glDrawBuffers(GLsizei,const GLenum*);

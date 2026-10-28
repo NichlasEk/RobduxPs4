@@ -105,7 +105,7 @@ void glFramebufferRenderbuffer(GLenum target,GLenum attachment,GLenum rbtarget,G
   end_target();unsigned slot=r?(unsigned)(r-current->renderbuffers)+1:0;
   if(attachment==GL_DEPTH_ATTACHMENT)f->depth_slot=slot;
   else if(attachment==GL_STENCIL_ATTACHMENT)f->stencil_slot=slot;
-  else {f->texture=0;f->texture_slot=0;f->renderbuffer_slot=slot;}
+  else {destroy_framebuffer_slice(f);f->texture=0;f->texture_slot=0;f->renderbuffer_slot=slot;}
   collect_deleted_textures(current);collect_deleted_renderbuffers(current);
 }
 void ps4glDestroyRenderbuffers(PS4GLContext* ctx){
@@ -133,6 +133,7 @@ void glGetFramebufferAttachmentParameteriv(GLenum target,GLenum attachment,GLenu
   if(pname==0x8cd0){*value=type;return;}
   if(!type){error(GL_INVALID_ENUM);return;}
   if(pname==0x8cd1){*value=slot?current->renderbuffers[slot-1].name:f->texture;return;}
-  if(type==GL_TEXTURE && (pname==0x8cd2 || pname==0x8cd3)){*value=0;return;}
+  if(type==GL_TEXTURE && pname==0x8cd2){*value=f->slice_level;return;}
+  if(type==GL_TEXTURE && pname==0x8cd3){*value=current->textures[f->texture_slot-1].target==GL_TEXTURE_CUBE_MAP?GL_TEXTURE_CUBE_MAP_POSITIVE_X+f->slice_face:0;return;}
   error(GL_INVALID_ENUM);
 }

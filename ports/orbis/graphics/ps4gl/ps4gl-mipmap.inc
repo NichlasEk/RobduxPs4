@@ -4,7 +4,9 @@ void glGenerateMipmap(GLenum target){
   if(!current)return;
   if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_CUBE_MAP){error(GL_INVALID_ENUM);return;}
   PS4GLTexture* t=bound_texture(target);if(!t)return;
-  if(t->internal_format==GL_RGB10_A2){error(GL_INVALID_OPERATION);return;}
+  if(target==GL_TEXTURE_CUBE_MAP && ps4glFramebufferTexture(current)==t->name)end_target();
+  int packed=t->internal_format==GL_RGB10_A2;
+  if(packed && target!=GL_TEXTURE_CUBE_MAP){error(GL_INVALID_OPERATION);return;}
   unsigned faces=target==GL_TEXTURE_CUBE_MAP?6:1;
   unsigned face_height=t->height/faces;
   if(faces==6 && (t->cube_faces!=63 || face_height!=(unsigned)t->width)){error(GL_INVALID_OPERATION);return;}
@@ -23,6 +25,16 @@ void glGenerateMipmap(GLenum target){
     for(unsigned face=0;face<faces;++face)for(unsigned y=0;y<nh;++y)for(unsigned x=0;x<nw;++x){
       unsigned x0=x*w/nw,x1=(x+1)*w/nw,y0=y*h/nh,y1=(y+1)*h/nh;
       unsigned samples=(x1-x0)*(y1-y0);
+      if(packed){
+        uint32_t result=0;
+        for(unsigned c=0;c<4;++c){
+          unsigned sum=0,shift=c*10,mask=c==3?3:1023;
+          for(unsigned sy=y0;sy<y1;++sy)for(unsigned sx=x0;sx<x1;++sx){uint32_t v;memcpy(&v,src+((size_t)face*w*h+(size_t)sy*w+sx)*4,4);sum+=(v>>shift)&mask;}
+          result|=((sum+samples/2)/samples)<<shift;
+        }
+        memcpy(dst+((size_t)face*nw*nh+(size_t)y*nw+x)*4,&result,4);
+        continue;
+      }
       for(unsigned c=0;c<4;++c){
         unsigned sum=0;
         for(unsigned sy=y0;sy<y1;++sy)for(unsigned sx=x0;sx<x1;++sx)sum+=src[((size_t)face*w*h+(size_t)sy*w+sx)*4+c];
