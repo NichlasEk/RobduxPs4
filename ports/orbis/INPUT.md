@@ -73,3 +73,19 @@ cached a missing class, and the second addressed the wrong receiver class. The
 observed receiver is com/roblox/client/startup/NativeHelper. All 78 host tests
 pass, including UTF-16 supplementary characters, stale handles, cancellation
 state, password types and the exact constructor/callback descriptors.
+
+## Done/text completion correction
+
+The user successfully typed into the host dialog in run-z14arjnf. Done reached
+our callbacks but String.getBytes was unresolved, so `TEXT committed` was not
+evidence of acceptance. That wording is corrected. The framework now provides
+UTF-8 conversion, and password dialogs use BasicLatin to avoid INVALID_PARAM.
+
+Runs run-averx1uc and run-xxshblwo pass `--client-text-roundtrip-test` together
+with `--client-input-click-test --client-text-dialog-test`. This diagnostic
+dismisses the host dialog, submits a fixed dummy value through finish_text,
+changes focus to password and back, and requires Roblox to return the exact
+value. This is a synthetic callback test, not automated host typing. The first
+run's frame 31 visibly shows the dummy username after focus changes. Try Done
+and then select the other field; visible text in a still-focused field has not
+been verified. No authentication attempt is made by the test.

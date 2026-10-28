@@ -17,6 +17,7 @@ class TextDialog {
     void close(){if(active_){sceImeDialogAbort();sceImeDialogTerm();active_=false;}buffer_.fill(0);}
 public:
     ~TextDialog(){close();}
+    void dismiss(){close();} // Also used by explicitly synthetic round-trip diagnostics.
     bool active()const{return active_;}
     bool opened()const{return opened_;}
     bool tick(ActivityBoundary& activity,void* sync,void* finish,FILE* log){
@@ -33,6 +34,7 @@ public:
             if(status>=0)status=sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
             if(status<0){diagnostic_report(log,"FAIL text module/user status=%x\n",unsigned(status));return false;}
             OrbisImeDialogSetting param{};param.userId=user;param.maxTextLength=2048;
+            param.type=focus.password?ORBIS_TYPE_BASIC_LATIN:ORBIS_TYPE_DEFAULT;
             param.inputTextBuffer=reinterpret_cast<wchar_t*>(buffer_.data());
             param.option=16|(focus.password?4:0); // external keyboard, PASSWORD
             param.title=reinterpret_cast<const wchar_t*>(u"Roblox");
@@ -48,7 +50,7 @@ public:
             if(result.endstatus==ORBIS_DIALOG_OK){
                 const auto end=std::find(buffer_.begin(),buffer_.end(),char16_t(0));
                 ok=end!=buffer_.end()&&activity.finish_text(sync,finish,handle_,std::u16string(buffer_.begin(),end));
-                diagnostic_report(log,ok?"TEXT committed\n":"FAIL text commit\n");
+                diagnostic_report(log,ok?"TEXT callbacks returned; field content unverified\n":"FAIL text commit\n");
             }else diagnostic_report(log,"TEXT cancelled\n");
             buffer_.fill(0);return ok;
         }

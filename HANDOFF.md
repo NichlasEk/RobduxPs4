@@ -13,6 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Text completion correction (latest)
+
+User run `run-z14arjnf` proved host typing/Done, but text did not populate the
+field: JNI `String.getBytes(String)` was missing. The old `TEXT committed` log
+only proved callback return and was misleading; it now explicitly says field
+content is unverified. The later password dialog failed with 0x80bc0030 because
+PASSWORD requires BasicLatin (or a numeric type), not Default.
+
+The framework now encodes JNI modified UTF-8 through UTF-16 into standard UTF-8
+bytes, preserving NUL and supplementary characters; unsupported encodings and
+null charset report Java errors. Password dialogs select BasicLatin.
+78 host tests pass; removing getBytes registration fails the JNI framework
+fixture, restoring it passes. Two real-client synthetic round trips pass:
+`run-averx1uc` and `run-xxshblwo`. Both submit dummy text through the same
+completion callback, focus the password field, refocus username, and compare
+engine-supplied bytes. Neither automates typing into the host IME nor logs text.
+Frame 31 of run-averx1uc visibly contains the dummy username while password is
+focused. This proves persistence and rendering AFTER focus changes; focused
+field rendering/real Done retest and authentication remain unverified.
+
 ## Interactive stability and text input (latest increment)
 
 The visible native-pad run `run-d67hh62m` completed 300 seconds, 18,626 polls

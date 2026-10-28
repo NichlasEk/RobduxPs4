@@ -303,6 +303,9 @@ int main(int argc, char** argv) {
                             cordial::diagnostic_report(out,"INPUT pad opened; left stick/dpad=pointer cross=click circle=back; initial pointer=640,397\n");
                         }
                     }
+                    bool text_roundtrip=false;
+                    if(FILE* marker=std::fopen("/app0/client-text-roundtrip-test","r")){text_roundtrip=true;std::fclose(marker);}
+                    unsigned text_test_phase=0;auto text_test_time=cordial::MonotonicClock::now();
                     cordial::TextDialog text_dialog;
                     void* text_sync=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_syncTextboxTextAndCursorPosition2");
                     void* text_finish=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativePassText");
@@ -314,6 +317,26 @@ int main(int argc, char** argv) {
                     while(cordial::MonotonicClock::now()<deadline){
                         if(poll(pad_enabled||scripted_click?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
                         if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out))return 1;
+                        if(text_roundtrip){
+                            auto now=cordial::MonotonicClock::now();
+                            auto click_field=[&](float y){return activity->pointer_input(input_exports,640,y,0,0,true,1,-1)&&activity->pointer_input(input_exports,640,y,0,0,false,0,-1);};
+                            if(text_test_phase==0&&text_dialog.active()){
+                                text_dialog.dismiss();auto focus=activity->textbox_snapshot();
+                                if(!activity->finish_text(text_sync,text_finish,focus.handle,u"CordialTest42")){cordial::diagnostic_report(out,"FAIL synthetic text completion\n");return 1;}
+                                text_test_phase=1;text_test_time=now;
+                            }else if(text_test_phase==1&&now-text_test_time>std::chrono::seconds(2)){
+                                if(!click_field(395))return 1;text_test_phase=2;
+                            }else if(text_test_phase==2&&text_dialog.active()){
+                                if(!activity->textbox_snapshot().password){cordial::diagnostic_report(out,"FAIL expected password focus\n");return 1;}
+                                text_dialog.dismiss();text_test_phase=3;text_test_time=now;
+                            }else if(text_test_phase==3&&now-text_test_time>std::chrono::seconds(2)){
+                                if(!click_field(323))return 1;text_test_phase=4;
+                            }else if(text_test_phase==4&&text_dialog.active()){
+                                auto focus=activity->textbox_snapshot();
+                                if(focus.password||focus.text!="CordialTest42"){cordial::diagnostic_report(out,"FAIL text roundtrip bytes=%zu\n",focus.text.size());return 1;}
+                                cordial::diagnostic_report(out,"PASS synthetic text roundtrip: engine refocus returned dummy text; password dialog opened\n");text_test_phase=5;
+                            }
+                        }
                         if((pad_enabled||scripted_click)&&!text_dialog.active()){
                             const auto now=cordial::MonotonicClock::now();float dt=std::chrono::duration<float>(now-previous_input).count();previous_input=now;
                             OrbisPadData data{};int result=0;
@@ -360,6 +383,7 @@ int main(int argc, char** argv) {
                         if(pad_handle>=0)scePadClose(pad_handle);
                         cordial::diagnostic_report(out,"INPUT completed events=%u scripted_phase=%u\n",input_events,test_phase);
                     }
+                    if(text_roundtrip&&text_test_phase!=5){cordial::diagnostic_report(out,"FAIL text roundtrip incomplete phase=%u\n",text_test_phase);return 1;}
                     if(scripted_text&&!text_dialog.opened()){cordial::diagnostic_report(out,"FAIL synthetic text focus did not open dialog\n");return 1;}
                     const unsigned after=cordial_egl_presentations();
                     const auto helper=activity->helper_snapshot();

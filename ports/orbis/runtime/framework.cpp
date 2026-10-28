@@ -2,6 +2,9 @@
 #include "native_textbox.h"
 #include <algorithm>
 #include <stdexcept>
+#include <codecvt>
+#include <locale>
+#include <cstring>
 using namespace jnivm;
 namespace {
 std::shared_ptr<String> text(const char* s){return std::make_shared<String>(std::string(s));}
@@ -38,6 +41,26 @@ public:
         p->socModel=text("");p->appVersion=text("");p->appBuildVariant=text("development");return p;
     }
 };
+// libjnivm stores JNI modified UTF-8. Decode through UTF-16 before returning
+// standard UTF-8 bytes: embedded NUL and surrogate pairs must not leak CESU-8.
+class StringBridge {
+public:
+    static std::shared_ptr<Array<jbyte>> getBytes(ENV* env,Object* self,std::shared_ptr<String> charset){
+        if(!charset){missing(env,"java/lang/NullPointerException","null charset");return nullptr;}
+        if(*charset!="UTF-8"&&*charset!="UTF8"&&*charset!="utf-8"&&*charset!="utf8"){
+            missing(env,"java/io/UnsupportedEncodingException","unsupported charset");return nullptr;
+        }
+        auto str=dynamic_cast<String*>(self);if(!str)throw std::invalid_argument("invalid string receiver");
+        auto* e=env->GetJNIEnv();auto local=e->NewStringUTF(str->c_str());
+        auto chars=e->GetStringChars(local,nullptr);auto length=e->GetStringLength(local);
+        std::u16string units(reinterpret_cast<const char16_t*>(chars),length);
+        e->ReleaseStringChars(local,chars);e->DeleteLocalRef(local);
+        auto bytes=std::wstring_convert<std::codecvt_utf8_utf16<char16_t>,char16_t>{}.to_bytes(units);
+        auto result=std::make_shared<Array<jbyte>>(bytes.size());
+        if(!bytes.empty())std::memcpy(result->getArray(),bytes.data(),bytes.size());
+        return result;
+    }
+};
 class NativeGL : public Object {};
 }
 namespace cordial {
@@ -48,6 +71,8 @@ void register_bootstrap_framework(ENV* env,const FrameworkIdentity& identity){
     if(vm->classes.count("java/lang/ClassLoader"))throw std::runtime_error("bootstrap framework already registered");
     env->GetClass<ClassNotFound>("java/lang/ClassNotFoundException");
     env->GetClass<NullName>("java/lang/NullPointerException");
+    env->GetClass("java/io/UnsupportedEncodingException");
+    env->GetClass("java/lang/String")->HookInstanceFunction(env,"getBytes",&StringBridge::getBytes);
     auto loader_class=env->GetClass<ClassLoader>("java/lang/ClassLoader");
     loader_class->HookInstanceFunction(env,"loadClass",&ClassLoader::load);
     loader_class->HookInstanceFunction(env,"findClass",&ClassLoader::load);

@@ -6,6 +6,16 @@ int test_bootstrap_framework(){
     jnivm::VM vm(false,true);register_bootstrap_framework(vm.GetEnv().get(),{"Fixture PS4","Fixture","fixture"});
     auto* e=vm.GetJNIEnv();const auto count=vm.classes.size();
     jclass gl=e->FindClass("com/roblox/engine/jni/NativeGLJavaInterface"),klass=e->FindClass("java/lang/Class"),lc=e->FindClass("java/lang/ClassLoader");CHECK(gl&&klass&&lc);
+    auto string_class=e->FindClass("java/lang/String");
+    auto getbytes=e->GetMethodID(string_class,"getBytes","(Ljava/lang/String;)[B");CHECK(getbytes);
+    const jchar units[]={0x41,0,0xe5,0xd83d,0xde80};
+    const unsigned char expected_bytes[]={0x41,0,0xc3,0xa5,0xf0,0x9f,0x9a,0x80};
+    auto sample=e->NewString(units,5);auto encoding=e->NewStringUTF("UTF-8");
+    auto bytes=(jbyteArray)e->CallObjectMethod(sample,getbytes,encoding);CHECK(bytes&&!e->ExceptionCheck()&&e->GetArrayLength(bytes)==8);
+    jbyte actual[8]={};e->GetByteArrayRegion(bytes,0,8,actual);CHECK(!std::memcmp(actual,expected_bytes,8));
+    auto empty=e->NewStringUTF("");auto zero=(jbyteArray)e->CallObjectMethod(empty,getbytes,encoding);CHECK(zero&&e->GetArrayLength(zero)==0);
+    auto bad=e->NewStringUTF("UTF-16");CHECK(!e->CallObjectMethod(sample,getbytes,bad)&&e->ExceptionCheck());e->ExceptionClear();
+    CHECK(!e->CallObjectMethod(sample,getbytes,(jstring)nullptr)&&e->ExceptionCheck());e->ExceptionClear();
     jmethodID get=e->GetMethodID(klass,"getClassLoader","()Ljava/lang/ClassLoader;");CHECK(get);
     jobject loader=e->CallObjectMethod(gl,get),again=e->CallObjectMethod(klass,get);CHECK(loader&&e->IsSameObject(loader,again));
     jmethodID load=e->GetMethodID(lc,"loadClass","(Ljava/lang/String;)Ljava/lang/Class;"),find=e->GetMethodID(lc,"findClass","(Ljava/lang/String;)Ljava/lang/Class;");CHECK(load&&find);

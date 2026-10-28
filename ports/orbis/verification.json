@@ -16022,5 +16022,20 @@
       "dialog accept delivers text; no per-keystroke engine sync",
       "not a playable package"
     ]
+  },
+  "text_completion_correction": {
+    "host_tests_passed": 78,
+    "negative_control": "getBytes registration removed: jni_probe framework fixture 10 fails; restored passes",
+    "user_host_typing_observed": "run-z14arjnf; Done callback returned but missing getBytes prevented field update",
+    "password_dialog_invalid_param_fixed": true,
+    "synthetic_roundtrip_runs": [
+      "run-averx1uc",
+      "run-xxshblwo"
+    ],
+    "rendered_dummy_username": "run-averx1uc frame31; password focused",
+    "real_done_retest_verified": false,
+    "focused_text_rendering_verified": false,
+    "authentication_verified": false,
+    "client_probe_sha256": "e142befd427094e07921f23535ea304ae6048ac7ba9594dd6e975c5db0b8334f"
   }
 }
