@@ -20,10 +20,10 @@ public:
     void dismiss(){close();} // Also used by explicitly synthetic round-trip diagnostics.
     bool active()const{return active_;}
     bool opened()const{return opened_;}
-    bool tick(ActivityBoundary& activity,void* sync,void* finish,FILE* log){
+    bool tick(ActivityBoundary& activity,void* sync,void* finish,FILE* log,bool may_open=true){
         auto focus=activity.textbox_snapshot();
-        if(active_&&(!focus.requested||focus.generation!=generation_))close();
-        if(!active_&&focus.requested&&focus.generation!=generation_){
+        if(active_&&(!focus.requested||focus.generation!=generation_)){diagnostic_report(log,"TEXT focus changed requested=%d same_field=%d generation=%u previous=%u\n",int(focus.requested),int(focus.handle==handle_),focus.generation,generation_);close();}
+        if(may_open&&!active_&&focus.requested&&focus.generation!=generation_){
             generation_=focus.generation;handle_=focus.handle;
             std::u16string initial;
             try{initial=std::wstring_convert<std::codecvt_utf8_utf16<char16_t>,char16_t>{}.from_bytes(focus.text);}

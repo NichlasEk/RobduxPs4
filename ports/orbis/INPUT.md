@@ -94,3 +94,15 @@ For the experimental Firefox verifier, use `ports/orbis/play-web.sh`. See
 [Firefox setup and limits](firefox/README.md). The verifier opens and sends
 messages, but the real challenge currently stalls and times out; authentication
 is not verified. This adapter is separate from the future PS4 system browser.
+
+## Keyboard closing immediately
+
+The modal editor now retains the opening mouse press until editing ends. The
+previous forced release while the dialog was open could make Roblox blur a
+click near the field's upper padding, aborting the keyboard immediately. The
+adapter also waits for neutral buttons after closing so a held click is not
+replayed into the form. Engine focus-loss requests are still honored.
+
+The synthetic text-dialog test now targets (670,312) and requires sustained
+modal activity. Runs run-0vvr4z7w and run-6645xj2p pass; run-ph6cz5e1 preserves
+the text round trip. Human keyboard retest remains pending.

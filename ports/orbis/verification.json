@@ -16048,5 +16048,17 @@
     "authentication_verified": false,
     "observed_blocker": "generic challenge page remains at 100%; engine timeout after about 60 seconds",
     "physical_ps4_browser_implemented": false
+  },
+  "ime_mouse_handoff": {
+    "positive_runs": [
+      "run-0vvr4z7w",
+      "run-6645xj2p"
+    ],
+    "text_roundtrip_run": "run-ph6cz5e1",
+    "negative_control": "run-a2knki7h: restore premature release; dialog loses focus and sustained-open requirement fails",
+    "wait_until_release_only_solved_problem": false,
+    "human_retest_pending": true,
+    "visible_window_deferred_at_user_request": true,
+    "client_probe_sha256": "da6dd25c7f69d2fbd829d667b64e2dc2b3b06a126ec00b0b6ff3c3c9033886da"
   }
 }

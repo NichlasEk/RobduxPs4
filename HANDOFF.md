@@ -13,6 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## IME mouse handoff correction (latest)
+
+User run-36cpi28d repeatedly opened and immediately aborted the keyboard when
+clicking near (670,312), at the upper part of the username field. The old
+adapter forcibly released its mouse press while the IME was active; the engine
+then called hideKeyboard and the port aborted the dialog. Holding the physical
+click also produced repeated synthetic down edges after those aborts.
+
+Removing that premature release keeps the opening press owned by the editor
+until the IME closes. The input adapter then releases it and waits for neutral
+buttons before accepting another press. Engine-requested hide/focus changes
+still close the dialog and are logged without text or field handles. Simply
+waiting for mouse-up before opening did NOT solve this case (run-ch_zv4n7).
+
+The text-dialog fixture now clicks (670,312), uses a long press and requires
+that the dialog stays active for at least two seconds and through observation.
+Native runs run-0vvr4z7w and run-6645xj2p pass with one open and zero focus-loss
+closures; run-ph6cz5e1 also passes the dummy text/password/refocus round trip.
+Restoring the premature release fails the strengthened test in run-a2knki7h;
+the corrected source and native binary were then restored. The user's real
+keyboard retest is pending. The user is busy with work; do NOT
+launch another timed visible window until they say they are ready.
+
 ## Firefox verifier adapter (latest)
 
 `ports/orbis/play-web.sh` starts a temporary Firefox extension/profile and shad.

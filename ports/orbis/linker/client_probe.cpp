@@ -316,6 +316,10 @@ int main(int argc, char** argv) {
                     cordial::TextDialog text_dialog;
                     void* text_sync=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_syncTextboxTextAndCursorPosition2");
                     void* text_finish=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativePassText");
+                    // The opening mouse press belongs to the editor until IME closes.
+                    // A synthetic release while it owns focus can blur border/padding clicks.
+                    bool pointer_rearmed=true,dialog_sustained=false;
+                    auto dialog_open_since=cordial::MonotonicClock::time_point{};
                     cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;uint32_t previous_buttons=0;unsigned previous_axes=0x8080;
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
@@ -324,7 +328,13 @@ int main(int argc, char** argv) {
                     cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
                         if(poll(pad_enabled||scripted_click?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
-                        if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out))return 1;
+                        const bool was_editing=text_dialog.active();
+                        if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed))return 1;
+                        if(was_editing&&!text_dialog.active())pointer_rearmed=false;
+                        if(text_dialog.active()){
+                            if(!was_editing)dialog_open_since=cordial::MonotonicClock::now();
+                            if(cordial::MonotonicClock::now()-dialog_open_since>=std::chrono::seconds(2))dialog_sustained=true;
+                        }
                         if(text_roundtrip){
                             auto now=cordial::MonotonicClock::now();
                             auto click_field=[&](float y){return activity->pointer_input(input_exports,640,y,0,0,true,1,-1)&&activity->pointer_input(input_exports,640,y,0,0,false,0,-1);};
@@ -362,11 +372,15 @@ int main(int argc, char** argv) {
                                 if(test_phase==0&&cordial_egl_presentations()>=4){test_phase=1;test_pressed=now;}
                                 if(test_phase==1&&now-test_pressed>std::chrono::milliseconds(150))test_phase=2;
                                 if(scripted_text&&test_phase==2&&now-test_pressed>std::chrono::seconds(4)){
-                                    test_phase=3;test_pressed=now;pointer.x=640;pointer.y=323;
-                                    if(!activity->pointer_input(input_exports,640,323,0,-74,true,-1,-1))return 1;
+                                    test_phase=3;test_pressed=now;pointer.x=670;pointer.y=312;
+                                    if(!activity->pointer_input(input_exports,670,312,30,-85,true,-1,-1))return 1;
                                 }
-                                if(test_phase==3&&now-test_pressed>std::chrono::milliseconds(150))test_phase=4;
+                                if(test_phase==3&&now-test_pressed>std::chrono::milliseconds(1000))test_phase=4;
                                 data.buttons=(test_phase==1||test_phase==3)?0x4000:0;
+                            }
+                            if(!pointer_rearmed){
+                                if(result>=0&&data.connected&&!data.buttons)pointer_rearmed=true;
+                                data.buttons=0;data.leftStick.x=data.leftStick.y=128;
                             }
                             auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
                             if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
@@ -374,10 +388,6 @@ int main(int argc, char** argv) {
                                 pointer_sent=true;++input_events;
                                 cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
                             }
-                        }
-                        if(text_dialog.active()&&(pointer.click||pointer.back)){
-                            auto release=pointer.update(false,0,128,128,0);
-                            if(!activity->pointer_input(input_exports,release.x,release.y,0,0,false,release.click_changed?0:-1,release.back_changed?0:-1))return 1;
                         }
                         if(web&&!web->poll()){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
                         if(web&&web->deliveries()!=web_deliveries){web_deliveries=web->deliveries();cordial::diagnostic_report(out,"WEB inbound callbacks returned=%u; authentication unverified\n",web_deliveries);}
@@ -394,6 +404,7 @@ int main(int argc, char** argv) {
                         cordial::diagnostic_report(out,"INPUT completed events=%u scripted_phase=%u\n",input_events,test_phase);
                     }
                     if(text_roundtrip&&text_test_phase!=5){cordial::diagnostic_report(out,"FAIL text roundtrip incomplete phase=%u\n",text_test_phase);return 1;}
+                    if(scripted_text&&!text_roundtrip&&(!text_dialog.active()||!dialog_sustained)){cordial::diagnostic_report(out,"FAIL synthetic text dialog did not remain open after release\n");return 1;}
                     if(scripted_text&&!text_dialog.opened()){cordial::diagnostic_report(out,"FAIL synthetic text focus did not open dialog\n");return 1;}
                     const unsigned after=cordial_egl_presentations();
                     const auto helper=activity->helper_snapshot();
