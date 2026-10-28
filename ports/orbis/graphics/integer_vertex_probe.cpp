@@ -23,24 +23,70 @@ static GLuint compile_program(FILE* out,const char* vertex,const char* fragment)
  if(!linked){glGetProgramInfoLog(program,sizeof(log),nullptr,log);std::fprintf(out,"FAIL ES300 link: %s\n",log);return 0;}
  glDeleteShader(shaders[0]);glDeleteShader(shaders[1]);return program;
 }
-static int vao_test(FILE* out){
+static int facing_depth_test(FILE* out){
+ GLint previous_framebuffer=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous_framebuffer);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;out vec4 color;void main(){gl_FragDepth=0.25;color=gl_FrontFacing?vec4(0,1,0,1):vec4(1,0,0,1);}";
+ const char* blue="#version 300 es\nprecision highp float;out vec4 color;void main(){color=vec4(0,0,1,1);}";
+ GLuint programs[2]={compile_program(out,vs,fs),compile_program(out,vs,blue)};CHECK(programs[0]&&programs[1]);
+ GLuint vao,vbo,fbo,tex,depth;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);
+ const float positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
+ glGenRenderbuffers(1,&depth);glBindRenderbuffer(GL_RENDERBUFFER,depth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT16,16,16);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ glViewport(0,0,16,16);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);glClearDepth(1);
+ bool facing_ok=true;for(int cw=0;cw<2;++cw){
+  glFrontFace(cw?GL_CW:GL_CCW);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glUseProgram(programs[0]);glDrawArrays(GL_TRIANGLES,0,3);
+  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+  std::fprintf(out,"FACING PIXEL cw=%d rgba=%u,%u,%u,%u\n",cw,pixel[0],pixel[1],pixel[2],pixel[3]);
+  facing_ok&=pixel[0]==(cw?255:0)&&pixel[1]==(cw?0:255)&&pixel[2]==0&&pixel[3]==255;
+  unsigned old_red=pixel[0],old_green=pixel[1];
+  glUseProgram(programs[1]);glDrawArrays(GL_TRIANGLES,0,3);read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+  CHECK(pixel[0]==old_red&&pixel[1]==old_green&&pixel[2]==0); /* 0.5 loses against written 0.25 */
+  glDepthFunc(GL_ALWAYS);glDrawArrays(GL_TRIANGLES,0,3);read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[2]==255);glDepthFunc(GL_LESS);
+ }
+ CHECK(facing_ok);glDisable(GL_DEPTH_TEST);glFrontFace(GL_CCW);glBindFramebuffer(GL_FRAMEBUFFER,previous_framebuffer);glDeleteFramebuffers(1,&fbo);glDeleteRenderbuffers(1,&depth);glDeleteTextures(1,&tex);glDeleteVertexArrays(1,&vao);glDeleteBuffers(1,&vbo);for(GLuint p:programs)glDeleteProgram(p);
+ CHECK(glGetError()==GL_NO_ERROR);CHECK(!cordial_gl_present());std::fprintf(out,"PASS front-facing winding and fragment depth pixel readback\n");return 0;
+}
+static int flat_varying_test(FILE* out){
+ GLint previous_framebuffer=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous_framebuffer);
+ const char* vs="#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;layout(location=1) in uint value;flat out uint tag;void main(){gl_Position=vec4(position,0,1);tag=value;}";
+ const char* fs="#version 300 es\nprecision highp float;precision highp int;flat in uint tag;out vec4 color;void main(){color=vec4(float(tag & 255u)/255.0,0,0,1);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint target,framebuffer;glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&framebuffer);glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ GLuint vao,buffers[2];glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(2,buffers);
+ const float positions[]={-1,-1,3,-1,-1,3};const unsigned values[]={17,79,203};
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,sizeof(values),values,GL_STATIC_DRAW);glVertexAttribIPointer(1,1,GL_UNSIGNED_INT,0,nullptr);glEnableVertexAttribArray(1);
+ glViewport(0,0,16,16);glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+ std::fprintf(out,"FLAT PIXEL rgba=%u,%u,%u,%u expected=203,0,0,255\n",pixel[0],pixel[1],pixel[2],pixel[3]);
+ CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
+ CHECK(!cordial_gl_present());glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);glBindFramebuffer(GL_FRAMEBUFFER,previous_framebuffer);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
+ std::fprintf(out,"PASS flat uint varying last provoking vertex and pixel readback\n");return 0;
+}
+static int vao_test(FILE* out,unsigned position=0,unsigned value=1){
  auto* ctx=ps4glCurrentContext();
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
  for(const char* name:{"glGenVertexArrays","glBindVertexArray","glDeleteVertexArrays","glIsVertexArray"})CHECK(cordial_gl_proc(name));
- const char* vs="#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;layout(location=1) in ivec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(equal(value,ivec4(42,0,0,1)))?vec4(0,1,0,1):all(equal(value,ivec4(43,7,0,1)))?vec4(1,0,0,1):vec4(1,1,1,1);}";
+ char vertex[1024];const char* format="#version 300 es\nprecision highp float;precision highp int;layout(location=%u) in vec2 position;layout(location=%u) in ivec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(equal(value,ivec4(42,0,0,1)))?vec4(0,1,0,1):all(equal(value,ivec4(43,7,0,1)))?vec4(1,0,0,1):vec4(1,1,1,1);}";
  const char* fs="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
- GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ std::snprintf(vertex,sizeof(vertex),format,position,value);GLuint program=compile_program(out,vertex,fs);CHECK(program);glUseProgram(program);
  GLuint vao[2],buffers[5];glGenVertexArrays(2,vao);CHECK(!glIsVertexArray(vao[0])&&!glIsVertexArray(0));
  glGenBuffers(5,buffers);const float positions[]={-1,-1,1,-1,0,1};
  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);
  const uint16_t triangle[]={0,1,2},empty[]={0,0,0};
  for(int i=0;i<2;++i){
   glBindVertexArray(vao[i]);CHECK(glIsVertexArray(vao[i]));
-  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glVertexAttribPointer(position,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(position);
   glBindBuffer(GL_ARRAY_BUFFER,buffers[1+i]);const int values[]={42+i,42+i,42+i};glBufferData(GL_ARRAY_BUFFER,sizeof(values),values,GL_STATIC_DRAW);
-  if(i){const int16_t packed[]={-1,43,7,-1,-1,43,7,-1,-1,43,7,-1};glBufferData(GL_ARRAY_BUFFER,sizeof(packed),packed,GL_STATIC_DRAW);glVertexAttribIPointer(1,2,GL_SHORT,8,(void*)2);}
-  else glVertexAttribIPointer(1,1,GL_INT,0,nullptr);
-  glEnableVertexAttribArray(1);glVertexAttribDivisor(1,i?0:1);
+  if(i){const int16_t packed[]={-1,43,7,-1,-1,43,7,-1,-1,43,7,-1};glBufferData(GL_ARRAY_BUFFER,sizeof(packed),packed,GL_STATIC_DRAW);glVertexAttribIPointer(value,2,GL_SHORT,8,(void*)2);}
+  else glVertexAttribIPointer(value,1,GL_INT,0,nullptr);
+  glEnableVertexAttribArray(value);glVertexAttribDivisor(value,i?0:1);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[3+i]);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(triangle),i?empty:triangle,GL_STATIC_DRAW);
  }
  auto sample=[&](int red,int green,int blue){
@@ -51,23 +97,23 @@ static int vao_test(FILE* out){
  };
  CHECK(sample(0,0,255));
  glBindVertexArray(vao[0]);GLint binding=0;glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&binding);CHECK(binding==(GLint)buffers[2]);
- glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&binding);CHECK(binding==(GLint)buffers[3]);CHECK(ctx->attribs[1].divisor==1);CHECK(sample(0,255,0));
- glBindVertexArray(vao[1]);CHECK(ctx->attribs[1].divisor==0);glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(triangle),triangle);CHECK(sample(255,0,0));
+ glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&binding);CHECK(binding==(GLint)buffers[3]);CHECK(ctx->attribs[value].divisor==1);CHECK(sample(0,255,0));
+ glBindVertexArray(vao[1]);CHECK(ctx->attribs[value].divisor==0);glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(triangle),triangle);CHECK(sample(255,0,0));
  // Deleting names while A is inactive must not replace A's referenced objects.
  glDeleteBuffers(1,&buffers[1]);glDeleteBuffers(1,&buffers[3]);CHECK(!glIsBuffer(buffers[1])&&!glIsBuffer(buffers[3]));
  glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);const int wrong[]={43,43,43};glBufferData(GL_ARRAY_BUFFER,sizeof(wrong),wrong,GL_STATIC_DRAW);
  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[3]);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(empty),empty,GL_STATIC_DRAW);
- glBindVertexArray(vao[0]);auto* retained_vertex=ctx->attribs[1].object;auto* retained_index=ctx->element_object;CHECK(retained_vertex->deleted&&retained_index->deleted);CHECK(sample(0,255,0));
+ glBindVertexArray(vao[0]);auto* retained_vertex=ctx->attribs[value].object;auto* retained_index=ctx->element_object;CHECK(retained_vertex->deleted&&retained_index->deleted);CHECK(sample(0,255,0));
  glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(empty),empty);CHECK(sample(0,0,255));
  glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(triangle),triangle);CHECK(sample(0,255,0));
- glDisableVertexAttribArray(1);glVertexAttribI4i(1,42,0,0,1);
- glBindVertexArray(vao[1]);glVertexAttribI4i(1,43,7,0,1);
- glBindVertexArray(vao[0]);CHECK(!ctx->attribs[1].enabled);CHECK(sample(255,0,0));
+ glDisableVertexAttribArray(value);glVertexAttribI4i(value,42,0,0,1);
+ glBindVertexArray(vao[1]);glVertexAttribI4i(value,43,7,0,1);
+ glBindVertexArray(vao[0]);CHECK(!ctx->attribs[value].enabled);CHECK(sample(255,0,0));
  glBindVertexArray(0xfffffffeu);CHECK(glGetError()==GL_INVALID_OPERATION);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&binding);CHECK(binding==(GLint)vao[0]);
  glGenVertexArrays(-1,vao);CHECK(glGetError()==GL_INVALID_VALUE);
  glDeleteVertexArrays(1,&vao[0]);CHECK(!glIsVertexArray(vao[0]));glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&binding);CHECK(binding==0);
  CHECK(!retained_vertex->name&&!retained_index->name);
- glBindVertexArray(vao[1]);glDeleteBuffers(1,&buffers[2]);CHECK(ctx->attribs[1].buffer==0&&ctx->attribs[1].object==nullptr);
+ glBindVertexArray(vao[1]);glDeleteBuffers(1,&buffers[2]);CHECK(ctx->attribs[value].buffer==0&&ctx->attribs[value].object==nullptr);
  glDeleteVertexArrays(1,&vao[1]);glDeleteBuffers(5,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS VAO switching/global constants/deferred buffer deletion/name reuse/GPU pixels\n");return 0;
 }
@@ -800,7 +846,7 @@ int main(){
   glVertexAttribDivisor(6,0);glDeleteBuffers(1,&indices);glDeleteProgram(program);
   std::fprintf(out,"PASS instanced arrays/indexed/divisor/builtin/zero/negative/GPU pixels\n");
  }
- CHECK(!vao_test(out));
+ CHECK(!facing_depth_test(out));CHECK(!flat_varying_test(out));CHECK(!vao_test(out));CHECK(!vao_test(out,10,15));
  CHECK(!ubo_test(out));
  CHECK(!ubo_test(out,192));
  CHECK(!ubo_test(out,508)); // mat4 + 508 vec4s exercises the full 8 KiB buffer.

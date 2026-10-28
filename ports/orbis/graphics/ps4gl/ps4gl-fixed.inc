@@ -85,7 +85,7 @@ void glCullFace(GLenum mode) {
 void glFrontFace(GLenum mode) {
   if(!fixed_outside()) return;
   if(mode!=GL_CW && mode!=GL_CCW) { error(GL_INVALID_ENUM); return; }
-  current->fixed.front_face=mode;
+  current->fixed.front_face=mode;current->raster.front_clockwise=mode==GL_CW;
 }
 static int finish_current_commands(void) {
   if(current->finish_commands){

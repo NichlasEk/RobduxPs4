@@ -1,3 +1,4 @@
+#include "ps4gl-buffer-memory.h"
 #include "ps4gl.h"
 #include <string.h>
 #include <stdlib.h>
@@ -358,7 +359,7 @@ static PS4GLBuffer *find_buffer(PS4GLContext *ctx, GLuint name) {
 static void end_buffer_mapping(PS4GLBuffer *b,int commit){
   if(b->map_data && commit && (b->map_access&GL_MAP_WRITE_BIT) && !(b->map_access&GL_MAP_FLUSH_EXPLICIT_BIT))
     memcpy(b->data+b->map_offset,b->map_data,b->map_length);
-  free(b->map_data);b->map_data=NULL;b->map_offset=b->map_length=0;b->map_access=0;
+  ps4glBufferFree(b->map_data);b->map_data=NULL;b->map_offset=b->map_length=0;b->map_access=0;
 }
 #include "ps4gl-vao.inc"
 void glGenBuffers(GLsizei n, GLuint *names) {
@@ -430,11 +431,11 @@ void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage
   if(size<0) { error(GL_INVALID_VALUE); return; }
   if(!((usage>=GL_STREAM_DRAW && usage<=GL_STREAM_COPY) || (usage>=GL_STATIC_DRAW && usage<=GL_STATIC_COPY) || (usage>=GL_DYNAMIC_DRAW && usage<=GL_DYNAMIC_COPY))) { error(GL_INVALID_ENUM); return; }
   if((size_t)size>PS4GL_MAX_BUFFER_BYTES) { error(GL_OUT_OF_MEMORY); return; }
-  unsigned char *copy=size ? malloc((size_t)size) : NULL;
+  unsigned char *copy=size ? ps4glBufferAlloc((size_t)size) : NULL;
   if(size && !copy) { error(GL_OUT_OF_MEMORY); return; }
   if(size) { if(data) memcpy(copy,data,(size_t)size); else memset(copy,0,(size_t)size); }
   end_buffer_mapping(b,0);
-  free(b->data); b->data=copy; b->size=(size_t)size; b->usage=usage;
+  ps4glBufferFree(b->data); b->data=copy; b->size=(size_t)size; b->usage=usage;
 }
 void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void *data) {
   if(!current) return;
@@ -596,7 +597,7 @@ int ps4glPackVertices(PS4GLContext* ctx,const PS4GLProgram* p,GLsizei count,void
 void glVertexAttribDivisor(GLuint index,GLuint divisor){if(!current)return;if(index>=PS4GL_MAX_ATTRIBS){error(GL_INVALID_VALUE);return;}current->attribs[index].divisor=divisor;}
 void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
-  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { end_buffer_mapping(&ctx->buffers[i],0); free(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
+  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { end_buffer_mapping(&ctx->buffers[i],0); ps4glBufferFree(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
   ctx->copy_read_buffer=ctx->copy_write_buffer=0;
   ctx->uniform_buffer=0;memset(ctx->uniform_ranges,0,sizeof(ctx->uniform_ranges));
   ctx->array_buffer=ctx->element_buffer=0;ctx->element_object=NULL;

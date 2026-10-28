@@ -13,6 +13,68 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Post-login memory and shader corrections (2026-10-28)
+
+User reports successful official Quick Sign-in, then an almost-correct page with
+black center/crash. Run-f8b6diyr has actual flexible-memory allocation failures
+(0xc18000, 0x170000, 0x3c000), GL_OUT_OF_MEMORY at map staging allocation, then
+RBXCRASH OutOfMemoryGraphics; emulator exit -5. This is separate from password
+challenge handoff. Credentials/session logs and captured client GLSL remain local.
+
+Implemented direct-backed bulk GL buffer storage/map staging (>=64KiB), with
+paired allocation/free, and lowered the existing opt-in guest anonymous direct
+mapping threshold to 64KiB. Small allocations and texture/compiler heaps still
+use libc; this is not proof that all memory pressure is resolved.
+
+Shader bridge now supports 16 attributes, flat 32-bit integer varyings,
+gl_FrontFacing and gl_FragDepth. Native compiler preserves flat metadata and
+selects floating-point face encoding required by Mesa lowering. GL pipelines
+request last provoking vertex and propagate front winding with the Y flip.
+Two separate local verifier fixes implement flat P0 provoking semantics and
+SPI_BARYC_CNTL face encoding. See graphics/POST_LOGIN.md under ports/orbis.
+
+Verified: 81/81 host tests; native integer_vertex_probe run-k5c25rp2 (including
+actual high-attribute, flat203, face green/red and depth pixels); native
+shader_probe run-uqq8zcqk; buffer pressure run-h5py91n0 (512MiB, two release
+cycles); direct mapping run-e9d9yugs. All native probes guest_pass and cleanup
+complete. Exit -15 is runner cleanup after PASS, not an application crash.
+
+Host replay now compiles 135/187 unique captured failed stage/hash shaders.
+52 remain: 15 unsupported declarations (including scalar output), 17 interface
+limits (including >8 samplers), 3 gl_PointSize, 17 mixed uint/int arithmetic.
+Compile success alone is not native rendering proof. No captured shaders added
+to Git; fixtures are independent.
+
+NEXT: run ports/orbis/play-web.sh and have user approve official Quick Sign-in
+again, then inspect actual post-login rendering, allocations and shader failures.
+A stopped client's own saved appData replay (run-o471_3wj) returned to Sign In;
+it did not restore authentication. No personal Firefox cookies were read.
+No playable Roblox or physical PS4 result is established.
+
+## Official Quick Sign-in trial prepared (2026-10-28)
+
+Read upstream Cordial issue 83 and Mocktail issues 9/19 (including maintainers'
+comments). They also report generic-challenge handoff failures; these are not
+proof of the same cause here. Our saved completion envelopes in run-5_myyrya
+and run-rledlm8u are proofofwork with nonempty redemptionToken/sessionId (values
+not disclosed), not the empty Play Integrity token described in Mocktail 19.
+
+Verified the actual engine-rendered Quick Sign-in button at approximately
+(640,540) on the 1280x720 login page using isolated run-h7dow2ob. Its own-input
+synthetic click only opened the ordinary login screen; no credentials or human
+verification were automated. guest_pass and cleanup_complete true.
+Official workflow: select Quick Sign-in in shad, then Settings -> Quick Login
+on an already authenticated Roblox device; user enters the engine-displayed
+code and approves the identified device. Roblox documents a five-minute code
+lifetime. https://en.help.roblox.com/hc/en-us/articles/360056582012-Quick-Login
+
+Launched a normal visible five-minute play-web.sh trial (runner output:
+build/quick-login-manual.log). User must choose Quick Sign-in and approve it.
+At that earlier checkpoint authentication was not yet verified. No cookies read from personal Firefox,
+no client settings overrides or invented challenge responses added. The runner
+rejects combining --client-pad with --client-input-click-test; the manual run
+uses the normal pad path. Keep that validation intact.
+
 ## Latest manual stall and looper control (2026-10-28)
 
 run-5_myyrya again forwarded challengePageLoaded/Parsed/Initialized/Completed;

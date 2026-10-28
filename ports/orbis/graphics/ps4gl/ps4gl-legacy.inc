@@ -2,7 +2,7 @@
  * global declarations; complex interface forms fail rather than being guessed. */
 #include <ctype.h>
 #include <stdarg.h>
-typedef struct LegacyDecl { char kind[16],type[64],name[64]; unsigned count,has_location,location; size_t begin,end; } LegacyDecl;
+typedef struct LegacyDecl { char kind[16],type[64],name[64]; unsigned count,has_location,location,flat; size_t begin,end; } LegacyDecl;
 typedef struct LegacyStruct { char name[64]; LegacyDecl fields[16]; unsigned count; size_t begin,end; } LegacyStruct;
 typedef struct LegacyBlock { char name[64]; LegacyDecl fields[16]; unsigned count; size_t begin,body,end; } LegacyBlock;
 typedef struct LegacySource { LegacyBlock blocks[4]; unsigned block_count; char *text; LegacyDecl decl[64]; unsigned count; LegacyStruct structs[8]; unsigned struct_count; int fragcoord; unsigned client_mask; char constant_names[16][64]; unsigned constants[16],constant_count; int es300; unsigned outputs; } LegacySource;
@@ -119,6 +119,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
     size_t begin=at;
     if(!legacy_token(out->text,&at,token,sizeof(token))) break;
     if(!strncmp(token,"ps4gl_",6)) { diagnostic(log,cap,"Reserved bridge identifier"); return 0; }
+    if(fragment && (!strcmp(token,"gl_FrontFacing")||!strcmp(token,"gl_FragDepth")))continue;
     if(fragment && !strcmp(token,"gl_FragCoord")) { out->fragcoord=1; continue; }
     int client=fragment ? -1 : legacy_client(token);
     if(client>=0) { out->client_mask|=1u<<client; continue; }
@@ -208,7 +209,8 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
         b->end=probe;++out->block_count;at=probe;continue;
       }
     }
-    unsigned has_location=0,location=0; int fragment_result=0;
+    unsigned has_location=0,location=0,flat=0; int fragment_result=0;
+    if(out->es300&&!strcmp(token,"flat")){flat=1;if(!legacy_token(out->text,&at,token,sizeof(token)))goto unsupported;}
     if(out->es300&&!strcmp(token,"layout")){
       char number[32],*end;
       if(!legacy_token(out->text,&at,token,sizeof(token))||strcmp(token,"(")||
@@ -219,18 +221,20 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
       location=(unsigned)n;has_location=1;
       if(!legacy_token(out->text,&at,token,sizeof(token))||strcmp(token,")")||
          !legacy_token(out->text,&at,token,sizeof(token)))goto unsupported;
-      if(strcmp(token,"in")&&strcmp(token,"out"))goto unsupported;
+      if(strcmp(token,"in")&&strcmp(token,"out")&&strcmp(token,"flat"))goto unsupported;
     }
-    if(out->es300&&(!strcmp(token,"flat")||!strcmp(token,"centroid")||!strcmp(token,"smooth")))goto unsupported;
+    if(out->es300&&!strcmp(token,"flat")){if(flat)goto unsupported;flat=1;if(!legacy_token(out->text,&at,token,sizeof(token)))goto unsupported;}
+    if(out->es300&&(!strcmp(token,"centroid")||!strcmp(token,"smooth")))goto unsupported;
     if(out->es300&&!strcmp(token,"in"))strcpy(token,fragment?"varying":"attribute");
     else if(out->es300&&!strcmp(token,"out")){fragment_result=fragment;strcpy(token,fragment?"result":"varying");}
     if(strcmp(token,"uniform") && strcmp(token,"attribute") && strcmp(token,"varying") && !fragment_result) continue;
     if(out->count==64) goto unsupported;
-    LegacyDecl *d=&out->decl[out->count]; strcpy(d->kind,token); d->begin=begin;d->has_location=has_location;d->location=location;
+    LegacyDecl *d=&out->decl[out->count]; strcpy(d->kind,token); d->begin=begin;d->has_location=has_location;d->location=location;d->flat=flat;
+    if(flat&&strcmp(d->kind,"varying"))goto unsupported;
     if(!legacy_token(out->text,&at,d->type,sizeof(d->type))) goto unsupported;
     if(!strcmp(d->type,"highp") || !strcmp(d->type,"mediump") || !strcmp(d->type,"lowp"))
       if(!legacy_token(out->text,&at,d->type,sizeof(d->type))) goto unsupported;
-    if((!legacy_type(d->type) && !legacy_struct(out,d->type) && !(out->es300&&(!strcmp(d->kind,"attribute")||!strcmp(d->kind,"uniform"))&&modern_integer_input(d->type))) || !legacy_token(out->text,&at,d->name,sizeof(d->name)) ||
+    if((!legacy_type(d->type) && !legacy_struct(out,d->type) && !(out->es300&&(!strcmp(d->kind,"attribute")||!strcmp(d->kind,"uniform")||(!strcmp(d->kind,"varying")&&flat))&&modern_integer_input(d->type))) || !legacy_token(out->text,&at,d->name,sizeof(d->name)) ||
        !strncmp(d->name,"ps4gl_",6) || !(isalpha((unsigned char)d->name[0]) || d->name[0]=='_')) goto unsupported;
     if(!legacy_token(out->text,&at,token,sizeof(token))) goto unsupported;
     if(!strcmp(token,"[")) {
@@ -245,7 +249,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
       if(!legacy_token(out->text,&at,token,sizeof(token)) || strcmp(token,"]") ||
          !legacy_token(out->text,&at,token,sizeof(token))) goto unsupported;
     }
-    if(strcmp(token,";") || (strcmp(d->kind,"uniform") && (d->count || !strcmp(d->type,"mat4") || legacy_sampler(d->type) || (!strcmp(d->type,"int")&&!(out->es300&&!strcmp(d->kind,"attribute"))) || !strcmp(d->type,"bool")))) goto unsupported;
+    if(strcmp(token,";") || (strcmp(d->kind,"uniform") && (d->count || !strcmp(d->type,"mat4") || legacy_sampler(d->type) || (!strcmp(d->type,"int")&&!(out->es300&&(!strcmp(d->kind,"attribute")||(!strcmp(d->kind,"varying")&&flat)))) || !strcmp(d->type,"bool")))) goto unsupported;
     if(legacy_struct(out,d->type) && (strcmp(d->kind,"uniform") || d->count)) goto unsupported;
     if(!strcmp(d->type,"bool") && d->count) goto unsupported;
     if(legacy_sampler(d->type) && (d->count || !fragment || strcmp(d->kind,"uniform"))) goto unsupported;
@@ -263,7 +267,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
   }
   return 1;
 unsupported:
-  diagnostic(log,cap,"Unsupported declaration in bounded shader translator (uniforms, vertex inputs, float varyings, one vec4 output)"); return 0;
+  diagnostic(log,cap,"Unsupported declaration in bounded shader translator (uniforms, vertex inputs, float/flat integer varyings, one vec4 output)"); return 0;
 }
 static int legacy_find(const LegacySource *source, const char *kind, const char *name) {
   for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].kind,kind) && !strcmp(source->decl[i].name,name)) return (int)i;
@@ -273,18 +277,18 @@ static int legacy_location(const LegacySource *vertex, const LegacySource *fragm
                            const PS4GLAttributeBinding *bindings, size_t count) {
   if(!strcmp(d->kind,"result"))return 0;
   if(!strcmp(d->kind,"attribute")) {
-    if(d->has_location)return d->location<8?(int)d->location:-1;
-    for(size_t i=0;i<count;++i) if(!strcmp(bindings[i].name,d->name)) return bindings[i].index<8 ? (int)bindings[i].index : -1;
+    if(d->has_location)return d->location<PS4GL_MAX_ATTRIBS?(int)d->location:-1;
+    for(size_t i=0;i<count;++i) if(!strcmp(bindings[i].name,d->name)) return bindings[i].index<PS4GL_MAX_ATTRIBS ? (int)bindings[i].index : -1;
     unsigned used=0;
     for(unsigned i=0;i<vertex->count;++i)if(!strcmp(vertex->decl[i].kind,"attribute")&&vertex->decl[i].has_location){
-      unsigned loc=vertex->decl[i].location;if(loc>=8)return -1;used|=1u<<loc;
+      unsigned loc=vertex->decl[i].location;if(loc>=PS4GL_MAX_ATTRIBS)return -1;used|=1u<<loc;
     }
-    for(size_t i=0;i<count;++i) if(bindings[i].index<8){int found=legacy_find(vertex,"attribute",bindings[i].name);if(found>=0&&!vertex->decl[found].has_location)used|=1u<<bindings[i].index;}
+    for(size_t i=0;i<count;++i) if(bindings[i].index<PS4GL_MAX_ATTRIBS){int found=legacy_find(vertex,"attribute",bindings[i].name);if(found>=0&&!vertex->decl[found].has_location)used|=1u<<bindings[i].index;}
     for(unsigned i=0;i<vertex->count;++i) if(!strcmp(vertex->decl[i].kind,"attribute")) {
       int bound=0; for(size_t j=0;j<count;++j) if(!strcmp(bindings[j].name,vertex->decl[i].name)) bound=1;
       if(bound||vertex->decl[i].has_location) continue;
-      unsigned slot=0; while(slot<8 && (used&(1u<<slot))) ++slot;
-      if(slot==8) return -1;
+      unsigned slot=0; while(slot<PS4GL_MAX_ATTRIBS && (used&(1u<<slot))) ++slot;
+      if(slot==PS4GL_MAX_ATTRIBS) return -1;
       used|=1u<<slot; if(!strcmp(vertex->decl[i].name,d->name)) return (int)slot;
     }
     return -1;
@@ -329,10 +333,10 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
     if(!strcmp(d->kind,"uniform") && !legacy_sampler(d->type)) { uniforms=1; continue; }
     int location=legacy_location(vs,fs,d,bindings,count);
     int sampler=legacy_sampler(d->type), attribute=!strcmp(d->kind,"attribute");
-    if(location<0 || location>=(sampler ? PS4GL_MAX_SAMPLERS : attribute ? 8 : 16)) goto fail;
+    if(location<0 || location>=(sampler ? PS4GL_MAX_SAMPLERS : attribute ? PS4GL_MAX_ATTRIBS : 16)) goto fail;
     if(attribute) { if(used_attributes&(1u<<location)) goto fail; used_attributes|=1u<<location; }
     if(sampler) legacy_emit(&out,"layout(set=0,binding=%d) uniform %s %s%s;\n",location+2,!strcmp(d->type,"sampler3D")?"sampler3D":"sampler2D",!strcmp(d->type,"sampler1D") ? "ps4gl_1d_" : !strcmp(d->type,"samplerCube") ? "ps4gl_cube_" : "",d->name);
-    else legacy_emit(&out,"layout(location=%d) %s %s %s;\n",location,!strcmp(d->kind,"result")?"out":attribute || fragment ? "in" : "out",d->type,d->name);
+    else legacy_emit(&out,"layout(location=%d) %s%s %s %s;\n",location,d->flat?"flat ":"",!strcmp(d->kind,"result")?"out":attribute || fragment ? "in" : "out",d->type,d->name);
   }
   if(uniforms) {
     legacy_emit(&out,"layout(std140,set=0,binding=%d) uniform ps4gl_%s_defaults {\n",fragment ? 1 : 0,fragment ? "fragment" : "vertex");
@@ -453,7 +457,7 @@ fail:
 static int legacy_pair(const char *v, const char *f, const PS4GLAttributeBinding *bindings, size_t count,
                        char **vo, char **fo, char *log, size_t cap) {
   LegacySource vs={0},fs={0}; int ok=0; *vo=NULL; *fo=NULL;
-  if(count>8 || (count && !bindings)) { diagnostic(log,cap,"Invalid attribute bindings"); return 0; }
+  if(count>PS4GL_MAX_ATTRIBS || (count && !bindings)) { diagnostic(log,cap,"Invalid attribute bindings"); return 0; }
   if(!legacy_preprocess(0,v,&vs,log,cap) || !legacy_preprocess(1,f,&fs,log,cap)) goto done;
   if(vs.es300!=fs.es300){diagnostic(log,cap,"Mixed legacy/ES300 shader versions");goto done;}
   for(unsigned i=0;i<vs.block_count;++i)for(unsigned j=0;j<fs.block_count;++j)if(!strcmp(vs.blocks[i].name,fs.blocks[j].name)) {
@@ -474,7 +478,7 @@ static int legacy_pair(const char *v, const char *f, const PS4GLAttributeBinding
         }
     }
     if((!strcmp(d->kind,"varying") && match<0) || (match>=0 &&
-       (strcmp(d->type,vs.decl[match].type) || d->count!=vs.decl[match].count))) {
+       (strcmp(d->type,vs.decl[match].type) || d->count!=vs.decl[match].count || d->flat!=vs.decl[match].flat))) {
       diagnostic(log,cap,"Legacy varying/uniform types do not match across stages"); goto done;
     }
   }

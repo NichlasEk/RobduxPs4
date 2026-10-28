@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build one reviewed PSBC resource-validator change in a private archive copy."""
+"""Adapt reviewed PSBC resource and fragment semantics in a private archive copy."""
 import hashlib
 import json
 import os
@@ -27,7 +27,18 @@ if text.count(old) != 1:
 folder = output.parent / 'volume-compiler'
 folder.mkdir(parents=True, exist_ok=True)
 patched = folder / 'psbc_compile.c'
-patched.write_text(text.replace(old, new))
+text=text.replace(old,new)
+flat_old='if (base < 32) inputs[base].semantic = nir_intrinsic_io_semantics(intr).location;'
+flat_new='if (base < 32) {\n                        inputs[base].semantic = nir_intrinsic_io_semantics(intr).location;\n                        inputs[base].isflatshaded = intr->intrinsic == nir_intrinsic_load_input;\n                    }'
+if text.count(flat_old)!=1:
+    raise SystemExit('Expected one fragment interpolation semantic writer')
+text=text.replace(flat_old,flat_new)
+# Mesa lowers front_face to a floating point sign test (and +/-1 for fsign).
+# Select the matching GCN encoding, not integer 0/1 (a flushed denormal).
+face_old='S_0286E0_FRONT_FACE_ALL_BITS(1)'
+if text.count(face_old)!=1:
+    raise SystemExit('Expected one fragment face encoding writer')
+patched.write_text(text.replace(face_old,'S_0286E0_FRONT_FACE_ALL_BITS(0)'))
 # Ask the donor Makefile for its real compile configuration; this read-only
 # target does not regenerate headers or modify the donor checkout.
 env = dict(os.environ, OO_PS4_TOOLCHAIN=str(sdk))

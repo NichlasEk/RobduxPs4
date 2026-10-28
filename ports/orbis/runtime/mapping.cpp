@@ -68,7 +68,8 @@ void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64
     void* result;
 #ifdef CORDIAL_ORBIS
     // Explicit opt-in: real direct backing, not a NoAccess reservation.
-    if(direct_enabled.load()&&!(flags&fixed)&&bytes>=256u*1024u*1024u&&!(protection&PROT_EXEC)){
+    // Medium client heaps also exceed the flexible pool after sign-in.
+    if(direct_enabled.load()&&!(flags&fixed)&&bytes>=64u*1024u&&!(protection&PROT_EXEC)){
         direct_backing.reserve_add();off_t physical=0;
         auto rc=sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,page,3,&physical);
         if(rc){*cordial_guest_errno()=cordial::guest_error(rc);return MAP_FAILED;}

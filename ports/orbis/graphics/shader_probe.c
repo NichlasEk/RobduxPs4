@@ -83,6 +83,18 @@ static int block_test(FILE* out,const char* prefix){
  if(ps4glLinkLegacyGLSL(typed_v,mismatch,NULL,0,&v,&vb,&f,&fb,log,sizeof(log))||v||f||vb||fb||!log[0]){fprintf(out,"FAIL typed UBO signedness mismatch\n");return 0;}
  fprintf(out,"PASS UBO std140 shared block/matrix/array/layout rejection\n");return 1;
 }
+static int high_attribute_test(FILE* out){
+ const char* v="#version 300 es\nprecision highp float;layout(location=10) in vec2 position;layout(location=15) in vec4 tint;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=tint;}";
+ const char* f="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
+ uint32_t *vs=NULL,*fs=NULL;size_t vb=0,fb=0;char log[4096];
+ if(!ps4glLinkLegacyGLSL(v,f,NULL,0,&vs,&vb,&fs,&fb,log,sizeof(log))){fprintf(out,"FAIL high attributes: %s\n",log);return 0;}
+ unsigned seen=0;
+ for(size_t i=5;i<vb/4;i+=vs[i]>>16)if((vs[i]&65535)==71&&(vs[i]>>16)==4&&vs[i+2]==30){if(vs[i+3]==10)seen|=1;if(vs[i+3]==15)seen|=2;}
+ free(vs);free(fs);if(seen!=3)return 0;
+ char bad[512];strcpy(bad,v);char* last=strstr(bad,"location=15");last[10]='6';
+ if(ps4glLinkLegacyGLSL(bad,f,NULL,0,&vs,&vb,&fs,&fb,log,sizeof(log))||vs||fs||vb||fb)return 0;
+ fprintf(out,"PASS attributes 10/15 retained; location 16 rejected\n");return 1;
+}
 /* Independent fixtures: no captured client source belongs in the repository. */
 static int unused_struct_test(FILE* out) {
     const char* sources[] = {
@@ -148,7 +160,7 @@ int main(int argc, char** argv) {
         if (ps4glCompileLegacyGLSL(1, "#version 100\nthis is invalid", &fs, &fb, log, sizeof(log)) || fs || fb || !log[0]) return 1;
         const char* incompatible = "#version 100\nprecision mediump float; varying vec3 uv; void main(){gl_FragColor=vec4(uv,1.0);}";
         if (ps4glLinkLegacyGLSL(vertex, incompatible, bindings, 2, &vs, &vb, &fs, &fb, log, sizeof(log)) || vs || fs || vb || fb || !log[0]) return 1;
-        if(!unused_struct_test(out))return 1;
+        if(!unused_struct_test(out)||!high_attribute_test(out))return 1;
         if(!modern_test(out,argc>1&&round==0?argv[1]:NULL))return 1;
         if(!block_test(out,argc>1&&round==0?argv[1]:NULL))return 1;
         ps4glGLSLFinalize();

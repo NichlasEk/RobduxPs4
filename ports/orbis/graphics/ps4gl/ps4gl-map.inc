@@ -11,7 +11,7 @@ void *glMapBufferRange(GLenum target,GLintptr offset,GLsizeiptr length,GLbitfiel
   if(!length || b->map_data || !(access&(GL_MAP_READ_BIT|GL_MAP_WRITE_BIT)) ||
      ((access&GL_MAP_READ_BIT)&&(access&(GL_MAP_INVALIDATE_RANGE_BIT|GL_MAP_INVALIDATE_BUFFER_BIT|GL_MAP_UNSYNCHRONIZED_BIT))) ||
      ((access&GL_MAP_FLUSH_EXPLICIT_BIT)&&!(access&GL_MAP_WRITE_BIT))){error(GL_INVALID_OPERATION);return NULL;}
-  unsigned char *data=malloc((size_t)length);if(!data){error(GL_OUT_OF_MEMORY);return NULL;}
+  unsigned char *data=ps4glBufferAlloc((size_t)length);if(!data){error(GL_OUT_OF_MEMORY);return NULL;}
   // Invalidation permits discarding old bytes; preserving them is also valid.
   memcpy(data,b->data+(size_t)offset,(size_t)length);
   b->map_data=data;b->map_offset=(size_t)offset;b->map_length=(size_t)length;b->map_access=access;

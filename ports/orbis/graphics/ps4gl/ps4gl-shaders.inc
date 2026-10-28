@@ -149,7 +149,7 @@ void glLinkProgram(GLuint name) {
   uint32_t *v=NULL,*f=NULL; size_t vb=0,fb=0;
   if(!current->link_sources(vs->compiled_source,fs->compiled_source,p->bindings,p->binding_count,&v,&vb,&f,&fb,p->log,sizeof(p->log))) { free(v); free(f); return; }
   GLuint attached[2]={p->attached[0],p->attached[1]}; GLboolean deleted=p->deleted;
-  PS4GLAttributeBinding bindings[8]; memcpy(bindings,p->bindings,sizeof(bindings)); unsigned binding_count=p->binding_count;
+  PS4GLAttributeBinding bindings[PS4GL_MAX_ATTRIBS]; memcpy(bindings,p->bindings,sizeof(bindings)); unsigned binding_count=p->binding_count;
   GLenum previous=current->error; current->error=GL_NO_ERROR;
   current->link_destination=name;
   GLuint imported=current->import_program(current->program_device,current->program_pass,v,vb,f,fb);
@@ -192,7 +192,7 @@ void glBindAttribLocation(GLuint name, GLuint index, const GLchar *attribute) {
   if(!length || length>=64) { error(GL_INVALID_VALUE); return; }
   unsigned slot;
   for(slot=0;slot<p->binding_count;++slot) if(!strcmp(p->bindings[slot].name,attribute)) break;
-  if(slot==8) { error(GL_OUT_OF_MEMORY); return; }
+  if(slot==PS4GL_MAX_ATTRIBS) { error(GL_OUT_OF_MEMORY); return; }
   if(slot==p->binding_count) ++p->binding_count;
   strcpy(p->bindings[slot].name,attribute); p->bindings[slot].index=index;
 }

@@ -180,7 +180,7 @@ typedef struct PS4GLBlend {
 #define GL_INCR_WRAP 0x8507
 #define GL_DECR_WRAP 0x8508
 typedef struct PS4GLRaster {
-  unsigned instance_mask;
+  unsigned instance_mask,front_clockwise;
   unsigned color_mask,depth_enabled,depth_write,stencil_enabled;
   GLenum depth_func,stencil_func,stencil_fail,stencil_depth_fail,stencil_pass;
   unsigned stencil_ref,stencil_mask,stencil_write_mask;
@@ -331,7 +331,6 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_STREAM_DRAW 0x88e0
 #define GL_FLOAT 0x1406
 #define PS4GL_MAX_BUFFERS 4096
-#define PS4GL_MAX_ATTRIBS 8
 #define PS4GL_MAX_VERTEX_ARRAYS 128
 #define GL_VERTEX_ARRAY_BINDING 0x85B5
 #define PS4GL_MAX_SNAPSHOTS 4096
@@ -501,9 +500,9 @@ typedef struct PS4GLUniform {
 typedef struct PS4GLProgram {
   GLboolean allocated;
   GLuint attached[2];
-  PS4GLAttributeBinding bindings[8];
+  PS4GLAttributeBinding bindings[PS4GL_MAX_ATTRIBS];
   unsigned binding_count;
-  char attribute_names[8][64];
+  char attribute_names[PS4GL_MAX_ATTRIBS][64];
   char log[2048];
   VkPipeline pipeline;
   VkShaderModule modules[2];

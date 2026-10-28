@@ -16,6 +16,18 @@ def replace(old, new):
         raise SystemExit('donor source changed; review: ' + old[:80])
     text = text.replace(old, new)
 if source.name == 'vk_ps4_pipeline.c':
+    replace('        if (ci->pRasterizationState)\n            pipe->rasterization_state = *ci->pRasterizationState;', """        if (ci->pRasterizationState) {
+            pipe->rasterization_state = *ci->pRasterizationState;
+            /* Consume the caller chain now; retain only an immutable owned value. */
+            static const VkPipelineRasterizationProvokingVertexStateCreateInfoEXT last = {
+                .sType=VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_PROVOKING_VERTEX_STATE_CREATE_INFO_EXT,
+                .provokingVertexMode=VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT};
+            pipe->rasterization_state.pNext = NULL;
+            for (const VkBaseInStructure *next=ci->pRasterizationState->pNext; next; next=next->pNext)
+                if(next->sType==VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_PROVOKING_VERTEX_STATE_CREATE_INFO_EXT &&
+                   ((const VkPipelineRasterizationProvokingVertexStateCreateInfoEXT*)next)->provokingVertexMode==VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT)
+                    pipe->rasterization_state.pNext = &last;
+        }""")
     replace('            fetch_ci.numinputusages = pipe->vs_input_usage_slot_count;', """            fetch_ci.numinputusages = pipe->vs_input_usage_slot_count;
             /* Sonic: rates are indexed by shader semantic, not buffer binding. */
             GnmFetchShaderInstancingMode rates[VK_PS4_MAX_VERTEX_BINDINGS] = {0};
@@ -34,6 +46,17 @@ if source.name == 'vk_ps4_pipeline.c':
             fetch_ci.numinstancedata = pipe->vs_input_semantic_count;""")
     output.write_text(text)
     raise SystemExit(0)
+# GLES requests last-vertex flat shading explicitly; ordinary Vulkan remains first.
+needle = "vk_topology_to_gnm(pipe->input_assembly_state.topology));"
+if text.count(needle) != 2:
+    raise SystemExit("review primitive-state bind/restore sites")
+text=text.replace(needle,needle+"""
+        GnmPrimitiveSetup primitive_setup = {0};
+        primitive_setup.frontmode = primitive_setup.backmode = GNM_FILL_SOLID;
+        primitive_setup.frontface = pipe->rasterization_state.frontFace==VK_FRONT_FACE_CLOCKWISE ? GNM_FACE_CW : GNM_FACE_CCW;
+        primitive_setup.provokemode = pipe->rasterization_state.pNext ? 1 : 0;
+        sceGnmDrawCmdSetPrimitiveSetup(&cmd->gnm_cmd, &primitive_setup);
+""")
 # These transfer paths copy raw 32-bit words; A2B10 has the same byte width.
 for obj in ('dst', 'image'):
     old = f'({obj}->create_info.format != VK_FORMAT_R8G8B8A8_UNORM && {obj}->create_info.format != VK_FORMAT_R8G8B8A8_SRGB)'

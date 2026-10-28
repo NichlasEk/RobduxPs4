@@ -238,3 +238,15 @@ single-line masked editor, and removes plaintext/character-code logging.
 The local emulator was rebuilt with it. Real Roblox opens the dialog twice
 through NativeHelper; host typing and password masking still require the
 interactive user check. This patch is separate from the port's JNI/IME adapter.
+
+## Flat provoking vertex and front-face encoding
+
+Apply `flat-provoking-vertex-e3ce810.patch` and
+`front-face-encoding-e3ce810.patch` after the existing verifier patches.
+Both are separate GPL-2.0-or-later emulator changes. Flat P0 must select the
+provoking vertex rather than literal per-vertex array index0. Face encoding
+must honor SPI_BARYC_CNTL bit24, including the shader cache equality key.
+See ../graphics/POST_LOGIN.md for native pixel evidence and AMD documentation.
+The newer public fork already implements the face encoding. Only the flat
+change is ported to its `fix/flat-provoking-vertex` branch; that newer branch
+has not been built/run here. Runtime evidence is from the patched old verifier.

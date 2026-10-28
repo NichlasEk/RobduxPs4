@@ -1,0 +1,52 @@
+diff --git a/src/shader_recompiler/backend/spirv/emit_spirv_context_get_set.cpp b/src/shader_recompiler/backend/spirv/emit_spirv_context_get_set.cpp
+index 5f43dafa..c5bae55a 100644
+--- a/src/shader_recompiler/backend/spirv/emit_spirv_context_get_set.cpp
++++ b/src/shader_recompiler/backend/spirv/emit_spirv_context_get_set.cpp
+@@ -163,8 +163,12 @@ Id EmitGetAttributeU32(EmitContext& ctx, IR::Attribute attr, u32 comp) {
+         return ctx.OpCompositeExtract(ctx.U32[1], ctx.OpLoad(ctx.U32[3], ctx.local_invocation_id),
+                                       comp);
+     case IR::Attribute::IsFrontFace:
+-        return ctx.OpSelect(ctx.U32[1], ctx.OpLoad(ctx.U1[1], ctx.front_facing), ctx.u32_one_value,
+-                            ctx.u32_zero_value);
++        // SPI_BARYC_CNTL selects integer 0/1 or floating point -1/+1 bits.
++        return ctx.OpSelect(ctx.U32[1], ctx.OpLoad(ctx.U1[1], ctx.front_facing),
++                            ctx.runtime_info.fs_info.front_face_all_bits ? ctx.u32_one_value
++                                                                        : ctx.ConstU32(0x3f800000u),
++                            ctx.runtime_info.fs_info.front_face_all_bits ? ctx.u32_zero_value
++                                                                        : ctx.ConstU32(0xbf800000u));
+     case IR::Attribute::SampleIndex:
+         return ctx.OpLoad(ctx.U32[1], ctx.sample_index);
+     case IR::Attribute::RenderTargetIndex:
+diff --git a/src/shader_recompiler/runtime_info.h b/src/shader_recompiler/runtime_info.h
+index e67015b3..9ff63447 100644
+--- a/src/shader_recompiler/runtime_info.h
++++ b/src/shader_recompiler/runtime_info.h
+@@ -199,6 +199,7 @@ struct FragmentRuntimeInfo {
+     u8 mrtz_mask{};
+     bool dual_source_blending{false};
+     bool clip_distance_emulation{false};
++    bool front_face_all_bits{false};
+ 
+     bool operator==(const FragmentRuntimeInfo& other) const noexcept {
+         return std::ranges::equal(color_buffers, other.color_buffers) &&
+@@ -206,6 +207,7 @@ struct FragmentRuntimeInfo {
+                num_inputs == other.num_inputs && z_export_format == other.z_export_format &&
+                mrtz_mask == other.mrtz_mask && dual_source_blending == other.dual_source_blending &&
+                clip_distance_emulation == other.clip_distance_emulation &&
++               front_face_all_bits == other.front_face_all_bits &&
+                std::ranges::equal(inputs.begin(), inputs.begin() + num_inputs, other.inputs.begin(),
+                                   other.inputs.begin() + num_inputs);
+     }
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index b39f1c30..2bb4be6f 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -190,6 +190,8 @@ const Shader::RuntimeInfo& PipelineCache::BuildRuntimeInfo(Stage stage, LogicalS
+         BuildCommon(regs.ps_program);
+         info.fs_info.en_flags = regs.ps_input_ena;
+         info.fs_info.addr_flags = regs.ps_input_addr;
++        // SPI_BARYC_CNTL.FRONT_FACE_ALL_BITS (bit 24).
++        info.fs_info.front_face_all_bits = (regs.reg_array[0x0286E0 / 4] & (1u << 24)) != 0;
+         info.fs_info.num_inputs = regs.num_interp;
+         info.fs_info.z_export_format = regs.z_export_format;
+         u8 stencil_ref_export_enable = regs.depth_shader_control.stencil_op_val_export_enable |

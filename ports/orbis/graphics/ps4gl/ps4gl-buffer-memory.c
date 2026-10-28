@@ -1,0 +1,57 @@
+#include "ps4gl-buffer-memory.h"
+#include <stdint.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <sys/mman.h>
+#ifdef __ORBIS__
+#include <orbis/libkernel.h>
+#endif
+/* Keep small records on libc; bulk CPU mirrors must not exhaust PS4's small
+ * flexible pool. Header is owned by this allocator and preserves 16-byte alignment. */
+typedef union Header {
+    struct { size_t mapped; int64_t physical; } value;
+    unsigned char alignment[32];
+} Header;
+static size_t direct_bytes;
+size_t ps4glBufferDirectBytes(void){return __atomic_load_n(&direct_bytes,__ATOMIC_RELAXED);}
+void *ps4glBufferAlloc(size_t bytes){
+    const size_t page=16384;
+    if(bytes>SIZE_MAX-sizeof(Header)-(page-1)){errno=ENOMEM;return NULL;}
+    Header *h;
+    if(bytes<65536){
+        h=malloc(sizeof(*h)+bytes);if(!h)return NULL;
+        h->value.mapped=0;h->value.physical=0;return h+1;
+    }
+    size_t mapped=(bytes+sizeof(*h)+page-1)&~(page-1);
+#ifdef __ORBIS__
+    off_t physical=0;
+    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),mapped,page,3,&physical)){errno=ENOMEM;return NULL;}
+    void *base=NULL;
+    if(sceKernelMapDirectMemory(&base,mapped,3,0,physical,page)){
+        if(sceKernelReleaseDirectMemory(physical,mapped))abort();
+        errno=ENOMEM;return NULL;
+    }
+    h=base;h->value.physical=physical;
+#else
+    h=mmap(NULL,mapped,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(h==MAP_FAILED)return NULL;
+    h->value.physical=0;
+#endif
+    h->value.mapped=mapped;
+    __atomic_fetch_add(&direct_bytes,mapped,__ATOMIC_RELAXED);
+    return h+1;
+}
+void ps4glBufferFree(void *pointer){
+    if(!pointer)return;
+    Header *h=(Header*)pointer-1;
+    size_t mapped=h->value.mapped;
+    if(!mapped){free(h);return;}
+#ifdef __ORBIS__
+    off_t physical=h->value.physical;
+#endif
+    if(munmap(h,mapped))abort();
+#ifdef __ORBIS__
+    if(sceKernelReleaseDirectMemory(physical,mapped))abort();
+#endif
+    __atomic_fetch_sub(&direct_bytes,mapped,__ATOMIC_RELAXED);
+}

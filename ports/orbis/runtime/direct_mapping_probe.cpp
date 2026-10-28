@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <sys/mman.h>
 #include <cstring>
+#include <initializer_list>
 #define CHECK(x) do{if(!(x)){std::fprintf(out,"FAIL direct mapper line=%d\n",__LINE__);return 1;}}while(0)
 int main(){
     FILE* out=std::fopen("/data/cordial-direct-mapping-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
@@ -12,6 +13,14 @@ int main(){
     auto remap=reinterpret_cast<void*(*)(void*,size_t,size_t,int)>(symbols.at("mremap"));
     constexpr size_t page=16384,bytes=256u*1024u*1024u;
     cordial::enable_direct_mappings(true);cordial::trace_large_mappings(out);
+    for(size_t medium : {size_t(65536),size_t(1507328),size_t(12681216)}){
+        auto* q=static_cast<unsigned char*>(map(nullptr,medium,3,0x22,-1,0));
+        size_t rounded=(medium+page-1)&~(page-1);
+        CHECK(q!=MAP_FAILED&&cordial::direct_mapping_bytes()==rounded);
+        for(size_t j=0;j<medium;++j)CHECK(q[j]==0);
+        q[0]=7;q[medium-1]=9;CHECK(q[0]==7&&q[medium-1]==9);
+        CHECK(unmap(q,medium)==0&&cordial::direct_mapping_bytes()==0);
+    }
     auto* p=static_cast<unsigned char*>(map(nullptr,bytes,3,0x4022,-1,0));CHECK(p!=MAP_FAILED&&cordial::direct_mapping_bytes()==bytes);
     for(size_t i=0;i<bytes;i++)CHECK(p[i]==0);
     p[page]=17;p[bytes-page-1]=23;
