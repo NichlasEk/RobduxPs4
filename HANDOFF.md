@@ -13,6 +13,24 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Explicit texture gradients corrected
+
+The previously rejected startup program1 is now linked successfully in
+run-8efyf1r8: same vertex65745/fragment65905, linked=1. No native PSBC failure
+in this startup run; observation completes. This does NOT establish recovery
+from the authenticated details-page worker crash.
+
+Numeric tracing run-00k22m6x identified nir_texop_txd for float non-array2D
+fragment sampling. The existing RADV/ACO path implements it; the bounded guard
+now admits just that case. Independent textureGrad fixture fails with the old
+guard (run-qdxe4tlb), then passes eight GPU mip-selection readbacks plus the
+full existing suite (run-l1vwwki8). See graphics/TEXTURE_GRADIENTS.md. Other
+resource guards remain. The donor compiler/emulator fork is unchanged.
+
+Next manual trial: Quick Sign-in, open the same details page before Play;
+inspect worker fault and PROGRAM_LINK outcomes separately. No physical PS4
+or gameplay acceptance. Existing standalone runner used; no native MCP endpoint.
+
 ## Latest freeze after shared-file fix: still unresolved
 
 User reports another freeze in run-ocdnkgjn (2a2e3f3). Shared file mappings now

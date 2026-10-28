@@ -24,6 +24,35 @@ static GLuint compile_program(FILE* out,const char* vertex,const char* fragment)
  if(!linked){glGetProgramInfoLog(program,sizeof(log),nullptr,log);std::fprintf(out,"FAIL ES300 link: %s\n",log);return 0;}
  glDeleteShader(shaders[0]);glDeleteShader(shaders[1]);return program;
 }
+static int texture_gradient_test(FILE* out){
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform sampler2D tex;uniform vec2 dx;uniform vec2 dy;layout(location=0) out vec4 result;void main(){result=textureGrad(tex,vec2(0.5),dx,dy);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ glUniform1i(glGetUniformLocation(program,"tex"),0);GLint dx=glGetUniformLocation(program,"dx"),dy=glGetUniformLocation(program,"dy");CHECK(dx>=0&&dy>=0);
+ GLint previous=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous);
+ GLuint target,fbo;glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ GLuint vao,vbo,texture;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);
+ const float positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glActiveTexture(GL_TEXTURE0);glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);glTexStorage2D(GL_TEXTURE_2D,4,GL_RGBA8,8,4);
+ const unsigned char colors[4][4]={{255,0,0,255},{0,255,0,255},{0,0,255,255},{255,255,0,255}};
+ for(unsigned level=0;level<4;++level){unsigned w=8>>level,h=4>>level;if(!h)h=1;unsigned char pixels[128];for(unsigned i=0;i<w*h;++i)std::memcpy(pixels+4*i,colors[level],4);glTexSubImage2D(GL_TEXTURE_2D,level,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels);}
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ // Constant coordinates make implicit derivatives zero. Each explicit gradient
+ // must instead choose its own coloured mip, including swapped/signed axes.
+ for(unsigned swap=0;swap<2;++swap)for(unsigned level=0;level<4;++level){
+  float x=(1u<<level)/8.f,y=(1u<<level)/4.f;
+  glUniform2f(dx,swap?0:x,swap?-y:0);glUniform2f(dy,swap?x:0,swap?0:y);
+  glViewport(0,0,16,16);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);
+  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+  std::fprintf(out,"TEXTURE GRADIENT swap=%u level=%u rgba=%u,%u,%u,%u\n",swap,level,pixel[0],pixel[1],pixel[2],pixel[3]);
+  CHECK(glGetError()==GL_NO_ERROR&&!std::memcmp(pixel,colors[level],4));CHECK(!cordial_gl_present());
+ }
+ glBindFramebuffer(GL_FRAMEBUFFER,previous);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&target);
+ glDeleteProgram(program);glDeleteTextures(1,&texture);glDeleteVertexArrays(1,&vao);glDeleteBuffers(1,&vbo);
+ std::fprintf(out,"PASS explicit texture gradients GPU mip selection/non-square/signed axes\n");return 0;
+}
 static int fragment_output_width_test(FILE* out){
  GLint previous=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous);
  GLuint texture,fbo,vao,vbo;glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
@@ -835,6 +864,7 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!texture_gradient_test(out));
  CHECK(!fragment_output_width_test(out));
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
