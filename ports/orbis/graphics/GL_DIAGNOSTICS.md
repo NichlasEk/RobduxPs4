@@ -112,3 +112,10 @@ Unauthenticated run-s_q6dy4m isolates program1's native graphics-pipeline failur
 VS compiles, PS returns unsupported resource (PSBC result7). Later programs link
 and observation completes. The relationship to the worker fault is unproven.
 Host82/82 and native GPU run-bn7xoau6 pass after the diagnostic change.
+
+The run-sjr43fdw general trace reached its record limit before the worker fault.
+Link history therefore also goes to cordial-program-links.log, bounded separately
+at4096 events with LINK_TRACE_LIMIT marking exhaustion. It does not consume GL
+errors. Control run-21jrcggn with a temporary16-record general limit retained42
+links independently and completed startup. The ordinary262144 limit was restored
+and the client rebuilt. This improves evidence, not application behavior.

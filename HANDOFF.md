@@ -13,6 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Latest manual trial still faults; link tracing now survives general trace cap
+
+run-sjr43fdw after38faf06 again faults at PC0x20371e503 reading0x11600.
+Last observer666 presentations/68 input events, native arena131072000 bytes.
+All recorded links succeed, BUT the detailed GL trace reaches262144 records
+before the fault. Absence of later link failures is not established.
+
+A separate bounded cordial-program-links.log now retains up to4096 link events
+independently of routine GL tracing and marks its own limit. No program/error
+state is changed. Control run-21jrcggn deliberately lowered only the general
+trace cap to16: it reaches TRACE_LIMIT while42 link events are still recorded
+in the separate log; startup observation passes. The normal262144 limit was
+restored and client_probe rebuilt before delivery. No crash fix is claimed.
+
+A private copy of the client's previous activity state in build/details-state-replay
+was tested without input: authentication was not restored (authenticated endpoint
+401), startup completes, so this does not reproduce the details-page crash.
+Original profile untouched; no browser credentials inspected. Native Orbis has
+no MCP endpoint; existing runner and bounded isolated replay used.
+
+Next trial requires user sign-in and the same details-page action. Compare the
+separate link history with native Vulkan failures and the worker fault; do not
+claim the now-fixed textureGrad gap explains the crash.
+
 ## Explicit texture gradients corrected
 
 The previously rejected startup program1 is now linked successfully in

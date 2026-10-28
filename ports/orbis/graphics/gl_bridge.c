@@ -143,7 +143,8 @@ static void* cordial_gl_raw_proc(const char* name) {
 /* Private raw-fd trace avoids the shared FILE used by concurrent JNI logging.
  * Configure once before publishing providers. First failed shader sources are
  * captured separately in private diagnostic files, never in normal mode. */
-static int diagnostic_fd=-1,diagnostic_override;
+static int diagnostic_fd=-1,diagnostic_link_fd=-1,diagnostic_override;
+static unsigned diagnostic_links;
 static unsigned char diagnostic_lock;
 static unsigned diagnostic_lines;
 enum { diagnostic_record_limit=262144 };
@@ -184,6 +185,7 @@ int cordial_gl_diagnostic(int override_version){
     if(diagnostic_fd>=0 || (override_version!=0&&override_version!=1))return 1;
     diagnostic_fd=open("/data/cordial-gl-diagnostic.log",O_WRONLY|O_CREAT|O_TRUNC,0600);
     if(diagnostic_fd<0)return 1;
+    diagnostic_link_fd=open("/data/cordial-program-links.log",O_WRONLY|O_CREAT|O_TRUNC,0600);
     diagnostic_override=override_version;
     diagnostic_log("DIAGNOSTIC version_override=%d GLES3_support_verified=0\n",override_version);
     return 0;
@@ -229,6 +231,19 @@ static void diagnostic_program(GLuint name){
     if(!program->allocated)return;
     diagnostic_log("PROGRAM_LINK name=%u linked=%d vertex=%u fragment=%u bindings=%u reason=%.1024s\n",
                    name,program->pipeline!=0,program->attached[0],program->attached[1],program->binding_count,program->log);
+    /* Routine per-draw tracing can fill before a later page opens. Keep a
+     * separately bounded link history without changing program/error state. */
+    if(diagnostic_link_fd<0)return;
+    int saved=errno;char line[1400];
+    int length=snprintf(line,sizeof(line),"PROGRAM_LINK name=%u linked=%d vertex=%u fragment=%u bindings=%u reason=%.1024s\n",
+                        name,program->pipeline!=0,program->attached[0],program->attached[1],program->binding_count,program->log);
+    while(__atomic_test_and_set(&diagnostic_lock,__ATOMIC_ACQUIRE)){}
+    if(diagnostic_links<4096 && length>0){
+        ++diagnostic_links;size_t size=(size_t)length<sizeof(line)?(size_t)length:sizeof(line)-1,offset=0;
+        while(offset<size){ssize_t n=write(diagnostic_link_fd,line+offset,size-offset);if(n>0)offset+=n;else if(n<0&&errno==EINTR)continue;else break;}
+        if(diagnostic_links==4096){const char end[]="LINK_TRACE_LIMIT reached\n";write(diagnostic_link_fd,end,sizeof(end)-1);}
+    }
+    __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);errno=saved;
 }
 #include "gl_diagnostic_wrappers.inc"
 void* cordial_gl_proc(const char* name){
