@@ -1,3 +1,4 @@
+#include "app_params.h"
 #include "activity.h"
 #include "surface.h"
 #include "window.h"
@@ -151,6 +152,19 @@ int test_activity_boundary(){
         {
             ActivityBoundary context(vm.GetEnv().get(),window,[&]{++bootstraps;return mode!=1;},"sv","SE");
             CHECK(cordial_window_references(window)==2&&!context.start());
+    {
+        auto env=vm.GetEnv();register_app_params(env.get());
+        for(const char* api:{"","26","33"}){
+            auto p=*api?make_init_params(env.get(),"/",640,480,api):make_init_params(env.get(),"/",640,480);
+            auto c=e->GetObjectClass(p);auto d=e->CallObjectMethod(p,e->GetMethodID(c,"deviceParams","()Lcom/roblox/engine/jni/model/DeviceParams;"));CHECK(d);
+            auto value=(jstring)e->GetObjectField(d,e->GetFieldID(e->GetObjectClass(d),"osVersion","Ljava/lang/String;"));CHECK(value);
+            const char* bytes=e->GetStringUTFChars(value,nullptr);CHECK(bytes);bool equal=!std::strcmp(bytes,api);e->ReleaseStringUTFChars(value,bytes);CHECK(equal);
+        }
+        for(const char* api:{"8.0",static_cast<const char*>(nullptr)}){
+            bool rejected=false;try{make_init_params(env.get(),"/",640,480,api);}catch(const std::exception&){rejected=true;}CHECK(rejected);
+        }
+    }
+
             auto type=e->FindClass("androidx/core/view/WindowInsetsCompat$Type");CHECK(type);
             const char* types[]={"statusBars","navigationBars","captionBar","ime","systemGestures","mandatorySystemGestures","tappableElement","displayCutout","systemBars"};
             const int masks[]={1,2,4,8,16,32,64,128,7};

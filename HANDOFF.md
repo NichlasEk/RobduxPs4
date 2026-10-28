@@ -13,7 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## First visible client frame (latest increment)
+## Android API diagnostic reaches the welcome screen (latest increment)
+
+Explicit `--client-gl-diagnostic gles3 --client-android-api-diagnostic 26`
+now renders Create Account / Sign In, Terms and Privacy at 1280x720.
+Runs `run-f6cy59ln` and `run-gwtt3jvd` independently complete the five-second
+observation and teardown. Final PPM captures are byte-identical:
+`fd5465800407c770efe220ef38ece77ae992719a2ce274287c20b8c701b2552b`.
+Inspected local image: `build/android-api26-frame.png` (private, uncommitted).
+Control `run-aj938x6l` omits the API override and restores the Android warning.
+
+The two JNI osVersion fields accept API levels, not release strings. The
+experiment sets them consistently; production defaults remain empty. Accepted
+diagnostic values are 26 and 33, but only 26 was exercised with the real client.
+This does not implement or certify Android 8. Host tests cover default and both
+profiles, reject invalid strings, and preserve VM isolation. The standalone
+Orbis runner is used because the Linux Cordial MCP cannot attach to this probe.
+
+Next: verify real client input/navigation and text entry, network/login, then
+world rendering and audio. Existing framework/audio fixtures are not proof of
+client input or sound. Long-run stability and physical PS4 remain unverified.
+
+## First visible client frame (previous increment)
 
 The Android client now renders a readable 1280x720 Roblox warning page in
 shadPS4. It asks to update Android; both Orbis osVersion fields are currently
@@ -25,8 +46,7 @@ The diagnostic client must use `GPU.readbacks_mode=2`; prior mode-0 screenshots
 were invalid evidence. The runner now sets this for diagnostic captures.
 Production GLES versions remain unchanged. This is a visible client UI under
 the explicit diagnostic override, not gameplay, a completed Android platform,
-or a physical PS4 result. Next: investigate the API-level parameter gate with
-controlled input. The older 0x91 fault can still recur during longer observation.
+or a physical PS4 result. The API-level follow-up is recorded above. The older 0x91 fault can still recur during longer observation.
 
 ## Packed colour targets (previous increment)
 

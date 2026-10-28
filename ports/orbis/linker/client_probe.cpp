@@ -81,6 +81,13 @@ int main(int argc, char** argv) {
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     cordial::trace_large_mappings(stderr);
+    std::string android_api_diagnostic;
+    if(FILE* api=std::fopen("/app0/client-android-api-diagnostic","r")){
+        unsigned level=0;int read=std::fscanf(api,"%u",&level);std::fclose(api);
+        if(read!=1 || (level!=26 && level!=33)){std::fprintf(out,"FAIL Android API diagnostic setup\n");return 1;}
+        android_api_diagnostic=std::to_string(level);
+        std::fprintf(out,"DIAGNOSTIC Android API parameter=%u; platform compatibility unverified\n",level);
+    }
 #ifdef CORDIAL_NATIVE_GL
     if(FILE* mode=std::fopen("/app0/client-gl-diagnostic","r")){
         int override_version=-1;int read=std::fscanf(mode,"%d",&override_version);std::fclose(mode);
@@ -188,7 +195,7 @@ int main(int argc, char** argv) {
                 auto properties=cordial::property_symbols();auto property=reinterpret_cast<int(*)(const char*,char*)>(properties.at("__system_property_get"));
                 char model[92]={},manufacturer[92]={},device[92]={};
                 property("ro.product.model",model);property("ro.product.manufacturer",manufacturer);property("ro.product.device",device);
-                cordial::register_bootstrap_framework(vm->GetEnv().get(),{model,manufacturer,device});
+                cordial::register_bootstrap_framework(vm->GetEnv().get(),{model,manufacturer,device,android_api_diagnostic});
                 cordial::register_webrtc_audio(vm->GetEnv().get(),cordial::orbis_audio_output_api());
                 auto onload=reinterpret_cast<jint(*)(JavaVM*,void*)>(entry);
                 JavaVM* exposed=invocation_vm(vm);
@@ -224,7 +231,7 @@ int main(int argc, char** argv) {
                     auto* activity=new cordial::ActivityBoundary(vm->GetEnv().get(),cordial_egl_native_window(),[out,bootstrap]{
                         if(bootstrap)return bootstrap->run();
                         std::fprintf(out,"FAIL Activity bootstrap: launch flags/InitParams not ported\n");return false;
-                    });
+                    },"en","US",android_api_diagnostic.c_str());
                     activity->set_trace([out](const char* method,bool begin){std::fprintf(out,"%s client Activity callback %s\n",begin?"BEGIN":"END",method);});
                     auto init=linker::dlsym(guest,"Java_com_google_androidgamesdk_GameActivity_initializeNativeCode");
                     auto loopers=cordial::looper_symbols();

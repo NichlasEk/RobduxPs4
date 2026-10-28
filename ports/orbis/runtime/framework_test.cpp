@@ -30,6 +30,17 @@ int test_bootstrap_framework(){
     jnivm::VM other(false,true);register_bootstrap_framework(other.GetEnv().get(),{"Other","Other","Other"});
     auto* oe=other.GetJNIEnv();jclass oc=oe->FindClass("java/lang/Class");auto og=oe->GetMethodID(oc,"getClassLoader","()Ljava/lang/ClassLoader;");CHECK(og);
     CHECK(oe->CallObjectMethod(oc,og)!=loader&&!oe->ExceptionCheck());
+    for(const char* api:{"26","33"}){
+        jnivm::VM diagnostic(false,true);
+        register_bootstrap_framework(diagnostic.GetEnv().get(),{"Test","Test","test",api});
+        auto* de=diagnostic.GetJNIEnv();auto dg=de->FindClass("com/roblox/engine/jni/NativeGLJavaInterface");
+        auto dp=de->CallStaticObjectMethod(dg,de->GetStaticMethodID(dg,"getDeviceStaticParams","()Lcom/roblox/engine/jni/model/DeviceStaticParams;"));CHECK(dp);
+        auto value=(jstring)de->GetObjectField(dp,de->GetFieldID(de->GetObjectClass(dp),"osVersion","Ljava/lang/String;"));CHECK(value);
+        const char* bytes=de->GetStringUTFChars(value,nullptr);CHECK(bytes);bool equal=!std::strcmp(bytes,api);de->ReleaseStringUTFChars(value,bytes);CHECK(equal);
+    }
+    jnivm::VM invalid(false,true);auto before=invalid.classes.size();rejected=false;
+    try{register_bootstrap_framework(invalid.GetEnv().get(),{"Test","Test","test","8.0"});}catch(const std::exception&){rejected=true;}
+    CHECK(rejected&&invalid.classes.size()==before);
     return 0;
 }
 }

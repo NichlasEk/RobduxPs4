@@ -180,7 +180,8 @@ jobject make_text_state(ENV* env,const EditorSnapshot& value){
     state->composingRegionStart=value.composingStart;state->composingRegionEnd=value.composingEnd;
     return JNITypes<std::shared_ptr<TextState>>::ToJNIType(env,state);
 }
-ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> bootstrap,const char* language,const char* country):env_(env){
+ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> bootstrap,const char* language,const char* country,const char* android_api_diagnostic):env_(env),android_api_diagnostic_(android_api_diagnostic?android_api_diagnostic:""){
+    if(!android_api_diagnostic_.empty() && android_api_diagnostic_!="26" && android_api_diagnostic_!="33")throw std::runtime_error("unsupported diagnostic Android API");
     if(!language||!country||std::string(language).size()!=2||std::string(country).size()!=2)throw std::runtime_error("diagnostic locale requires two-letter language/country");
     width_=cordial_window_width(window);height_=cordial_window_height(window);
     if(width_<=0||height_<=0)throw std::runtime_error("Activity requires a live native window");
@@ -305,7 +306,7 @@ bool ActivityBoundary::set_app_params(void* fn,const char* content){
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before InitParams";return false;}
     params_called_=true;content_=content;
     try{
-        AppLocalFrame frame(e);register_app_params(env_);auto params=make_init_params(env_,content,width_,height_);
+        AppLocalFrame frame(e);register_app_params(env_);auto params=make_init_params(env_,content,width_,height_,android_api_diagnostic_.c_str());
         reinterpret_cast<void(*)(JNIEnv*,jobject,jobject)>(fn)(e,activity_,params);e->DeleteLocalRef(params);
         if(e->ExceptionCheck()){state_=State::failed;error_="InitParams native exception";return false;}
         params_ready_=true;return true;
@@ -318,7 +319,7 @@ bool ActivityBoundary::prepare_app(const std::array<void*,6>& exports){
     try{
         AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
         if(!cls){state_=State::failed;error_="NativeGLInterface missing";return false;}
-        auto params=make_init_params(env_,content_.c_str(),width_,height_);
+        auto params=make_init_params(env_,content_.c_str(),width_,height_,android_api_diagnostic_.c_str());
         auto context=e->NewStringUTF("ASMA.start");auto history=make_exit_history(env_);
         if(!params||!context||!history||e->ExceptionCheck()){state_=State::failed;error_="AppBridge parameter allocation failed";return false;}
         const char* names[]={"nativePostClientSettingsLoadedInitialization3","nativeGameGlobalInit","nativeUpdateAdapterInit","nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM","setTaskSchedulerBackgroundMode"};

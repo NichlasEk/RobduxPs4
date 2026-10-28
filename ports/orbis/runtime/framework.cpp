@@ -32,7 +32,7 @@ public:
     jboolean cpu64Bit=true;
     static std::shared_ptr<DeviceStaticParams> create(const cordial::FrameworkIdentity& identity){
         auto p=std::make_shared<DeviceStaticParams>();
-        p->osVersion=text("");p->deviceName=text(identity.model.c_str());
+        p->osVersion=text(identity.android_api_diagnostic.c_str());p->deviceName=text(identity.model.c_str());
         p->manufacturer=text(identity.manufacturer.c_str());p->deviceSku=text(identity.device.c_str());
         p->socModel=text("");p->appVersion=text("");p->appBuildVariant=text("development");return p;
     }
@@ -41,6 +41,7 @@ class NativeGL : public Object {};
 }
 namespace cordial {
 void register_bootstrap_framework(ENV* env,const FrameworkIdentity& identity){
+    if(!identity.android_api_diagnostic.empty() && identity.android_api_diagnostic!="26" && identity.android_api_diagnostic!="33")throw std::runtime_error("unsupported diagnostic Android API");
     auto* vm=env->GetVM();
     if(vm->classes.count("java/lang/ClassLoader"))throw std::runtime_error("bootstrap framework already registered");
     env->GetClass<ClassNotFound>("java/lang/ClassNotFoundException");

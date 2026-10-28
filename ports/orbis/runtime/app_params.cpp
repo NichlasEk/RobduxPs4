@@ -2,6 +2,7 @@
 // describe the Orbis diagnostic, not an invented Android device.
 #include "app_params.h"
 #include "surface.h"
+#include <cstring>
 using namespace jnivm;
 namespace {
 std::shared_ptr<String> S(const char* value){return std::make_shared<String>(value);}
@@ -149,10 +150,12 @@ static std::shared_ptr<PlatformParams> platform(const char* content){
     auto p=std::make_shared<PlatformParams>();p->assetFolderPath=S(content);return p;
 }
 jobject make_exit_history(ENV* env){return JNITypes<std::shared_ptr<ExitHistory>>::ToJNIType(env,std::make_shared<ExitHistory>());}
-jobject make_init_params(ENV* env,const char* content,int width,int height){
+jobject make_init_params(ENV* env,const char* content,int width,int height,const char* android_api_diagnostic){
+    if(!android_api_diagnostic || (std::strcmp(android_api_diagnostic,"") && std::strcmp(android_api_diagnostic,"26") && std::strcmp(android_api_diagnostic,"33")))throw std::runtime_error("unsupported diagnostic Android API");
     auto p=std::make_shared<InitParams>();p->baseURL=S("https://www.roblox.com/");p->buildVariant=S("development");p->userAgent=S("RobduxPs4/0.1");
     auto d=std::make_shared<DeviceParams>();
     for(auto field:{&d->appVersion,&d->osVersion,&d->socModel,&d->networkType,&d->testDeviceName})*field=S("");
+    d->osVersion=S(android_api_diagnostic); // Explicit experiment; empty in the production profile.
     d->appBuildVariant=S("development");d->country=S("US");d->deviceName=S("Cordial PS4");d->deviceSku=S("orbis");d->manufacturer=S("Cordial");
     d->displayResolution=S((std::to_string(width)+"x"+std::to_string(height)).c_str());d->displayPhysicalWidthPixels=width;d->displayPhysicalHeightPixels=height;
     p->deviceParams=d;p->platformParams=platform(content);

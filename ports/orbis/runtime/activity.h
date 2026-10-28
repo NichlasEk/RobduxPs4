@@ -17,7 +17,7 @@ struct EditorState {std::mutex mutex;EditorSnapshot value;};
 // This is not a full Android Activity implementation. Unknown APIs stay absent.
 class ActivityBoundary {
 public:
-    ActivityBoundary(jnivm::ENV*,void* window,std::function<bool()> bootstrap,const char* language="en",const char* country="US");
+    ActivityBoundary(jnivm::ENV*,void* window,std::function<bool()> bootstrap,const char* language="en",const char* country="US",const char* android_api_diagnostic="");
     ~ActivityBoundary();
     ActivityBoundary(const ActivityBoundary&)=delete;
     ActivityBoundary& operator=(const ActivityBoundary&)=delete;
@@ -40,7 +40,7 @@ public:
 private:
     jnivm::ENV* env_;
     std::function<void(const char*,bool)> trace_;
-    std::string content_;
+    std::string content_,android_api_diagnostic_;
     bool params_called_=false,params_ready_=false,app_called_=false,prepare_called_=false,app_ready_=false;
     bool input_attached_=false,assets_initialized_=false,storage_called_=false;
     std::shared_ptr<HelperState> helper_=std::make_shared<HelperState>();

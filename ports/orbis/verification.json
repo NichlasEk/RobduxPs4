@@ -15937,5 +15937,20 @@
       "Longer 0x91 fault and intermittent flexible-memory exhaustion unresolved",
       "No login, gameplay or physical console proof"
     ]
+  },
+  "android_api_diagnostic": {
+    "api_level": 26,
+    "runs": [
+      "run-f6cy59ln",
+      "run-gwtt3jvd"
+    ],
+    "control": "run-aj938x6l",
+    "observed_ui": "Create Account, Sign In, Terms, Privacy",
+    "final_ppm_sha256": "fd5465800407c770efe220ef38ece77ae992719a2ce274287c20b8c701b2552b",
+    "manual_image_inspection": true,
+    "production_default_changed": false,
+    "android_compatibility_verified": false,
+    "physical_ps4_tested": false,
+    "gameplay_verified": false
   }
 }
