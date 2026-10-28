@@ -93,7 +93,7 @@ port = browser.runtime.connectNative('org.eutherworks.robdux_web');
 port.onMessage.addListener(message => {
   chain = chain.then(async () => {
     if (message.type === 'hello') {
-      fixture = message.fixture === true; status='Redo. Logga in i Roblox-fönstret; verifieringen öppnas här.';
+      fixture = message.fixture === true; installResponseTrace(fixture); status='Redo. Logga in i Roblox-fönstret; verifieringen öppnas här.';
       await browser.tabs.create({url:browser.runtime.getURL('status.html')});
     } else if (message.type === 'events') {
       for (const event of message.events) {

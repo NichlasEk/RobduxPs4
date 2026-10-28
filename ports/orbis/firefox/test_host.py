@@ -60,6 +60,14 @@ class HostTests(unittest.TestCase):
    s.handle({**base,'credentials':{'authorization':'secret-token','cookie':True,'csrf':False}})
    self.assertIsNone(s.network_errors[-1]['credentials'])
    self.assertNotIn('secret-token',(p/'browser-status.json').read_text())
+ def test_response_metadata(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp);s=host.Session(p);s.window='owned'
+   good={'type':'response_error','id':'owned','origin':'https://apis.roblox.com','route':'captcha','status':403,'result':'json_errors','codes':[73],'messages':[]}
+   s.handle(good);self.assertEqual(s.response_errors[-1]['codes'],[73])
+   for bad in [{**good,'codes':['secret']},{**good,'messages':['secret']},{**good,'origin':'https://evil.test'},{**good,'id':'stale'}]:
+    with self.assertRaises(ValueError):s.handle(bad)
+   self.assertNotIn('secret',(p/'browser-status.json').read_text())
  def test_failure_log(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);mailbox=root/'cordial-web';mailbox.mkdir(mode=0o700)

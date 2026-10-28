@@ -44,10 +44,11 @@ class Session:
         self.failure = None
         self.commands = []
         self.network_errors = []
+        self.response_errors = []
         self.counts = {'opened': 0, 'bridge_delivered': 0, 'closed': 0, 'rejected': 0}
 
     def status(self, event):
-        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors, 'failure': self.failure, 'dispatches': self.dispatches}).encode())
+        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors, 'failure': self.failure, 'dispatches': self.dispatches, 'response_errors': self.response_errors}).encode())
 
     def send(self, kind, payload):
         data = (kind + '\n' + payload).encode('utf-8')
@@ -180,6 +181,21 @@ class Session:
                 self.send('bridge', payload)
                 self.counts['bridge_delivered'] += 1; self.status('bridge delivered')
             return {'type': 'ack', 'operation': kind, 'receipt': request.get('receipt')}
+        if kind == 'response_error':
+            if not self.window or request.get('id') != self.window: raise ValueError('stale response')
+            origin = request.get('origin')
+            if origin != 'https://apis.roblox.com' and not (self.fixture and origin == 'http://127.0.0.1:18764'):
+                raise ValueError('response origin')
+            code, route, result = request.get('status'), request.get('route'), request.get('result')
+            if type(code) is not int or code not in (401,403) or route not in ('captcha','challenge','rotating_client_prelude'):
+                raise ValueError('response metadata')
+            if result not in ('timeout','too_large','json_errors','json_other','not_json','stream_error'): raise ValueError('response result')
+            codes, messages = request.get('codes'), request.get('messages')
+            if not isinstance(codes,list) or len(codes)>16 or any(type(c) is not int or abs(c)>9007199254740991 for c in codes): raise ValueError('response codes')
+            if not isinstance(messages,list) or len(messages)>16 or any(m not in ('csrf_validation_failed','authentication_token_missing','challenge_required') for m in messages): raise ValueError('response messages')
+            self.response_errors = (self.response_errors + [{'host':urlsplit(origin).hostname,'status':code,'route':route,'result':result,'codes':codes,'messages':messages}])[-16:]
+            self.status('response error observed')
+            return {'type':'ack','operation':kind}
         if kind == 'network':
             if request.get('id') != self.window: raise ValueError('stale diagnostic')
             code = request.get('status')

@@ -23,6 +23,7 @@
   ],
   "background": {
     "scripts": [
+      "response_trace.js",
       "background.js"
     ]
   }

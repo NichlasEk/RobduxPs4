@@ -13,7 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Cached 401 identified; native dispatch does not block (latest)
+## Capture uncached verifier error codes (latest)
+
+run-mcdlvccy identifies four real features: challengePageLoaded, challengeParsed,
+challengeInitialized, challengeDisplayed. All native calls returned within the
+1-ms measurement resolution. The prelude 401 had observed Cookie presence but
+no Authorization/CSRF; a later captcha-route 403 had Cookie and CSRF presence.
+Header presence does NOT prove their validity or that this is a credential error.
+The engine then reported generic challenge failure. No login success.
+
+The actual captcha 403 response body was not found in the remaining diagnostic
+Firefox caches; its error code cannot be recovered from the saved status alone.
+Do not claim a code or cause for that old response. The extension now observes
+only owned-tab XHR/fetch 401/403 responses from apis.roblox.com captcha/challenge
+or the exact prelude route, using Firefox StreamFilter. Bytes pass unchanged to
+the page, buffering at most 64 KiB with a ten-second disconnect bound. Exported
+metadata contains only integer error codes and three allowlisted static message
+classifications, never body text or secrets. Capturing does not repeat a request,
+solve a challenge, create a token or modify a response.
+
+Validation: eight Python host tests; JS filter tests cover wrong tab/origin/status,
+chunk passthrough, redaction, size and time limits; real headless Firefox fixture
+POSTs to a loopback-only no-store 403 endpoint and verifies exact response text at
+the page plus code-only metadata at the host. Thus a fresh manual attempt is
+needed, not another capture that depends on HTTP cache retention. Native binary
+unchanged. No timed visible run was opened for this change.
+
+## Cached 401 identified; native dispatch does not block
 
 run-v0noh3_z's four native signal calls all returned in 0 measured milliseconds;
 receipt-to-dispatch observations were roughly 55-133 ms (host poll resolution).

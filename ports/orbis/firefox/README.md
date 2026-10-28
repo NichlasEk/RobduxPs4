@@ -51,6 +51,14 @@ dispatch start/return and elapsed milliseconds, without message contents. This
 separates delivery from time spent inside the client callback. The verifier asks
 Firefox to maximize its window; compositor behavior needs manual confirmation.
 
+Failed verifier API responses (401/403 only, owned tab, selected API routes) now
+report numeric error codes and a small allowlist of static message classifications.
+Firefox's [response stream filter](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webRequest/filterResponseData)
+forwards all bytes unchanged; only up to 64 KiB is held temporarily, with a ten-second
+time bound. No response body is logged. This covers errors that are not cached.
+The real browser fixture verifies a no-store POST 403 is unchanged at the page
+while only its numeric code reaches the diagnostic status.
+
 ## Boundaries
 
 - The daily Firefox profile is untouched. `web-ext run` creates its temporary
@@ -83,6 +91,7 @@ Firefox to maximize its window; compositor behavior needs manual confirmation.
 python3 ports/orbis/firefox/test_host.py
 node ports/orbis/firefox/test_extension.cjs
 node ports/orbis/firefox/test_content.cjs
+node ports/orbis/firefox/test_response.cjs
 python3 ports/orbis/firefox/test_firefox.py
 ctest --test-dir build/orbis-loader-host --output-on-failure
 ```
