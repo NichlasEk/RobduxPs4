@@ -13,7 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Autonomous isolated-display validation of error handling (latest)
+## Native WebView protocol initialization added (latest)
+
+Comparing the Orbis bridge against cordial-runtime::webview::arm found an omitted
+lifecycle call: initializeAndroidWebViewProtocol. The Linux implementation invokes
+it before resolving getters/subscribing; Orbis only subscribed and sent callbacks.
+Re-read the current candidate APK method/prototype tables (no implementation
+inspection): initializeAndroidWebViewProtocol()V and
+signalJavascriptCallback(Ljava/lang/String;)V match the existing Linux contract.
+
+WebBridge::arm now calls the initialization native before vocabulary/subscriptions
+and rejects missing exports or JNI exceptions. The fixture checks initialization
+order, the class argument, no second initialization after a successful arm, and
+failure before subscription when the export is absent. Native startup now logs
+"WEB protocol initialized and subscriptions connected" after successful arm.
+
+Validation: 80/80 host tests in build/webbridge-init-host-tests.log; native
+client_probe rebuilt; shad run-wdv8ppf3 completed ten seconds with guest_pass=true,
+activity_observation_completed=true, presentations advancing, and cleanup complete.
+This proves successful startup with the missing lifecycle step, NOT that the
+login timeout is fixed. No manual authentication attempt was made after this
+change. The next meaningful test is one manual play-web.sh login on this binary.
+No cookies were transferred, no verification acknowledgement broadened, and no
+human-verification control automated. Standalone Orbis probes lack the Linux MCP
+endpoint, so the native runner plus host JNI fixture were used.
+
+## Autonomous isolated-display validation of error handling
 
 run-iccdntad reached the same four challenge lifecycle messages and captcha 403.
 The new response capture worked, but recorded json_other with no codes: the real

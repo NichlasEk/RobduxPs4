@@ -86,6 +86,9 @@ our adapter with synthetic responses; they never sign in or solve a CAPTCHA.
   `profile/shadPS4/data/cordial-web` directory (0700; records 0600). URLs and
   message bodies remain local and are removed after delivery. They are never
   logged or committed. Diagnostics report counters, protocol names, timings and header-presence booleans only.
+- The native bridge initializes `WebViewProtocol` before subscribing, matching
+  Cordial's Linux lifecycle. The current APK declaration confirms the zero-argument
+  native signature; shad startup is verified, but login completion is not.
 - The vocabulary comes from this client's exported getters. Connection objects
   and callback roots live for the diagnostic process lifetime. Polling/delivery
   happen on the Activity thread; guest callbacks enqueue under a mutex.

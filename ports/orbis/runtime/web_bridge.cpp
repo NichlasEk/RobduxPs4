@@ -50,6 +50,12 @@ bool WebBridge::arm(const std::function<void*(const char*)>& resolve,const std::
   register_web_classes(env_);auto* e=env_->GetJNIEnv();Frame frame(e);
   if(e->ExceptionCheck())throw std::runtime_error("pending exception");
   auto native=[&](const char* prefix,const char* name){auto symbol=std::string(prefix)+name;auto f=resolve(symbol.c_str());if(!f)throw std::runtime_error("web export absent");return f;};
+  // Match cordial-runtime::webview::arm: this lifecycle native is declared
+  // ()V by the APK and must precede protocol subscriptions. A subscribed window
+  // alone does not establish that the return path has been initialized.
+  auto initialize=native("Java_com_roblox_protocols_webview_WebViewProtocol_","initializeAndroidWebViewProtocol");
+  reinterpret_cast<void(*)(JNIEnv*,jclass)>(initialize)(e,e->FindClass(protocol));
+  if(e->ExceptionCheck())throw std::runtime_error("web protocol initialization exception");
   auto getter=[&](const char* name){return string_value(e,reinterpret_cast<jstring(*)(JNIEnv*,jclass)>(native("Java_com_roblox_protocols_webview_WebViewProtocol_",name))(e,e->FindClass(protocol)));};
   auto protocol_name=getter("getProtocolName");
   auto message_id=native("Java_com_roblox_universalapp_messagebus_MessageBus_","getMessageId");

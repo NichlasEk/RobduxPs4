@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
                     if(FILE* marker=std::fopen("/app0/client-webbridge","r")){
                         std::fclose(marker);web=new cordial::WebBridge(vm->GetEnv().get());
                         if(!web->arm([&](const char* symbol){return linker::dlsym(guest,symbol);},"/data/cordial-web")){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
-                        cordial::diagnostic_report(out,"WEB subscriptions connected; Firefox transport enabled\n");
+                        cordial::diagnostic_report(out,"WEB protocol initialized and subscriptions connected; Firefox transport enabled\n");
                     }
                     cordial::diagnostic_report(out,"BEGIN client engine AppBridge start\n");
                     auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
