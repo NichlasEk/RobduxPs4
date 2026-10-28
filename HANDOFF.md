@@ -13,6 +13,39 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Current blocker: game details page, before Play (2026-10-28)
+
+User explicitly clarifies: only one game tile appeared; clicking it partially
+opened the game's information/details page, then froze. Play was NOT pressed
+and gameplay was NOT started. Do not describe this as a game-launch crash.
+
+run-bhb4_00f, client5b8e50a: no flexible-pool exhaustion, bad_alloc or graphics
+allocation rejection in emulator log. Native arena backing stabilizes at
+128974848 bytes in final observer samples. Last heartbeat453 presentations;
+render thread continues to native frame920 near71s. Worker B faults reading
+0x11600 at PC0x20371e503; shad SignalHandler aborts with SIGTRAP. This differs
+from the preceding OOM failures; sustained memory stability is not yet proven.
+
+Local private core: build/post-game-click.core (0600, ignored, contains process
+memory and potentially session secrets; never commit/upload). GDB symbolic
+unwind uses native client ELF bias0x400000 and Android module bias0x200780000.
+It restores a chain of client frames but no named integration function at the
+fault, so root cause is not established. No client disassembly/patching used.
+Private stacks: build/post-game-click-resolved-stacks.log. Render thread was
+inside draw_instances while Worker B faulted; a frozen GPU is not established.
+
+Engine log also contains image decoding (zero header), unknown mesh-version,
+unavailable shaders, and existing unsupported posix_fallocate errors. Their
+causal relationship to the access violation is UNPROVEN. The existing storage
+limitation is documented in runtime/FALLOCATE.md; do not replace it with a fake
+allocation success. Local Sober corpus tools/sober-corpus/data/raw.jsonl is absent.
+
+Next discriminating work: reproduce specifically opening the same game-details
+page (no Play), correlate platform/storage/image boundaries around the worker
+fault, and compare no-click Home control. Do not ask for repeated ordinary
+restarts without new tracing or a tested change. No code fix for this fault
+has been claimed or implemented in this diagnostic pass.
+
 ## Third homepage failure: native libc arena backing (2026-10-28)
 
 run-l2pb_34t still exhausts flexible memory and terminates with uncaught
