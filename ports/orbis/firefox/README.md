@@ -38,6 +38,12 @@ status page now explains the failed verification and explicitly leaves credentia
 validity unknown. The incremental reader exports only that fixed marker, never
 log contents. An engine close also clears the misleading waiting message.
 
+Network failures are aggregated by host/status/route so repeated metrics errors
+do not erase a distinct login-related failure. Private status also records native
+dispatch start/return and elapsed milliseconds, without message contents. This
+separates delivery from time spent inside the client callback. The verifier asks
+Firefox to maximize its window; compositor behavior needs manual confirmation.
+
 ## Boundaries
 
 - The daily Firefox profile is untouched. `web-ext run` creates its temporary

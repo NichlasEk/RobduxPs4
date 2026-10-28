@@ -35,6 +35,22 @@ class HostTests(unittest.TestCase):
    s.handle({'type':'network','id':'owned','origin':'https://apis.roblox.com','status':401,'route':'secret-path'})
    self.assertEqual(s.network_errors[-1]['route'],'other')
    self.assertNotIn('secret-',(p/'browser-status.json').read_text())
+ def test_network_flood_keeps_distinct_failure(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   s=host.Session(Path(tmp));s.window='owned'
+   s.handle({'type':'network','id':'owned','origin':'https://apis.roblox.com','status':401,'route':'rostile'})
+   for _ in range(100):s.handle({'type':'network','id':'owned','origin':'https://metrics.roblox.com','status':0,'route':'other'})
+   self.assertEqual(len(s.network_errors),2)
+   self.assertEqual(s.network_errors[0]['status'],401)
+   self.assertEqual(s.network_errors[1]['count'],100)
+ def test_native_dispatch_records(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp);s=host.Session(p)
+   for index,state in enumerate(['started','returned']):
+    host.atomic(p/f'out-{index:08d}.msg',('dispatch\n'+json.dumps({'sequence':0,'state':state,'elapsed_ms':25*index})).encode())
+   self.assertEqual(s.handle({'type':'poll'})['events'],[])
+   self.assertEqual([e['state'] for e in s.dispatches],['started','returned'])
+   self.assertEqual(s.dispatches[-1]['elapsed_ms'],25)
  def test_failure_log(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);mailbox=root/'cordial-web';mailbox.mkdir(mode=0o700)

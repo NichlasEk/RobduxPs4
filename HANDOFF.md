@@ -13,7 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Manual callback retry still stalls (latest)
+## Dispatch timing and usable verifier window (latest)
+
+Read-only inspection of run-zfhgsrer's engine log identifies the literal lifecycle
+feature challengeDisplayed with data.displayed=true, logged as sent to
+WebViewService at the same time as the 61-second generic challenge failure.
+This is NOT CaptchaShown, and no new acknowledgement/success is invented for it.
+Native delivery counters lack timestamps, so a blocking native call is only a
+hypothesis. Do not treat that log timing as proof of the cause.
+
+Native WebBridge now emits private payload-free dispatch-start/return records
+with sequence numbers and monotonic call duration. The host retains those and
+receipt timestamps, allowing the next manual attempt to distinguish browser
+latency, native call blocking, and later engine processing. A host fixture checks
+that the start record is visible inside a delayed callback and that its return
+duration is measured. The observed challengeDisplayed label is now in metadata's
+closed allowlist; forwarded commands and acknowledgement policy are unchanged.
+
+Repeated metrics failures previously displaced other network errors. Status now
+aggregates equal host/status/route entries with counts, preserving a distinct 401
+through 100 repeats in the regression test. Firefox requests maximization when
+opening the verifier because the user's narrow window clipped the button; the
+actual compositor layout remains a manual check.
+
+Validation: 80/80 host tests, six Python bridge tests, JS policy tests, real
+headless Firefox round trip, rebuilt native client_probe and ten-second shad
+startup run-u8dgh3r5 (guest_pass=true, clean bounded observation). No manual
+verification/login success claimed. The next step requires the user to log in
+and interact with the verifier in a fresh play-web.sh run. Do not automate it.
+
+## Manual callback retry still stalls
 
 run-glg71t_x again reached the verifier at 100%, delivered four Navigation
 navigateToFeature commands and received apis.roblox.com HTTP 401. No recognised

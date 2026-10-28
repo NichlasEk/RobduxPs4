@@ -2,7 +2,7 @@
 """Firefox native messaging to the explicitly enabled Orbis diagnostic mailbox.
 No URLs, payloads, cookies or credentials are written to diagnostic logs.
 """
-import json, os, re, struct, sys, secrets, stat, fcntl
+import json, os, re, struct, sys, secrets, stat, fcntl, time
 from pathlib import Path
 from urllib.parse import urlsplit
 LIMIT = 256 * 1024
@@ -38,6 +38,8 @@ class Session:
         self.keys = None
         self.window = None
         self.fixture = os.environ.get('CORDIAL_WEB_FIXTURE') == '1'
+        self.started = time.monotonic()
+        self.dispatches = []
         self.log_offsets = {}
         self.failure = None
         self.commands = []
@@ -45,7 +47,7 @@ class Session:
         self.counts = {'opened': 0, 'bridge_delivered': 0, 'closed': 0, 'rejected': 0}
 
     def status(self, event):
-        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors, 'failure': self.failure}).encode())
+        atomic(self.directory / 'browser-status.json', json.dumps({'event': event, **self.counts, 'commands': self.commands, 'network_errors': self.network_errors, 'failure': self.failure, 'dispatches': self.dispatches}).encode())
 
     def send(self, kind, payload):
         data = (kind + '\n' + payload).encode('utf-8')
@@ -122,6 +124,13 @@ class Session:
                     ua = f'ROBLOX Android App {version} Tablet Hybrid() Cordial RobloxApp/{version} (GlobalDist; Cordial)'
                     events.append({'type': 'open', 'id': self.window, 'url': url, 'ua': ua})
                     self.counts['opened'] += 1; self.status('window requested')
+                elif op == 'dispatch':
+                    obj = json.loads(payload)
+                    seq, state, elapsed = obj.get('sequence'), obj.get('state'), obj.get('elapsed_ms')
+                    if type(seq) is not int or seq < 0 or state not in ('started', 'returned') or type(elapsed) is not int or elapsed < 0:
+                        raise ValueError('dispatch metadata')
+                    self.dispatches = (self.dispatches + [{'sequence': seq, 'state': state, 'elapsed_ms': elapsed, 'session_ms': round((time.monotonic()-self.started)*1000)}])[-32:]
+                    self.status('native dispatch ' + state)
                 elif op == 'close':
                     if self.window: events.append({'type': 'close', 'id': self.window})
                     self.window = None; self.status('engine closed window')
@@ -145,7 +154,7 @@ class Session:
                 value = json.loads(payload)
                 def name(v):
                     return v if isinstance(v, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.]{0,63}', v) else '?'
-                entry = {'module': name(value.get('moduleID')), 'function': name(value.get('functionName'))}
+                entry = {'module': name(value.get('moduleID')), 'function': name(value.get('functionName')), 'sequence': self.write_seq, 'session_ms': round((time.monotonic()-self.started)*1000)}
                 params = value.get('params')
                 # Structure only: identify wrapped/stringified envelopes without
                 # exporting their contents, callback IDs or challenge tokens.
@@ -164,7 +173,7 @@ class Session:
                     if isinstance(navigation, dict):
                         feature = navigation.get('feature')
                         entry['feature_present'] = isinstance(feature, str)
-                        if feature in ('CaptchaShown', 'CaptchaSuccess', 'CaptchaHidden', 'GenericChallengeCompleted', 'GenericChallengeDisplayed'):
+                        if feature in ('challengeDisplayed', 'CaptchaShown', 'CaptchaSuccess', 'CaptchaHidden', 'GenericChallengeCompleted', 'GenericChallengeDisplayed'):
                             entry['feature'] = feature
                 self.commands = (self.commands + [entry])[-16:]
                 self.send('bridge', payload)
@@ -182,7 +191,13 @@ class Session:
             route = request.get('route')
             if route not in ('challenge', 'rostile', 'captcha', 'login', 'metrics', 'other'):
                 route = 'other'
-            self.network_errors = (self.network_errors + [{'host': urlsplit(origin).hostname, 'status': code, 'route': route}])[-16:]
+            entry = {'host': urlsplit(origin).hostname, 'status': code, 'route': route}
+            match = next((item for item in self.network_errors if all(item.get(k) == v for k, v in entry.items())), None)
+            if match:
+                match['count'] += 1
+            else:
+                entry['count'] = 1
+                self.network_errors = (self.network_errors + [entry])[-32:]
             self.status('network failure observed')
             return {'type': 'ack', 'operation': 'network'}
         if kind == 'error':

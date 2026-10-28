@@ -37,7 +37,7 @@ async function openWindow(event) {
   const tab = await browser.tabs.create({url:'about:blank',active:true});
   active = {id:event.id,tab:tab.id,ua};
   await browser.tabs.update(tab.id, {url:event.url});
-  await browser.windows.update(tab.windowId, {focused:true});
+  await browser.windows.update(tab.windowId, {focused:true,state:'maximized'});
   status = 'Verifieringssidan är öppen. Slutför den i Firefox.';
 }
 browser.webRequest.onBeforeSendHeaders.addListener(details => {

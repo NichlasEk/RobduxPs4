@@ -6,6 +6,8 @@
 #include <unistd.h>
 #include <sys/stat.h>
 namespace {
+std::string test_directory;
+std::string read(const std::string& p);
 jobject callbacks[2];int subscriptions=0,signals=0,closed=0;
 std::string S(JNIEnv* e,jstring s){auto p=e->GetStringUTFChars(s,nullptr);std::string v=p;e->ReleaseStringUTFChars(s,p);return v;}
 #define GETTER(fn,value) jstring fn(JNIEnv* e,jclass){return e->NewStringUTF(value);}
@@ -13,7 +15,7 @@ GETTER(protocol,"FixtureWeb") GETTER(open_id,"open") GETTER(close_id,"close") GE
 jstring compose(JNIEnv* e,jclass cls,jstring p,jstring method){assert(e->IsSameObject(cls,e->FindClass("com/roblox/universalapp/messagebus/MessageBus")));return e->NewStringUTF((S(e,p)+"."+S(e,method)).c_str());}
 jobject subscribe(JNIEnv* e,jclass,jstring key,jobject cb,jboolean flag){assert(!flag&&subscriptions<2);assert(S(e,key)==(subscriptions?"FixtureWeb.close":"FixtureWeb.open"));callbacks[subscriptions++]=e->NewGlobalRef(cb);auto c=e->FindClass("com/roblox/universalapp/messagebus/Connection");return e->NewObject(c,e->GetMethodID(c,"<init>","(J)V"),jlong(42));}
 jboolean connected(JNIEnv*,jclass,jlong value){return value==42;}
-void signal_js(JNIEnv* e,jclass cls,jstring value){assert(e->IsSameObject(cls,e->FindClass("com/roblox/protocols/webview/WebViewProtocol")));assert(S(e,value)=="{\"fixture\":true}");++signals;}
+void signal_js(JNIEnv* e,jclass cls,jstring value){assert(e->IsSameObject(cls,e->FindClass("com/roblox/protocols/webview/WebViewProtocol")));assert(S(e,value)=="{\"fixture\":true}");assert(read(test_directory+"/out-00000002.msg").find("\"state\":\"started\"")!=std::string::npos);usleep(25000);++signals;}
 void publish(JNIEnv* e,jclass,jstring key,jstring value){assert(S(e,key)=="FixtureWeb.closed"&&S(e,value)=="{}");++closed;}
 void* resolve(const char* name){
  std::string n=name;auto suffix=n.substr(n.find_last_of('_')+1);
@@ -25,7 +27,7 @@ std::string read(const std::string& p){std::ifstream in(p);return {std::istreamb
 }
 int main(){
  jnivm::VM vm(false,true);cordial::register_bootstrap_framework(vm.GetEnv().get(),{});auto* e=vm.GetJNIEnv();
- char temp[]="/tmp/cordial-web-XXXXXX";assert(mkdtemp(temp));std::string dir=temp;
+ char temp[]="/tmp/cordial-web-XXXXXX";assert(mkdtemp(temp));std::string dir=temp;test_directory=dir;
  cordial::WebBridge bridge(vm.GetEnv().get());assert(!bridge.poll());assert(bridge.arm(resolve,dir));assert(!bridge.arm(resolve,dir));
  auto cls=e->FindClass("com/roblox/universalapp/messagebus/RawCallback");auto run=e->GetMethodID(cls,"run","(Ljava/lang/String;)V");assert(run);
  e->CallVoidMethod(callbacks[0],run,e->NewStringUTF("{\"fixtureUrl\":\"https://www.roblox.com/\"}"));assert(bridge.poll());
@@ -33,7 +35,9 @@ int main(){
  struct stat st{};assert(!stat((dir+"/out-00000001.msg").c_str(),&st)&&(st.st_mode&0777)==0600);
  std::ofstream(dir+"/in-00000000.msg")<<"bridge\n{\"fixture\":true}";
  std::ofstream(dir+"/in-00000001.msg")<<"closed\n{}";assert(bridge.poll()&&signals==1&&closed==1);
+ auto timing=read(dir+"/out-00000003.msg");assert(timing.find("\"state\":\"returned\"")!=std::string::npos);
+ auto elapsed=timing.find("\"elapsed_ms\":");assert(elapsed!=std::string::npos&&std::stoll(timing.substr(elapsed+13))>=20);
  std::ofstream(dir+"/in-00000002.msg")<<"arbitrary\n{}";assert(!bridge.poll()&&signals==1&&closed==1);
- unlink((dir+"/in-00000002.msg").c_str());unlink((dir+"/out-00000000.msg").c_str());unlink((dir+"/out-00000001.msg").c_str());rmdir(dir.c_str());
+ unlink((dir+"/in-00000002.msg").c_str());unlink((dir+"/out-00000000.msg").c_str());unlink((dir+"/out-00000001.msg").c_str());for(int n=2;n<6;++n){char name[64];snprintf(name,sizeof(name),"/out-%08d.msg",n);unlink((dir+name).c_str());}assert(!rmdir(dir.c_str()));
  assert(!e->ExceptionCheck());puts("PASS WebView JNI subscriptions, callback queue, private transport, bridge/close dispatch and invalid operation rejection");
 }

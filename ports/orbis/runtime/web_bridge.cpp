@@ -1,4 +1,5 @@
 #include "web_bridge.h"
+#include "monotonic_clock.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -91,10 +92,18 @@ bool WebBridge::poll(){
    auto split=body.find('\n');if(split==std::string::npos)throw std::runtime_error("web input format");
    auto kind=body.substr(0,split),payload=body.substr(split+1);auto* e=env_->GetJNIEnv();Frame frame(e);
    if(e->ExceptionCheck())throw std::runtime_error("web pending exception");
+   auto dispatch=[&](const char* state,long long elapsed){
+    auto record=std::string("dispatch\n{\"sequence\":")+std::to_string(incoming_)+",\"state\":\""+state+"\",\"elapsed_ms\":"+std::to_string(elapsed)+"}";
+    if(!write_record(record_path(directory_,"out",outgoing_),record))throw std::runtime_error("web dispatch report");
+    ++outgoing_;
+   };
+   if(kind!="bridge"&&!(kind=="closed"&&payload=="{}"))throw std::runtime_error("web input operation");
+   dispatch("started",0);const auto started=MonotonicClock::now();
    if(kind=="bridge")reinterpret_cast<void(*)(JNIEnv*,jclass,jstring)>(signal_)(e,e->FindClass(protocol),e->NewStringUTF(payload.c_str()));
    else if(kind=="closed"&&payload=="{}")reinterpret_cast<void(*)(JNIEnv*,jclass,jstring,jstring)>(publish_)(e,e->FindClass(bus),e->NewStringUTF(closed_id_.c_str()),e->NewStringUTF("{}"));
    else throw std::runtime_error("web input operation");
    if(e->ExceptionCheck())throw std::runtime_error("web delivery exception");
+   dispatch("returned",std::chrono::duration_cast<std::chrono::milliseconds>(MonotonicClock::now()-started).count());
    if(unlink(path.c_str()))throw std::runtime_error("web input cleanup");++incoming_;
   }return true;
  }catch(...){error_="web transport or callback failed";return false;}
