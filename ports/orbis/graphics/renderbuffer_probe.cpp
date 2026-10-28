@@ -56,6 +56,7 @@ int main(){
  result=rgb_test?rgb_test():-1;
  std::fprintf(out,"%s NDK renderbuffer RGB result=%d\n",result?"FAIL":"PASS",result);
  if(result){
+   auto packed=static_cast<unsigned*>(linker::dlsym(guest,"cordial_rgb_packed"));if(packed)std::fprintf(out,"PACKED RGB10 %08x\n",*packed);
    auto pixels=static_cast<unsigned char*>(linker::dlsym(guest,"cordial_rgb_observed"));
    auto error=static_cast<unsigned*>(linker::dlsym(guest,"cordial_rgb_error"));
    if(pixels && error)std::fprintf(out,"PIXEL %u,%u,%u,%u GL_ERROR=%x\n",pixels[0],pixels[1],pixels[2],pixels[3],*error);

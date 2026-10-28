@@ -1,4 +1,4 @@
-/* Completed offscreen RGBA8 capture. The frame owner has already waited for
+/* Completed offscreen raw 32-bit colour capture. The frame owner has already waited for
  * its fence; active recordings and the presentation-owned default target are
  * deliberately rejected by the public entrypoint. */
 static int read_texture_pixels(PS4GLContext *c, PS4GLTexture *texture, GLint x, GLint y, GLsizei width, GLsizei height, size_t stride, void *out) {

@@ -51,10 +51,14 @@ static void end_render_target(PS4GLContext *c) {
   }
   c->active_target=0;
 }
-static int ensure_target_pass(PS4GLContext* c,int depth){
-  VkRenderPass* pass=depth?&c->offscreen_depth_pass:&c->offscreen_pass;
+static VkRenderPass* target_pass(PS4GLContext* c,int depth,VkFormat format){
+  if(format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)return depth?&c->rgb10_depth_pass:&c->rgb10_pass;
+  return depth?&c->offscreen_depth_pass:&c->offscreen_pass;
+}
+static int ensure_target_pass(PS4GLContext* c,int depth,VkFormat format){
+  VkRenderPass* pass=target_pass(c,depth,format);
   if(!*pass) {
-    VkAttachmentDescription a[2]={{.format=VK_FORMAT_R8G8B8A8_UNORM,.samples=VK_SAMPLE_COUNT_1_BIT,
+    VkAttachmentDescription a[2]={{.format=format,.samples=VK_SAMPLE_COUNT_1_BIT,
       .loadOp=VK_ATTACHMENT_LOAD_OP_LOAD,.storeOp=VK_ATTACHMENT_STORE_OP_STORE,
       .initialLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,.finalLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL},
       {.format=VK_FORMAT_D32_SFLOAT_S8_UINT,.samples=VK_SAMPLE_COUNT_1_BIT,
@@ -78,11 +82,12 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
   size_t bytes=(size_t)texture->width*texture->height*4;
   if(slot==PS4GL_MAX_TARGETS || bytes>PS4GL_TEXTURE_BUDGET-c->target_bytes) goto fail;
   const int depth=texture->owned_depth_stencil;
-  VkRenderPass *pass=depth ? &c->offscreen_depth_pass : &c->offscreen_pass;
-  if(!ensure_target_pass(c,depth))goto fail;
-  PS4GLRenderTarget t={.width=texture->width,.height=texture->height};
+  VkFormat format=ps4glColorFormat(texture->internal_format);
+  VkRenderPass *pass=target_pass(c,depth,format);
+  if(!ensure_target_pass(c,depth,format))goto fail;
+  PS4GLRenderTarget t={.format=format,.width=texture->width,.height=texture->height};
   VkImageCreateInfo ci={.sType=VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,.imageType=VK_IMAGE_TYPE_2D,
-    .format=VK_FORMAT_R8G8B8A8_UNORM,.extent={(uint32_t)t.width,(uint32_t)t.height,1},.mipLevels=1,.arrayLayers=1,
+    .format=format,.extent={(uint32_t)t.width,(uint32_t)t.height,1},.mipLevels=1,.arrayLayers=1,
     .samples=VK_SAMPLE_COUNT_1_BIT,.tiling=VK_IMAGE_TILING_OPTIMAL,
     .usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT};
   if(vkCreateImage(c->program_device,&ci,NULL,&t.image)!=VK_SUCCESS) goto cleanup;
@@ -96,7 +101,7 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
   if(vkAllocateMemory(c->program_device,&ai,NULL,&t.memory)!=VK_SUCCESS ||
       vkBindImageMemory(c->program_device,t.image,t.memory,0)!=VK_SUCCESS) goto cleanup;
   VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=t.image,
-    .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=VK_FORMAT_R8G8B8A8_UNORM,.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1}};
+    .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=format,.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1}};
   if(vkCreateImageView(c->program_device,&vi,NULL,&t.view)!=VK_SUCCESS) goto cleanup;
   if(depth) {
     ci.format=VK_FORMAT_D32_SFLOAT_S8_UINT;
@@ -165,13 +170,13 @@ static int prepare_render_target(PS4GLContext *c) {
     c->active_target=texture->render_target;
     PS4GLRenderTarget *t=&c->targets[c->active_target-1];
     target_barrier(c,t,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-    fb=t->framebuffer; c->width=t->width; c->height=t->height; c->active_pass=t->depth_image ? c->offscreen_depth_pass : c->offscreen_pass;
+    fb=t->framebuffer; c->width=t->width; c->height=t->height; c->active_pass=*target_pass(c,!!t->depth_image,t->format);
     PS4GLRenderbuffer* depth=ps4glFramebufferDepthObject(c);
     if(depth){
-      if(!ensure_target_pass(c,1) || (!depth->depth_storage && !create_depth_store(c,depth))){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
+      if(!ensure_target_pass(c,1,t->format) || (!depth->depth_storage && !create_depth_store(c,depth))){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
       fb=attachment_framebuffer(c,texture->render_target,depth->depth_storage);
       if(!fb){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
-      c->active_pass=c->offscreen_depth_pass;
+      c->active_pass=*target_pass(c,1,t->format);
     }
   }
   VkRenderPassBeginInfo begin={.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,.renderPass=c->active_pass,

@@ -4,6 +4,7 @@ void glGenerateMipmap(GLenum target){
   if(!current)return;
   if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_CUBE_MAP){error(GL_INVALID_ENUM);return;}
   PS4GLTexture* t=bound_texture(target);if(!t)return;
+  if(t->internal_format==GL_RGB10_A2){error(GL_INVALID_OPERATION);return;}
   unsigned faces=target==GL_TEXTURE_CUBE_MAP?6:1;
   unsigned face_height=t->height/faces;
   if(faces==6 && (t->cube_faces!=63 || face_height!=(unsigned)t->width)){error(GL_INVALID_OPERATION);return;}

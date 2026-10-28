@@ -248,6 +248,9 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   collect_targets(ctx,1);
   if(ctx->offscreen_pass) vkDestroyRenderPass(device,ctx->offscreen_pass,NULL);
   if(ctx->offscreen_depth_pass) vkDestroyRenderPass(device,ctx->offscreen_depth_pass,NULL);
+  if(ctx->rgb10_pass)vkDestroyRenderPass(device,ctx->rgb10_pass,NULL);
+  if(ctx->rgb10_depth_pass)vkDestroyRenderPass(device,ctx->rgb10_depth_pass,NULL);
+  ctx->rgb10_pass=ctx->rgb10_depth_pass=VK_NULL_HANDLE;
   ctx->offscreen_depth_pass=VK_NULL_HANDLE; ctx->offscreen_pass=VK_NULL_HANDLE; ctx->prepare_target=NULL; ctx->end_target=NULL;
   ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
   ctx->program=0; ctx->program_device=VK_NULL_HANDLE; ctx->program_pass=VK_NULL_HANDLE;

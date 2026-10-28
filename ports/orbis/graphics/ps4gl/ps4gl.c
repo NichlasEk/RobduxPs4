@@ -229,6 +229,7 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==GL_MAX_VERTEX_ATTRIBS) *values=PS4GL_MAX_ATTRIBS;
   else if(pname==GL_MAX_TEXTURE_IMAGE_UNITS || pname==GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) *values=PS4GL_MAX_SAMPLERS;
   else if(pname==GL_ALPHA_BITS && ps4glFramebufferTextureObject(current) && ps4glFramebufferTextureObject(current)->rgb_storage) *values=0;
+  else if((pname==GL_RED_BITS || pname==GL_GREEN_BITS || pname==GL_BLUE_BITS || pname==GL_ALPHA_BITS) && ps4glFramebufferTextureObject(current) && ps4glFramebufferTextureObject(current)->internal_format==GL_RGB10_A2) *values=pname==GL_ALPHA_BITS?2:10;
   else if(pname==GL_RED_BITS || pname==GL_GREEN_BITS || pname==GL_BLUE_BITS || pname==GL_ALPHA_BITS) *values=8;
   else if(pname==GL_DEPTH_BITS || pname==GL_STENCIL_BITS) *values=(ps4glHasDepthStencil(current)&(pname==GL_DEPTH_BITS?1:2)) ? (pname==GL_DEPTH_BITS ? 32 : 8) : 0;
   else if(pname==GL_STEREO || pname==GL_SAMPLE_BUFFERS || pname==GL_SAMPLES) *values=0;
@@ -1035,12 +1036,23 @@ void glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint dy, GLint x
 }
 void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *data) {
   if(!current) return;
-  if(format!=GL_RGBA || type!=GL_UNSIGNED_BYTE) { error(GL_INVALID_ENUM); return; }
+  if(format!=GL_RGBA || (type!=GL_UNSIGNED_BYTE && type!=GL_UNSIGNED_INT_2_10_10_10_REV)) { error(GL_INVALID_ENUM); return; }
   if(x<0 || y<0 || width<0 || height<0) { error(GL_INVALID_VALUE); return; }
   if(!width || !height) return;
   if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){error(GL_INVALID_FRAMEBUFFER_OPERATION);return;}
   if(!data || !current->read_pixels || !current->framebuffer || current->command) { error(GL_INVALID_OPERATION); return; }
-  if(!current->read_pixels(current,x,y,width,height,data) && !current->error) error(GL_INVALID_OPERATION);
+  PS4GLTexture* texture=ps4glFramebufferTextureObject(current);
+  int packed=texture && texture->internal_format==GL_RGB10_A2;
+  if(type==GL_UNSIGNED_INT_2_10_10_10_REV && !packed){error(GL_INVALID_OPERATION);return;}
+  if(!current->read_pixels(current,x,y,width,height,data)){if(!current->error)error(GL_INVALID_OPERATION);return;}
+  if(packed && type==GL_UNSIGNED_BYTE){
+    size_t stride=((size_t)width*4+current->pack_alignment-1)&~(size_t)(current->pack_alignment-1);
+    for(GLsizei j=0;j<height;++j)for(GLsizei i=0;i<width;++i){
+      unsigned char* out=(unsigned char*)data+j*stride+(size_t)i*4;uint32_t value;memcpy(&value,out,4);
+      for(unsigned k=0;k<3;++k)out[k]=(((value>>(k*10))&1023)*255+511)/1023;
+      out[3]=(value>>30)*85;
+    }
+  }
 }
 void glPixelStorei(GLenum pname, GLint value) {
   if(!current) return;
@@ -1063,7 +1075,7 @@ void glTexParameteri(GLenum target, GLenum pname, GLint value) {
     if(pname==GL_TEXTURE_WRAP_S) t->wrap_s=value; else if(pname==GL_TEXTURE_WRAP_T) t->wrap_t=value; else t->wrap_r=value;
   } else error(GL_INVALID_ENUM);
 }
-/* CPU uploads are normalized to the immutable RGBA8 draw snapshot format. */
+/* Byte uploads normalize to RGBA8; packed RGB10 uploads keep their words. */
 static unsigned texture_pixel_bytes(GLenum format, GLenum type) {
   if(format!=GL_BGR && format!=GL_BGRA && format!=GL_RED && format!=GL_RG && format!=GL_RGB && format!=GL_RGBA && format!=GL_ALPHA && format!=GL_LUMINANCE && format!=GL_LUMINANCE_ALPHA) { error(GL_INVALID_ENUM); return 0; }
   if(type==GL_UNSIGNED_BYTE) return (format==GL_RGB || format==GL_BGR) ? 3 : (format==GL_RGBA || format==GL_BGRA) ? 4 : (format==GL_LUMINANCE_ALPHA || format==GL_RG) ? 2 : 1;
@@ -1078,7 +1090,7 @@ static void texture_copy(unsigned char *dst, size_t dst_stride, const void *pixe
   GLboolean rgb=internal==GL_RGB || internal==GL_RGB8;
   size_t row=(size_t)width*bpp;
   size_t stride=(row+current->unpack_alignment-1)&~(size_t)(current->unpack_alignment-1);
-  if(format==GL_RGBA && bpp==4 && (internal==GL_RGBA || internal==GL_RGBA8)) {
+  if(format==GL_RGBA && bpp==4 && (internal==GL_RGBA || internal==GL_RGBA8 || internal==GL_RGB10_A2)) {
     for(GLsizei y=0;y<height;++y)
       memcpy(dst+(size_t)y*dst_stride,(const unsigned char *)pixels+(size_t)y*stride,row);
     return;
@@ -1165,14 +1177,16 @@ void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width
   int face=target>=GL_TEXTURE_CUBE_MAP_POSITIVE_X && target<GL_TEXTURE_CUBE_MAP_POSITIVE_X+6?(int)(target-GL_TEXTURE_CUBE_MAP_POSITIVE_X):-1;
   if(face<0 && target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) { error(GL_INVALID_ENUM); return; }
   PS4GLTexture *t=bound_texture(face>=0?GL_TEXTURE_CUBE_MAP:target); if(!t) return;
-  unsigned bpp=texture_pixel_bytes(format,type); if(!bpp) return;
+  int packed=t->internal_format==GL_RGB10_A2;
+  if(packed && (format!=GL_RGBA || type!=GL_UNSIGNED_INT_2_10_10_10_REV)){error(GL_INVALID_OPERATION);return;}
+  unsigned bpp=packed?4:texture_pixel_bytes(format,type); if(!bpp) return;
   if(level<0 || (level && (!t->immutable || (unsigned)level>=t->immutable_levels))){error(GL_INVALID_VALUE);return;}
   unsigned faces=face>=0?6:1;
   if(face>=0 && !(t->cube_faces&(1u<<face))){error(GL_INVALID_OPERATION);return;}
   unsigned tw=t->width,th=t->height/faces;size_t offset=0;
   for(GLint i=1;i<=level;++i){tw=tw>1?tw/2:1;th=th>1?th/2:1;if(i<level)offset+=(size_t)tw*th*4*faces;}
   if(x<0 || y<0 || width<0 || height<0 || (unsigned)x>tw || (unsigned)y>th || (unsigned)width>tw-(unsigned)x || (unsigned)height>th-(unsigned)y){error(GL_INVALID_VALUE);return;}
-  if(t->immutable && (type!=GL_UNSIGNED_BYTE || format!=(t->internal_format==GL_R8?GL_RED:t->internal_format==GL_RG8?GL_RG:t->internal_format==GL_RGB8?GL_RGB:GL_RGBA))){error(GL_INVALID_OPERATION);return;}
+  if(t->immutable && !packed && (type!=GL_UNSIGNED_BYTE || format!=(t->internal_format==GL_R8?GL_RED:t->internal_format==GL_RG8?GL_RG:t->internal_format==GL_RGB8?GL_RGB:GL_RGBA))){error(GL_INVALID_OPERATION);return;}
   if(!width || !height) return;
   if(t->render_target) { error(GL_INVALID_OPERATION); return; }
   if(!pixels || !t->pixels) { error(GL_INVALID_OPERATION); return; }

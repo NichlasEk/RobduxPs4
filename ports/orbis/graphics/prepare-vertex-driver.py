@@ -34,6 +34,12 @@ if source.name == 'vk_ps4_pipeline.c':
             fetch_ci.numinstancedata = pipe->vs_input_semantic_count;""")
     output.write_text(text)
     raise SystemExit(0)
+# These transfer paths copy raw 32-bit words; A2B10 has the same byte width.
+for obj in ('dst', 'image'):
+    old = f'({obj}->create_info.format != VK_FORMAT_R8G8B8A8_UNORM && {obj}->create_info.format != VK_FORMAT_R8G8B8A8_SRGB)'
+    replace(old, old[:-1] + f' && {obj}->create_info.format != VK_FORMAT_A2B10G10R10_UNORM_PACK32)')
+replace('(img->create_info.format != VK_FORMAT_R8G8B8A8_UNORM &&\n             img->create_info.format != VK_FORMAT_R8G8B8A8_SRGB)',
+        '(img->create_info.format != VK_FORMAT_R8G8B8A8_UNORM &&\n             img->create_info.format != VK_FORMAT_R8G8B8A8_SRGB &&\n             img->create_info.format != VK_FORMAT_A2B10G10R10_UNORM_PACK32)')
 old = '\n'.join(f'        case VK_FORMAT_{name}_SFLOAT: bytes = {width}; break;' for name, width in [('R32',4),('R32G32',8),('R32G32B32',12),('R32G32B32A32',16)])
 new = '\n'.join(f'        case VK_FORMAT_{name}_SINT:\n        case VK_FORMAT_{name}_UINT:\n        case VK_FORMAT_{name}_SFLOAT: bytes = {width}; break;' for name, width in [('R32',4),('R32G32',8),('R32G32B32',12),('R32G32B32A32',16)])
 if text.count(old) != 1:

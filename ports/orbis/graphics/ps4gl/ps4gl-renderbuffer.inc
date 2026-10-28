@@ -66,10 +66,10 @@ void glRenderbufferStorage(GLenum target,GLenum format,GLsizei width,GLsizei hei
   if(!current)return;
   if(target!=GL_RENDERBUFFER){error(GL_INVALID_ENUM);return;}
   if(width<0 || height<0 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT){error(GL_INVALID_VALUE);return;}
-  if(format!=GL_RGB565 && format!=GL_RGBA4 && format!=GL_RGB5_A1 && format!=GL_RGBA8 && format!=GL_DEPTH_COMPONENT16 && format!=GL_STENCIL_INDEX8 && format!=GL_DEPTH24_STENCIL8){error(GL_INVALID_ENUM);return;}
+  if(format!=GL_RGB565 && format!=GL_RGBA4 && format!=GL_RGB5_A1 && format!=GL_RGBA8 && format!=GL_DEPTH_COMPONENT16 && format!=GL_DEPTH_COMPONENT32F && format!=GL_STENCIL_INDEX8 && format!=GL_DEPTH24_STENCIL8){error(GL_INVALID_ENUM);return;}
   PS4GLRenderbuffer* r=renderbuffer_name(current,current->renderbuffer);
   if(!r){error(GL_INVALID_OPERATION);return;}
-  int depth=format==GL_DEPTH_COMPONENT16 || format==GL_STENCIL_INDEX8 || format==GL_DEPTH24_STENCIL8;
+  int depth=format==GL_DEPTH_COMPONENT16 || format==GL_DEPTH_COMPONENT32F || format==GL_STENCIL_INDEX8 || format==GL_DEPTH24_STENCIL8;
   size_t bytes=depth?0:(size_t)width*height*4,old=r->storage.pixels?(size_t)r->storage.width*r->storage.height*4:0;
   if(bytes>PS4GL_TEXTURE_BUDGET-(current->renderbuffer_bytes-old)){error(GL_OUT_OF_MEMORY);return;}
   unsigned char* data=bytes?calloc(1,bytes):NULL;
@@ -116,7 +116,7 @@ void ps4glDestroyRenderbuffers(PS4GLContext* ctx){
 }
 
 unsigned ps4glRenderbufferAspects(const PS4GLRenderbuffer* r){
-  return r->format==GL_DEPTH_COMPONENT16?1:r->format==GL_STENCIL_INDEX8?2:r->format==GL_DEPTH24_STENCIL8?3:0;
+  return (r->format==GL_DEPTH_COMPONENT16 || r->format==GL_DEPTH_COMPONENT32F)?1:r->format==GL_STENCIL_INDEX8?2:r->format==GL_DEPTH24_STENCIL8?3:0;
 }
 PS4GLRenderbuffer* ps4glFramebufferDepthObject(PS4GLContext* ctx){
   PS4GLFramebuffer* f=ctx?framebuffer_name(ctx,ctx->framebuffer):NULL;

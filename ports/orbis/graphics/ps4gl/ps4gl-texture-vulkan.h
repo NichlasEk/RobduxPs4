@@ -32,6 +32,12 @@ static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GL
   const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
   if(cached) { *t=*cached; t->borrowed_snapshot=1; ++ctx->texture_snapshot_reuses; return 1; }
   VkDevice device=ctx->program_device;
+  if(source->internal_format==GL_RGB10_A2 && !source->render_target){
+    const unsigned char* levels[]={source->pixels};
+    int ok=ps4glCreateMipSnapshot(ctx,source,1,levels,t);
+    if(ok){texture_snapshot_key(t,source);++ctx->texture_snapshot_uploads;}
+    return ok;
+  }
   if(source->target==GL_TEXTURE_3D){
     if(!source->volume_depth || source->height%(GLsizei)source->volume_depth)return 0;
     const unsigned char* levels[PS4GL_MIP_LEVELS]={source->pixels};size_t offset=0;
@@ -60,7 +66,7 @@ static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GL
     goto sampler;
   }
   VkImageCreateInfo ci={.sType=VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,.imageType=VK_IMAGE_TYPE_2D,
-    .format=VK_FORMAT_R8G8B8A8_UNORM,.extent={(uint32_t)source->width,(uint32_t)source->height,1},
+    .format=ps4glColorFormat(source->internal_format),.extent={(uint32_t)source->width,(uint32_t)source->height,1},
     .mipLevels=1,.arrayLayers=1,.samples=VK_SAMPLE_COUNT_1_BIT,.tiling=VK_IMAGE_TILING_LINEAR,
     .usage=VK_IMAGE_USAGE_SAMPLED_BIT,.initialLayout=VK_IMAGE_LAYOUT_PREINITIALIZED};
   if(vkCreateImage(device,&ci,NULL,&t->image)!=VK_SUCCESS) return 0;
@@ -84,7 +90,7 @@ static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GL
   for(GLsizei y=0;y<source->height;++y) memcpy((char *)mapped+layout.offset+(size_t)y*layout.rowPitch,source->pixels+(size_t)y*row,row);
   vkUnmapMemory(device,t->memory);
   VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=t->image,
-    .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=VK_FORMAT_R8G8B8A8_UNORM,.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1}};
+    .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=ps4glColorFormat(source->internal_format),.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1}};
   if(vkCreateImageView(device,&vi,NULL,&t->view)!=VK_SUCCESS) return 0;
 sampler:;
   VkSamplerCreateInfo si={.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,

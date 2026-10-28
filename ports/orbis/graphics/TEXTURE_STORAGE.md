@@ -58,3 +58,7 @@ There is no real-client rerun, Roblox frame, physical PS4 result or GLES3
 conformance claim. The capability strings remain unchanged. Name coverage is
 173/246; 73 missing names are neither a completion estimate nor a list of calls
 Roblox necessarily uses.
+
+Packed single-level RGB10_A2 2D storage is now implemented separately from the
+byte-normalized formats above; see [RGB10 targets](RGB10_TARGETS.md) for exact
+GPU precision tests, native format handling and remaining restrictions.

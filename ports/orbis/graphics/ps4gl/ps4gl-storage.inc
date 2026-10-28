@@ -1,11 +1,12 @@
 /* Allocate all CPU levels atomically; native uploads reuse the checked mip path.
- * Only normalized byte formats are represented by this RGBA8 backend. */
+ * RGB10_A2 retains packed components throughout CPU and native storage. */
 void glTexStorage2D(GLenum target,GLsizei levels,GLenum internal,GLsizei width,GLsizei height){
   if(!current)return;
   if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_CUBE_MAP){error(GL_INVALID_ENUM);return;}
   PS4GLTexture *t=bound_texture(target);if(!t)return;
   if(t->immutable){error(GL_INVALID_OPERATION);return;}
-  if(internal!=GL_R8 && internal!=GL_RG8 && internal!=GL_RGB8 && internal!=GL_RGBA8){error(GL_INVALID_ENUM);return;}
+  if(internal!=GL_R8 && internal!=GL_RG8 && internal!=GL_RGB8 && internal!=GL_RGBA8 && internal!=GL_RGB10_A2){error(GL_INVALID_ENUM);return;}
+  if(internal==GL_RGB10_A2 && (target!=GL_TEXTURE_2D || levels!=1)){error(GL_INVALID_OPERATION);return;}
   if(levels<1 || width<1 || height<1 || width>PS4GL_TEXTURE_LIMIT || height>PS4GL_TEXTURE_LIMIT){error(GL_INVALID_VALUE);return;}
   unsigned faces=target==GL_TEXTURE_CUBE_MAP?6:1;
   if(faces==6 && (width!=height || width>256 || (width&(width-1)))){error(GL_INVALID_VALUE);return;}
@@ -17,7 +18,7 @@ void glTexStorage2D(GLenum target,GLsizei levels,GLenum internal,GLsizei width,G
   if(base+mips>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-old) || current->next_texture_revision==UINT64_MAX){error(GL_OUT_OF_MEMORY);return;}
   unsigned char *pixels=calloc(1,base),*chain=mips?calloc(1,mips):NULL;
   if(!pixels || (mips&&!chain)){free(pixels);free(chain);error(GL_OUT_OF_MEMORY);return;}
-  if(internal!=GL_RGBA8){for(size_t i=3;i<base;i+=4)pixels[i]=255;for(size_t i=3;i<mips;i+=4)chain[i]=255;}
+  if(internal!=GL_RGBA8 && internal!=GL_RGB10_A2){for(size_t i=3;i<base;i+=4)pixels[i]=255;for(size_t i=3;i<mips;i+=4)chain[i]=255;}
   end_target();free(t->pixels);free(t->mip_pixels);
   t->pixels=pixels;t->mip_pixels=chain;t->width=width;t->height=height*faces;t->cube_faces=faces==6?63:0;t->internal_format=internal;
   t->mip_bytes=mips;t->mip_count=levels;t->mip_width=width;t->mip_height=height*faces;t->mip_internal_format=internal;

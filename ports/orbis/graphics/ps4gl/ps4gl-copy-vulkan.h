@@ -5,6 +5,8 @@ static int copy_texture(PS4GLContext *c, PS4GLTexture *texture, GLint dx, GLint 
   if(!c->managed_frame || !prepare_render_target(c)) return 0;
   if(x>c->width || y>c->height || width>c->width-x || height>c->height-y) {if(!c->error)c->error=GL_INVALID_VALUE;return 0;}
   unsigned source_target=c->active_target;
+  VkFormat source_format=source_target?c->targets[source_target-1].format:VK_FORMAT_R8G8B8A8_UNORM;
+  if(source_format!=ps4glColorFormat(texture->internal_format)){if(!c->error)c->error=GL_INVALID_OPERATION;return 0;}
   VkImage source=source_target ? c->targets[source_target-1].image : c->default_image;
   if(!source) return 0;
   GLint sy=source_target ? y : c->height-y-height;

@@ -94,3 +94,7 @@ the release build and five native graphics/compiler probes. The production clien
 control retains its GLES3 gate and completes its lifecycle. Negative cube-LOD and
 volume-Z controls fail, as does the original compiler guard control. Name coverage
 is now 188/246 core entries (58 missing); this is not semantic conformance.
+
+The later [RGB10 target increment](RGB10_TARGETS.md) implements packed single-level
+2D colour targets and DEPTH_COMPONENT32F renderbuffers. The framebuffer rejection
+described above records this cube/volume increment, not the latest target support.

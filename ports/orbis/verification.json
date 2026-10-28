@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-27",
+  "date": "2026-10-28",
   "base_commit": "cf8aa92fe0055e652ff0aa8dc01d146979d20d6b",
   "working_tree": "Orbis bring-up milestone; see Git history",
   "physical_ps4_tested": false,
@@ -15771,5 +15771,86 @@
       "No real-client draw or Roblox image observed",
       "GLES3 diagnostic version override remains false capability experiment"
     ]
+  },
+  "rgb10_targets": {
+    "date": "2026-10-28",
+    "native_fixture_run": "run-fxay48vf",
+    "negative_rgba8_control_run": "run-qgxeate2",
+    "negative_control_failed_as_expected": true,
+    "client_diagnostic_run": "run-lylszpam",
+    "client_main_color_framebuffer_complete": true,
+    "client_draw_calls": 0,
+    "client_trace_lines": 44367,
+    "client_crash": "Later null call after viewport/scissor; glDrawBuffers identity inferred from prior dump arguments",
+    "host_tests_passed": 76,
+    "rust_release_tests": {
+      "passed": 1885,
+      "failed": 0,
+      "ignored": 38
+    },
+    "release_build_passed": true,
+    "physical_ps4_tested": false,
+    "rendered_frame_verified": false,
+    "production_versions_changed": false,
+    "limitations": [
+      "Single-level immutable RGB10_A2 2D only",
+      "No packed cube/mipmap/mutable TexImage2D or cross-format copies",
+      "R8/RG8 and depth-texture attachments remain unsupported",
+      "Client null call and shader gaps remain unresolved"
+    ],
+    "native_regression_runs": {
+      "integer_vertex_probe": "run-fd8_k89f",
+      "gl_probe": "run-3vktqm8_",
+      "egl_probe": "run-qlpjsior",
+      "shader_probe": "run-vps1255u"
+    },
+    "artifact_hashes": {
+      "run-fxay48vf": {
+        "probe": "renderbuffer_probe",
+        "eboot_sha256": "8c2052e96710419c5b63b3731e46c79ef03c9bcbdf4b193554a36569089d98d3",
+        "guest_libraries": {
+          "libcordial_renderbuffer_guest.so": "b1ae089678b8349db1d006b9a3c9013bbc6939189a5e604a4e619400ff46b6b5"
+        },
+        "guest_pass": true
+      },
+      "run-lylszpam": {
+        "probe": "client_probe",
+        "eboot_sha256": "3acc70de79e6c3540f32909cf573f9647c5b89fc79ea58f819dfbe2138cfc9f9",
+        "guest_libraries": {
+          "libroblox.so": "4892d8949918db453f72d3db64093bc985f3ed6dba870a6381d9f3be3b7a3338"
+        },
+        "guest_pass": false
+      },
+      "run-fd8_k89f": {
+        "probe": "integer_vertex_probe",
+        "eboot_sha256": "cdd88686a8c77c16a14fca15fc253e96ce15f9339a28df5eb1e8453666b6db9e",
+        "guest_libraries": {},
+        "guest_pass": true
+      },
+      "run-3vktqm8_": {
+        "probe": "gl_probe",
+        "eboot_sha256": "6c689ebb9050f55ef204213271bfd020ffed65c2ff5a7a68300c720f8de55856",
+        "guest_libraries": {
+          "libcordial_gl_guest.so": "e77ef799fbe21cabf95f3a37b91edca7758278802d25ee9f1992c976d4d296a6"
+        },
+        "guest_pass": true
+      },
+      "run-qlpjsior": {
+        "probe": "egl_probe",
+        "eboot_sha256": "a02842524df9aa344b7c4050ce7929a3a81e707ee8c5c2455714aa35a7071ecb",
+        "guest_libraries": {
+          "libcordial_egl_guest.so": "91816b0f319d1eab781bd57ae007b28d38b63cd75659f96be570d6bd1286261c"
+        },
+        "guest_pass": true
+      },
+      "run-vps1255u": {
+        "probe": "shader_probe",
+        "eboot_sha256": "88c7cfaf6715edb3ef941bd592384aeda536288f1bd6943a7e730020fae1e052",
+        "guest_libraries": {},
+        "guest_pass": true
+      }
+    },
+    "production_control_run": "run-3f82671z",
+    "production_control_passed": true
   }
 }

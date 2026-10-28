@@ -51,7 +51,7 @@ static VkFramebuffer attachment_framebuffer(PS4GLContext* c,unsigned color,unsig
   if(slot==PS4GL_MAX_ATTACHMENT_TARGETS)return VK_NULL_HANDLE;
   PS4GLRenderTarget* target=&c->targets[color-1];
   VkImageView views[]={target->view,c->depth_stores[depth-1].view};VkFramebuffer fb=VK_NULL_HANDLE;
-  VkFramebufferCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,.renderPass=c->offscreen_depth_pass,
+  VkFramebufferCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,.renderPass=*target_pass(c,1,target->format),
     .attachmentCount=2,.pAttachments=views,.width=target->width,.height=target->height,.layers=1};
   if(vkCreateFramebuffer(c->program_device,&fi,NULL,&fb)!=VK_SUCCESS)return VK_NULL_HANDLE;
   c->attachment_targets[slot]=(PS4GLAttachmentTarget){color,depth,fb};return fb;

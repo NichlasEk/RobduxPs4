@@ -64,7 +64,7 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
   for(unsigned i=0;i<levels;++i)if(!pixels[i])do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
   VkDevice device=ctx->program_device;
   VkImageCreateInfo ci={.sType=VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,.imageType=source->target==GL_TEXTURE_3D?VK_IMAGE_TYPE_3D:VK_IMAGE_TYPE_2D,
-    .format=VK_FORMAT_R8G8B8A8_UNORM,.extent={(uint32_t)source->width,(uint32_t)source->height,depth},
+    .format=ps4glColorFormat(source->internal_format),.extent={(uint32_t)source->width,(uint32_t)source->height,depth},
     .mipLevels=levels,.arrayLayers=1,.samples=VK_SAMPLE_COUNT_1_BIT,.tiling=VK_IMAGE_TILING_OPTIMAL,
     .usage=VK_IMAGE_USAGE_SAMPLED_BIT,.initialLayout=VK_IMAGE_LAYOUT_PREINITIALIZED};
   if(vkCreateImage(device,&ci,NULL,&t->image)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
@@ -98,7 +98,7 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
   vkUnmapMemory(device,t->memory);
   if(!packed)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
   VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=t->image,
-    .viewType=source->target==GL_TEXTURE_3D?VK_IMAGE_VIEW_TYPE_3D:VK_IMAGE_VIEW_TYPE_2D,.format=VK_FORMAT_R8G8B8A8_UNORM,.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,1}};
+    .viewType=source->target==GL_TEXTURE_3D?VK_IMAGE_VIEW_TYPE_3D:VK_IMAGE_VIEW_TYPE_2D,.format=ps4glColorFormat(source->internal_format),.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,1}};
   if(vkCreateImageView(device,&vi,NULL,&t->view)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
 
   VkSamplerCreateInfo si={.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,

@@ -1,4 +1,4 @@
-# Cordial / RobduxPs4 — 2026-10-27
+# Cordial / RobduxPs4 — 2026-10-28
 
 ## Current state
 
@@ -13,7 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Cube and volume textures (latest increment)
+## Packed colour targets (latest increment)
+
+Native single-level RGB10_A2 2D textures retain real 10/10/10/2 precision through
+upload, clear, draw, readback and sampling. DEPTH_COMPONENT32F renderbuffers now
+expose the existing native floating-point depth store. The NDK GPU fixture
+passes; forcing RGBA8 storage fails exact packed readback. See
+[RGB10 targets](ports/orbis/graphics/RGB10_TARGETS.md).
+
+Latest diagnostic client run `run-lylszpam` accepts the 1280x720 RGB10_A2 colour
+allocation and DEPTH_COMPONENT32F depth allocation; their framebuffer reports
+COMPLETE. No main-colour-buffer initialization error remains in this run.
+Shadow RG8, highlight R8 and cube environment targets still fail. No draw calls
+or Roblox frame are observed. A later null call follows viewport/scissor setup;
+arguments in the preceding run suggest glDrawBuffers, but this is INFERRED.
+Next: prove and implement the missing draw-buffer operation, then follow the
+remaining attachment/shader errors without advertising GLES3 conformance.
+Production versions remain unchanged; no physical PS4 test.
+
+## Cube and volume textures (previous increment)
 
 Cube immutable storage, face/mip subupdates and explicit cube LOD sampling now
 have native pixel tests. Real immutable 3D storage/subupdates and sampler3D use

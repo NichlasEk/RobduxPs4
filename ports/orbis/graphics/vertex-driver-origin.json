@@ -12,7 +12,8 @@
     "GLES integer attribute state and signed/unsigned widening.",
     "GLES divisor expansion into immutable per-draw snapshots.",
     "Pipeline variants keyed by instance-rate mask.",
-    "Bounded GPU readback from VideoOut-owned swapchain source allocation."
+    "Bounded GPU readback from VideoOut-owned swapchain source allocation.",
+    "Packed A2B10G10R10 colour-attachment clears and raw 32-bit buffer/image transfers through bounded format guards."
   ],
   "license": "MIT; OpenGNM contributors 2026; see LICENSE.vertex-driver",
   "donor_sources": {

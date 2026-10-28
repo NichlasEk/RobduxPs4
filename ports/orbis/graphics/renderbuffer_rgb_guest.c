@@ -1,7 +1,9 @@
-#include <GLES2/gl2.h>
+#include <GLES3/gl3.h>
+#include <stdint.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 unsigned char cordial_rgb_observed[4];
 unsigned cordial_rgb_error;
+uint32_t cordial_rgb_packed;
 static GLint zloc,tintloc;
 static void draw(float r,float g,float b,float a){glUniform1f(zloc,0);glUniform4f(tintloc,r,g,b,a);glDrawArrays(GL_TRIANGLES,0,3);}
 static int pixel_at(int x,int y,int r,int g,int b,int a){
@@ -52,6 +54,47 @@ int cordial_renderbuffer_rgb_test(void){
  glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glGetIntegerv(GL_ALPHA_BITS,&value);CHECK(value==8);
  glClearColor(0,0,1,.25f);glClear(GL_COLOR_BUFFER_BIT);CHECK(pixel(0,0,255,64));
  draw(1,0,0,.5f);CHECK(pixel(255,0,0,128));
+ // Packed 10-bit components must survive upload, clear and shader output.
+ // 513/1023 and 2/1023 cannot both survive an intermediate RGBA8 surface.
+ GLuint ten,tenfb,depth;glGenTextures(1,&ten);glBindTexture(GL_TEXTURE_2D,ten);
+ glTexStorage2D(GL_TEXTURE_2D,1,GL_RGB10_A2,16,16);CHECK(glGetError()==0);
+ uint32_t texels[256];for(int i=0;i<256;++i)texels[i]=513u|(2u<<10)|(777u<<20)|(2u<<30);
+ glTexSubImage2D(GL_TEXTURE_2D,0,0,0,16,16,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,texels);CHECK(glGetError()==0);
+ glGenFramebuffers(1,&tenfb);glBindFramebuffer(GL_FRAMEBUFFER,tenfb);
+ glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,ten,0);
+ CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ glGetIntegerv(GL_RED_BITS,&value);CHECK(value==10);glGetIntegerv(GL_ALPHA_BITS,&value);CHECK(value==2);
+ cordial_rgb_packed=0;glReadPixels(1,1,1,1,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,&cordial_rgb_packed);CHECK(glGetError()==0 && cordial_rgb_packed==texels[0]);
+ glClearColor(513.0f/1023,2.0f/1023,777.0f/1023,2.0f/3);glClear(GL_COLOR_BUFFER_BIT);
+ glReadPixels(1,1,1,1,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,&cordial_rgb_packed);CHECK(glGetError()==0 && cordial_rgb_packed==texels[0]);
+ CHECK(pixel(128,0,194,170));
+ draw(2.0f/1023,513.0f/1023,777.0f/1023,1.0f/3);
+ glReadPixels(1,1,1,1,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,&cordial_rgb_packed);
+ CHECK(glGetError()==0 && cordial_rgb_packed==(2u|(513u<<10)|(777u<<20)|(1u<<30)));
+ glGenRenderbuffers(1,&depth);glBindRenderbuffer(GL_RENDERBUFFER,depth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT32F,16,16);
+ glGetRenderbufferParameteriv(GL_RENDERBUFFER,GL_RENDERBUFFER_INTERNAL_FORMAT,&value);CHECK(value==GL_DEPTH_COMPONENT32F);
+ glGetRenderbufferParameteriv(GL_RENDERBUFFER,GL_RENDERBUFFER_DEPTH_SIZE,&value);CHECK(value==32);
+ glGetRenderbufferParameteriv(GL_RENDERBUFFER,GL_RENDERBUFFER_STENCIL_SIZE,&value);CHECK(value==0);
+ glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glClearDepthf(1);glClear(GL_DEPTH_BUFFER_BIT);
+ draw(513.0f/1023,2.0f/1023,777.0f/1023,2.0f/3);
+ draw(0,0,0,0); // Equal-depth draw must not replace the packed colour.
+ glReadPixels(1,1,1,1,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,&cordial_rgb_packed);CHECK(glGetError()==0 && cordial_rgb_packed==texels[0]);
+ glDisable(GL_DEPTH_TEST);
+ const char* sample_source="#version 100\nprecision highp float;uniform sampler2D image;void main(){vec4 v=texture2D(image,vec2(.5));bool ok=abs(v.r*1023.0-513.0)<.25 && abs(v.g*1023.0-2.0)<.25 && abs(v.b*1023.0-777.0)<.25 && abs(v.a*3.0-2.0)<.25;gl_FragColor=ok?vec4(0,1,0,1):vec4(1,0,0,1);}";
+ GLuint sampler_fs=glCreateShader(GL_FRAGMENT_SHADER);glShaderSource(sampler_fs,1,&sample_source,0);glCompileShader(sampler_fs);glGetShaderiv(sampler_fs,GL_COMPILE_STATUS,&ok);CHECK(ok);
+ GLuint sampler_program=glCreateProgram();glAttachShader(sampler_program,vs);glAttachShader(sampler_program,sampler_fs);glBindAttribLocation(sampler_program,0,"position");glLinkProgram(sampler_program);glGetProgramiv(sampler_program,GL_LINK_STATUS,&ok);CHECK(ok);
+ glUseProgram(sampler_program);glUniform1i(glGetUniformLocation(sampler_program,"image"),0);
+ glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glActiveTexture(GL_TEXTURE0);
+ GLuint uploaded;glGenTextures(1,&uploaded);
+ for(int i=0;i<2;++i){
+  glBindTexture(GL_TEXTURE_2D,i?uploaded:ten);
+  if(i){glTexStorage2D(GL_TEXTURE_2D,1,GL_RGB10_A2,16,16);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,16,16,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,texels);}
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  glDrawArrays(GL_TRIANGLES,0,3);CHECK(pixel(0,255,0,255));
+ }
+ glDeleteTextures(1,&uploaded);glUseProgram(0);glDeleteProgram(sampler_program);glDeleteShader(sampler_fs);
+ glDeleteRenderbuffers(1,&depth);glDeleteFramebuffers(1,&tenfb);glDeleteTextures(1,&ten);
  glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&vbo);glDeleteProgram(program);glDeleteShader(vs);glDeleteShader(fs);
  glDeleteFramebuffers(1,&copyfb);glDeleteTextures(1,&tex);glDeleteFramebuffers(2,fb);glDeleteRenderbuffers(2,rb);CHECK(glGetError()==0);
  return 0;

@@ -1,7 +1,8 @@
 #ifndef PS4GL_H
 #define PS4GL_H
 /* Experimental single-thread GL state/draw subset, not a complete GL context.
- * Owner supplies a full-target color render pass. Clears require RGBA8 UNORM;
+ * Owner supplies a full-target color render pass. Offscreen targets support
+ * RGBA8 and packed RGB10_A2;
  * imported draws also work with the tested RGBA8 SRGB presentation pass.
  * Programs own Vulkan pipelines; SDL and a GL version are not advertised. */
 #include <vulkan/vulkan.h>
@@ -72,6 +73,7 @@ void glGetSynciv(GLsync,GLenum,GLsizei,GLsizei*,GLint*);
 #define GL_DEPTH_ATTACHMENT 0x8d00
 #define GL_STENCIL_ATTACHMENT 0x8d20
 #define GL_DEPTH_COMPONENT16 0x81a5
+#define GL_DEPTH_COMPONENT32F 0x8cac
 #define GL_STENCIL_INDEX8 0x8d48
 #define GL_DEPTH24_STENCIL8 0x88f0
 #define GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS 0x8cd9
@@ -82,7 +84,11 @@ void glGetSynciv(GLsync,GLenum,GLsizei,GLsizei*,GLint*);
 #define PS4GL_MAX_FRAMEBUFFERS 16
 #define PS4GL_MAX_TARGETS 32
 typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created; } PS4GLFramebuffer;
+#define GL_RGB10_A2 0x8059
+#define GL_UNSIGNED_INT_2_10_10_10_REV 0x8368
+static inline VkFormat ps4glColorFormat(GLenum internal) { return internal==GL_RGB10_A2 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM; }
 typedef struct PS4GLRenderTarget {
+  VkFormat format;
   VkImage image; VkDeviceMemory memory; VkImageView view; VkFramebuffer framebuffer;
   GLsizei width,height;
   VkImageLayout layout;
@@ -644,7 +650,7 @@ typedef struct PS4GLContext {
   PS4GLDepthStore depth_stores[PS4GL_MAX_DEPTH_STORES];
   PS4GLAttachmentTarget attachment_targets[PS4GL_MAX_ATTACHMENT_TARGETS];
   size_t target_bytes;
-  VkRenderPass offscreen_pass, offscreen_depth_pass, active_pass, default_pass;
+  VkRenderPass offscreen_pass, offscreen_depth_pass, rgb10_pass, rgb10_depth_pass, active_pass, default_pass;
   VkFramebuffer default_framebuffer;
   VkImage default_image;
   GLint default_width,default_height;
