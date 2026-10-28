@@ -13,6 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Debugger follow-up: completion still stalls (2026-10-28)
+
+Manual run-rledlm8u reproduced the stall with challengeCompleted and four native
+callback returns below 1 ms. Two thread snapshots were captured after completion;
+their wait counts resemble the idle control and do NOT establish a deadlock.
+The run finished with guest_pass and cleanup_complete true; those probe flags
+mean orderly diagnostic completion, NOT successful authentication.
+
+Added opt-in ports/orbis/trace-emulator.py parent-GDB wrapper. The standalone
+Orbis probe has no Cordial MCP socket, so the Linux MCP cannot inspect it.
+The wrapper needs no ptrace-policy change, captures argument-free stacks twice
+following the real page event, resumes execution, and keeps logs private.
+It loads our native ELF symbols at the eboot base reported by this run's shad log.
+The ELF must be the same build as staged eboot (mtime guard only rejects newer
+builds; this is not cryptographic identity validation). No client patching or
+verification automation. Engine stdout in the private trace can still be sensitive.
+
+CORDIAL_TRACE_FIXTURE=1 uses the probe's own startup marker, never submits an
+authentication event. Symbol-enabled idle run-zyccohu8 passed and cleaned up;
+our futex/epoll/poll_once/main frames now resolve. Android-library frames remain
+unresolved, so complete guest unwinding is not yet established. Older baseline
+run-ebp1mkz0 also passed. No authentication fix is claimed by this diagnostic tool.
+
+Manual command: ports/orbis/play-web.sh --emulator ports/orbis/trace-emulator.py
+Private debugger-stacks.log and debugger-status.json are under each run's
+client_probe directory. Preserve the full JSON bridge contract; investigate
+consumption of the event before guessing packet transformations or success ACKs.
+
 ## Completion follow-up: availability handler and initialization order (latest)
 
 run-p5qmfyk0 (user reports correct credentials) sent challengeCompleted after
