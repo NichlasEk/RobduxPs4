@@ -13,6 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Third homepage failure: native libc arena backing (2026-10-28)
+
+run-l2pb_34t still exhausts flexible memory and terminates with uncaught
+std::bad_alloc (emulator -5). The observer reaches558 presentations. No new
+PS4GL allocation rejection was captured; HTTP/worker allocations also fail.
+The native heap still used flexible mmap via existing native_heap.c. Log has
+107 successful1MiB mappings on cordial-guest, consistent with arena expansion;
+this count is allocation traffic, not proof of107MiB leaked/live storage.
+
+Native __expand_heap now obtains real direct backing, zeroes it, and preserves
+musl's original chunk/bin ownership. Failed map releases physical allocation;
+failed preferred1MiB growth still retries exact size. Arenas are retained for
+malloc reuse until process teardown, not individually released on free.
+Large libc malloc's separate mmap path and guest MAP_FIXED mappings remain
+flexible-backed. The native heap counter is now in the per-second observer.
+
+run-b4i_8dzh native_heap_probe PASS:8192 calloc blocks of64KiB (512MiB), zero
+checks/readback, free/repeat, realloc preservation and failed realloc keeping
+old data. Both cycles use exactly537919488 bytes arena backing (no second-cycle
+growth). Native cleanup complete. Host81/81 passes. Client startup retest and
+next authenticated result are tracked in runtime/NATIVE_HEAP.md.
+
 ## Second homepage crash: snapshot records and pixel heaps (2026-10-28)
 
 run-s_zdw6x_ also reaches Home and advances to 577 presentations before crash

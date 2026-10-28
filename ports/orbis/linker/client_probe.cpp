@@ -28,6 +28,9 @@
 #include "egl_abi.h"
 #endif
 #include <cstdio>
+#ifdef CORDIAL_ORBIS
+extern "C" size_t cordial_native_heap_backed_bytes(void);
+#endif
 #include <jnivm.h>
 #include <exception>
 #include <cstring>
@@ -401,6 +404,9 @@ int main(int argc, char** argv) {
                         ++polls;
                         if(cordial::MonotonicClock::now()>=heartbeat){
                             cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);
+#ifdef CORDIAL_ORBIS
+                            cordial::diagnostic_report(out,"NATIVE heap_direct_backing=%zu\n",cordial_native_heap_backed_bytes());
+#endif
                             heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                         }
                     }

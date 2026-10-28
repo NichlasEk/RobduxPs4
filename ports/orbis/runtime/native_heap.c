@@ -1,10 +1,38 @@
-// Native OpenOrbis libc heap growth. The SDK's exponential mmap minimum can
-// demand 32/64 MiB for a small allocation from PS4's limited flexible pool.
-// Preserve malloc's requested size; bound only speculative extra capacity.
+// Native OpenOrbis libc arena growth. Preserve musl chunk ownership and reuse,
+// but back Orbis arenas with real direct memory instead of the flexible pool.
+// Arenas remain owned by musl until process teardown; free returns chunks to bins.
 #include <stdint.h>
 #include <stddef.h>
 #include <errno.h>
 #include <sys/mman.h>
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#include <string.h>
+#include <stdlib.h>
+static size_t native_heap_backing;
+size_t cordial_native_heap_backed_bytes(void){
+    return __atomic_load_n(&native_heap_backing,__ATOMIC_RELAXED);
+}
+#endif
+static void *map_heap(size_t bytes){
+#ifdef CORDIAL_ORBIS
+    off_t physical=0;
+    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,16384,3,&physical)){
+        errno=ENOMEM;return MAP_FAILED;
+    }
+    void *base=NULL;
+    if(sceKernelMapDirectMemory(&base,bytes,PROT_READ|PROT_WRITE,0,physical,16384)){
+        if(sceKernelReleaseDirectMemory(physical,bytes))abort();
+        errno=ENOMEM;return MAP_FAILED;
+    }
+    // calloc may rely on fresh arena pages being zero; direct pages promise no such thing.
+    memset(base,0,bytes);
+    __atomic_fetch_add(&native_heap_backing,bytes,__ATOMIC_RELAXED);
+    return base;
+#else
+    return mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+#endif
+}
 void *__expand_heap(size_t *size) {
     const size_t page=16384, minimum=1024*1024;
     size_t requested=*size;
@@ -12,9 +40,9 @@ void *__expand_heap(size_t *size) {
     size_t exact=(requested+page-1)&~(page-1);
     if(!exact)exact=page;
     size_t bytes=exact<minimum?minimum:exact;
-    void *p=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    void *p=map_heap(bytes);
     // A nearly full pool may still satisfy the actual request.
-    if(p==MAP_FAILED&&bytes!=exact){bytes=exact;p=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);}
+    if(p==MAP_FAILED&&bytes!=exact){bytes=exact;p=map_heap(bytes);}
     if(p==MAP_FAILED)return NULL;
     *size=bytes;return p;
 }
