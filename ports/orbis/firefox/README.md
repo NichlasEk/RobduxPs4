@@ -21,8 +21,8 @@ login solution. The real-user run `run-dx1xzqlz` opened the verifier and deliver
 four messages back to the client, but the page remained at 100% and Roblox
 reported `Load generic challenge failed` after approximately 60 seconds.
 Authentication is NOT verified. No CAPTCHA is solved or approval fabricated.
-The next retry records only bridge module/function names, known lifecycle
-features and failed Roblox HTTP status/hostname pairs to distinguish a missing
+The next retry records only bridge module/function names, bounded protocol feature
+names and failed Roblox HTTP status/hostname pairs to distinguish a missing
 platform response from failed page loading.
 
 The Firefox adapter now implements the narrow `CaptchaShown`/`CaptchaSuccess`
@@ -37,6 +37,13 @@ When the local engine log reports `Load generic challenge failed`, the Firefox
 status page now explains the failed verification and explicitly leaves credential
 validity unknown. The incremental reader exports only that fixed marker, never
 log contents. An engine close also clears the misleading waiting message.
+
+The previously generic APIs 401 was identified in the diagnostic browser cache
+as `/rotating-client-service/v1/prelude/latest`, code 9002, "Authentication token
+is missing". Its causal role remains unverified. That route now has its own
+label and reports only whether Authorization/Cookie/X-CSRF-Token headers were
+observed, never their values. Feature names use the same bounded identifier
+filter as module/function; callback IDs and navigation data remain excluded.
 
 Network failures are aggregated by host/status/route so repeated metrics errors
 do not erase a distinct login-related failure. Private status also records native
@@ -56,7 +63,7 @@ Firefox to maximize its window; compositor behavior needs manual confirmation.
 - The host and guest exchange bounded records under the run's
   `profile/shadPS4/data/cordial-web` directory (0700; records 0600). URLs and
   message bodies remain local and are removed after delivery. They are never
-  logged or committed. Diagnostics report counters and protocol names only.
+  logged or committed. Diagnostics report counters, protocol names, timings and header-presence booleans only.
 - The vocabulary comes from this client's exported getters. Connection objects
   and callback roots live for the diagnostic process lifetime. Polling/delivery
   happen on the Activity thread; guest callbacks enqueue under a mutex.

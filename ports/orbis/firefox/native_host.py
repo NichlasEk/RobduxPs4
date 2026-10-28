@@ -173,8 +173,9 @@ class Session:
                     if isinstance(navigation, dict):
                         feature = navigation.get('feature')
                         entry['feature_present'] = isinstance(feature, str)
-                        if feature in ('challengeDisplayed', 'CaptchaShown', 'CaptchaSuccess', 'CaptchaHidden', 'GenericChallengeCompleted', 'GenericChallengeDisplayed'):
-                            entry['feature'] = feature
+                        # Feature is a protocol identifier, like module/function.
+                        # Keep its bounded name, never navigation data or callback IDs.
+                        entry['feature'] = name(feature)
                 self.commands = (self.commands + [entry])[-16:]
                 self.send('bridge', payload)
                 self.counts['bridge_delivered'] += 1; self.status('bridge delivered')
@@ -189,9 +190,14 @@ class Session:
                 raise ValueError('network origin')
             # Route labels are closed enums; never store paths, IDs or queries.
             route = request.get('route')
-            if route not in ('challenge', 'rostile', 'captcha', 'login', 'metrics', 'other'):
+            if route not in ('rotating_client_prelude', 'challenge', 'rostile', 'captcha', 'login', 'metrics', 'other'):
                 route = 'other'
             entry = {'host': urlsplit(origin).hostname, 'status': code, 'route': route}
+            credentials = request.get('credentials')
+            if isinstance(credentials, dict) and all(type(credentials.get(k)) is bool for k in ('authorization','cookie','csrf')):
+                entry['credentials'] = {k:credentials[k] for k in ('authorization','cookie','csrf')}
+            else:
+                entry['credentials'] = None
             match = next((item for item in self.network_errors if all(item.get(k) == v for k, v in entry.items())), None)
             if match:
                 match['count'] += 1

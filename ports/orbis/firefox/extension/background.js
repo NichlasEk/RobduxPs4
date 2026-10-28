@@ -2,6 +2,11 @@
 let port, active = null, registration = null, fixture = false;
 let receiptSequence = 0, verifierFailed = false;
 const pending = new Map();
+const requestMetadata = new Map();
+function requestRoute(url) {
+  if (url.hostname === 'apis.roblox.com' && url.pathname === '/rotating-client-service/v1/prelude/latest') return 'rotating_client_prelude';
+  return ['challenge','rostile','captcha','login','metrics'].find(part => url.pathname.split('/').includes(part)) || 'other';
+}
 function finishReceipt(receipt, forwarded) {
   const item = pending.get(receipt);
   if (!item) return;
@@ -17,7 +22,7 @@ function allowed(url) { return permitted(url) || (fixture && url === 'http://127
 function send(message) { if (port) port.postMessage(message); }
 async function closeWindow(id) {
   if (!active || active.id !== id) return;
-  const tab = active.tab; active = null;
+  const tab = active.tab; active = null;requestMetadata.clear();
   for (const receipt of pending.keys()) finishReceipt(receipt, false);
   if (!verifierFailed) status = 'Roblox stängde verifieringen. Kontrollera inloggningsrutan i shad; inloggning är inte bekräftad.';
   await browser.tabs.remove(tab).catch(() => {});
@@ -42,17 +47,23 @@ async function openWindow(event) {
 }
 browser.webRequest.onBeforeSendHeaders.addListener(details => {
   if (!active || details.tabId !== active.tab || !allowed(details.url)) return {};
+  const names = new Set(details.requestHeaders.map(h => h.name.toLowerCase()));
+  // Presence only, never retain header values or full request URLs.
+  if (requestMetadata.size >= 256) requestMetadata.delete(requestMetadata.keys().next().value);
+  requestMetadata.set(details.requestId, {id:active.id, authorization:names.has('authorization'), cookie:names.has('cookie'), csrf:names.has('x-csrf-token')});
   const headers = details.requestHeaders.filter(h => h.name.toLowerCase() !== 'user-agent');
   headers.push({name:'User-Agent',value:active.ua}); return {requestHeaders:headers};
 }, {urls:['https://roblox.com/*','https://*.roblox.com/*']}, ['blocking','requestHeaders']);
 function networkFailure(details) {
   if (!active || details.tabId !== active.tab || !permitted(details.url)) return;
   const url = new URL(details.url);
-  const route = ['challenge','rostile','captcha','login','metrics'].find(part => url.pathname.split('/').includes(part)) || 'other';
-  send({type:'network',id:active.id,origin:url.origin,status:details.statusCode || 0,route});
+  const route = requestRoute(url);
+  const observed = requestMetadata.get(details.requestId);
+  const credentials = observed?.id === active.id ? {authorization:observed.authorization,cookie:observed.cookie,csrf:observed.csrf} : null;
+  send({type:'network',id:active.id,origin:url.origin,status:details.statusCode || 0,route,credentials});
 }
-browser.webRequest.onCompleted.addListener(details => {if(details.statusCode >= 400) networkFailure(details);}, {urls:['https://roblox.com/*','https://*.roblox.com/*']});
-browser.webRequest.onErrorOccurred.addListener(networkFailure, {urls:['https://roblox.com/*','https://*.roblox.com/*']});
+browser.webRequest.onCompleted.addListener(details => {if(details.statusCode >= 400) networkFailure(details);requestMetadata.delete(details.requestId);}, {urls:['https://roblox.com/*','https://*.roblox.com/*']});
+browser.webRequest.onErrorOccurred.addListener(details => {networkFailure(details);requestMetadata.delete(details.requestId);}, {urls:['https://roblox.com/*','https://*.roblox.com/*']});
 browser.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'status' && sender.url === browser.runtime.getURL('status.html')) return Promise.resolve(status);
   if (!active || !sender.tab || sender.tab.id !== active.tab || sender.frameId !== 0 || !allowed(sender.url)) return;

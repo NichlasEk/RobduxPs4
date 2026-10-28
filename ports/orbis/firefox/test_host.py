@@ -51,6 +51,15 @@ class HostTests(unittest.TestCase):
    self.assertEqual(s.handle({'type':'poll'})['events'],[])
    self.assertEqual([e['state'] for e in s.dispatches],['started','returned'])
    self.assertEqual(s.dispatches[-1]['elapsed_ms'],25)
+ def test_network_header_presence(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp);s=host.Session(p);s.window='owned'
+   base={'type':'network','id':'owned','origin':'https://apis.roblox.com','status':401,'route':'rotating_client_prelude'}
+   s.handle({**base,'credentials':{'authorization':False,'cookie':True,'csrf':False,'extra':'secret-token'}})
+   self.assertEqual(s.network_errors[-1]['credentials'],{'authorization':False,'cookie':True,'csrf':False})
+   s.handle({**base,'credentials':{'authorization':'secret-token','cookie':True,'csrf':False}})
+   self.assertIsNone(s.network_errors[-1]['credentials'])
+   self.assertNotIn('secret-token',(p/'browser-status.json').read_text())
  def test_failure_log(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);mailbox=root/'cordial-web';mailbox.mkdir(mode=0o700)

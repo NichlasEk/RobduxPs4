@@ -13,7 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Dispatch timing and usable verifier window (latest)
+## Cached 401 identified; native dispatch does not block (latest)
+
+run-v0noh3_z's four native signal calls all returned in 0 measured milliseconds;
+receipt-to-dispatch observations were roughly 55-133 ms (host poll resolution).
+This disproves a long blocking signalJavascriptCallback call for that attempt,
+not a later engine-processing problem. No authentication success.
+
+Read-only inspection of this diagnostic Firefox profile's HTTP cache identified
+https://apis.roblox.com/rotating-client-service/v1/prelude/latest returning HTTP
+401, JSON error code 9002 and the static message "Authentication token is missing".
+Response Date 2026-10-28 12:15:58 GMT matches the engine's challenge opening at
+12:15:57.550Z. Only protocol metadata/error text was extracted; no tokens/cookies
+were printed or committed. This identifies the response, NOT whether it is a
+fatal cause or an expected optional request while signed out. Do not seed a
+personal Firefox cookie or fabricate an authentication token on this evidence.
+
+Next Firefox build records the exact prelude route as a closed route label and
+only observed presence booleans for Authorization/Cookie/X-CSRF-Token. No header
+values, query strings or request bodies are retained. Request metadata is bounded
+and removed on completion/error. Host rejects non-boolean credential metadata.
+The old feature allowlist hid unknown protocol identifiers. Feature names now
+use the same bounded identifier filter as module/function, exposing the actual
+command without navigation data or callback IDs. Acknowledgement policy unchanged.
+
+Validation: seven Python host cases, JS sender/receipt/failure plus header-redaction
+checks, real headless Firefox round-trip fixture and web-ext lint (zero findings).
+Native binary unchanged from e5fe93f. New manual login is needed to observe these
+fields; no timed visible session was launched during this investigation.
+
+## Dispatch timing and usable verifier window
 
 Read-only inspection of run-zfhgsrer's engine log identifies the literal lifecycle
 feature challengeDisplayed with data.displayed=true, logged as sent to
