@@ -13,6 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Latest candidate: shared cache-file mappings
+
+The new user freeze is run-fc8ktw32: same worker fault PC0x20371e503 reading
+0x11600. No observed OOM; last arena backing121634816 and589 presentations.
+Boundary logs now show real read-only shared cache-file mmap requests rejected
+ENOTSUP. The runtime implements that narrow path with real native mappings,
+retains file identity through region splits and rejects unsupported mutations.
+See ports/orbis/runtime/FILE_MAPPING.md for scope and control evidence.
+
+A native fixture uncovered a separate emulator permission bug: restoring READ
+also requested WRITE for an O_RDONLY file, asserting EACCES. The verified local
+emulator now includes readonly-protection-e3ce810.patch (tracked separately
+under ports/orbis/emulator). The newer public shad fork is not updated by this
+change; do not mistake its binary for the tested local verifier.
+
+Validation: host82/82; native file_mapping_probe run-l7jbfp6r PASS; direct
+mapping regression run-5dsk2rqb PASS; descriptors run-k0yewey0 PASS; full GPU
+readbacks run-mcr1nfca PASS. Existing standalone runner used because native
+Orbis has no Cordial MCP endpoint. No client binary modifications used.
+
+The worker crash is NOT yet confirmed fixed. Next manual trial: Quick Sign-in,
+Home then same game details page before Play. Inspect FILE mmap shared_read
+and any remaining BOUNDARY events. No physical PS4/gameplay proof.
+
 ## Details-page candidate: narrow fragment outputs and boundary tracing
 
 The access violation is still unconfirmed fixed. A concrete shader gap was

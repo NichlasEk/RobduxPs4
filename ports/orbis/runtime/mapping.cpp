@@ -6,6 +6,7 @@
 #endif
 #include "../vm.h"
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <cerrno>
 #include <cstdint>
 #include <limits>
@@ -55,6 +56,33 @@ void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64
     if(!rounded(length,bytes) || (protection&~7) || offset<0 || (offset&(page-1)) ||
        ((flags&3)!=priv && (flags&3)!=shared) || ((flags&fixed)&&!aligned(address))) {
         reject(22);return MAP_FAILED;
+    }
+    // Read-only shared cache files use real kernel file mappings, not eager copies.
+    // Writable/private/fixed file mappings remain outside the supported contract.
+    if(!(flags&anon)&&(flags&3)==shared&&!(flags&~(shared|noreserve))&&protection==PROT_READ){
+        Error error;struct stat info{};
+        if(::fstat(fd,&info)<0){error.failed();return MAP_FAILED;}
+        if(!S_ISREG(info.st_mode)){reject(19);return MAP_FAILED;}
+#ifdef CORDIAL_ORBIS
+        void* mapped=::mmap(address,bytes,PROT_READ,MAP_SHARED,fd,offset);
+#else
+        if(bytes>SIZE_MAX-page){reject(12);return MAP_FAILED;}
+        void* reserve=::mmap(nullptr,bytes+page,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+        if(reserve==MAP_FAILED){error.failed();return MAP_FAILED;}
+        uintptr_t first=reinterpret_cast<uintptr_t>(reserve),base=(first+page-1)&~(page-1);
+        void* mapped=::mmap(reinterpret_cast<void*>(base),bytes,PROT_READ,MAP_SHARED|MAP_FIXED,fd,offset);
+        if(mapped==MAP_FAILED){int saved=errno;::munmap(reserve,bytes+page);errno=saved;error.failed();return MAP_FAILED;}
+        if(base>first)::munmap(reserve,base-first);
+        size_t suffix=page-(base-first);if(suffix)::munmap(reinterpret_cast<void*>(base+bytes),suffix);
+#endif
+        if(mapped==MAP_FAILED)error.failed();
+        else {
+            static std::atomic<unsigned> mapped_count{0};
+            unsigned event=mapped_count.fetch_add(1,std::memory_order_relaxed)+1;
+            if(event<=16 || !(event&(event-1)))if(auto* report=mapping_report.load())
+                std::fprintf(report,"FILE mmap shared_read event=%u bytes=%zu offset=%lld\n",event,bytes,(long long)offset);
+        }
+        return mapped;
     }
     // The loader's eager private copy cannot implement general file mappings.
     // Keep these unavailable until COW/shared writeback have their own proof.
@@ -140,7 +168,7 @@ int raw_mprotect(void* address,size_t length,int protection) {
 
 // Only mappings created through this provider may be resized. Loader-owned and
 // native-runtime memory must never be inferred from a guessed page permission.
-struct Region {uintptr_t begin,end;int protection;uint64_t owner;unsigned lock=0;}; // 0 unlocked, 1 locked, 2 uncertain after native failure
+struct Region {uintptr_t begin,end;int protection;uint64_t owner;unsigned lock=0;bool file_backed=false;}; // 0 unlocked, 1 locked, 2 uncertain after native failure
 std::vector<Region> regions;
 std::mutex mapping_mutex;
 uint64_t next_owner=1;
@@ -148,20 +176,20 @@ void normalise(std::vector<Region>& result) {
     std::sort(result.begin(),result.end(),[](const Region& a,const Region& b){return a.begin<b.begin;});
     size_t count=0;
     for(auto r:result){
-        if(count&&result[count-1].end==r.begin&&result[count-1].owner==r.owner&&result[count-1].protection==r.protection&&result[count-1].lock==r.lock)result[count-1].end=r.end;
+        if(count&&result[count-1].end==r.begin&&result[count-1].owner==r.owner&&result[count-1].protection==r.protection&&result[count-1].lock==r.lock&&result[count-1].file_backed==r.file_backed)result[count-1].end=r.end;
         else result[count++]=r;
     }
     result.resize(count);
 }
-void edit(std::vector<Region>& result,uintptr_t begin,uintptr_t end,bool protect,int protection,uint64_t owner=0) {
+void edit(std::vector<Region>& result,uintptr_t begin,uintptr_t end,bool protect,int protection,uint64_t owner=0,bool file_backed=false) {
     // Callers reserve before changing native memory, so this cannot allocate.
     for(auto r:regions){
         if(r.end<=begin||r.begin>=end){result.push_back(r);continue;}
-        if(r.begin<begin)result.push_back({r.begin,begin,r.protection,r.owner,r.lock});
-        if(protect)result.push_back({std::max(r.begin,begin),std::min(r.end,end),protection,r.owner,r.lock});
-        if(r.end>end)result.push_back({end,r.end,r.protection,r.owner,r.lock});
+        if(r.begin<begin)result.push_back({r.begin,begin,r.protection,r.owner,r.lock,r.file_backed});
+        if(protect)result.push_back({std::max(r.begin,begin),std::min(r.end,end),protection,r.owner,r.lock,r.file_backed});
+        if(r.end>end)result.push_back({end,r.end,r.protection,r.owner,r.lock,r.file_backed});
     }
-    if(owner)result.push_back({begin,end,protection,owner});
+    if(owner)result.push_back({begin,end,protection,owner,0,file_backed});
     normalise(result);
 }
 template<class F,class T>T guarded(F action,T failure) {
@@ -176,7 +204,7 @@ void* guest_mmap(void* address,size_t length,int protection,int flags,int fd,int
         void* result=raw_mmap(address,length,protection,flags,fd,offset);
         if(result==MAP_FAILED)return result;
         size_t bytes;rounded(length,bytes);uintptr_t begin=reinterpret_cast<uintptr_t>(result);
-        edit(updated,begin,begin+bytes,false,protection,next_owner++);
+        edit(updated,begin,begin+bytes,false,protection,next_owner++,!(flags&0x20));
         regions.swap(updated);return result;
     },MAP_FAILED);
 }
@@ -194,6 +222,7 @@ int guest_mprotect(void* address,size_t length,int protection) {
         size_t bytes;uintptr_t begin=reinterpret_cast<uintptr_t>(address);
         if(!length||!aligned(address)||(protection&~7)||!rounded(length,bytes)||begin>UINTPTR_MAX-bytes)
             return raw_mprotect(address,length,protection);
+        for(auto r:regions)if(r.file_backed&&r.begin<begin+bytes&&r.end>begin&&protection!=PROT_READ&&protection!=PROT_NONE)return reject(95);
         int result=raw_mprotect(address,length,protection);
         if(result<0){
             // Linux can protect an initial VMA and then fail at a hole. Restore
@@ -222,12 +251,12 @@ int memory_lock(const void* address,size_t length,bool unlock){
         int native_error=errno;
         for(auto r:regions){
             if(!bytes||r.end<=begin||r.begin>=end){updated.push_back(r);continue;}
-            if(r.begin<begin)updated.push_back({r.begin,begin,r.protection,r.owner,r.lock});
+            if(r.begin<begin)updated.push_back({r.begin,begin,r.protection,r.owner,r.lock,r.file_backed});
             // Native failures can leave a prefix changed. Keep uncertain
             // pages protected against discard until a successful lock/unlock.
             unsigned state=rc==0?(unlock?0:1):(unlock?(r.lock?2:0):(r.lock==1?1:2));
-            updated.push_back({std::max(r.begin,begin),std::min(r.end,end),r.protection,r.owner,state});
-            if(r.end>end)updated.push_back({end,r.end,r.protection,r.owner,r.lock});
+            updated.push_back({std::max(r.begin,begin),std::min(r.end,end),r.protection,r.owner,state,r.file_backed});
+            if(r.end>end)updated.push_back({end,r.end,r.protection,r.owner,r.lock,r.file_backed});
         }
         normalise(updated);regions.swap(updated);
         if(rc<0){errno=native_error;*cordial_guest_errno()=cordial::guest_error(errno?errno:EIO,false);}
@@ -247,6 +276,7 @@ int guest_msync(void* address,size_t length,int flags){
         for(auto r:regions){
             if(r.end<=begin||r.begin>=end)continue;
             if(r.begin>cursor){if(flags==async)return reject(12);hole=true;}
+            if(r.file_backed)return reject(95);
             if((flags&invalidate)&&r.lock)return reject(16);
             cursor=std::min(end,r.end);
         }
@@ -273,6 +303,7 @@ int guest_madvise(void* address,size_t length,int advice){
         // Preflight the entire interval before dropping any owned pages.
         for(auto r:regions){
             if(r.end<=begin||r.begin>=end)continue;
+            if(r.file_backed)return reject(95);
             if(r.lock)return reject(22);
             if(r.begin>cursor)return reject(12);
             cursor=std::min(end,r.end);
@@ -303,6 +334,7 @@ void* guest_mremap(void* address,size_t old_length,size_t new_length,int flags,.
         for(auto r:regions){
             if(r.end<=begin||r.begin>=end)continue;
             if(r.begin>cursor || (owner&&owner!=r.owner)){reject(14);return MAP_FAILED;}
+            if(r.file_backed){reject(95);return MAP_FAILED;}
             owner=r.owner;r.begin=std::max(r.begin,begin);r.end=std::min(r.end,end);
             source.push_back(r);cursor=r.end;
         }

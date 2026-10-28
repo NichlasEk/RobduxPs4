@@ -1,0 +1,34 @@
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -803,8 +803,8 @@
+         if (True(mp & MemoryProt::CpuRead)) {
+             perms |= Core::MemoryPermission::Read;
+         }
+-        if (True(mp & MemoryProt::CpuReadWrite)) {
+-            perms |= Core::MemoryPermission::ReadWrite;
++        if (True(mp & MemoryProt::CpuWrite)) {
++            perms |= Core::MemoryPermission::Write;
+         }
+         if (True(mp & MemoryProt::CpuExec)) {
+             perms |= Core::MemoryPermission::Execute;
+@@ -1061,8 +1061,8 @@
+     if (True(prot & MemoryProt::CpuRead)) {
+         perms |= Core::MemoryPermission::Read;
+     }
+-    if (True(prot & MemoryProt::CpuReadWrite)) {
+-        perms |= Core::MemoryPermission::ReadWrite;
++    if (True(prot & MemoryProt::CpuWrite)) {
++        perms |= Core::MemoryPermission::Write;
+     }
+     if (True(prot & MemoryProt::CpuExec)) {
+         perms |= Core::MemoryPermission::Execute;
+@@ -1072,9 +1072,6 @@
+     }
+     if (True(prot & MemoryProt::GpuWrite)) {
+         perms |= Core::MemoryPermission::Write;
+-    }
+-    if (True(prot & MemoryProt::GpuReadWrite)) {
+-        perms |= Core::MemoryPermission::ReadWrite;
+     }
+ 
+     if (vma_base.type == VMAType::Direct || vma_base.type == VMAType::Pooled ||

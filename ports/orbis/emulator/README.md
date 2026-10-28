@@ -250,3 +250,11 @@ See ../graphics/POST_LOGIN.md for native pixel evidence and AMD documentation.
 The newer public fork already implements the face encoding. Only the flat
 change is ported to its `fix/flat-provoking-vertex` branch; that newer branch
 has not been built/run here. Runtime evidence is from the patched old verifier.
+
+## Read-only memory protection
+
+`readonly-protection-e3ce810.patch` corrects overlapping read/write bit tests
+in ProtectBytes and the file-backend protection callback. A read flag must not
+request host write access, particularly for shared files opened O_RDONLY.
+The full file_mapping_probe fails on the old verifier and passes after this
+patch; see ../runtime/FILE_MAPPING.md. Apply after the existing runtime patches.
