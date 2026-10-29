@@ -13,6 +13,20 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-29: autonomous details/Play reproduction
+
+Session fix56cf6d6 pushed. Added opt-in --client-control and control-client.py;
+standalone Orbis lacks the Cordial MCP endpoint, so this uses our platform input
+and GPU readback. See runtime/CLIENT_CONTROL.md for exact commands and evidence.
+run-7k6a_ove reaches populated Home and My Small Business details, then crashes
+before Play input is consumed. run-bnxscjc6 dispatches details and Play clicks
+with shorter delay, captures pointer over Play, then hits the same worker fault:
+PC0x20371e503 read0x11600. No experience-start/game-join confirmation in either.
+Late mip-bias programs77/78 link successfully in the first run. These are not
+playable gameplay results. Cookies remain private; no new manual login needed.
+Logs: build/client-control-run.log and build/client-control-join-run.log.
+No further identical relaunch: inspect this reproducible worker failure next.
+
 ## 2026-10-29 evening: authenticated restart fixed
 
 Real sign-in captured in run-n02mwpeg; session files remain private outside Git.

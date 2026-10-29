@@ -302,13 +302,14 @@ int main(int argc, char** argv) {
                         int read=std::fscanf(duration,"%u",&observation_seconds);std::fclose(duration);
                         if(read!=1 || observation_seconds<1 || observation_seconds>300){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
                     }
-                    bool pad_enabled=false,scripted_click=false,scripted_text=false;
+                    bool pad_enabled=false,scripted_click=false,scripted_text=false,control_enabled=false;
+                    if(FILE* marker=std::fopen("/app0/client-control","r")){control_enabled=true;std::fclose(marker);}
                     if(FILE* marker=std::fopen("/app0/client-text-dialog-test","r")){scripted_text=true;std::fclose(marker);sceUserServiceInitialize(nullptr);}
                     if(FILE* marker=std::fopen("/app0/client-pad","r")){pad_enabled=true;std::fclose(marker);}
                     if(FILE* marker=std::fopen("/app0/client-input-click-test","r")){scripted_click=true;std::fclose(marker);}
                     std::array<void*,3> input_exports{};
                     int pad_handle=-1;
-                    if(pad_enabled||scripted_click){
+                    if(pad_enabled||scripted_click||control_enabled){
                         const char* names[]={"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseMove","Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseButton","Java_com_roblox_engine_jni_NativeGLInterface_nativePassKeyEvent"};
                         for(int i=0;i<3;++i){input_exports[i]=linker::dlsym(guest,names[i]);if(!input_exports[i]){cordial::diagnostic_report(out,"FAIL missing input export %s\n",names[i]);return 1;}}
                         if(pad_enabled){
@@ -337,10 +338,21 @@ int main(int argc, char** argv) {
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                     cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
-                        if(poll(pad_enabled||scripted_click?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
+                        if(poll(pad_enabled||scripted_click||control_enabled?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
                         if(session&&cordial::MonotonicClock::now()>=session_tick){
                             bool saved=session->save();if(!saved||!session_saved)cordial::diagnostic_report(out,"SESSION snapshot %s (contents withheld)\n",saved?"saved":"failed");
                             session_saved=saved;session_tick=cordial::MonotonicClock::now()+std::chrono::seconds(2);
+                        }
+                        if(control_enabled){
+                            if(FILE* command=std::fopen("/data/cordial-pointer-command","r")){
+                                int x=0,y=0,button=0;char extra=0;
+                                int fields=std::fscanf(command,"%d %d %d %c",&x,&y,&button,&extra);
+                                std::fclose(command);std::remove("/data/cordial-pointer-command");
+                                if(fields!=3||x<0||x>=1280||y<0||y>=720||button< -1||button>1){cordial::diagnostic_report(out,"FAIL invalid diagnostic pointer command\n");return 1;}
+                                if(!activity->pointer_input(input_exports,x,y,0,0,true,button,-1)){cordial::diagnostic_report(out,"FAIL diagnostic pointer dispatch\n");return 1;}
+                                ++input_events;
+                                cordial::diagnostic_report(out,"CONTROL pointer x=%d y=%d button=%d\n",x,y,button);
+                            }
                         }
                         const bool was_editing=text_dialog.active();
                         if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed))return 1;

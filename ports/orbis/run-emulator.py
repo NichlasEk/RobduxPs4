@@ -129,6 +129,7 @@ def main():
     parser.add_argument("--client-pad", action="store_true", help="poll native scePad and drive Roblox UI pointer")
     parser.add_argument("--client-text-roundtrip-test", action="store_true", help="synthetic dummy text callback, password focus and username readback; not host typing")
     parser.add_argument("--client-text-dialog-test", action="store_true", help="synthetic Sign In then username focus; verifies dialog opening only")
+    parser.add_argument("--client-control", action="store_true", help="private file-based pointer diagnostic; no compositor input")
     parser.add_argument("--client-input-click-test", action="store_true", help="synthetic Sign In click through the pad adapter; no hardware-input claim")
     parser.add_argument("--visible", action="store_true", help="show emulator on current display instead of Xvfb")
     parser.add_argument("--client-android-api-diagnostic", type=int, choices=[26,33], help="explicit API-level parameter experiment; no Android conformance claim")
@@ -183,7 +184,7 @@ def main():
         parser.error("--client-jni-onload requires --probe client_probe")
     if args.client_direct_memory and (args.probe != "client_probe" or not args.client_activity):
         parser.error("--client-direct-memory requires --probe client_probe --client-activity")
-    if (args.client_pad or args.client_input_click_test) and not args.client_activity:
+    if (args.client_pad or args.client_input_click_test or args.client_control) and not args.client_activity:
         parser.error("input requires --client-activity")
     if args.client_webbridge and not args.client_activity:
         parser.error("web bridge requires --client-activity")
@@ -193,6 +194,8 @@ def main():
         parser.error("--client-text-roundtrip-test requires --client-text-dialog-test")
     if args.client_text_dialog_test and not args.client_input_click_test:
         parser.error("--client-text-dialog-test requires --client-input-click-test")
+    if args.client_control and (args.client_pad or args.client_input_click_test):
+        parser.error("--client-control owns input; omit pad and synthetic click")
     if args.client_pad and args.client_input_click_test:
         parser.error("select real pad or synthetic click, not both")
     if args.client_android_api_diagnostic and args.client_gl_diagnostic!="gles3":
@@ -601,6 +604,7 @@ def main():
         if name == "client_probe":
             shutil.copy2(args.client_library.resolve(strict=True), stage / "libroblox.so")
             if args.client_webbridge:(stage / "client-webbridge").write_text("1\n")
+            if args.client_control:(stage / "client-control").write_text("1\n")
             if args.client_pad:(stage / "client-pad").write_text("1\n")
             if args.client_text_roundtrip_test:(stage / "client-text-roundtrip-test").write_text("1\n")
             if args.client_text_dialog_test:(stage / "client-text-dialog-test").write_text("1\n")
@@ -821,9 +825,9 @@ def main():
                             eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
-                            webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
+                            webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, client_control_requested=args.client_control, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-control"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         label="DIAGNOSTIC ONLY " if args.client_gl_diagnostic else ""

@@ -162,13 +162,17 @@ static void diagnostic_log(const char* format,...){
     __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);errno=saved;
 }
 static void diagnostic_frame(void){
-    if(diagnostic_fd<0 || (frames.frames>=4 && frames.frames!=7 && frames.frames!=15 && frames.frames!=31) || !frames.state)return;
+    if(diagnostic_fd<0 || !frames.state)return;
+    int requested=unlink("/data/cordial-frame-request")==0;
+    if(!requested && frames.frames>=4 && frames.frames!=7 && frames.frames!=15 && frames.frames!=31)return;
     if(frames.state==1 && ps4glFrameSubmit(&frames))return;
     size_t pixels=(size_t)frames.width*frames.height;
     unsigned char* data=malloc(pixels*4);
     if(!data)return;
     if(cordial_gl_read_frame(data,pixels*4)){
-        char path[96];snprintf(path,sizeof(path),"/data/cordial-frame-%u.ppm",frames.frames);
+        char path[96];
+        if(requested)snprintf(path,sizeof(path),"/data/cordial-frame-latest.tmp");
+        else snprintf(path,sizeof(path),"/data/cordial-frame-%u.ppm",frames.frames);
         int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0600);
         if(fd>=0){
             char header[64];int n=snprintf(header,sizeof(header),"P6\n%d %d\n255\n",frames.width,frames.height);
@@ -177,6 +181,7 @@ static void diagnostic_frame(void){
             int ok=write(fd,header,n)==n;size_t offset=0;
             while(ok && offset<pixels*3){ssize_t w=write(fd,data+offset,pixels*3-offset);if(w>0)offset+=w;else if(w<0&&errno==EINTR)continue;else ok=0;}
             close(fd);if(!ok)unlink(path);
+            else if(requested)rename(path,"/data/cordial-frame-latest.ppm");
         }
     }
     free(data);
