@@ -13,6 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-29: experience-start attempt and persistent session candidate
+
+User reports first attempted game loading. run-j6z4yp7p confirms invocation of
+NativeHelper.gameActivity_onExperienceStart (currently missing), followed by the
+same worker access violation PC0x20371e503 reading0x11600. Process exits-5: it was
+not merely loading slowly. This is an experience-start attempt, not proven
+playable gameplay. Earlier failures were only on the details page.
+
+At the user's request, native session persistence is now implemented separately
+from crash work. See runtime/SESSION.md. play-web.sh/play-input.sh enable the
+private stable store under ~/.local/state/robdux-ps4/session (XDG_STATE_HOME wins).
+Snapshots are periodic, identity and cookies restored before StartAppParams, and
+logout clears the store. No browser credential extraction. Actual authentication
+restart remains unverified until one real login is captured with this build.
+
+Validation:84 host tests; native empty-store run-ppe2jmn_, test-cookie restore
+run-dp96md31 and subsequent restart run-54ii8h03 PASS. Setter readback verifies
+stored pairs, not just call return. Real snapshot files were0600. Fixture data
+stays in ignored build/session-boundary-fixture and must not seed the user store.
+Next interactive run: Quick Sign-in once, remain on Home for a few seconds;
+confirm cookie/identity presence by booleans only, then restart the same stable
+store and verify authenticated Home. Do not dump identity or session contents.
+
 ## Latest crash: two late mip-bias shaders fixed and replayed without login
 
 run-5aezvh5z still hits worker fault PC0x20371e503 reading0x11600. Dedicated

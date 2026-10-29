@@ -1,3 +1,4 @@
+#include "session.h"
 // JNI parameter schemas adapted from native/init_params.cpp. Values below
 // describe the Orbis diagnostic, not an invented Android device.
 #include "app_params.h"
@@ -165,7 +166,7 @@ jobject make_start_params(ENV* env,const char* content,jobject surface){
     auto p=std::make_shared<StartAppParams>();p->platformParams=platform(content);
     p->surface=std::dynamic_pointer_cast<Surface>(JNITypes<std::shared_ptr<Object>>::JNICast(env,surface));
     if(!p->surface||!p->surface->isValid())throw std::runtime_error("AppBridge requires live owned Surface");
-    p->appStarterPlace=S("");p->appStarterScript=S("");p->selectedTheme=S("Dark");p->username=S("");
+    p->appStarterPlace=S("");p->appStarterScript=S("");p->selectedTheme=S("Dark");auto identity=session_identity();p->username=S(identity.username.c_str());p->appUserId=identity.id;p->isUnder13=identity.under13;p->membershipType=identity.membership;
     return JNITypes<std::shared_ptr<StartAppParams>>::ToJNIType(env,p);
 }
 }

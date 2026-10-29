@@ -9,4 +9,5 @@ exec python3 ports/orbis/run-emulator.py \
   --client-settings build/roblox-input/client-settings.json \
   --client-direct-memory --client-gl-diagnostic gles3 \
   --client-android-api-diagnostic 26 --client-pad --visible \
+  --client-session-dir "${XDG_STATE_HOME:-$HOME/.local/state}/robdux-ps4/session" \
   --client-observation-seconds 300 --timeout-seconds 420 "$@"

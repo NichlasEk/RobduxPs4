@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from stage_assets import stage_assets
+from session_store import prepare as prepare_session
 
 
 def read_guest_log(path):
@@ -114,6 +115,7 @@ def main():
     parser.add_argument("--emulator", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
     parser.add_argument("--probe", choices=("shader_pair_probe", "file_mapping_probe", "native_heap_probe", "buffer_memory_probe", "integer_vertex_probe", "futex_probe", "direct_mapping_probe", "direct_memory_probe", "bootstrap_probe", "activity_probe", "webrtc_audio_probe", "audio_output_probe", "renderbuffer_probe", "timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
+    parser.add_argument("--client-session-dir", type=Path, help="private persistent cookie/identity store; native client only")
     parser.add_argument("--shader-pair", nargs=2, type=Path, metavar=("VERTEX", "FRAGMENT"), help="local bounded GLES sources for shader_pair_probe; no draw claim")
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
@@ -242,6 +244,12 @@ def main():
                   "PASS Android libdl/RTLD_NEXT/caller identity/phdr callbacks/address canaries"))
     cases.append(("media_probe", build / "linker/media_probe/eboot.bin", "cordial-media-probe.log",
                   "PASS media format types/copies/replacement/output canaries; codecs unavailable"))
+    session_directory = None
+    session_lock = None
+    if args.client_session_dir:
+        if args.probe != "client_probe" or not args.client_activity:
+            parser.error("--client-session-dir requires client_probe with --client-activity")
+        session_directory, session_lock = prepare_session(args.client_session_dir)
     if bool(args.shader_pair) != (args.probe == "shader_pair_probe"):
         parser.error("--shader-pair requires --probe shader_pair_probe, and vice versa")
     if args.shader_pair:
@@ -619,7 +627,15 @@ def main():
             for mode in ("emulated", "native"):
                 shutil.copy2(build / f"linker/libcordial_tls_{mode}.so", stage)
         profile = stage / "profile"
-        profile.mkdir(mode=0o700)
+        if session_directory is not None:
+            stage.chmod(0o700)
+            data_directory = profile / "shadPS4/data"
+            data_directory.mkdir(parents=True, mode=0o700)
+            (data_directory / "cordial-session").symlink_to(session_directory, target_is_directory=True)
+            (stage / "client-session").write_text("1\n")
+
+        profile.mkdir(mode=0o700, exist_ok=True)
+        profile.chmod(0o700)
         if name == "client_probe" and args.client_activity:
             cert = stage / "assets/ssl/cacert.pem"
             if not cert.is_file():
@@ -718,7 +734,7 @@ def main():
                 time.sleep(.1)
         with (stage / "emulator.log").open("w") as output:
             process = subprocess.Popen(command, env=env, stdout=output,
-                                       stderr=subprocess.STDOUT, start_new_session=True)
+                                       stderr=subprocess.STDOUT, start_new_session=True, umask=0o077 if session_directory else -1)
             deadline = time.monotonic() + args.timeout_seconds
             try:
                 while time.monotonic() < deadline:

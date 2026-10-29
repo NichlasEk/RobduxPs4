@@ -1,3 +1,4 @@
+#include "../runtime/session.h"
 #include "../runtime/diagnostic_report.h"
 #include "../runtime/finalizer_trace.h"
 #include "../runtime/monotonic_clock.h"
@@ -209,6 +210,10 @@ int main(int argc, char** argv) {
                 property("ro.product.model",model);property("ro.product.manufacturer",manufacturer);property("ro.product.device",device);
                 cordial::register_bootstrap_framework(vm->GetEnv().get(),{model,manufacturer,device,android_api_diagnostic});
                 cordial::register_webrtc_audio(vm->GetEnv().get(),cordial::orbis_audio_output_api());
+                cordial::SessionBoundary* session=nullptr;
+                if(FILE* marker=std::fopen("/app0/client-session","r")){
+                    std::fclose(marker);session=new cordial::SessionBoundary(vm->GetEnv().get(),[&](const char* name){return linker::dlsym(guest,name);},"/data/cordial-session",out);
+                }
                 auto onload=reinterpret_cast<jint(*)(JavaVM*,void*)>(entry);
                 JavaVM* exposed=invocation_vm(vm);
                 JNIInvokeInterface copied=*exposed->functions;copied.reserved0=nullptr;
@@ -280,6 +285,7 @@ int main(int argc, char** argv) {
                     if(cordial_egl_release_owner()){cordial::diagnostic_report(out,"FAIL native graphics bootstrap ownership release\n");return 1;}
                     cordial::diagnostic_report(out,"PASS native graphics released for engine render thread\n");
                     if(!activity->prepare_app(app_exports)){cordial::diagnostic_report(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
+                    if(session&&!session->restore()){cordial::diagnostic_report(out,"FAIL session restore boundary (contents withheld)\n");return 1;}
                     cordial::WebBridge* web=nullptr;
                     if(FILE* marker=std::fopen("/app0/client-webbridge","r")){
                         std::fclose(marker);web=new cordial::WebBridge(vm->GetEnv().get());
@@ -327,11 +333,16 @@ int main(int argc, char** argv) {
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
                     unsigned web_deliveries=0;
+                    auto session_tick=cordial::MonotonicClock::now();bool session_saved=false;
                     auto looper_report=cordial::MonotonicClock::now();
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                     cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
                         if(poll(pad_enabled||scripted_click?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
+                        if(session&&cordial::MonotonicClock::now()>=session_tick){
+                            bool saved=session->save();if(!saved||!session_saved)cordial::diagnostic_report(out,"SESSION snapshot %s (contents withheld)\n",saved?"saved":"failed");
+                            session_saved=saved;session_tick=cordial::MonotonicClock::now()+std::chrono::seconds(2);
+                        }
                         const bool was_editing=text_dialog.active();
                         if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed))return 1;
                         if(was_editing&&!text_dialog.active())pointer_rearmed=false;
