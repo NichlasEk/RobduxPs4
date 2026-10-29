@@ -9,6 +9,10 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "ps4gl-bindings.h"
+#define GL_READ_FRAMEBUFFER 0x8CA8
+#define GL_DRAW_FRAMEBUFFER 0x8CA9
+#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
+#define GL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
 #define GL_VENDOR 0x1F00
 #define GL_RENDERER 0x1F01
 #define GL_VERSION 0x1F02
@@ -654,7 +658,7 @@ typedef struct PS4GLContext {
   PS4GLFramebuffer framebuffers[PS4GL_MAX_FRAMEBUFFERS];
   PS4GLRenderbuffer renderbuffers[PS4GL_MAX_RENDERBUFFERS];
   GLuint renderbuffer, next_renderbuffer; size_t renderbuffer_bytes;
-  GLuint framebuffer, next_framebuffer;
+  GLuint framebuffer, read_framebuffer, next_framebuffer;
   PS4GLRenderTarget targets[PS4GL_MAX_TARGETS];
   PS4GLDepthStore depth_stores[PS4GL_MAX_DEPTH_STORES];
   PS4GLAttachmentTarget attachment_targets[PS4GL_MAX_ATTACHMENT_TARGETS];
@@ -691,6 +695,7 @@ typedef struct PS4GLContext {
   VkPipeline (*select_pipeline)(struct PS4GLContext *, PS4GLProgram *);
   int (*upload_uniforms)(struct PS4GLContext *, const PS4GLProgram *);
   int (*begin_frame)(struct PS4GLContext *); /* optional lazy owner: 1 success */
+  int (*blit_color)(struct PS4GLContext *, GLint, GLint, GLint, GLint, GLsizei, GLsizei);
   int (*copy_texture)(struct PS4GLContext *, PS4GLTexture *, GLint, GLint, GLint, GLint, GLsizei, GLsizei);
   int (*capture_texture)(struct PS4GLContext *, PS4GLTexture *, void *);
   int (*finish_commands)(struct PS4GLContext *);
@@ -715,6 +720,7 @@ void ps4glFramebufferDepthStencil(void);
 int ps4glHasDepthStencil(PS4GLContext *);
 void glGenFramebuffers(GLsizei, GLuint *);
 void glBindFramebuffer(GLenum, GLuint);
+void glBlitFramebuffer(GLint,GLint,GLint,GLint,GLint,GLint,GLint,GLint,GLbitfield,GLenum);
 void glDeleteFramebuffers(GLsizei, const GLuint *);
 GLboolean glIsFramebuffer(GLuint);
 void glFramebufferTexture2D(GLenum, GLenum, GLenum, GLuint, GLint);

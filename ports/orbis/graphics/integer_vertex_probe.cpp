@@ -880,6 +880,52 @@ static int normalized_vertex_test(FILE* out){
  glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(2,buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  std::fprintf(out,"PASS normalized/raw signed/unsigned 8/16/32-bit float attributes, unaligned interleaving and default W\n");return 0;
 }
+static int framebuffer_blit_test(FILE* out){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
+ CHECK(read && cordial_gl_proc("glBlitFramebuffer") && cordial_gl_proc("glBlitFramebufferEXT"));
+ GLuint textures[2],fb[2];glGenTextures(2,textures);glGenFramebuffers(2,fb);
+ glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);
+ for(int i=0;i<2;++i){glBindTexture(GL_TEXTURE_2D,textures[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,8,8,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+  glBindFramebuffer(GL_FRAMEBUFFER,fb[i]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,textures[i],0);
+  CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);glClearColor(i?0:1,0,i?1:0,1);glClear(GL_COLOR_BUFFER_BIT);}
+ glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glEnable(GL_SCISSOR_TEST);glScissor(0,4,8,4);glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fb[1]);glScissor(3,2,2,3);
+ GLint value=0;glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&value);CHECK(value==(GLint)fb[0]);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&value);CHECK(value==(GLint)fb[1]);
+ glBlitFramebuffer(1,2,5,6,2,1,6,5,GL_COLOR_BUFFER_BIT,GL_NEAREST);CHECK(glGetError()==0);
+ glBindFramebuffer(GL_READ_FRAMEBUFFER,fb[1]);unsigned char pixels[8*8*4];read(0,0,8,8,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==0);
+ for(int y=0;y<8;++y)for(int x=0;x<8;++x){auto* p=pixels+(y*8+x)*4;bool copy=x>=3&&x<5&&y>=2&&y<5,green=y>=3;
+  if(!(p[0]==(copy&&!green?255:0)&&p[1]==(copy&&green?255:0)&&p[2]==(copy?0:255)&&p[3]==255))std::fprintf(out,"BLIT pixel x=%d y=%d rgba=%u,%u,%u,%u copied=%d green=%d\n",x,y,p[0],p[1],p[2],p[3],copy,green);
+  CHECK(p[0]==(copy&&!green?255:0)&&p[1]==(copy&&green?255:0)&&p[2]==(copy?0:255)&&p[3]==255);}
+ CHECK(!cordial_gl_present());glDisable(GL_SCISSOR_TEST);
+ // Destination is the display: GL bottom-left maps to VideoOut bottom rows.
+ glBindFramebuffer(GL_FRAMEBUFFER,0);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glBindFramebuffer(GL_READ_FRAMEBUFFER,fb[0]);
+ glBlitFramebuffer(0,0,8,8,4,4,12,12,GL_COLOR_BUFFER_BIT,GL_LINEAR);CHECK(glGetError()==0);
+ int width,height;CHECK(!cordial_gl_geometry(&width,&height));size_t bytes=(size_t)width*height*4;auto* frame=(unsigned char*)std::malloc(bytes);CHECK(frame && cordial_gl_read_frame(frame,bytes));
+ for(int y=0;y<height;++y)for(int x=0;x<width;++x){auto* p=frame+((size_t)y*width+x)*4;int gy=height-y-1;bool copy=x>=4&&x<12&&gy>=4&&gy<12,green=gy>=8;
+  if(!(p[0]==(copy&&!green?255:0)&&p[1]==(copy&&green?255:0)&&p[2]==(copy?0:255)&&p[3]==255))std::fprintf(out,"BLIT pixel x=%d y=%d rgba=%u,%u,%u,%u copied=%d green=%d\n",x,y,p[0],p[1],p[2],p[3],copy,green);
+  CHECK(p[0]==(copy&&!green?255:0)&&p[1]==(copy&&green?255:0)&&p[2]==(copy?0:255)&&p[3]==255);}
+ std::free(frame);CHECK(!cordial_gl_present());
+ // Display source, offscreen destination, and negative-destination clipping.
+ glBindFramebuffer(GL_FRAMEBUFFER,0);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glEnable(GL_SCISSOR_TEST);glScissor(0,4,8,4);glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);glDisable(GL_SCISSOR_TEST);
+ glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fb[1]);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
+ glBlitFramebuffer(0,0,8,8,-2,0,6,8,GL_COLOR_BUFFER_BIT,GL_NEAREST);CHECK(glGetError()==0);glBindFramebuffer(GL_READ_FRAMEBUFFER,fb[1]);
+ read(0,0,8,8,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==0);
+ for(int y=0;y<8;++y)for(int x=0;x<8;++x){auto* p=pixels+(y*8+x)*4;bool copy=x<6,green=y>=4;
+  if(!(p[0]==(copy&&!green?255:0)&&p[1]==(copy&&green?255:0)&&p[2]==(copy?0:255)&&p[3]==255))std::fprintf(out,"BLIT pixel x=%d y=%d rgba=%u,%u,%u,%u copied=%d green=%d\n",x,y,p[0],p[1],p[2],p[3],copy,green);
+  CHECK(p[0]==(copy&&!green?255:0)&&p[1]==(copy&&green?255:0)&&p[2]==(copy?0:255)&&p[3]==255);}
+ CHECK(!cordial_gl_present());
+ // CopyTex also reads READ_FRAMEBUFFER while preserving DRAW_FRAMEBUFFER.
+ glBindFramebuffer(GL_READ_FRAMEBUFFER,fb[0]);glBindTexture(GL_TEXTURE_2D,textures[1]);
+ glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,8,8);CHECK(glGetError()==0);
+ glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&value);CHECK(value==(GLint)fb[1]);glBindFramebuffer(GL_READ_FRAMEBUFFER,fb[1]);
+ read(0,0,8,8,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==0);
+ for(int y=0;y<8;++y)for(int x=0;x<8;++x){auto* p=pixels+(y*8+x)*4;CHECK(p[0]==(y<4?255:0)&&p[1]==(y<4?0:255)&&p[2]==0&&p[3]==255);}
+ CHECK(!cordial_gl_present());
+ glBlitFramebuffer(0,0,4,4,0,0,8,8,GL_COLOR_BUFFER_BIT,GL_NEAREST);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBlitFramebuffer(0,0,4,4,0,0,4,4,GL_DEPTH_BUFFER_BIT,GL_NEAREST);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glDeleteFramebuffers(2,fb);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glDeleteTextures(2,textures);
+ std::fprintf(out,"PASS native equal-size framebuffer blit pixels/scissor/clip/display orientation/bindings/errors\n");return 0;
+}
 static int native_frame_capture_test(FILE* out){
  int width,height;CHECK(!cordial_gl_geometry(&width,&height));glBindFramebuffer(GL_FRAMEBUFFER,0);
  glDisable(GL_SCISSOR_TEST);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
@@ -892,6 +938,7 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!framebuffer_blit_test(out));
  CHECK(!texture_gradient_test(out));
  CHECK(!texture_bias_test(out));
  CHECK(!fragment_output_width_test(out));

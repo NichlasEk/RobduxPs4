@@ -276,7 +276,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   if(ctx->rgb10_depth_pass)vkDestroyRenderPass(device,ctx->rgb10_depth_pass,NULL);
   ctx->rgb10_pass=ctx->rgb10_depth_pass=VK_NULL_HANDLE;
   ctx->offscreen_depth_pass=VK_NULL_HANDLE; ctx->offscreen_pass=VK_NULL_HANDLE; ctx->prepare_target=NULL; ctx->end_target=NULL;
-  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
+  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->blit_color=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
   ctx->program=0; ctx->program_device=VK_NULL_HANDLE; ctx->program_pass=VK_NULL_HANDLE;
 }
 
@@ -364,6 +364,7 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
 #include "ps4gl-framebuffer-vulkan.h"
 #include "ps4gl-readback-vulkan.h"
 #include "ps4gl-copy-vulkan.h"
+#include "ps4gl-blit-vulkan.h"
 #include "ps4gl-query-vulkan.h"
 static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   size_t texture_bytes=0;
@@ -516,7 +517,7 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
     return;
   }
   ctx->prepare_target=prepare_render_target; ctx->end_target=end_render_target;
-  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->upload_uniforms=upload_uniforms; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
+  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->blit_color=blit_color; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->upload_uniforms=upload_uniforms; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
 }
 void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;

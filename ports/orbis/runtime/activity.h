@@ -12,7 +12,7 @@ struct EditorSnapshot {
 };
 struct TextBoxSnapshot {jlong handle=0;unsigned generation=0;bool requested=false,password=true;std::string text;};
 struct TextBoxState {std::mutex mutex;TextBoxSnapshot value;};
-struct HelperSnapshot {unsigned flags_loaded=0,flags_failed=0;jlong flag_bytes=0;std::string app_ready;unsigned game_loaded=0,orientation_changes=0;jlong place_id=0;jint orientation=0;bool orientation_locked=false;};
+struct HelperSnapshot {unsigned flags_loaded=0,flags_failed=0;jlong flag_bytes=0;std::string app_ready;unsigned experience_started=0,game_loaded=0,orientation_changes=0;jlong place_id=0;jint orientation=0;bool orientation_locked=false;};
 struct HelperState {std::mutex mutex;HelperSnapshot value;};
 struct EditorState {std::mutex mutex;EditorSnapshot value;};
 // Single controlling thread; VM and platform window outlive this boundary.

@@ -843,6 +843,12 @@ static void diagnostic_glDrawBuffers(GLsizei n, const GLenum *bufs){
   call(n, bufs);
   diagnostic_log("END glDrawBuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
+static void diagnostic_glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter){
+  diagnostic_log("BEGIN glBlitFramebuffer srcX0=0x%llx srcY0=0x%llx srcX1=0x%llx srcY1=0x%llx dstX0=0x%llx dstY0=0x%llx dstX1=0x%llx dstY1=0x%llx mask=0x%llx filter=0x%llx\n", (unsigned long long)srcX0, (unsigned long long)srcY0, (unsigned long long)srcX1, (unsigned long long)srcY1, (unsigned long long)dstX0, (unsigned long long)dstY0, (unsigned long long)dstX1, (unsigned long long)dstY1, (unsigned long long)mask, (unsigned long long)filter);
+  void (*call)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)=(void(*)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter))cordial_gl_raw_proc("glBlitFramebuffer");
+  call(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
+  diagnostic_log("END glBlitFramebuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
 static void * diagnostic_glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access){
   diagnostic_log("BEGIN glMapBufferRange target=0x%llx offset=0x%llx length=0x%llx access=0x%llx\n", (unsigned long long)target, (unsigned long long)offset, (unsigned long long)length, (unsigned long long)access);
   void * (*call)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access)=(void *(*)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access))cordial_gl_raw_proc("glMapBufferRange");
@@ -1324,6 +1330,7 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glUnmapBuffer"))return (void*)diagnostic_glUnmapBuffer;
   if(!strcmp(name,"glGetBufferPointerv"))return (void*)diagnostic_glGetBufferPointerv;
   if(!strcmp(name,"glDrawBuffers"))return (void*)diagnostic_glDrawBuffers;
+  if(!strcmp(name,"glBlitFramebuffer"))return (void*)diagnostic_glBlitFramebuffer;
   if(!strcmp(name,"glMapBufferRange"))return (void*)diagnostic_glMapBufferRange;
   if(!strcmp(name,"glFlushMappedBufferRange"))return (void*)diagnostic_glFlushMappedBufferRange;
   if(!strcmp(name,"glBindVertexArray"))return (void*)diagnostic_glBindVertexArray;

@@ -332,7 +332,7 @@ int main(int argc, char** argv) {
                     cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;uint32_t previous_buttons=0;unsigned previous_axes=0x8080;
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
-                    unsigned web_deliveries=0;
+                    unsigned web_deliveries=0,experience_started=0,game_loaded=0;
                     auto session_tick=cordial::MonotonicClock::now();bool session_saved=false;
                     auto looper_report=cordial::MonotonicClock::now();
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
@@ -352,6 +352,18 @@ int main(int argc, char** argv) {
                                 if(!activity->pointer_input(input_exports,x,y,0,0,true,button,-1)){cordial::diagnostic_report(out,"FAIL diagnostic pointer dispatch\n");return 1;}
                                 ++input_events;
                                 cordial::diagnostic_report(out,"CONTROL pointer x=%d y=%d button=%d\n",x,y,button);
+                            }
+                            if(FILE* command=std::fopen("/data/cordial-wheel-command","r")){
+                                int x=0,y=0,steps=0;char extra=0;int fields=std::fscanf(command,"%d %d %d %c",&x,&y,&steps,&extra);
+                                std::fclose(command);std::remove("/data/cordial-wheel-command");
+                                if(fields!=3||x<0||x>=1280||y<0||y>=720||steps< -20||steps>20){cordial::diagnostic_report(out,"FAIL invalid diagnostic wheel command\n");return 1;}
+                                auto wheel=reinterpret_cast<void(*)(JNIEnv*,jclass,jfloat,jfloat,jfloat)>(linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseWheel"));
+                                if(!wheel){cordial::diagnostic_report(out,"FAIL missing wheel export\n");return 1;}
+                                auto* e=vm->GetEnv()->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/NativeInputInterface");
+                                if(!c||e->ExceptionCheck()){cordial::diagnostic_report(out,"FAIL wheel class\n");return 1;}
+                                wheel(e,c,float(x),float(y),float(steps));e->DeleteLocalRef(c);
+                                if(e->ExceptionCheck()){cordial::diagnostic_report(out,"FAIL wheel exception\n");return 1;}
+                                ++input_events;cordial::diagnostic_report(out,"CONTROL wheel x=%d y=%d steps=%d\n",x,y,steps);
                             }
                         }
                         const bool was_editing=text_dialog.active();
@@ -414,6 +426,11 @@ int main(int argc, char** argv) {
                                 pointer_sent=true;++input_events;
                                 cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
                             }
+                        }
+                        const auto notifications=activity->helper_snapshot();
+                        if(notifications.experience_started!=experience_started||notifications.game_loaded!=game_loaded){
+                            experience_started=notifications.experience_started;game_loaded=notifications.game_loaded;
+                            cordial::diagnostic_report(out,"EXPERIENCE start_notifications=%u loaded_notifications=%u; gameplay unverified\n",experience_started,game_loaded);
                         }
                         if(web&&!web->poll()){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
                         if(web&&web->deliveries()!=web_deliveries){web_deliveries=web->deliveries();cordial::diagnostic_report(out,"WEB inbound callbacks returned=%u; authentication unverified\n",web_deliveries);}

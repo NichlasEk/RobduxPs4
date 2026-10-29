@@ -99,4 +99,39 @@ copy = copy.replace(old, 'SOURCE_ALLOCATION_GUARD')
 copy = copy.replace('image->memory->size', 'source_size').replace('image->memory_offset', 'source_offset').replace('image->memory->gnm_mem.mapped', 'source_address')
 copy = copy.replace('SOURCE_ALLOCATION_GUARD', new)
 text = text[:start] + copy + text[end:]
+# Upload into a complete tiled scratch image, then publish its full backing.
+# Partial DMA writes into a render-target alias otherwise leave stale image data
+# in shadPS4. Preserve all pixels outside the requested regions on the GPU.
+start = text.index('vk_ps4_CmdCopyBufferToImage(VkCommandBuffer')
+end = text.index('VKAPI_ATTR void VKAPI_CALL\nvk_ps4_CmdCopyImageToBuffer', start)
+copy = text[start:end]
+old = """    if (!src || !dst || !src->memory || !dst->memory) return;
+    if (!src->memory->gnm_mem.mapped || !dst->memory->gnm_mem.mapped) return;"""
+new = """    if (!src || !dst || !src->memory || !src->memory->gnm_mem.mapped) return;
+    void *destination_address = dst->is_swapchain_image ? dst->swapchain_address :
+        dst->memory ? dst->memory->gnm_mem.mapped : NULL;
+    uint64_t destination_size = dst->is_swapchain_image ? dst->swapchain_size :
+        dst->memory ? dst->memory->size : 0;
+    uint64_t destination_offset = dst->is_swapchain_image ? 0 : dst->memory_offset;
+    if (!destination_address || !destination_size) {cmd->resource_error=VK_ERROR_INITIALIZATION_FAILED;return;}"""
+if copy.count(old)!=1: raise SystemExit('upload destination guard changed')
+copy=copy.replace(old,'DESTINATION_ALLOCATION_GUARD')
+copy=copy.replace('dst->memory->size','destination_size').replace('dst->memory_offset','destination_offset').replace('dst->memory->gnm_mem.mapped','destination_address')
+copy=copy.replace('DESTINATION_ALLOCATION_GUARD',new)
+needle='    for (uint32_t i = 0; i < regionCount; ++i) {'
+setup="""    uint64_t surface_size=0;uint32_t alignment=0;
+    GnmError err=dst->is_render_target ? sceGnmRtCalcByteSize(&surface_size,&alignment,&dst->gnm_rt) : sceGnmTexCalcByteSize(&surface_size,&alignment,&dst->gnm_texture);
+    if(err!=GNM_ERROR_OK || !surface_size || surface_size>16*1024*1024 || surface_size>available || (surface_size&3) || cmd->readback_count==VK_PS4_MAX_READBACK_SCRATCH){cmd->resource_error=VK_ERROR_FEATURE_NOT_PRESENT;return;}
+    GnmDirectMemory* scratch=&cmd->readback_scratch[cmd->readback_count++];
+    if(scratch->allocated && scratch->size<surface_size)sceGnmDirectMemoryRelease(scratch);
+    if(!scratch->allocated && sceGnmDirectMemoryAllocate(scratch,surface_size,65536,GNM_DIRECT_MEMORY_TYPE_WC_GARLIC,GNM_PROT_CPU_GPU_RW)!=GNM_ERROR_OK){cmd->resource_error=VK_ERROR_OUT_OF_DEVICE_MEMORY;return;}
+    if(!sceGnmDrawCmdCopyMemory(&cmd->gnm_cmd,(uint64_t)scratch->mapped,(uint64_t)destination_address+destination_offset,(uint32_t)surface_size)){cmd->resource_error=VK_ERROR_OUT_OF_DEVICE_MEMORY;return;}
+"""
+if copy.count(needle)!=1:raise SystemExit('upload region loop changed')
+copy=copy.replace(needle,setup+needle)
+copy=copy.replace('uint64_t dstbase = (uint64_t)destination_address + destination_offset;', 'uint64_t dstbase = (uint64_t)scratch->mapped;')
+pos=copy.rfind('}')
+copy=copy[:pos]+"""    if(!sceGnmDrawCmdCopyMemory(&cmd->gnm_cmd,(uint64_t)destination_address+destination_offset,(uint64_t)scratch->mapped,(uint32_t)surface_size))cmd->resource_error=VK_ERROR_OUT_OF_DEVICE_MEMORY;
+"""+copy[pos:]
+text=text[:start]+copy+text[end:]
 output.write_text(text)

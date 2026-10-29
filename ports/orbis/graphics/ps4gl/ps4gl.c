@@ -202,6 +202,7 @@ void glGetIntegerv(GLenum pname, GLint *values) {
   else if(pname==0x0b91) *values=current->clear_stencil;
   else if(pname==GL_MAX_DRAW_BUFFERS) *values=1;
   else if(pname==GL_DRAW_BUFFER0) *values=ps4glColorDrawEnabled(current)?(current->framebuffer?GL_COLOR_ATTACHMENT0:GL_BACK):0;
+  else if(pname==GL_READ_FRAMEBUFFER_BINDING) *values=current->read_framebuffer;
   else if(pname==GL_FRAMEBUFFER_BINDING) *values=current->framebuffer;
   else if(pname==GL_ACTIVE_TEXTURE) *values=GL_TEXTURE0+current->active_texture;
   else if(pname==GL_TEXTURE_BINDING_3D) *values=current->volume_bindings[current->active_texture];
@@ -941,7 +942,9 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glEnable); PROC(glDisable); PROC(glIsEnabled); PROC(glGetError);
   PROC(glPolygonOffset); PROC(glDepthMask); PROC(glGetBooleanv); PROC(glGetIntegerv); PROC(glGetString); PROC(glGetFloatv);
   PROC(glUseProgram); PROC(glDeleteProgram); PROC(glIsProgram);
-  PROC(glInvalidateFramebuffer); PROC(glClearBufferfv); PROC(glClearBufferiv); PROC(glClearBufferfi); PROC(glDrawBuffers); PROC(glGenFramebuffers); PROC(glBindFramebuffer); PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
+  PROC(glInvalidateFramebuffer); PROC(glClearBufferfv); PROC(glClearBufferiv); PROC(glClearBufferfi); PROC(glDrawBuffers); PROC(glGenFramebuffers); PROC(glBindFramebuffer); PROC(glBlitFramebuffer);
+  if(!strcmp(name,"glBlitFramebufferEXT"))return (void*)glBlitFramebuffer;
+  PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
   PROC(glGenerateMipmap);
   PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
   PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
@@ -1080,7 +1083,7 @@ static PS4GLTexture *bound_texture(GLenum target) {
   if(!t) error(GL_INVALID_OPERATION);
   return t;
 }
-void glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint dy, GLint x, GLint y, GLsizei width, GLsizei height) {
+static void copy_tex_sub_image_selected(GLenum target, GLint level, GLint dx, GLint dy, GLint x, GLint y, GLsizei width, GLsizei height) {
   if(!fixed_outside()) return;
   if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) {error(GL_INVALID_ENUM);return;}
   PS4GLTexture *t=bound_texture(target);if(!t) return;
@@ -1091,7 +1094,14 @@ void glCopyTexSubImage2D(GLenum target, GLint level, GLint dx, GLint dy, GLint x
   if(!current->command && current->begin_frame && !current->begin_frame(current)) {error(GL_INVALID_OPERATION);return;}
   if(!current->command || !current->copy_texture(current,t,dx,dy,x,y,width,height)) {if(!current->error) error(GL_INVALID_OPERATION);}
 }
-void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *data) {
+void glCopyTexSubImage2D(GLenum target,GLint level,GLint dx,GLint dy,GLint x,GLint y,GLsizei width,GLsizei height){
+  if(!current)return;GLuint draw=current->framebuffer;int changed=draw!=current->read_framebuffer;
+  if(changed && !end_target())return;
+  current->framebuffer=current->read_framebuffer;
+  copy_tex_sub_image_selected(target,level,dx,dy,x,y,width,height);
+  if(changed)end_target();current->framebuffer=draw;
+}
+static void read_pixels_selected(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *data) {
   if(!current) return;
   if(format!=GL_RGBA || (type!=GL_UNSIGNED_BYTE && type!=GL_UNSIGNED_INT_2_10_10_10_REV)) { error(GL_INVALID_ENUM); return; }
   if(x<0 || y<0 || width<0 || height<0) { error(GL_INVALID_VALUE); return; }
@@ -1117,6 +1127,12 @@ void glPixelStorei(GLenum pname, GLint value) {
   if(value!=1 && value!=2 && value!=4 && value!=8) { error(GL_INVALID_VALUE); return; }
   if(pname==GL_PACK_ALIGNMENT) current->pack_alignment=(unsigned)value;
   else current->unpack_alignment=(unsigned)value;
+}
+void glReadPixels(GLint x,GLint y,GLsizei width,GLsizei height,GLenum format,GLenum type,void* data){
+  if(!current)return;GLuint draw=current->framebuffer;
+  current->framebuffer=current->read_framebuffer;
+  read_pixels_selected(x,y,width,height,format,type,data);
+  current->framebuffer=draw;
 }
 void glTexParameteri(GLenum target, GLenum pname, GLint value) {
   if(!current) return;
@@ -1217,7 +1233,7 @@ void glTexImage2D(GLenum target, GLint level, GLint internal, GLsizei width, GLs
 #include "ps4gl-mipmap.inc"
 /* Allocate and copy on the GPU using the same bounded RGBA path as subimages.
  * Other internal formats remain explicit errors until their conversion exists. */
-void glCopyTexImage2D(GLenum target, GLint level, GLenum internal, GLint x, GLint y,
+static void copy_tex_image_selected(GLenum target, GLint level, GLenum internal, GLint x, GLint y,
                       GLsizei width, GLsizei height, GLint border) {
   if(!fixed_outside()) return;
   if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) {error(GL_INVALID_ENUM);return;}
@@ -1233,6 +1249,13 @@ void glCopyTexImage2D(GLenum target, GLint level, GLenum internal, GLint x, GLin
   glTexImage2D(target,0,internal,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
   if(t->revision==revision) return; /* Allocation/validation failed; preserve its error. */
   glCopyTexSubImage2D(target,0,0,0,x,y,width,height);
+}
+void glCopyTexImage2D(GLenum target,GLint level,GLenum internal,GLint x,GLint y,GLsizei width,GLsizei height,GLint border){
+  if(!current)return;GLuint draw=current->framebuffer;int changed=draw!=current->read_framebuffer;
+  if(changed && !end_target())return;
+  current->framebuffer=current->read_framebuffer;
+  copy_tex_image_selected(target,level,internal,x,y,width,height,border);
+  if(changed)end_target();current->framebuffer=draw;
 }
 void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height,
                      GLenum format, GLenum type, const void *pixels) {
@@ -1381,7 +1404,7 @@ void glGenFramebuffers(GLsizei count, GLuint *names) {
 }
 void glBindFramebuffer(GLenum target, GLuint name) {
   if(!current) return;
-  if(target!=GL_FRAMEBUFFER) { error(GL_INVALID_ENUM); return; }
+  if(target!=GL_FRAMEBUFFER && target!=GL_READ_FRAMEBUFFER && target!=GL_DRAW_FRAMEBUFFER) { error(GL_INVALID_ENUM); return; }
   if(name) {
     PS4GLFramebuffer *f=framebuffer_name(current,name);
     if(!f) for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i) if(!current->framebuffers[i].name) {
@@ -1390,8 +1413,26 @@ void glBindFramebuffer(GLenum target, GLuint name) {
     if(!f) { error(GL_OUT_OF_MEMORY); return; }
     f->created=1;
   }
-  if(current->framebuffer!=name && !end_target())return;
-  current->framebuffer=name;
+  if(target!=GL_READ_FRAMEBUFFER){
+    if(current->framebuffer!=name && !end_target())return;
+    current->framebuffer=name;
+  }
+  if(target!=GL_DRAW_FRAMEBUFFER)current->read_framebuffer=name;
+}
+void glBlitFramebuffer(GLint sx0,GLint sy0,GLint sx1,GLint sy1,GLint dx0,GLint dy0,GLint dx1,GLint dy1,GLbitfield mask,GLenum filter){
+  if(!current)return;
+  if(filter!=GL_NEAREST && filter!=GL_LINEAR){error(GL_INVALID_ENUM);return;}
+  if(mask&~(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT)){error(GL_INVALID_VALUE);return;}
+  if(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE || glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){error(GL_INVALID_FRAMEBUFFER_OPERATION);return;}
+  if(!mask)return;
+  int64_t width=(int64_t)sx1-sx0,height=(int64_t)sy1-sy0;
+  // Verified subset: equal-size, forward colour copies. Never silently ignore
+  // depth/stencil, scaling, reversal or format conversion.
+  if(mask!=GL_COLOR_BUFFER_BIT || width<0 || height<0 || width>INT32_MAX || height>INT32_MAX || width!=(int64_t)dx1-dx0 || height!=(int64_t)dy1-dy0){error(GL_INVALID_OPERATION);return;}
+  if(!width || !height)return;
+  if(!current->blit_color){error(GL_INVALID_OPERATION);return;}
+  if(!current->command && current->begin_frame && !current->begin_frame(current)){error(GL_INVALID_OPERATION);return;}
+  if(!current->command || !end_target() || !current->blit_color(current,sx0,sy0,dx0,dy0,(GLsizei)width,(GLsizei)height)){if(!current->error)error(GL_INVALID_OPERATION);}
 }
 GLboolean glIsFramebuffer(GLuint name) {
   PS4GLFramebuffer *f=current ? framebuffer_name(current,name) : NULL; return f && f->created;
@@ -1402,6 +1443,7 @@ void glDeleteFramebuffers(GLsizei count, const GLuint *names) {
   for(GLsizei n=0;n<count;++n) {
     PS4GLFramebuffer *f=framebuffer_name(current,names[n]); if(!f) continue;
     if(current->framebuffer==names[n]) { end_target(); current->framebuffer=0; }
+    if(current->read_framebuffer==names[n])current->read_framebuffer=0;
     destroy_framebuffer_slice(f);
     *f=(PS4GLFramebuffer){0};
   }
@@ -1426,7 +1468,8 @@ void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, 
 }
 GLenum glCheckFramebufferStatus(GLenum target) {
   if(!current) return 0;
-  if(target!=GL_FRAMEBUFFER) { error(GL_INVALID_ENUM); return 0; }
+  if(target==GL_READ_FRAMEBUFFER){GLuint saved=current->framebuffer;current->framebuffer=current->read_framebuffer;GLenum result=glCheckFramebufferStatus(GL_FRAMEBUFFER);current->framebuffer=saved;return result;}
+  if(target!=GL_FRAMEBUFFER && target!=GL_DRAW_FRAMEBUFFER) { error(GL_INVALID_ENUM); return 0; }
   if(!current->framebuffer) return GL_FRAMEBUFFER_COMPLETE;
   PS4GLFramebuffer *f=framebuffer_name(current,current->framebuffer);
   if(!f || (!f->texture_slot && !f->renderbuffer_slot && !f->depth_slot && !f->stencil_slot))return GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT;
@@ -1448,7 +1491,7 @@ void ps4glDestroyFramebuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
   for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i)destroy_framebuffer_slice(&ctx->framebuffers[i]);
-  memset(ctx->framebuffers,0,sizeof(ctx->framebuffers)); ctx->framebuffer=0;
+  memset(ctx->framebuffers,0,sizeof(ctx->framebuffers)); ctx->framebuffer=ctx->read_framebuffer=0;
   collect_deleted_textures(ctx); collect_deleted_renderbuffers(ctx);
 }
 

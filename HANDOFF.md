@@ -13,6 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-29: bounded framebuffer blit and autonomous start attempt
+
+Native GPU blit support added after run-pb61iyai render-thread PC0. Lookup log
+showed glBlitFramebuffer/EXT missing, and public ABI registers/stack matched a
+383x216 COLOR/NEAREST copy. No client disassembly/patching. See
+ports/orbis/graphics/FRAMEBUFFER_BLIT.md for bounded support and failing controls.
+GPU scratch publication fixes stale partial destination writes in shadPS4;
+run-1_i51i2_ and extended run-dy1qj1vs pass the full integer_vertex_probe.
+Final checkpoint run-d46mfrcx also passes the complete native suite; all84 host
+tests pass. Physical PS4 remains untested. Scaling/depth/stencil and
+other explicitly unsupported blits return errors; no full GLES3 claim.
+
+Control now supports native wheel events. run-6nhm73df: scroll down, open Steal
+An Egg, observe populated details, click Play. Engine reports
+EXPERIENCE start_notifications=1 loaded_notifications=1 then same Worker B
+PC0x20371e503/read0x11600. loaded=1 was already present on Home; no loaded game
+world established. This is a real start attempt without user input or sign-in.
+Neither follow-up client run used blit, so PC0 path removal is not client-proven.
+
+Cache flag experiments run-5c9txat2 and run-_rv3zcej did not fix the old worker
+fault. JNI flag getter results were identical in normal/experimental runs;
+interpretation as verified override readback was withdrawn and temporary getter
+instrumentation removed. No production client settings changed. See
+runtime/CLIENT_CONTROL.md for evidence. Private core alternate-game-null.core
+and symbolic logs remain ignored0600; never upload session or core contents.
+Next work: trace the persistent worker failure after the observed start event;
+do not call it merely slow loading or claim the entire crash is fixed.
+
 ## 2026-10-29: autonomous details/Play reproduction
 
 Session fix56cf6d6 pushed. Added opt-in --client-control and control-client.py;

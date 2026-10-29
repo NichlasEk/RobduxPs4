@@ -230,7 +230,9 @@ int test_activity_boundary(){
                 e->CallVoidMethod(helper,e->GetMethodID(e->GetObjectClass(helper),"gameActivity_onGameLoaded","(J)V"),jlong(42));
                 e->CallVoidMethod(helper,e->GetMethodID(e->GetObjectClass(helper),"gameActivity_onScreenOrientationChanged","(IZ)V"),jint(4),jboolean(1));
                 CHECK(!e->ExceptionCheck());
-                auto notification=context.helper_snapshot();CHECK(notification.game_loaded==1&&notification.place_id==42&&notification.orientation_changes==1&&notification.orientation==4&&notification.orientation_locked);CHECK(notification.flags_failed==1&&notification.flags_loaded==1&&notification.flag_bytes==3&&notification.app_ready=="fixture-stage");
+                e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onExperienceStart","()V"));
+                CHECK(!e->ExceptionCheck());
+                auto notification=context.helper_snapshot();CHECK(notification.experience_started==1);CHECK(notification.game_loaded==1&&notification.place_id==42&&notification.orientation_changes==1&&notification.orientation==4&&notification.orientation_locked);CHECK(notification.flags_failed==1&&notification.flags_loaded==1&&notification.flag_bytes==3&&notification.app_ready=="fixture-stage");
                 auto setter=e->GetMethodID(cls,"setImeEditorInfoFields","(III)V");CHECK(setter);
                 CHECK(context.editor_snapshot().generation==0);
                 auto connection=context.input_connection();auto conclass=e->GetObjectClass(connection);

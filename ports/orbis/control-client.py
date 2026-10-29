@@ -32,6 +32,18 @@ def click(data, x, y, timeout):
         time.sleep(0.15)
 
 
+def wheel(data, x, y, steps, timeout):
+    command = data / 'cordial-wheel-command'
+    if command.exists():
+        raise RuntimeError('previous wheel command is still pending')
+    temporary = data / 'cordial-wheel-command.tmp'
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        stream.write(f'{x} {y} {steps}\n')
+    temporary.replace(command)
+    wait_for(lambda: not command.exists(), timeout)
+
+
 def capture(data, timeout):
     frame = data / 'cordial-frame-latest.ppm'
     before = frame.stat().st_mtime_ns if frame.exists() else 0
@@ -44,6 +56,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path, help='run-emulator output run directory')
     parser.add_argument('--click', nargs=2, type=int, metavar=('X', 'Y'))
+    parser.add_argument('--wheel', nargs=3, type=int, metavar=('X', 'Y', 'STEPS'))
     parser.add_argument('--capture', action='store_true')
     parser.add_argument('--timeout', type=float, default=10)
     args = parser.parse_args()
@@ -51,18 +64,23 @@ def main():
         parser.error('timeout must be positive and at most30 seconds')
     if args.click and not (0 <= args.click[0] < 1280 and 0 <= args.click[1] < 720):
         parser.error('coordinates outside1280x720 client surface')
+    if args.wheel and not (0 <= args.wheel[0] < 1280 and 0 <= args.wheel[1] < 720 and -20 <= args.wheel[2] <= 20):
+        parser.error('invalid wheel coordinates or steps outside -20..20')
     stage = args.run / 'client_probe'
     if not (stage / 'client-control').is_file():
         parser.error('run was not started with --client-control')
     data = stage / 'profile/shadPS4/data'
     if not data.is_dir():
         parser.error('client data directory is absent')
-    if not args.click and not args.capture:
-        parser.error('choose --click or --capture')
+    if not args.click and not args.wheel and not args.capture:
+        parser.error('choose --click, --wheel or --capture')
     try:
         if args.click:
             click(data, *args.click, args.timeout)
             print('Pointer sequence consumed; inspect frame/log for UI result.')
+        if args.wheel:
+            wheel(data, *args.wheel, args.timeout)
+            print('Wheel event consumed; inspect frame/log for UI result.')
         if args.capture:
             print(capture(data, args.timeout))
     except (OSError, RuntimeError, TimeoutError) as error:

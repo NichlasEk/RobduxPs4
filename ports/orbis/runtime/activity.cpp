@@ -54,6 +54,10 @@ public:
     }
     void hideKeyboard(){std::lock_guard<std::mutex> lock(textbox->mutex);textbox->value.requested=false;textbox->value.text.clear();++textbox->value.generation;}
     std::shared_ptr<cordial::HelperState> state;
+    void onExperienceStart(){
+        if(!state)throw std::logic_error("unowned NativeHelper");
+        std::lock_guard<std::mutex> lock(state->mutex);++state->value.experience_started;
+    }
     void onGameLoaded(jlong place){
         if(!state)throw std::logic_error("unowned NativeHelper");
         std::lock_guard<std::mutex> lock(state->mutex);++state->value.game_loaded;state->value.place_id=place;
@@ -235,6 +239,7 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     nh->Hook(env,"gameActivity_onFlagsFailed",&NativeHelper::onFlagsFailed);nh->Hook(env,"gameActivity_onFlagsLoaded",&NativeHelper::onFlagsLoaded);nh->Hook(env,"gameActivity_onAppReady",&NativeHelper::onAppReady);
     nh->Hook(env,"gameActivity_showKeyboard",&NativeHelper::showKeyboard);
     nh->Hook(env,"gameActivity_hideKeyboard",&NativeHelper::hideKeyboard);
+    nh->Hook(env,"gameActivity_onExperienceStart",&NativeHelper::onExperienceStart);
     nh->Hook(env,"gameActivity_onGameLoaded",&NativeHelper::onGameLoaded);
     nh->Hook(env,"gameActivity_onScreenOrientationChanged",&NativeHelper::onOrientation);
     c->Hook(env,"getNativeHelper",&Activity::getNativeHelper);
