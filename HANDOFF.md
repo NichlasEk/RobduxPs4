@@ -13,6 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-29 evening: authenticated restart fixed
+
+Real sign-in captured in run-n02mwpeg; session files remain private outside Git.
+Initial restart run-n0g5n3fa and traced control run-707_nto7 remained on Landing
+although cookies and identity mirrors restored. Existing docs/design/sign-in.md
+section9.4 identified the missing nativeSetUserId(String) call and required order.
+Session restore now runs after AppBridge init and before Lua AppDM start, and
+supplies the native user as well as cookies. run-g3jisuoz reached Startup, Home,
+RootSwitchNavigator and DID_LOG_IN without manual login. All84 host tests pass.
+Visible second restart run-jqn18cc8: Home and DID_LOG_IN again; user confirmed
+success. Runner: build/session-native-user-visible.log (five-minute run).
+This fixes authenticated startup only; the earlier worker crash remains unresolved.
+No tokens, identities or cookies were printed or committed. Standalone Orbis has
+no Cordial MCP endpoint; used the existing runner and exported platform JNI APIs.
+
 ## 2026-10-29: experience-start attempt and persistent session candidate
 
 User reports first attempted game loading. run-j6z4yp7p confirms invocation of
@@ -26,15 +41,14 @@ from crash work. See runtime/SESSION.md. play-web.sh/play-input.sh enable the
 private stable store under ~/.local/state/robdux-ps4/session (XDG_STATE_HOME wins).
 Snapshots are periodic, identity and cookies restored before StartAppParams, and
 logout clears the store. No browser credential extraction. Actual authentication
-restart remains unverified until one real login is captured with this build.
+restart is now verified by run-g3jisuoz; see the evening update above.
 
 Validation:84 host tests; native empty-store run-ppe2jmn_, test-cookie restore
 run-dp96md31 and subsequent restart run-54ii8h03 PASS. Setter readback verifies
 stored pairs, not just call return. Real snapshot files were0600. Fixture data
 stays in ignored build/session-boundary-fixture and must not seed the user store.
-Next interactive run: Quick Sign-in once, remain on Home for a few seconds;
-confirm cookie/identity presence by booleans only, then restart the same stable
-store and verify authenticated Home. Do not dump identity or session contents.
+Use the same private store on subsequent runs; no new sign-in should be needed
+while the session remains valid. Do not dump identity or session contents.
 
 ## Latest crash: two late mip-bias shaders fixed and replayed without login
 

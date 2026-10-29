@@ -6,9 +6,11 @@
 #include <cstring>
 using namespace cordial;
 static unsigned sets;
-static bool wrong,drop_get;
-static jstring get(JNIEnv* e,jclass,jstring){if(drop_get)return e->NewStringUTF("");return e->NewStringUTF("#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\ta\tb; .roblox.com\tTRUE\t/\tFALSE\t0\tc\td");}
-static void set(JNIEnv* e,jclass,jstring,jstring value){auto p=e->GetStringUTFChars(value,nullptr);wrong|=std::strcmp(p,"a=b; c=d")!=0;e->ReleaseStringUTFChars(value,p);++sets;}
+static bool wrong,drop_get,auth;
+static unsigned users;
+static void set_user(JNIEnv* e,jclass,jstring value){auto p=e->GetStringUTFChars(value,nullptr);wrong|=std::strcmp(p,"42")!=0;e->ReleaseStringUTFChars(value,p);++users;}
+static jstring get(JNIEnv* e,jclass,jstring){if(drop_get)return e->NewStringUTF("");if(auth)return e->NewStringUTF(".roblox.com\tTRUE\t/\tTRUE\t0\t.ROBLOSECURITY\tdummy-test");return e->NewStringUTF("#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\ta\tb; .roblox.com\tTRUE\t/\tFALSE\t0\tc\td");}
+static void set(JNIEnv* e,jclass,jstring,jstring value){auto p=e->GetStringUTFChars(value,nullptr);wrong|=std::strcmp(p,auth?".ROBLOSECURITY=dummy-test":"a=b; c=d")!=0;e->ReleaseStringUTFChars(value,p);++sets;}
 static std::string read(const std::string& p){std::ifstream f(p);return {std::istreambuf_iterator<char>(f),{}};}
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL session test line=%d\n",__LINE__);return 1;}}while(0)
 int main(){
@@ -17,7 +19,7 @@ int main(){
  CHECK(!session_cookie_header("x\tTRUE\t/\tTRUE\t0\ta\tb\n",out));
  char dir[]="/tmp/cordial-session-XXXXXX";CHECK(mkdtemp(dir));std::string path=dir;
  jnivm::VM vm(true,true);vm.initialize();auto env=vm.GetEnv();register_bootstrap_framework(env.get(),{});
- auto resolve=[](const char* name)->void*{return std::strstr(name,"nativeGet")?reinterpret_cast<void*>(&get):reinterpret_cast<void*>(&set);};
+ auto resolve=[](const char* name)->void*{if(std::strstr(name,"nativeSetUserId"))return reinterpret_cast<void*>(&set_user);return std::strstr(name,"nativeGet")?reinterpret_cast<void*>(&get):reinterpret_cast<void*>(&set);};
  std::string identity="RSI1";int64_t id=42;int32_t membership=1;unsigned char flags[2]={1,0};
  identity.append(reinterpret_cast<char*>(&id),8);identity.append(reinterpret_cast<char*>(&membership),4);identity.append(reinterpret_cast<char*>(flags),2);
  for(const char* v:{"Dummy","Display","SE"}){uint32_t n=std::strlen(v);identity.append(reinterpret_cast<char*>(&n),4);identity.append(v,n);}
@@ -29,6 +31,12 @@ CHECK(first.restore()&&sets==0&&session_identity().id==0);CHECK(first.save());
  // Restore is an actual setter call with header-form data, not the getter format.
  CHECK(first.restore()&&sets==4&&!wrong);
  drop_get=true;CHECK(!first.restore());CHECK(!first.save());drop_get=false;CHECK(first.restore());
+ // A restored account must reach the engine's own user slot, not only mirrors.
+ auth=true;for(unsigned i=0;i<4;++i){std::ofstream f(path+"/cookies-"+std::to_string(i));f<<".ROBLOSECURITY=dummy-test";}
+ SessionBoundary authenticated(env.get(),resolve,path,stdout);
+ CHECK(authenticated.restore()&&users==1&&!wrong&&session_identity().id==42);
+ auto missing_user=[&](const char* name)->void*{return std::strstr(name,"nativeSetUserId")?nullptr:resolve(name);};
+ SessionBoundary missing(env.get(),missing_user,path,stdout);CHECK(!missing.restore()&&!missing.save()&&users==1);
  auto e=env->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/NativeGLJavaInterface");
  auto method=e->GetStaticMethodID(c,"onDataModelNotificationCallback","(Ljava/lang/String;Ljava/lang/String;)V");CHECK(method);
  auto kind=e->NewStringUTF("DID_LOG_IN"),data=e->NewStringUTF("{\"dummy\":true}");

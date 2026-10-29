@@ -33,7 +33,7 @@ public:
     bool initialize_assets(void* fn);
     bool configure_storage(const std::array<void*,5>& exports,const char* files,const char* cache,const char* external);
     bool set_app_params(void* fn,const char* content);
-    bool prepare_app(const std::array<void*,6>& exports);
+    bool prepare_app(const std::array<void*,6>& exports,const std::function<bool()>& restore_session = {});
     bool start_app(void* fn);
     void set_trace(std::function<void(const char*,bool)> trace){trace_=std::move(trace);}
     HelperSnapshot helper_snapshot()const;

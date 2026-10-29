@@ -10,8 +10,11 @@ SessionBoundary registers the real NativeGLJavaInterface data-model notification
 and NativeUserJavaInterface mirrors. Login/account-switch notifications retain
 identity JSON privately; logout/unauthorised logout clear identity and cookie
 snapshots on the next controlling-thread tick. Cookie natives are resolved from
-the unmodified client exports. Restore occurs after AppBridge preparation and
-before StartAppParams; the latter and NativeUserJavaInterface use the same saved
+the unmodified client exports. Restore occurs immediately after nativeAppBridgeV2InitWithParams and before
+nativeAppBridgeStartLuaAppDM. It also supplies the saved account to the engine
+via nativeSetUserId(String), as documented in docs/design/sign-in.md section9.4.
+Restoring only the mirrors and cookies after Lua startup left Landing.
+Restore completes before StartAppParams; the latter and NativeUserJavaInterface use the same saved
 identity. Identity is discarded when no session cookie accompanies it. No signed-in
 success is inferred from a cookie or identity: server authentication still decides.
 
@@ -48,7 +51,13 @@ rejection. The focused JNI test also rejects a setter that returns but retains
 nothing. Empty-store native startup run-ppe2jmn_ passes. A harmless test-cookie
 is restored and read back in run-dp96md31, then survives another actual client
 restart in run-54ii8h03 (four domain jars restored); both runs pass. These are
-not authentication tests. A real Quick Sign-in must still be captured once,
-then verified by restarting and observing authenticated Home without a prompt.
+not authentication tests. Real sign-in was captured in run-n02mwpeg. The old
+ordering/missing native user call left Landing in run-n0g5n3fa and the traced
+control run-707_nto7, despite populated mirrors. With the corrected boundary,
+run-g3jisuoz reaches Startup, Home, RootSwitchNavigator and DID_LOG_IN without
+manual login. Visible restart run-jqn18cc8 repeats Home and DID_LOG_IN; the
+user also confirmed success. This verifies authenticated startup, not experience gameplay.
+All84 host tests pass after the fix, including the native user setter argument,
+missing-setter refusal and restore ordering before Lua startup.
 The standalone Orbis client has no Cordial MCP endpoint, so existing native
 runner and exported platform JNI methods are used.

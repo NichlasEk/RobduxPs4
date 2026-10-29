@@ -58,6 +58,7 @@ SessionBoundary::SessionBoundary(ENV* env,const std::function<void*(const char*)
  state=std::make_shared<State>();load_identity(read_file(directory_+"/identity-bootstrap"));
  get_=resolve("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeGetCookiesForDomain");
  set_=resolve("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetMultipleCookies");
+ user_=resolve("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetUserId");
  env->GetClass<SessionSettings>("com/roblox/engine/jni/NativeSettingsInterface");
  auto c=env->GetClass<SessionUser>("com/roblox/engine/jni/user/NativeUserJavaInterface");
  c->Hook(env,"getUserId",[](ENV*,Class*)->jlong{return session_identity().id;});
@@ -102,6 +103,15 @@ bool SessionBoundary::restore(){
    e->DeleteLocalRef(domain);e->DeleteLocalRef(cookies);++restored;
   }
   if(!has_session){std::lock_guard<std::mutex> lock(state->mutex);state->identity={};}
+  auto identity=session_identity();
+  if(identity.id>0){
+   if(!user_)return false;
+   auto uid=e->NewStringUTF(std::to_string(identity.id).c_str());
+   if(!uid||e->ExceptionCheck())return false;
+   reinterpret_cast<void(*)(JNIEnv*,jclass,jstring)>(user_)(e,c,uid);
+   e->DeleteLocalRef(uid);if(e->ExceptionCheck())return false;
+   std::fprintf(report_,"SESSION native user supplied; authentication unverified\n");
+  }
   ready_=true;std::fprintf(report_,"SESSION restore domains=%u identity_present=%d; authentication unverified\n",restored,session_identity().id>0);return true;
  }catch(...){return false;}
 }

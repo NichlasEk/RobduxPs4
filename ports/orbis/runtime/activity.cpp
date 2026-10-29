@@ -357,7 +357,7 @@ bool ActivityBoundary::set_app_params(void* fn,const char* content){
         params_ready_=true;return true;
     }catch(...){state_=State::failed;error_="InitParams threw";return false;}
 }
-bool ActivityBoundary::prepare_app(const std::array<void*,6>& exports){
+bool ActivityBoundary::prepare_app(const std::array<void*,6>& exports,const std::function<bool()>& restore_session){
     if(state_!=State::started||!params_ready_||prepare_called_||std::any_of(exports.begin(),exports.end(),[](void* p){return !p;})||finish_requested()){error_="invalid AppBridge preparation state/arguments";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before AppBridge preparation";return false;}
     prepare_called_=true;
@@ -375,6 +375,8 @@ bool ActivityBoundary::prepare_app(const std::array<void*,6>& exports){
             else reinterpret_cast<void(*)(JNIEnv*,jclass)>(exports[i])(e,cls);
             if(e->ExceptionCheck()||finish_requested()){state_=State::failed;error_=names[i];return false;}
             if(trace_)trace_(names[i],false);
+            // The cookie jar exists after init; restore before Lua chooses its route.
+            if(i==3&&restore_session&&!restore_session()){state_=State::failed;error_="session restore before Lua AppDM";return false;}
         }
         app_ready_=true;return true;
     }catch(...){state_=State::failed;error_="AppBridge preparation threw";return false;}

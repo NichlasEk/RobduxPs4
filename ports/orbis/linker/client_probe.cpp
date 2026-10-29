@@ -284,8 +284,7 @@ int main(int argc, char** argv) {
                     for(int i=0;i<6;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeGLInterface_")+app_names[i];app_exports[i]=linker::dlsym(guest,symbol.c_str());}
                     if(cordial_egl_release_owner()){cordial::diagnostic_report(out,"FAIL native graphics bootstrap ownership release\n");return 1;}
                     cordial::diagnostic_report(out,"PASS native graphics released for engine render thread\n");
-                    if(!activity->prepare_app(app_exports)){cordial::diagnostic_report(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
-                    if(session&&!session->restore()){cordial::diagnostic_report(out,"FAIL session restore boundary (contents withheld)\n");return 1;}
+                    if(!activity->prepare_app(app_exports,[&]{return !session||session->restore();})){cordial::diagnostic_report(out,"FAIL client AppBridge preparation: %s\n",activity->error());return 1;}
                     cordial::WebBridge* web=nullptr;
                     if(FILE* marker=std::fopen("/app0/client-webbridge","r")){
                         std::fclose(marker);web=new cordial::WebBridge(vm->GetEnv().get());

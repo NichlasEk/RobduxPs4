@@ -275,7 +275,7 @@ int test_activity_boundary(){
                 else {CHECK(context.start()&&stage==6&&valid);CHECK(!context.start()&&stage==6);
                     prep_stage=0;CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==0);
                     auto missing=preparation();missing[4]=nullptr;CHECK(!context.prepare_app(missing)&&prep_stage==0);
-                    CHECK(prepare(context)&&prep_stage==6&&valid);CHECK(!prepare(context)&&prep_stage==6);
+                    unsigned restored=0;CHECK(context.prepare_app(preparation(),[&]{++restored;return prep_stage==4;})&&restored==1&&prep_stage==6&&valid);CHECK(!prepare(context)&&prep_stage==6);
                     CHECK(context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1&&valid);
                     std::array<void*,3> inputs{reinterpret_cast<void*>(pointer_move),reinterpret_cast<void*>(pointer_click),reinterpret_cast<void*>(pointer_back)};
                     pointer_calls=0;CHECK(!context.pointer_input({},20,30,2,3,true,1,0)&&pointer_calls==0);
