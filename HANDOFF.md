@@ -13,6 +13,18 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: culling and textured joined world
+
+See ports/orbis/graphics/CULLING.md. Culling now reaches GNM at bind/restore;
+pipeline winding accounts for the offscreen negative viewport versus VideoOut.
+Native before control run-fvzaecox fails, final run-joytlv1o passes the entire
+GPU suite. Real run-2dud4c09 completes600s, normal exit0, cleanup complete,
+471 presentations and13 input events. Fresh frames show sky, ground textures,
+grass and zoo buildings; menu/Resume respond. No culling/draw errors in the
+rearmed trace, no VUID/RBXCRASH/allocation rejection found. Remaining defects:
+slow rendering, malformed/incomplete models/lighting, texture LOD bounds and
+cloud MRT. No physical PS4 or complete playable app claim.
+
 ## 2026-10-30: ETC2 RGB and EAC-alpha mip uploads
 
 See ports/orbis/graphics/ETC2.md. Immutable2D storage/subimage uploads now decode

@@ -80,7 +80,7 @@ void glShadeModel(GLenum mode) {
 void glCullFace(GLenum mode) {
   if(!fixed_outside()) return;
   if(mode!=GL_BACK && mode!=GL_FRONT && mode!=GL_FRONT_AND_BACK) { error(GL_INVALID_ENUM); return; }
-  current->fixed.cull_face=mode; /* Enabling culling still fails explicitly. */
+  current->fixed.cull_face=mode;current->raster.cull_face=mode;
 }
 void glFrontFace(GLenum mode) {
   if(!fixed_outside()) return;

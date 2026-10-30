@@ -111,7 +111,7 @@ static VkResult create_pipeline(VkDevice device, VkRenderPass pass, const PS4GLP
     .provokingVertexMode=VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT};
   /* The GLES shader wrapper flips Y, reversing the native winding. */
   VkPipelineRasterizationStateCreateInfo rs={.sType=VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,.pNext=&provoking,
-    .polygonMode=VK_POLYGON_MODE_FILL,.cullMode=VK_CULL_MODE_NONE,.frontFace=raster->front_clockwise?VK_FRONT_FACE_COUNTER_CLOCKWISE:VK_FRONT_FACE_CLOCKWISE,.lineWidth=1};
+    .polygonMode=VK_POLYGON_MODE_FILL,.cullMode=!raster->cull_enabled?VK_CULL_MODE_NONE:raster->cull_face==GL_FRONT?VK_CULL_MODE_FRONT_BIT:raster->cull_face==GL_BACK?VK_CULL_MODE_BACK_BIT:VK_CULL_MODE_FRONT_AND_BACK,.frontFace=raster->front_clockwise?VK_FRONT_FACE_COUNTER_CLOCKWISE:VK_FRONT_FACE_CLOCKWISE,.lineWidth=1};
   VkPipelineMultisampleStateCreateInfo ms={.sType=VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,.rasterizationSamples=VK_SAMPLE_COUNT_1_BIT};
   VkPipelineColorBlendAttachmentState ba={.colorWriteMask=raster->color_mask,.blendEnable=blend->enabled,
     .srcColorBlendFactor=native_factor(blend->src_rgb),.dstColorBlendFactor=native_factor(blend->dst_rgb),
@@ -495,6 +495,10 @@ fail:
 static VkPipeline select_pipeline(PS4GLContext *ctx, PS4GLProgram *p) {
   VkRenderPass pass=ctx->active_pass ? ctx->active_pass : ctx->program_pass;
   PS4GLRaster raster=ctx->raster, defaults=PS4GL_RASTER_DEFAULT;
+  /* Offscreen targets use a negative-height viewport to cancel the imported
+   * vertex Y flip; VideoOut does not. Match draw viewport winding here. */
+  if(!ctx->active_target)raster.front_clockwise^=1;
+  if(!raster.cull_enabled)raster.cull_face=GL_BACK;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)if(p->components[i]&&ctx->attribs[i].divisor)raster.instance_mask|=1u<<i;
   PS4GLTexture* color=ps4glFramebufferTextureObject(ctx);
   if(color)raster.color_mask&=color->rgb_storage?7:ps4glFormatMask(color->internal_format);

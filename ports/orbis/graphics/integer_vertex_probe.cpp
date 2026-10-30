@@ -1068,6 +1068,31 @@ static int framebuffer_blit_test(FILE* out){
  glDeleteFramebuffers(2,fb);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glDeleteTextures(2,textures);
  std::fprintf(out,"PASS native equal-size framebuffer blit pixels/scissor/clip/display orientation/bindings/errors\n");return 0;
 }
+static int cull_test(FILE* out){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;out vec4 color;void main(){color=vec4(1,0,0,1);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint buffer,target,fb;glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const float positions[]={-1,-1,3,-1,-1,3};
+ glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glActiveTexture(GL_TEXTURE0);glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,16,16);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);
+ glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);
+ for(unsigned display=0;display<2;++display){glBindFramebuffer(GL_FRAMEBUFFER,display?0:fb);glViewport(0,0,16,16);
+  for(GLenum front:{GL_CCW,GL_CW})for(GLenum face:{GL_BACK,GL_FRONT,GL_FRONT_AND_BACK}){
+   glFrontFace(front);glCullFace(face);glEnable(GL_CULL_FACE);CHECK(glGetError()==0&&glIsEnabled(GL_CULL_FACE));
+   bool visible=(face==GL_BACK&&front==GL_CCW)||(face==GL_FRONT&&front==GL_CW);
+   glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==0);
+   unsigned char pixel[4];if(!display)read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+   else {int w,h;CHECK(!cordial_gl_geometry(&w,&h));size_t bytes=(size_t)w*h*4;auto* data=(unsigned char*)std::malloc(bytes);CHECK(data&&cordial_gl_read_frame(data,bytes));std::memcpy(pixel,data+((size_t)(h-9)*w+8)*4,4);std::free(data);}
+   std::fprintf(out,"CULL display=%u front=%x face=%x rgba=%u,%u,%u,%u visible=%d\n",display,front,face,pixel[0],pixel[1],pixel[2],pixel[3],visible);
+   CHECK(pixel[0]==(visible?255:0)&&pixel[1]==0&&pixel[2]==(visible?0:255)&&pixel[3]==255);CHECK(!cordial_gl_present());
+  }
+ }
+ glDisable(GL_CULL_FACE);CHECK(!glIsEnabled(GL_CULL_FACE));glCullFace(GL_BACK);glFrontFace(GL_CCW);
+ glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&buffer);glDeleteProgram(program);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);
+ std::fprintf(out,"PASS culling front/back/both and both winding orders on offscreen/display GPU pixels\n");return 0;
+}
 static int etc2_texture_test(FILE* out){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
@@ -1154,6 +1179,7 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!cull_test(out));
  CHECK(!etc2_texture_test(out));
  CHECK(!cube_copy_test(out,false));
  CHECK(!cube_copy_test(out,true));

@@ -184,14 +184,15 @@ typedef struct PS4GLBlend {
 #define GL_INCR_WRAP 0x8507
 #define GL_DECR_WRAP 0x8508
 typedef struct PS4GLRaster {
-  unsigned instance_mask,front_clockwise;
+  unsigned instance_mask,front_clockwise,cull_enabled;
+  GLenum cull_face;
   unsigned color_mask,depth_enabled,depth_write,stencil_enabled;
   GLenum depth_func,stencil_func,stencil_fail,stencil_depth_fail,stencil_pass;
   unsigned stencil_ref,stencil_mask,stencil_write_mask;
   GLenum back_stencil_func,back_stencil_fail,back_stencil_depth_fail,back_stencil_pass;
   unsigned back_stencil_ref,back_stencil_mask,back_stencil_write_mask;
 } PS4GLRaster;
-#define PS4GL_RASTER_DEFAULT { .color_mask=15,.depth_write=1,.depth_func=GL_LESS, .stencil_func=GL_ALWAYS, .stencil_fail=GL_KEEP,.stencil_depth_fail=GL_KEEP,.stencil_pass=GL_KEEP,.stencil_mask=255,.stencil_write_mask=255, .back_stencil_func=GL_ALWAYS,.back_stencil_fail=GL_KEEP,.back_stencil_depth_fail=GL_KEEP,.back_stencil_pass=GL_KEEP,.back_stencil_mask=255,.back_stencil_write_mask=255 }
+#define PS4GL_RASTER_DEFAULT { .cull_face=GL_BACK,.color_mask=15,.depth_write=1,.depth_func=GL_LESS, .stencil_func=GL_ALWAYS, .stencil_fail=GL_KEEP,.stencil_depth_fail=GL_KEEP,.stencil_pass=GL_KEEP,.stencil_mask=255,.stencil_write_mask=255, .back_stencil_func=GL_ALWAYS,.back_stencil_fail=GL_KEEP,.back_stencil_depth_fail=GL_KEEP,.back_stencil_pass=GL_KEEP,.back_stencil_mask=255,.back_stencil_write_mask=255 }
 typedef struct PS4GLBlendVariant { PS4GLBlend state; PS4GLRaster raster; VkPipeline pipeline; VkRenderPass pass; } PS4GLBlendVariant;
 #define GL_BGR 0x80e0
 #define GL_BGRA 0x80e1
@@ -533,6 +534,8 @@ typedef struct PS4GLProgram {
 #define GL_DEPTH_BUFFER_BIT 0x0100
 #define GL_STENCIL_BUFFER_BIT 0x0400
 #define GL_CULL_FACE 0x0b44
+#define GL_CULL_FACE_MODE 0x0b45
+#define GL_FRONT_FACE 0x0b46
 #define GL_DEPTH_TEST 0x0b71
 #define GL_DEPTH_WRITEMASK 0x0b72
 #define GL_DITHER 0x0bd0

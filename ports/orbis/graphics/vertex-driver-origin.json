@@ -14,7 +14,8 @@
     "Pipeline variants keyed by instance-rate mask.",
     "Bounded GPU readback from VideoOut-owned swapchain source allocation.",
     "Packed A2B10G10R10 colour-attachment clears and raw 32-bit buffer/image transfers through bounded format guards.",
-    "Bounded set-0 texture bindings 0..31; UBO bindings remain below 16 and resource tables grow to 2304 bytes."
+    "Bounded set-0 texture bindings 0..31; UBO bindings remain below 16 and resource tables grow to 2304 bytes.",
+    "Forward Vulkan front/back culling bits into GNM primitive setup at both pipeline bind and transfer-state restore."
   ],
   "license": "MIT; OpenGNM contributors 2026; see LICENSE.vertex-driver",
   "donor_sources": {

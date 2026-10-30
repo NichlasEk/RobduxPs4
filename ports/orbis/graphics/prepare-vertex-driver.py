@@ -62,6 +62,8 @@ if text.count(needle) != 2:
 text=text.replace(needle,needle+"""
         GnmPrimitiveSetup primitive_setup = {0};
         primitive_setup.frontmode = primitive_setup.backmode = GNM_FILL_SOLID;
+        primitive_setup.cullmode = (GnmCullMode)(((pipe->rasterization_state.cullMode & VK_CULL_MODE_FRONT_BIT) ? GNM_CULL_FRONT : 0) |
+            ((pipe->rasterization_state.cullMode & VK_CULL_MODE_BACK_BIT) ? GNM_CULL_BACK : 0));
         primitive_setup.frontface = pipe->rasterization_state.frontFace==VK_FRONT_FACE_CLOCKWISE ? GNM_FACE_CW : GNM_FACE_CCW;
         primitive_setup.provokemode = pipe->rasterization_state.pNext ? 1 : 0;
         sceGnmDrawCmdSetPrimitiveSetup(&cmd->gnm_cmd, &primitive_setup);

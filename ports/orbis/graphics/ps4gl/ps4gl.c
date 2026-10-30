@@ -104,9 +104,10 @@ void glBlendEquation(GLenum equation) { glBlendEquationSeparate(equation,equatio
  * Disabling these features is supported; enabling them must remain explicit
  * failure until the corresponding rendering behavior is implemented. */
 static int fixed_disabled_cap(GLenum cap) {
-  return cap==GL_CULL_FACE || cap==GL_DITHER;
+  return cap==GL_DITHER;
 }
 void glEnable(GLenum cap) {
+  if(current && cap==GL_CULL_FACE){current->raster.cull_enabled=1;return;}
   if(current && (cap==GL_TEXTURE_2D || cap==GL_ALPHA_TEST)) {
     if(current->fixed.active) { error(GL_INVALID_OPERATION); return; }
     if(cap==GL_TEXTURE_2D) current->fixed.texture_enabled[current->active_texture]=1; else current->fixed.alpha_enabled=1; return;
@@ -119,6 +120,7 @@ void glEnable(GLenum cap) {
   if(current) { if(cap==GL_BLEND) current->blend.enabled=1; else current->scissor_enabled=GL_TRUE; }
 }
 void glDisable(GLenum cap) {
+  if(current && cap==GL_CULL_FACE){current->raster.cull_enabled=0;return;}
   if(current && (cap==GL_TEXTURE_2D || cap==GL_ALPHA_TEST)) {
     if(current->fixed.active) { error(GL_INVALID_OPERATION); return; }
     if(cap==GL_TEXTURE_2D) current->fixed.texture_enabled[current->active_texture]=0; else current->fixed.alpha_enabled=0; return;
@@ -131,6 +133,7 @@ void glDisable(GLenum cap) {
   if(current) { if(cap==GL_BLEND) current->blend.enabled=0; else current->scissor_enabled=GL_FALSE; }
 }
 GLboolean glIsEnabled(GLenum cap) {
+  if(current && cap==GL_CULL_FACE)return current->raster.cull_enabled;
   if(current && cap==GL_TEXTURE_2D) return current->fixed.texture_enabled[current->active_texture];
   if(current && cap==GL_ALPHA_TEST) return current->fixed.alpha_enabled;
   if(current && cap==GL_DEPTH_TEST) return current->raster.depth_enabled;
@@ -182,6 +185,9 @@ void glGetBooleanv(GLenum pname, GLboolean *values) {
   else if(pname==GL_POLYGON_OFFSET_FILL)*values=current->polygon_offset_fill;
   else if(pname==GL_POLYGON_OFFSET_FACTOR)*values=current->polygon_offset_factor!=0;
   else if(pname==GL_POLYGON_OFFSET_UNITS)*values=current->polygon_offset_units!=0;
+  else if(pname==GL_CULL_FACE)*values=current->raster.cull_enabled;
+  else if(pname==GL_CULL_FACE_MODE)*values=current->raster.cull_face;
+  else if(pname==GL_FRONT_FACE)*values=current->fixed.front_face;
   else if(pname==GL_DEPTH_WRITEMASK) *values=current->depth_write_mask;
   else error(GL_INVALID_ENUM);
 }
