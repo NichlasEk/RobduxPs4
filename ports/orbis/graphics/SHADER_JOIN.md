@@ -134,5 +134,50 @@ integer arithmetic, so accidental aliasing to one block changes the pixels.
 Final descriptor/range regression run-iza_umu5 passes with Vulkan validation
 requested and cleanup complete. Run-q0037qi6, with the final map and integer
 mode, has only CloudsReprojectFilterFS failing at startup; no remaining terrain
-shader compilation errors. It reaches a Replicator at 88.9s; final observation
-pending. Keep startup shader compilation distinct from draw/link/runtime success.
+shader compilation errors. It reaches a Replicator at 88.9s and passes the 300s observation with cleanup
+complete (runner termination -15). Fresh capture build/ubo14-joined-final.png
+shows HUD and sparse geometry, still mostly black. No allocation rejection,
+RBXCRASH or VUID found. Keep startup compilation distinct from correct rendering.
+
+
+Joined draw tracing: run-6ntc_eao also completes its 300s observation with exit0.
+The startup GL trace exhausted its line budget before the relevant scene. An
+explicit /data/cordial-gl-trace-reset marker now rearms that bounded trace at
+a frame boundary without truncating the prior log. Real validation records
+TRACE_REARM frame=204 and subsequent draw calls. Many joined draws return
+GL_INVALID_OPERATION, independently of the now-reduced shader compile failures.
+Next diagnostic run-0x3_bt20 distinguishes vertex-source, viewport and UBO-range
+rejections; no source data or authentication payload is added to those messages.
+
+
+The draw rejection is now measured: run-0x3_bt20 reports UBO blocks requiring
+8176 bytes while the client binds 256/512/1024-byte slices from a valid 128KiB
+ring buffer. The old full-declaration check rejects the draw regardless of which
+array entries it actually uses. The joined trace uses one draw buffer and no
+secondary attachment; the cloud MRT compile failure does not alone explain
+these observed draw failures.
+
+GLES3 leaves undersized uniform-block backing undefined (section2.12.6), unlike
+WebGL2's required draw error. The bridge now chooses bounded zero-tail backing:
+copy min(declared size, bound range size, remaining buffer bytes) into the already
+zeroed per-draw GPU snapshot. Never copy neighbouring ring-buffer data. Missing,
+mapped and out-of-buffer-offset bindings remain errors. This does not claim
+that an application's out-of-range reads become valid portable GLES.
+Reference: https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf
+
+The native fixture declares an 8KiB block but binds only its first vec4, with
+nonzero canaries immediately outside that range. It samples both the beginning
+and far end of the zero tail while using the supplied prefix. Run-6f_b1loa fails
+before the change (black instead of expected pixels, GL_INVALID_OPERATION).
+Existing short-matrix cases now verify pixel results with zero padding; missing
+bindings and far out-of-buffer offsets still fail. Run-b9h6wjrm passes the full
+native fixture with Vulkan validation and complete cleanup.
+
+
+Real short-range run-auodo1lr passes300s, exit0 and cleanup complete, with no
+allocation rejection, RBXCRASH or VUID. Fresh build/short-ubo-joined.png shows
+grass, trees, animals and zoo buildings where previous captures had sparse
+shapes. Terrain/sky are still black. Rearmed trace identifies remaining rejected
+RGBA8 ETC2/EAC immutable storage (0x9278), followed by zero-size sampled textures,
+and unsupported cube-face glCopyTexSubImage2D calls. Those texture paths are next;
+one optional cloud MRT shader still fails startup compilation.

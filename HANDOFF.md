@@ -13,6 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: short UBO ranges restore visible scene objects
+
+Run-0x3_bt20 isolates the missing draws: an8176-byte declared uniform block is
+bound to256/512/1024-byte slices of a real128KiB buffer. Replace whole-block
+rejection with bounded prefix copy plus zero padding in the GPU snapshot.
+Missing/mapped buffers and out-of-buffer offsets remain errors. This is a
+specified bridge choice for otherwise undefined GLES short backing, not portable
+application semantics. Native control run-6f_b1loa fails before; run-b9h6wjrm
+passes after, including canaries outside the bound range and full GPU regression.
+
+Real run-auodo1lr passes its300s observation with normal exit0/cleanup complete.
+Fresh build/short-ubo-joined.png shows grass, trees, animals and zoo buildings;
+terrain/sky remain black. No allocation rejection, RBXCRASH or VUID found.
+GL trace rearm is verified via /data/cordial-gl-trace-reset; new records preserve
+old log contents and remain bounded. See graphics/SHADER_JOIN.md.
+
+Next concrete gaps: glTexStorage2D internalformat0x9278 (RGBA8 ETC2/EAC) rejects
+with GL_INVALID_ENUM, leaving zero-sized textures used by later draws; cube-face
+glCopyTexSubImage2D also rejects targets0x8515..0x851a. Only cloud MRT output1
+still fails startup compilation in the opt-in integer dialect. Do not claim
+complete rendering or physical PS4 readiness. All test sessions have finished.
+
 ## 2026-10-30: joined shader gaps, reflection and descriptor capacity
 
 See ports/orbis/graphics/SHADER_JOIN.md. Sixteen samplers (including cube slot15),
@@ -40,7 +62,9 @@ Real dialect run-d4caao1q exposed a seventh UBO and the 128MiB upload ceiling.
 Final map permits14 named blocks; upload byte/page ceilings are256MiB/256.
 Current run-q0037qi6 (build/shader-ubo14-real.log) has only one startup compiler
 failure: CloudsReprojectFilterFS needs a second vec2 colour output. It enters
-play and creates a Replicator at88.9s; final scene/stability result pending.
+play and creates a Replicator at88.9s. The 300s observation passes with cleanup
+complete (runner termination -15); fresh capture shows HUD and sparse geometry,
+still mostly black. No allocation rejection/RBXCRASH/VUID found.
 Full MRT remains unimplemented. Never drop the second output to hide that error.
 Physical PS4 and installable PKG remain unverified.
 

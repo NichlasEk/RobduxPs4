@@ -558,6 +558,8 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
     size_t source_count=a->divisor?((size_t)instances-1)/a->divisor+1:(size_t)count;
     if(integer!=!!a->integer || !component || !b || !b->created || b->map_data || a->offset>b->size || width>b->size-a->offset ||
        (source_count-1)>(b->size-a->offset-width)/stride) {
+      static unsigned reports;
+      if(reports++<128)fprintf(stderr,"PS4GL vertex source rejected program=%u attribute=%u expected=%x integer=%u type=%x count=%zu stride=%zu width=%zu offset=%zu buffer_size=%zu mapped=%u\n",ctx->program,i,p->input_types[i],a->integer,a->type,source_count,stride,width,a->offset,b?b->size:0,b&&b->map_data?1u:0u);
       if(!ctx->error) ctx->error=GL_INVALID_OPERATION;
       return 0;
     }
@@ -787,7 +789,10 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   GLint *v=current->viewport;
   /* The initial native subset deliberately rejects out-of-target viewports. */
   if(v[0]<0 || v[1]<0 || (int64_t)v[0]+v[2]>current->width ||
-      (int64_t)v[1]+v[3]>current->height) { error(GL_INVALID_OPERATION); return; }
+      (int64_t)v[1]+v[3]>current->height) {
+    static unsigned reports;if(reports++<128)fprintf(stderr,"PS4GL viewport rejected program=%u framebuffer=%u viewport=%d,%d,%d,%d target=%dx%d\n",current->program,current->framebuffer,v[0],v[1],v[2],v[3],current->width,current->height);
+    error(GL_INVALID_OPERATION); return;
+  }
   if(!count || (mode==GL_TRIANGLE_STRIP && count<3) || !v[2] || !v[3]) return;
   int64_t x0=0,y0=0,x1=current->width,y1=current->height;
   if(current->scissor_enabled) {

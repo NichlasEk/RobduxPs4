@@ -58,10 +58,10 @@ static int target_inventory_test(FILE* out){
  glBindFramebuffer(GL_FRAMEBUFFER,previous);glDeleteFramebuffers(40,fbos);glDeleteTextures(40,textures);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS forty live render targets retain independent pixels\n");return 0;
 }
-static int sixteen_sampler_test(FILE* out,bool cube,bool large_array=false,bool integer_mix=false){
+static int sixteen_sampler_test(FILE* out,bool cube,bool large_array=false,bool integer_mix=false,bool short_range=false){
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);gl_PointSize=7.0;}";
  std::string fs="#version 300 es\nprecision highp float;layout(std140) uniform Gain{vec4 factor;} gain;layout(location=0) out vec4 result;\n";
- if(integer_mix)for(unsigned i=1;i<14;++i)fs+="layout(std140) uniform Gain"+std::to_string(i)+"{vec4 factor;} gain"+std::to_string(i)+";\n";
+ if(integer_mix)for(unsigned i=1;i<14;++i)fs+="layout(std140) uniform Gain"+std::to_string(i)+"{vec4 factor;"+std::string(short_range&&i==13?"vec4 tail[511];":"")+"} gain"+std::to_string(i)+";\n";
  for(unsigned i=0;i<16;++i)fs+="uniform "+std::string(cube&&i==15?"samplerCube":"sampler2D")+" tex"+std::to_string(i)+";\n";
  if(large_array)fs+="uniform vec4 bones[512];uniform float multiplier;\n";
  if(integer_mix)fs+="precision highp int;uniform int negative;\n";
@@ -74,6 +74,7 @@ static int sixteen_sampler_test(FILE* out,bool cube,bool large_array=false,bool 
  }else fs+="result=(sum/16.0)*gain.factor;";
  if(large_array)fs+="result+=(bones[0]+bones[255]+bones[511])*multiplier;";
  if(integer_mix)fs+="uvec2 mixed=uvec2(1u,2u)*ivec2(negative,3);uint scalar=uint(negative)*2;if(mixed!=uvec2(4294967293u,6u)||scalar!=4294967290u)result=vec4(1,0,1,1);";
+ if(short_range)fs+="if(gain13.tail[0]!=vec4(0)||gain13.tail[510]!=vec4(0))result=vec4(1,0,1,1);";
  fs+="}";
  if(integer_mix){
   uint32_t* words=nullptr;size_t bytes=0;char log[4096];
@@ -106,6 +107,7 @@ static int sixteen_sampler_test(FILE* out,bool cube,bool large_array=false,bool 
  if(integer_mix){
   CHECK(ps4glCurrentContext()->programs[program-1].block_count==14);
   float ranges[14*64]={};for(unsigned i=0;i<14;++i){ranges[i*64]=float(i+1)/15.0f;ranges[i*64+1]=1;ranges[i*64+2]=0.5f;ranges[i*64+3]=1;}
+  if(short_range)for(unsigned i=4;i<64;++i)ranges[13*64+i]=123.0f; // Canary outside the bound range.
   glBufferData(GL_UNIFORM_BUFFER,sizeof(ranges),ranges,GL_STATIC_DRAW);glBindBufferRange(GL_UNIFORM_BUFFER,0,buffers[1],0,16);
   for(unsigned i=1;i<14;++i){std::string name="Gain"+std::to_string(i);GLuint b=glGetUniformBlockIndex(program,name.c_str());CHECK(b!=GL_INVALID_INDEX);glUniformBlockBinding(program,b,i);glBindBufferRange(GL_UNIFORM_BUFFER,i,buffers[1],i*256,16);CHECK(glGetError()==GL_NO_ERROR);}
  }
@@ -124,6 +126,7 @@ static int sixteen_sampler_test(FILE* out,bool cube,bool large_array=false,bool 
  CHECK(pixel[0]>=118&&pixel[0]<=122&&(large_array?(pixel[1]>=62&&pixel[1]<=66):pixel[1]<=2)&&pixel[2]>=6&&pixel[2]<=10&&pixel[3]==255);CHECK(glGetError()==GL_NO_ERROR);
  glActiveTexture(GL_TEXTURE0+16);CHECK(glGetError()==GL_INVALID_ENUM);glActiveTexture(GL_TEXTURE0);
  glBindFramebuffer(GL_FRAMEBUFFER,previous);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&target);glDeleteTextures(16,textures);glDeleteBuffers(2,buffers);glDeleteVertexArrays(1,&vao);glUseProgram(0);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ if(short_range)std::fprintf(out,"PASS short UBO range reads supplied prefix and zero tail without neighbouring canary\n");
  if(integer_mix)std::fprintf(out,"PASS opt-in signed/unsigned scalar/vector conversion and wrap GPU pixels with 14 named UBOs; strict mode rejects\n");
  std::fprintf(out,"PASS sixteen samplers with disjoint named UBO and high-slot %s GPU pixels\n",cube?"cube":"2D");return 0;
 }
@@ -421,9 +424,10 @@ static int ubo_test(FILE* out,unsigned elements=2){
  // Mutate the source before readback: the recorded draw must retain red.
  glBindBuffer(GL_UNIFORM_BUFFER,buffers[1]);glBufferSubData(GL_UNIFORM_BUFFER,range_offset,block_bytes,data);CHECK(sample(255,0));
  draw();CHECK(sample(0,255));
- glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],0,16);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
+ auto short_matrix=[&](){draw();unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);return glGetError()==GL_NO_ERROR&&pixel[0]==0&&pixel[1]==0&&pixel[2]==255&&pixel[3]==255&&!cordial_gl_present();};
+ glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],0,16);CHECK(short_matrix());
  glBindBufferRange(GL_UNIFORM_BUFFER,3,buffers[1],(GLintptr(1)<<33),block_bytes);int64_t wide=0;glGetInteger64i_v(GL_UNIFORM_BUFFER_START,3,&wide);CHECK(wide==(int64_t(1)<<33));glGetIntegeri_v(GL_UNIFORM_BUFFER_START,3,&value);CHECK(value==INT32_MAX);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
- glBindBufferBase(GL_UNIFORM_BUFFER,3,buffers[1]);glGetInteger64i_v(GL_UNIFORM_BUFFER_SIZE,3,&wide);CHECK(wide==0);glBufferData(GL_UNIFORM_BUFFER,16,data,GL_DYNAMIC_DRAW);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBindBufferBase(GL_UNIFORM_BUFFER,3,buffers[1]);glGetInteger64i_v(GL_UNIFORM_BUFFER_SIZE,3,&wide);CHECK(wide==0);glBufferData(GL_UNIFORM_BUFFER,16,data,GL_DYNAMIC_DRAW);CHECK(short_matrix());
  glBufferData(GL_UNIFORM_BUFFER,block_bytes,data,GL_DYNAMIC_DRAW);draw();CHECK(sample(0,255));
  glDeleteBuffers(1,&buffers[1]);glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING,3,&value);CHECK(value==0);draw();CHECK(glGetError()==GL_INVALID_OPERATION);
  glDeleteVertexArrays(1,&vao);glDeleteBuffers(3,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
@@ -1083,7 +1087,7 @@ int main(){
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
  CHECK(!target_inventory_test(out));
- CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));
+ CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
  CHECK(!normalized_vertex_test(out));
  CHECK(!native_frame_capture_test(out));
  for(const char* name:{"glGetUniformIndices","glGetActiveUniformsiv","glGetActiveUniform","glVertexAttribIPointer","glVertexAttribI4i","glVertexAttribI4ui","glVertexAttribI4iv","glVertexAttribI4uiv","glVertexAttribDivisor","glDrawArraysInstanced","glDrawElementsInstanced"})CHECK(cordial_gl_proc(name));

@@ -160,6 +160,14 @@ static void diagnostic_log(const char* format,...){
 }
 static void diagnostic_frame(void){
     if(diagnostic_fd<0 || !frames.state)return;
+    // A joined-scene trace must not be consumed entirely by startup/UI calls.
+    // The explicit diagnostic marker rearms the bounded log without truncating it.
+    if(unlink("/data/cordial-gl-trace-reset")==0){
+        while(__atomic_test_and_set(&diagnostic_lock,__ATOMIC_ACQUIRE)){}
+        diagnostic_lines=0;
+        __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);
+        diagnostic_log("TRACE_REARM frame=%llu\n",(unsigned long long)frames.frames);
+    }
     int requested=unlink("/data/cordial-frame-request")==0;
     if(!requested && frames.frames>=4 && frames.frames!=7 && frames.frames!=15 && frames.frames!=31)return;
     if(frames.state==1 && ps4glFrameSubmit(&frames))return;

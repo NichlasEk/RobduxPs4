@@ -442,10 +442,17 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     const PS4GLUniformBlock *block=&p->blocks[b];
     if(block->binding>=PS4GL_UNIFORM_BINDINGS){if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;}
     const PS4GLUniformRange *range=&ctx->uniform_ranges[block->binding];const PS4GLBuffer *buffer=range->object;
-    if(!buffer || buffer->map_data || range->offset>buffer->size || block->size>buffer->size-range->offset || (!range->whole&&block->size>range->size)){
+    if(!buffer || !buffer->data || buffer->map_data || range->offset>buffer->size){
+      static unsigned reports;if(reports++<128)fprintf(stderr,"PS4GL uniform range rejected program=%u block=%u binding=%u needed=%u offset=%zu range=%zu whole=%u buffer=%zu mapped=%u\n",ctx->program,b,block->binding,block->size,range->offset,range->size,range->whole,buffer?buffer->size:0,buffer&&buffer->map_data?1u:0u);
       if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return 0;
     }
-    memcpy(packed+block_offsets[b],buffer->data+range->offset,block->size);
+    // GLES leaves undersized block backing undefined. Choose bounded zero-tail
+    // behaviour: retain supplied bytes, never borrow the next ring-buffer range.
+    // packed is already zeroed, including the complete declared block footprint.
+    size_t copied=buffer->size-range->offset;
+    if(!range->whole && copied>range->size)copied=range->size;
+    if(copied>block->size)copied=block->size;
+    memcpy(packed+block_offsets[b],buffer->data+range->offset,copied);
   }
   if(!upload_vertices(ctx,packed,uniform_bytes,0,0)) return 0;
   PS4GLSnapshot *snap=&ctx->snapshots[ctx->snapshot_count-1];
