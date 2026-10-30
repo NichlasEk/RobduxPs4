@@ -5,6 +5,7 @@ No compositor input, engine introspection or account material. The standalone
 Orbis probe has no Cordial MCP endpoint. Run with --client-control (without pad).
 """
 import argparse
+import json
 import os
 import time
 from pathlib import Path
@@ -44,6 +45,23 @@ def wheel(data, x, y, steps, timeout):
     wait_for(lambda: not command.exists(), timeout)
 
 
+def key(data, name, hold_ms, timeout):
+    codes = {'w': 17, 'a': 30, 's': 31, 'd': 32, 'space': 57, 'escape': 1}
+    command = data / 'cordial-key-command'
+    result = data / 'cordial-key-result'
+    if command.exists():
+        raise RuntimeError('previous key command is still pending')
+    result.unlink(missing_ok=True)
+    temporary = data / 'cordial-key-command.tmp'
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        stream.write(f'{codes[name]} {hold_ms}\n')
+    temporary.replace(command)
+    wait_for(lambda: result.exists(), timeout + hold_ms / 1000)
+    if result.read_text() != 'released\n':
+        raise RuntimeError('unexpected key result')
+
+
 def capture(data, timeout):
     frame = data / 'cordial-frame-latest.ppm'
     before = frame.stat().st_mtime_ns if frame.exists() else 0
@@ -57,9 +75,16 @@ def main():
     parser.add_argument('run', type=Path, help='run-emulator output run directory')
     parser.add_argument('--click', nargs=2, type=int, metavar=('X', 'Y'))
     parser.add_argument('--wheel', nargs=3, type=int, metavar=('X', 'Y', 'STEPS'))
+    parser.add_argument('--key', choices=('w', 'a', 's', 'd', 'space', 'escape'))
+    parser.add_argument('--hold-ms', type=int, default=500, help='key hold duration, 50..2000 ms')
     parser.add_argument('--capture', action='store_true')
     parser.add_argument('--timeout', type=float, default=10)
     args = parser.parse_args()
+    results = args.run / 'results.json'
+    if results.is_file() and json.loads(results.read_text()).get('completed'):
+        parser.error('run has finished; start a new controlled observation')
+    if not 50 <= args.hold_ms <= 2000:
+        parser.error('hold duration must be 50..2000 ms')
     if not 0 < args.timeout <= 30:
         parser.error('timeout must be positive and at most30 seconds')
     if args.click and not (0 <= args.click[0] < 1280 and 0 <= args.click[1] < 720):
@@ -72,8 +97,8 @@ def main():
     data = stage / 'profile/shadPS4/data'
     if not data.is_dir():
         parser.error('client data directory is absent')
-    if not args.click and not args.wheel and not args.capture:
-        parser.error('choose --click, --wheel or --capture')
+    if not args.click and not args.wheel and not args.key and not args.capture:
+        parser.error('choose --click, --wheel, --key or --capture')
     try:
         if args.click:
             click(data, *args.click, args.timeout)
@@ -81,6 +106,9 @@ def main():
         if args.wheel:
             wheel(data, *args.wheel, args.timeout)
             print('Wheel event consumed; inspect frame/log for UI result.')
+        if args.key:
+            key(data, args.key, args.hold_ms, args.timeout)
+            print('Key press and automatic release acknowledged; inspect frame for movement.')
         if args.capture:
             print(capture(data, args.timeout))
     except (OSError, RuntimeError, TimeoutError) as error:

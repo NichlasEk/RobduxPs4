@@ -13,6 +13,19 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: bounded gameplay key diagnostics
+
+See ports/orbis/runtime/GAMEPLAY_KEYS.md. Native platform keyboard callback now
+has host-verified evdev down/up delivery and guest-owned timed release. The
+controller supports W/A/S/D/Space/Escape and rejects completed runs. Observation
+bounds are600s/720s timeout, defaults unchanged. Host activity/input tests2/2 pass.
+Real Escape opens/closes the menu. run-9mja9uye shows the textured avatar/world,
+but W/D have no clear visual displacement; later avatar disappearance after a
+click/W is ambiguous. Movement is NOT verified; diagnostic input is not a full
+pad mapping. Next: distinguish game control locking/input from slow simulation.
+Fresh evidence is build/movement-before.png and movement-after-*.png.
+Final600s result: normal exit0, cleanup complete,533 presentations/22 input events.
+
 ## 2026-10-30: culling and textured joined world
 
 See ports/orbis/graphics/CULLING.md. Culling now reaches GNM at bind/restore;

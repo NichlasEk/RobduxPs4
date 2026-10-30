@@ -28,6 +28,7 @@ public:
     bool stop(); // Explicit lifecycle teardown; never called implicitly by destructor.
     bool attach_input();
     bool pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back);
+    bool key_input(void* callback,bool down,int evdev_code);
     TextBoxSnapshot textbox_snapshot()const;
     bool finish_text(void* sync,void* finish,jlong handle,const std::u16string& text);
     bool initialize_assets(void* fn);

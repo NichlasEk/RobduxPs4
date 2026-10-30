@@ -123,7 +123,7 @@ def main():
     parser.add_argument("--client-library", type=Path,
                         help="local client ELF, only with explicit --probe client_probe")
     parser.add_argument("--client-jni-onload", action="store_true", help="explicit bounded JNI_OnLoad diagnostic; no Android framework or gameplay claim")
-    parser.add_argument("--timeout-seconds", type=int, default=30, choices=range(1,421), metavar="1..420", help="bounded per-probe emulator deadline (default 30 seconds)")
+    parser.add_argument("--timeout-seconds", type=int, default=30, choices=range(1,721), metavar="1..720", help="bounded per-probe emulator deadline (default 30 seconds)")
     parser.add_argument("--client-webbridge", action="store_true", help="enable diagnostic WebView message transport")
     parser.add_argument("--firefox-webbridge", action="store_true", help="start isolated Firefox verifier for --client-webbridge")
     parser.add_argument("--client-pad", action="store_true", help="poll native scePad and drive Roblox UI pointer")
@@ -138,7 +138,7 @@ def main():
     parser.add_argument("--visible", action="store_true", help="show emulator on current display instead of Xvfb")
     parser.add_argument("--client-cordial-identity-diagnostic", metavar="ENGINE_VERSION", help="replay Linux pc-windows-11 JNI identity parameters; diagnostic only")
     parser.add_argument("--client-android-api-diagnostic", type=int, choices=[26,33], help="explicit API-level parameter experiment; no Android conformance claim")
-    parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,301), help="bounded Activity observation window (1-300 seconds)")
+    parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,601), help="bounded Activity observation window (1-600 seconds)")
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
     parser.add_argument("--client-settings", type=Path, help="explicit local official settings JSON for Activity bootstrap")
     parser.add_argument("--client-gl-diagnostic", choices=["trace","gles3","gles3-integer-conversions"], help="explicit trace/version/integer-dialect experiment; never GLES3 acceptance")

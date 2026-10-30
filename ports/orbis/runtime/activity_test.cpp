@@ -16,7 +16,12 @@ void pointer_move(JNIEnv* e,jclass cls,jfloat x,jfloat y,jfloat dx,jfloat dy){
     if(pointer_throw)e->ThrowNew(e->FindClass("java/lang/Throwable"),"input failure");
 }
 void pointer_click(JNIEnv* e,jclass cls,jfloat x,jfloat y,jboolean down,jint button){valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeInputInterface"))&&x==20&&y==30&&down==JNI_TRUE&&button==0;++pointer_calls;}
-void pointer_back(JNIEnv* e,jclass cls,jboolean down,jint key,jint mods,jboolean repeat){valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"))&&down==JNI_FALSE&&key==4&&!mods&&!repeat;++pointer_calls;}
+void pointer_back(JNIEnv* e,jclass cls,jboolean down,jint key,jint mods,jboolean repeat){valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"))&&down==JNI_FALSE&&key==1&&!mods&&!repeat;++pointer_calls;}
+int key_calls=0;bool key_throw=false;
+void movement_key(JNIEnv* e,jclass cls,jboolean down,jint key,jint mods,jboolean repeat){
+    valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"))&&key==17&&!mods&&!repeat&&down==(key_calls?JNI_FALSE:JNI_TRUE);++key_calls;
+    if(key_throw)e->ThrowNew(e->FindClass("java/lang/Throwable"),"key failure");
+}
 int text_calls=0;
 void sync_text(JNIEnv* e,jclass cls,jstring text,jint cursor){
     auto chars=e->GetStringChars(text,nullptr);
@@ -298,6 +303,12 @@ int test_activity_boundary(){
                     pointer_calls=0;CHECK(!context.pointer_input({},20,30,2,3,true,1,0)&&pointer_calls==0);
                     CHECK(context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==3&&valid);
                     pointer_calls=0;pointer_throw=true;CHECK(!context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==1&&e->ExceptionCheck());e->ExceptionClear();pointer_throw=false;
+
+                    auto key=reinterpret_cast<void*>(movement_key);key_calls=0;
+                    CHECK(!context.key_input(nullptr,true,17)&&!context.key_input(key,true,0)&&!context.key_input(key,true,256)&&key_calls==0);
+                    CHECK(context.key_input(key,true,17)&&context.key_input(key,false,17)&&key_calls==2&&valid);
+                    key_throw=true;CHECK(!context.key_input(key,false,17)&&e->ExceptionCheck());
+                    e->ExceptionClear();key_throw=false;
 
                     auto tc=e->FindClass("com/roblox/engine/jni/model/NativeTextBoxInfo");CHECK(tc);
                     auto ctor=e->GetMethodID(tc,"<init>","(FFFFFZIIIIIIZZZ)V");CHECK(ctor);

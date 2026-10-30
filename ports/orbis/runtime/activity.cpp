@@ -362,6 +362,18 @@ bool ActivityBoundary::finish_text(void* sync,void* finish,jlong handle,const st
         return true;
     }catch(...){error_="text callback threw";return false;}
 }
+bool ActivityBoundary::key_input(void* callback,bool down,int evdev_code){
+    if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!callback||evdev_code<1||evdev_code>255){error_="invalid key input state/arguments";return false;}
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending key input exception";return false;}
+    try{
+        AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
+        if(!cls){error_="missing key input class";return false;}
+        // This native consumes evdev scan codes, as verified by Linux Cordial;
+        // Android AKEYCODE_W (51) would incorrectly deliver KEY_COMMA.
+        reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jint,jint,jboolean)>(callback)(e,cls,down?JNI_TRUE:JNI_FALSE,evdev_code,0,JNI_FALSE);
+        if(e->ExceptionCheck()){error_="key input callback exception";return false;}return true;
+    }catch(...){error_="key input callback threw";return false;}
+}
 bool ActivityBoundary::pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back){
     if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!exports[0]||!exports[1]||!exports[2]||click < -1||click>1||back < -1||back>1){error_="invalid pointer input state/exports";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending input exception";return false;}
@@ -371,7 +383,7 @@ bool ActivityBoundary::pointer_input(const std::array<void*,3>& exports,float x,
         if(!cls||!gl){error_="missing input class";return false;}
         if(move)reinterpret_cast<void(*)(JNIEnv*,jclass,jfloat,jfloat,jfloat,jfloat)>(exports[0])(e,cls,x,y,dx,dy);
         if(!e->ExceptionCheck()&&click>=0)reinterpret_cast<void(*)(JNIEnv*,jclass,jfloat,jfloat,jboolean,jint)>(exports[1])(e,cls,x,y,click?JNI_TRUE:JNI_FALSE,0);
-        if(!e->ExceptionCheck()&&back>=0)reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jint,jint,jboolean)>(exports[2])(e,gl,back?JNI_TRUE:JNI_FALSE,4,0,JNI_FALSE);
+        if(!e->ExceptionCheck()&&back>=0)reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jint,jint,jboolean)>(exports[2])(e,gl,back?JNI_TRUE:JNI_FALSE,1,0,JNI_FALSE);
         if(e->ExceptionCheck()){error_="input callback exception";return false;}return true;
     }catch(...){error_="input callback threw";return false;}
 }

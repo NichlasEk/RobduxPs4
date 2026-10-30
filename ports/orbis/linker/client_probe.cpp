@@ -357,7 +357,7 @@ int main(int argc, char** argv) {
                     unsigned observation_seconds=5;
                     if(FILE* duration=std::fopen("/app0/client-observation-seconds","r")){
                         int read=std::fscanf(duration,"%u",&observation_seconds);std::fclose(duration);
-                        if(read!=1 || observation_seconds<1 || observation_seconds>300){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
+                        if(read!=1 || observation_seconds<1 || observation_seconds>600){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
                     }
                     bool pad_enabled=false,scripted_click=false,scripted_text=false,control_enabled=false;
                     if(FILE* marker=std::fopen("/app0/client-control","r")){control_enabled=true;std::fclose(marker);}
@@ -389,6 +389,15 @@ int main(int argc, char** argv) {
                     cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;uint32_t previous_buttons=0;unsigned previous_axes=0x8080;
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
+                    int diagnostic_key=0;auto key_release_time=cordial::MonotonicClock::time_point{};
+                    auto release_diagnostic_key=[&]{
+                        if(!diagnostic_key)return true;
+                        if(!activity->key_input(input_exports[2],false,diagnostic_key))return false;
+                        cordial::diagnostic_report(out,"CONTROL key code=%d down=0\n",diagnostic_key);diagnostic_key=0;++input_events;
+                        FILE* result=std::fopen("/data/cordial-key-result.tmp","w");if(!result)return false;
+                        std::fputs("released\n",result);std::fclose(result);
+                        return std::rename("/data/cordial-key-result.tmp","/data/cordial-key-result")==0;
+                    };
                     unsigned web_deliveries=0,experience_started=0,game_loaded=0;
                     auto session_tick=cordial::MonotonicClock::now();bool session_saved=false;
                     auto looper_report=cordial::MonotonicClock::now();
@@ -401,6 +410,15 @@ int main(int argc, char** argv) {
                             session_saved=saved;session_tick=cordial::MonotonicClock::now()+std::chrono::seconds(2);
                         }
                         if(control_enabled){
+                            if(diagnostic_key&&cordial::MonotonicClock::now()>=key_release_time&&!release_diagnostic_key()){cordial::diagnostic_report(out,"FAIL key release\n");return 1;}
+                            if(FILE* command=std::fopen("/data/cordial-key-command","r")){
+                                int code=0,hold=0;char extra=0;int fields=std::fscanf(command,"%d %d %c",&code,&hold,&extra);
+                                std::fclose(command);std::remove("/data/cordial-key-command");
+                                if(fields!=2||diagnostic_key||(code!=17&&code!=30&&code!=31&&code!=32&&code!=57&&code!=1)||hold<50||hold>2000||activity->textbox_snapshot().requested){cordial::diagnostic_report(out,"FAIL invalid diagnostic key command/state\n");return 1;}
+                                if(!activity->key_input(input_exports[2],true,code)){cordial::diagnostic_report(out,"FAIL key press\n");return 1;}
+                                diagnostic_key=code;key_release_time=cordial::MonotonicClock::now()+std::chrono::milliseconds(hold);++input_events;
+                                cordial::diagnostic_report(out,"CONTROL key code=%d down=1 hold_ms=%d\n",code,hold);
+                            }
                             if(FILE* command=std::fopen("/data/cordial-pointer-command","r")){
                                 int x=0,y=0,button=0;char extra=0;
                                 int fields=std::fscanf(command,"%d %d %d %c",&x,&y,&button,&extra);
@@ -506,6 +524,7 @@ int main(int argc, char** argv) {
                             heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                         }
                     }
+                    if(!release_diagnostic_key()){cordial::diagnostic_report(out,"FAIL final key release\n");return 1;}
                     if(pad_enabled||scripted_click){
                         auto release=pointer.update(false,0,128,128,0);
                         if(release.click_changed||release.back_changed)activity->pointer_input(input_exports,release.x,release.y,0,0,false,release.click_changed?0:-1,release.back_changed?0:-1);
