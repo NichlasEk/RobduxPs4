@@ -95,3 +95,77 @@ parallel cargo test --workspace hits the existing updater environment-sensitive
 test, which passes alone. The full serial suite passes1885 tests,38 ignored.
 Standalone Orbis has no Cordial MCP endpoint; these controls use its existing
 private platform harness, not engine injection or compositor input.
+
+
+## Startup pointer state, 2026-10-30
+
+Linux Cordial already handles the same dead-WASD/live-Escape symptom in
+`input.rs::NewGameSeed`; see `docs/analysis/movement-keys.md`. Its schedule had
+not been connected to the Orbis probe. Held-key keepalive is different: it
+starts after joining, when the game's initial input choice may already be made.
+
+The Orbis main loop has an opt-in diagnostic watching its existing
+experience-start and game-loaded notifications. When enabled it offers the last known pointer position with zero delta and
+no buttons every250ms, without consulting or modifying engine state. No known
+pointer means no delivery. Text editing suppresses delivery. Native loading
+outlasted the upstream eight-second period, so the diagnostic window is bounded
+to120seconds after the latest notification. Neither window fixed first-spawn
+movement in the tested Zoo Tycoon joins; the diagnostic is OFF by default. Late ticks send at most one hover,
+not a backlog; the scheduler uses the existing Orbis monotonic clock.
+
+`control-client.py RUN --game-seed off` disables this path for a control join;
+`--game-seed on` re-enables it. Change the policy before joining. It does not
+restart an expired window. `--move X Y` now exposes the already existing pure
+pointer command without synthesising clicks. Standalone Orbis has no Cordial
+MCP endpoint, so these use its existing private platform command boundary.
+
+`run-o_q8d6l0`: the initial8s schedule sent46 hovers, but W2000ms did not move
+the character. After the UI's Respawn action and a bounded90s hover stream,
+W2000ms moved towards the entrance and S2000ms moved back and turned the
+character. Fresh `seed-respawn-before.png`, `seed-respawn-after.png` and
+`seed-respawn-after-s.png` under ignored build/ show that against fixed geometry.
+Respawn and the longer stream are confounded here; this alone does not prove a
+startup fix. Run completes600s, exit0, cleanup complete, no VUID/crash/storage
+rejection.
+
+Schedule tests exercise timing, duplicates, expiration, late ticks, notification
+restart and both8s/120s windows. Host86/86 pass; native activity_probe
+run-8yqv7sha passes with complete cleanup.
+
+
+`run-8viw4wei`: the120s window delivered586 hovers across home/start/load.
+The idle and W2000ms captures (`seed-long-before.png`, `seed-long-idle.png`,
+`seed-long-after-w.png`, `seed-long-delayed-w.png`) show no movement, including
+a delayed check. The policy was switched off before respawning. The run's600s
+limit expired after the respawn capture, before another key was sent, so it is
+not evidence for respawn alone. Exit0, cleanup complete, no VUID/crash/storage
+rejection. The automatic schedule is consequently off by default: porting a
+known Linux workaround did not demonstrate a native fix.
+
+
+`run-tz3994qk` uses the final default-off build: no seed hovers, and W2000ms
+again leaves the initial character stationary (`respawn-control-before.png`,
+`respawn-control-initial-w.png`). Escape -> Respawn -> confirm is then driven
+through the ordinary UI. Before a post-respawn key test, the client exits133
+with OutOfMemoryGraphics at glDrawElements; cleanup completes, no VUID.
+Thus respawn alone is still NOT verified as a workaround.
+
+The adapter explains this crash exactly:
+
+```
+PS4GL allocation rejected: texture/uniform frame budget
+snapshots=1483 payload=259083632 reserved=171180032 pages=148
+textures=262699664 targets=44564800
+```
+
+This is the256MiB PS4GL_UPLOAD_BUDGET in upload_uniforms, not the512MiB CPU
+texture-storage limit fixed previously. No storage rejection preceded it.
+The next memory investigation should examine a safe submission/continuation
+boundary before a draw exhausts frame upload storage, preserving target colour,
+depth/stencil, query state and current draw bindings. Do not flush halfway
+through vertex/uniform upload, discard queued work, or merely raise limits.
+
+Current result: movement is possible with the existing key ABI, demonstrated
+by the W/S screenshots after respawn plus hover stream in run-o_q8d6l0.
+Neither startup schedule fixes first spawn, and respawn alone remains unproved.
+No claim of reliable playable controls, complete graphics or physical PS4 support.

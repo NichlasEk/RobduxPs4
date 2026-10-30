@@ -13,6 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: input startup controls and first observed W/S movement
+
+See ports/orbis/runtime/GAMEPLAY_KEYS.md. Linux Cordial already has NewGameSeed
+for the dead-WASD/live-Escape symptom. Ported a bounded250ms schedule behind
+control-client.py --game-seed on/off, OFF BY DEFAULT: neither8s nor120s fixed
+initial movement in Zoo Tycoon. --move now exposes pure pointer hovers.
+Native activity run-8yqv7sha and86 host tests pass; optimized final client builds.
+
+run-o_q8d6l0: first spawn stays still; after UI Respawn plus a90s hover stream,
+W moves towards the entrance and S moves back/turns. Fresh screenshot evidence
+is in ignored build/seed-respawn-*.png. Respawn and hover stream are confounded.
+run-8viw4wei:120s hovers still fail first spawn. Both runs complete600s, exit0,
+cleanup, no VUID/crash/storage rejection. Control respawn test timed out before
+its subsequent key request; do not count that as movement evidence.
+
+Final default-off run-tz3994qk reproduces stationary first-spawn W, then crashes
+AFTER UI Respawn and BEFORE post-respawn key test: exit133, cleanup complete,
+no VUID. Exact adapter error: texture/uniform FRAME upload budget,
+snapshots1483 payload259083632 reserved171180032 pages148,
+CPU textures262699664 targets44564800. This is PS4GL_UPLOAD_BUDGET256MiB,
+not the CPU texture-storage budget512MiB. No storage rejection.
+
+Next: safely submit/continue before a draw exceeds upload budget, preserving
+render targets/depth/stencil/query state; never flush midway through current
+vertex/uniform bindings. Then repeat respawn-alone control. Movement after
+first join remains unresolved; no proven general workaround or playable claim.
+All temporary runs ended; no active emulator left. Donor/client code unchanged.
+
 ## 2026-10-30: thin tiled upload acceleration
 
 See ports/orbis/graphics/THIN_UPLOAD.md. The native uploader now reuses64

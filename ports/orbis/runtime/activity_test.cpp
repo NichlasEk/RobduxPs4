@@ -2,6 +2,7 @@
 #include "app_params.h"
 #include "pad_pointer.h"
 #include "activity.h"
+#include "game_input_seed.h"
 #include "surface.h"
 #include "window.h"
 #include <cstring>
@@ -168,6 +169,18 @@ JNINativeMethod methods[]={
  {const_cast<char*>("onWindowFocusChangedNative"),const_cast<char*>("(JZ)V"),reinterpret_cast<void*>(focus)}};
 }
 int test_activity_boundary(){
+    {GameInputSeed seed;
+     CHECK(!seed.due(0,0,100));CHECK(seed.due(1,0,100));
+     CHECK(!seed.due(1,0,100));CHECK(!seed.due(1,0,349));CHECK(seed.due(1,0,350));
+     CHECK(seed.due(1,0,8100));CHECK(!seed.due(1,0,8350));CHECK(!seed.due(1,0,90000));
+     CHECK(seed.due(1,1,90000));CHECK(seed.due(1,1,91000));CHECK(!seed.due(1,1,91000));
+     CHECK(!seed.due(1,1,98250));CHECK(seed.due(2,1,100000));
+     CHECK(!seed.due(2,1,99999));
+     GameInputSeed slow(120000);CHECK(slow.due(1,0,0));
+     CHECK(slow.due(1,0,90000));CHECK(!slow.due(1,0,90000));
+     CHECK(slow.due(1,0,120000));CHECK(!slow.due(1,0,120250));
+     CHECK(slow.due(1,1,130000));CHECK(!slow.due(1,1,250250));}
+
     {
         PadPointer p;auto c=p.update(true,0,128,128,.1f);CHECK(!c.moved&&!c.click_changed);
         c=p.update(true,0x4000,128,128,.1f);CHECK(c.click_changed&&c.click);

@@ -6,6 +6,7 @@
 #include "../runtime/diagnostic_report.h"
 #include "../runtime/finalizer_trace.h"
 #include "../runtime/monotonic_clock.h"
+#include "../runtime/game_input_seed.h"
 #include <mcpelauncher/linker.h>
 #include "../runtime/providers.h"
 #include "../runtime/paths.h"
@@ -401,6 +402,9 @@ int main(int argc, char** argv) {
                         return std::rename("/data/cordial-key-result.tmp","/data/cordial-key-result")==0;
                     };
                     unsigned web_deliveries=0,experience_started=0,game_loaded=0;
+                    // Opt-in comparison with Linux Cordial's startup hovers. Neither its
+                    // 8s window nor this 120s window fixed the tested native first spawn.
+                    cordial::GameInputSeed game_seed(120000);bool game_seed_enabled=false;unsigned game_seed_events=0;
                     auto session_tick=cordial::MonotonicClock::now();bool session_saved=false;
                     auto looper_report=cordial::MonotonicClock::now();
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
@@ -412,6 +416,12 @@ int main(int argc, char** argv) {
                             session_saved=saved;session_tick=cordial::MonotonicClock::now()+std::chrono::seconds(2);
                         }
                         if(control_enabled){
+                            if(FILE* command=std::fopen("/data/cordial-game-seed-command","r")){
+                                int enabled=-1;char extra=0;int fields=std::fscanf(command,"%d %c",&enabled,&extra);std::fclose(command);
+                                if(fields!=1||(enabled!=0&&enabled!=1)){cordial::diagnostic_report(out,"FAIL invalid game seed command\n");return 1;}
+                                game_seed_enabled=enabled;std::remove("/data/cordial-game-seed-command");
+                                cordial::diagnostic_report(out,"CONTROL game seed enabled=%d\n",enabled);
+                            }
                             if(diagnostic_key&&cordial::MonotonicClock::now()>=key_release_time&&!release_diagnostic_key()){cordial::diagnostic_report(out,"FAIL key release\n");return 1;}
                             if(FILE* command=std::fopen("/data/cordial-key-command","r")){
                                 int code=0,hold=0,keepalive=0;char extra=0;int fields=std::fscanf(command,"%d %d %d %c",&code,&hold,&keepalive,&extra);
@@ -507,7 +517,7 @@ int main(int argc, char** argv) {
                             auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
                             if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
                                 if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\n",activity->error());return 1;}
-                                pointer_sent=true;++input_events;
+                                pointer_sent=true;control_pointer_known=true;control_pointer_x=change.x;control_pointer_y=change.y;++input_events;
                                 cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
                             }
                         }
@@ -515,6 +525,13 @@ int main(int argc, char** argv) {
                         if(notifications.experience_started!=experience_started||notifications.game_loaded!=game_loaded){
                             experience_started=notifications.experience_started;game_loaded=notifications.game_loaded;
                             cordial::diagnostic_report(out,"EXPERIENCE start_notifications=%u loaded_notifications=%u; gameplay unverified\n",experience_started,game_loaded);
+                        }
+                        auto seed_now=cordial::MonotonicClock::now();
+                        if(game_seed.due(experience_started,game_loaded,std::chrono::duration_cast<std::chrono::milliseconds>(seed_now.time_since_epoch()).count())
+                           &&game_seed_enabled&&control_pointer_known&&!text_dialog.active()&&!activity->textbox_snapshot().requested){
+                            if(!activity->pointer_input(input_exports,control_pointer_x,control_pointer_y,0,0,true,-1,-1)){cordial::diagnostic_report(out,"FAIL game seed pointer\n");return 1;}
+                            ++game_seed_events;
+                            cordial::diagnostic_report(out,"INPUT game seed hover=%u start=%u loaded=%u\n",game_seed_events,experience_started,game_loaded);
                         }
                         if(web&&!web->poll()){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
                         if(web&&web->deliveries()!=web_deliveries){web_deliveries=web->deliveries();cordial::diagnostic_report(out,"WEB inbound callbacks returned=%u; authentication unverified\n",web_deliveries);}
