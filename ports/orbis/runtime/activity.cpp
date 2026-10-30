@@ -1,3 +1,7 @@
+#include "providers.h"
+#include "stat_abi.h"
+#include <limits>
+extern "C" int* cordial_guest_errno();
 #include "app_params.h"
 #include "native_textbox.h"
 #include <sys/stat.h>
@@ -109,7 +113,23 @@ public:
 class Assets:public Object {};
 class AssetSetup:public Object {};
 class NativeSettings:public Object {};
-class LocalStorage:public Object {};
+class LocalStorage:public Object {
+public:
+    std::string files;
+    jlong getAllocatableBytes(){
+        // Use the audited native filesystem adapter; the SDK statvfs wrapper
+        // does not populate its output on Orbis. This measures free bytes,
+        // not Android cache eviction or a promise to reserve disk space.
+        int* cell=cordial_guest_errno();const int saved=*cell;
+        cordial::AndroidStatvfs stats{};
+        auto query=reinterpret_cast<int(*)(const char*,cordial::AndroidStatvfs*)>(cordial::stat_symbols().at("statvfs"));
+        int result=query(files.c_str(),&stats);*cell=saved;
+        if(result||!stats.frsize)throw std::runtime_error("storage filesystem query failed");
+        if(static_cast<int64_t>(stats.bavail)<0)return 0;
+        const uint64_t limit=std::numeric_limits<jlong>::max();
+        return stats.bavail>limit/stats.frsize?limit:stats.bavail*stats.frsize;
+    }
+};
 class JavaLocale:public Object {
 public:
     std::string language,country;
@@ -272,7 +292,7 @@ EditorSnapshot ActivityBoundary::editor_snapshot()const{
     return editor_->value;
 }
 ActivityBoundary::~ActivityBoundary(){
-    auto* e=env_->GetJNIEnv();for(auto ref:{input_,surface_,config_,assets_,activity_})if(ref)e->DeleteGlobalRef(ref);
+    auto* e=env_->GetJNIEnv();for(auto ref:{storage_,input_,surface_,config_,assets_,activity_})if(ref)e->DeleteGlobalRef(ref);
 }
 bool ActivityBoundary::initialize(void* fn,const char* internal,const char* obb,const char* external){
     if(state_!=State::fresh||!fn||!internal||!obb||!external){error_="invalid Activity init state/arguments";return false;}
@@ -304,7 +324,12 @@ bool ActivityBoundary::configure_storage(const std::array<void*,5>& exports,cons
     for(auto path:{files,cache,external}){struct stat info{};if(!path||path[0]!='/'||stat(path,&info)||!S_ISDIR(info.st_mode)){error_="storage directory unavailable";return false;}}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending storage exception";return false;}storage_called_=true;
     try{
-        AppLocalFrame frame(e);env_->GetClass<NativeSettings>("com/roblox/engine/jni/NativeSettingsInterface");env_->GetClass<LocalStorage>("com/roblox/client/LocalStorageManager");
+        AppLocalFrame frame(e);env_->GetClass<NativeSettings>("com/roblox/engine/jni/NativeSettingsInterface");auto storage_class=env_->GetClass<LocalStorage>("com/roblox/client/LocalStorageManager");
+        storage_class->Hook(env_,"getAllocatableBytes",&LocalStorage::getAllocatableBytes);
+        auto storage=std::make_shared<LocalStorage>();storage->files=files;
+        auto local=JNITypes<std::shared_ptr<LocalStorage>>::ToJNIType(env_,storage);
+        storage_=e->NewGlobalRef(local);
+        if(!storage_||e->ExceptionCheck()){state_=State::failed;error_="storage receiver allocation failed";return false;}
         auto cls=e->FindClass("com/roblox/engine/jni/NativeSettingsInterface");auto f=e->NewStringUTF(files),c=e->NewStringUTF(cache),x=e->NewStringUTF(external);
         if(!cls||!f||!c||!x||e->ExceptionCheck()){state_=State::failed;error_="storage JNI allocation failed";return false;}
         const char* names[]={"nativeSetFilesDirectory","nativeSetCacheDirectory","nativeSetExternalDirectory","nativeSetBaseDataDirectories","initStorageManagerNativeV3"};
@@ -312,7 +337,7 @@ bool ActivityBoundary::configure_storage(const std::array<void*,5>& exports,cons
             if(trace_)trace_(names[i],true);
             if(i<3)reinterpret_cast<void(*)(JNIEnv*,jclass,jstring)>(exports[i])(e,cls,i==0?f:i==1?c:x);
             else if(i==3)reinterpret_cast<void(*)(JNIEnv*,jclass,jstring,jstring)>(exports[i])(e,cls,f,c);
-            else {auto storage=e->FindClass("com/roblox/client/LocalStorageManager");reinterpret_cast<void(*)(JNIEnv*,jclass,jobject,jstring,jstring)>(exports[i])(e,storage,assets_,f,c);}
+            else reinterpret_cast<void(*)(JNIEnv*,jobject,jobject,jstring,jstring)>(exports[i])(e,storage_,assets_,f,c);
             if(e->ExceptionCheck()||finish_requested()){state_=State::failed;error_=names[i];return false;}
             if(trace_)trace_(names[i],false);
         }

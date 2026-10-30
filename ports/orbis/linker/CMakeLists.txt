@@ -1354,6 +1354,9 @@ endif()
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_file_times)
 
 add_library(cordial_event_counter STATIC ../runtime/event_counter.cpp)
+# Event counters call the runtime errno/network providers. Declare this reverse
+# static dependency so CMake rescans the archive cycle for narrow consumers.
+target_link_libraries(cordial_event_counter PRIVATE cordial_guest_mutex)
 if(CORDIAL_ORBIS)
   target_compile_definitions(cordial_event_counter PRIVATE CORDIAL_ORBIS=1)
 endif()

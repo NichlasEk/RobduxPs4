@@ -13,6 +13,41 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: storage JNI receiver corrected; worker fault persists
+
+LocalStorageManager.initStorageManagerNativeV3 is an instance native method,
+but the Orbis boundary passed its class as the receiver. The actual supplied
+APK declaration has access flags 0x112 (no ACC_STATIC); getAllocatableBytes has
+flags 0x11. Only declarations were inspected. Upstream init_params.cpp already
+has the corresponding receiver correction. The boundary now retains a real
+LocalStorageManager instance and registers getAllocatableBytes()J against the
+existing audited statvfs adapter. The SDK statvfs stub cannot provide this data.
+The result measures filesystem available bytes, not Android cache reclamation
+or guaranteed space reservation; failures remain errors, errno is preserved,
+and multiplication saturates at the jlong limit.
+
+The activity fixture now rejects a class receiver and dispatches the free-space
+callback. Negative control failed with fixture=213 before the runtime correction.
+All 84 host tests pass; native activity_probe run-4xuzt5sl passes. The narrower
+fixture exposed an archive dependency: event_counter calls guest_mutex runtime
+providers. CMake now declares that dependency so the static cycle is rescanned.
+
+Real client run-z6h1t5_l reaches authenticated Home and populated game details.
+The previous missing getAllocatableBytes warning disappears; the storage DB
+already existed before this change, so its presence is not new evidence.
+Follow-up run-6ypxkwxg reaches Home/details, consumes Play, reports experience
+start count 1, then repeats PC0x20371e503/read0x11600. Zero VUIDs/validation errors
+recorded. No game-world or physical-PS4 acceptance. The storage correction does
+not resolve the worker fault. Standalone Orbis probes have no Cordial MCP
+endpoint, so these checks use the existing runner/native controller.
+
+Local evidence: build/storage-receiver-{control,tests,native-test}.log and
+build/storage-receiver-play-run.log. Private runtime artifacts remain ignored.
+Next: attribute the failing worker task during datamodel startup; investigate
+remaining Android framework gaps only with real semantics and discriminating
+checks. Do not infer causation from a missing-method warning alone. The earlier
+sporadic emulator/Nvidia teardown failure remains separately unresolved.
+
 ## 2026-10-30: page-watch correction verified and enabled
 
 The previous watcher candidate is now component-verified: compile the actual

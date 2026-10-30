@@ -66,8 +66,11 @@ void files_dir(JNIEnv* e,jclass c,jstring s){valid=valid&&e->IsSameObject(c,e->F
 void cache_dir(JNIEnv* e,jclass,jstring s){storage_string(e,s,storage_cache);storage_step(e,1);}
 void external_dir(JNIEnv* e,jclass,jstring s){storage_string(e,s,storage_external);storage_step(e,2);}
 void base_dirs(JNIEnv* e,jclass,jstring f,jstring c){storage_string(e,f,storage_files);storage_string(e,c,storage_cache);storage_step(e,3);}
-void storage_init(JNIEnv* e,jclass cls,jobject assets,jstring f,jstring c){
-    valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/client/LocalStorageManager"));
+void storage_init(JNIEnv* e,jobject self,jobject assets,jstring f,jstring c){
+    auto cls=e->FindClass("com/roblox/client/LocalStorageManager");
+    valid=valid&&self&&!e->IsSameObject(self,cls)&&e->IsSameObject(e->GetObjectClass(self),cls);
+    auto available=e->GetMethodID(cls,"getAllocatableBytes","()J");
+    valid=valid&&available&&e->CallLongMethod(self,available)>0&&!e->ExceptionCheck();
     auto res=e->CallObjectMethod(activity,e->GetMethodID(e->GetObjectClass(activity),"getResources","()Landroid/content/res/Resources;"));
     auto expected=e->CallObjectMethod(res,e->GetMethodID(e->GetObjectClass(res),"getAssets","()Landroid/content/res/AssetManager;"));valid=valid&&e->IsSameObject(assets,expected);
     storage_string(e,f,storage_files);storage_string(e,c,storage_cache);storage_step(e,4);

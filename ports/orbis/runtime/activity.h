@@ -52,7 +52,7 @@ private:
     std::shared_ptr<HelperState> helper_=std::make_shared<HelperState>();
     std::shared_ptr<EditorState> editor_=std::make_shared<EditorState>();
     std::shared_ptr<std::atomic<bool>> finish_=std::make_shared<std::atomic<bool>>(false);
-    jobject activity_=nullptr,assets_=nullptr,config_=nullptr,surface_=nullptr,input_=nullptr;
+    jobject storage_=nullptr,activity_=nullptr,assets_=nullptr,config_=nullptr,surface_=nullptr,input_=nullptr;
     jlong handle_=0;
     int width_=0,height_=0;
     enum class State {fresh,initialized,started,stopped,failed} state_=State::fresh;
