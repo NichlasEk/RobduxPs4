@@ -1556,4 +1556,5 @@ void ps4glDestroyFramebuffers(PS4GLContext *ctx) {
 }
 
 #include "ps4gl-renderbuffer.inc"
+#include "ps4gl-etc2.inc"
 #include "ps4gl-s3tc.inc"

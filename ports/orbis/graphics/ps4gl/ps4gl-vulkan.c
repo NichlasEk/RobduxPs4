@@ -394,7 +394,7 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     }
     if(feedback || !sources[i] || !sources[i]->pixels || sources[i]->width<=0 || sources[i]->height<=0 ||
         (sources[i]->min_filter!=GL_NEAREST && sources[i]->min_filter!=GL_LINEAR &&
-         (!sources[i]->mip_count || sources[i]->compressed_storage || sources[i]->mip_internal_format!=sources[i]->internal_format || sources[i]->mip_width!=sources[i]->width || sources[i]->mip_height!=sources[i]->height || (sources[i]->render_target && !sources[i]->cpu_contents_defined)))) {
+         (!sources[i]->mip_count || (sources[i]->compressed_storage && !(sources[i]->immutable && (sources[i]->compressed_format==0x9274 || sources[i]->compressed_format==0x9278))) || sources[i]->mip_internal_format!=sources[i]->internal_format || sources[i]->mip_width!=sources[i]->width || sources[i]->mip_height!=sources[i]->height || (sources[i]->render_target && !sources[i]->cpu_contents_defined)))) {
       static unsigned failures[PS4GL_MAX_PROGRAMS]; if(ctx->program<PS4GL_MAX_PROGRAMS && failures[ctx->program]++<16) fprintf(stderr,"HPL sampler rejected program=%u slot=%u unit=%d tex=%u size=%dx%d filter=%x\n",ctx->program,i,p->sampler_units[i],sources[i]?sources[i]->name:0,sources[i]?sources[i]->width:0,sources[i]?sources[i]->height:0,sources[i]?sources[i]->min_filter:0);
       if(!ctx->error) ctx->error=GL_INVALID_OPERATION;
       return 0;

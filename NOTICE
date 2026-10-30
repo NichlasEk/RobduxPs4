@@ -82,3 +82,10 @@ Source: llvmorg-17.0.6, compiler-rt/lib/builtins/emutls.c (unmodified).
 Licence: ports/orbis/third_party/compiler-rt/LICENSE.TXT.
 The local int_lib.h adapter is not an upstream LLVM file.
 -------------------------------------------------------------------------------
+
+-------------------------------------------------------------------------------
+detex (ETC2/EAC block decoding in the Orbis graphics bridge)
+Copyright (c) 2015 Harm Hanemaaijer
+Licensed under the ISC License.
+https://github.com/hglm/detex
+Source, licence and pinned hashes: ports/orbis/graphics/third_party/detex/

@@ -63,6 +63,7 @@ void glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei w
 void glCompressedTexSubImage2D(GLenum target,GLint level,GLint x,GLint y,GLsizei width,GLsizei height,
                                GLenum format,GLsizei size,const void* data){
   if(!current)return;
+  if(format==0x9274 || format==0x9278){etc2_sub_image(target,level,x,y,width,height,format,size,data);return;}
   if(target!=GL_TEXTURE_2D || format<0x83f0 || format>0x83f3){error(GL_INVALID_ENUM);return;}
   PS4GLTexture* t=bound_texture(target);if(!t)return;
   if(level || !t->pixels || !t->compressed_storage || t->compressed_format!=format || t->render_target){error(GL_INVALID_OPERATION);return;}

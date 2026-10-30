@@ -13,6 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: ETC2 RGB and EAC-alpha mip uploads
+
+See ports/orbis/graphics/ETC2.md. Immutable2D storage/subimage uploads now decode
+0x9274/0x9278 through the pinned ISC detex subset. All five colour modes match
+8192 synthetic GLES3 GPU reference blocks; final UBSan and repeat pass with
+explicit linear colour control. Native control fails before (run-wo30f9zu),
+passes after; final run-5ywhipl0 passes the complete GPU fixture and cleanup.
+
+Real run-jcc4d8bf joins at116.9s, records199 successful compressed uploads with
+no upload errors, and no failing draws in the rearmed trace. Fresh captures show
+the textured Make a Zoo loading screen. Loading completion is NOT established.
+The300s observation completes by runner termination -15. Next observed graphics
+errors: culling enable, MIN/MAX_LOD and MAX_LEVEL parameters. Cloud MRT remains.
+Do not run GPU probes concurrently: run-0wdzw0zc fails in host vkCreateDevice
+before guest startup while another emulator is active. Physical PS4 unverified.
+
 ## 2026-10-30: cube-copy GPU control and real-client progress
 
 Cube-face glCopyTexSubImage2D now supports allocated base/mip storage in RGBA8

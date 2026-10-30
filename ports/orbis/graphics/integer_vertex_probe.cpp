@@ -1068,6 +1068,43 @@ static int framebuffer_blit_test(FILE* out){
  glDeleteFramebuffers(2,fb);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glDeleteTextures(2,textures);
  std::fprintf(out,"PASS native equal-size framebuffer blit pixels/scissor/clip/display orientation/bindings/errors\n");return 0;
 }
+static int etc2_texture_test(FILE* out){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform sampler2D tex;uniform float lod;uniform vec2 coord;out vec4 result;void main(){result=textureLod(tex,coord,lod);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLint lod=glGetUniformLocation(program,"lod"),coord=glGetUniformLocation(program,"coord");glUniform1i(glGetUniformLocation(program,"tex"),0);
+ GLuint buffer,target,fb;glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const float positions[]={-1,-1,3,-1,-1,3};
+ glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ glActiveTexture(GL_TEXTURE0);glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,16,16);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);
+ glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glViewport(0,0,16,16);
+ for(GLenum format: {0x9274u,0x9278u}){
+  GLuint texture;glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);glTexStorage2D(GL_TEXTURE_2D,3,format,7,5);CHECK(glGetError()==0);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  unsigned stride=format==0x9278?16:8;
+  for(unsigned level=0;level<3;++level){
+   unsigned w=7>>level,h=5>>level;if(!h)h=1;unsigned blocks=((w+3)/4)*((h+3)/4);unsigned char data[64]={};
+   for(unsigned b=0;b<blocks;++b){unsigned char* rgb=data+b*stride+(stride==16?8:0);rgb[0]=rgb[1]=rgb[2]=level*0x11;if(stride==16)data[b*stride]=177+level;}
+   glCompressedTexSubImage2D(GL_TEXTURE_2D,level,0,0,w,h,format,blocks*stride,data);CHECK(glGetError()==0);
+  }
+  auto sample=[&](unsigned level,unsigned color,unsigned alpha){glUniform1f(lod,level);glUniform2f(coord,.95f,.95f);glDrawArrays(GL_TRIANGLES,0,3);unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+   std::fprintf(out,"ETC2 format=%x lod=%u rgba=%u,%u,%u,%u expected=%u,%u\n",format,level,pixel[0],pixel[1],pixel[2],pixel[3],color,alpha);
+   return glGetError()==0&&pixel[0]==color&&pixel[1]==color&&pixel[2]==color&&pixel[3]==alpha&&!cordial_gl_present();};
+  for(unsigned level=0;level<3;++level)CHECK(sample(level,2+level*17,stride==16?177+level:255));
+  // Update only the cropped bottom-right block; reject malformed requests atomically.
+  unsigned char block[16]={};unsigned char* rgb=block+(stride==16?8:0);rgb[0]=rgb[1]=rgb[2]=0x55;if(stride==16)block[0]=201;
+  const auto* object=ps4glTextureAtUnit(ps4glCurrentContext(),0);uint64_t revision=object->revision;
+  glCompressedTexSubImage2D(GL_TEXTURE_2D,0,4,4,3,1,format,stride-1,block);CHECK(glGetError()==GL_INVALID_VALUE&&object->revision==revision);
+  glCompressedTexSubImage2D(GL_TEXTURE_2D,0,1,0,4,4,format,stride,block);CHECK(glGetError()==GL_INVALID_OPERATION&&object->revision==revision);
+  glCompressedTexSubImage2D(GL_TEXTURE_2D,3,0,0,1,1,format,stride,block);CHECK(glGetError()==GL_INVALID_VALUE&&object->revision==revision);
+  glCompressedTexSubImage2D(GL_TEXTURE_2D,0,4,4,3,1,format,stride,block);CHECK(glGetError()==0);
+  CHECK(sample(0,87,stride==16?201:255));CHECK(sample(1,19,stride==16?178:255));
+  glDeleteTextures(1,&texture);
+ }
+ glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&buffer);glDeleteProgram(program);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);
+ std::fprintf(out,"PASS ETC2 RGB/EAC-alpha odd-size mip uploads, cropped edge updates and error preservation GPU pixels\n");return 0;
+}
 static int cube_copy_test(FILE* out,bool packed){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
  GLuint cube,source,fb[2];glGenTextures(1,&cube);glGenTextures(1,&source);glGenFramebuffers(2,fb);
@@ -1117,6 +1154,7 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!etc2_texture_test(out));
  CHECK(!cube_copy_test(out,false));
  CHECK(!cube_copy_test(out,true));
  CHECK(!framebuffer_blit_test(out));

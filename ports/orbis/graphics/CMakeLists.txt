@@ -77,13 +77,16 @@ if(CORDIAL_ORBIS)
     COMMAND "${CMAKE_AR}" r "${_vertex_archive}" $<TARGET_OBJECTS:cordial_vertex_driver>
     DEPENDS cordial_vertex_driver $<TARGET_OBJECTS:cordial_vertex_driver> "${_native}/vulkan-ps4/libvulkan_ps4.a" COMMAND_EXPAND_LISTS VERBATIM)
   add_custom_target(cordial_vertex_archive DEPENDS "${_vertex_archive}")
+  add_library(cordial_etc2 STATIC third_party/detex/decompress-etc.c
+    third_party/detex/decompress-eac.c third_party/detex/clamp.c)
+  target_compile_options(cordial_etc2 PRIVATE -O2)
   add_library(cordial_gl STATIC gl_bridge.c egl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
     ps4gl/ps4gl-frame.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c ps4gl/ps4gl-offset-vulkan.c)
   add_dependencies(cordial_gl cordial_vertex_archive)
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
   target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include" "${_native}/opengnm/include"
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ps4gl" "${_native}/Vulkan-Headers/include")
-  target_link_libraries(cordial_gl PRIVATE cordial_shader cordial_window cordial_buffer_memory)
+  target_link_libraries(cordial_gl PRIVATE cordial_shader cordial_window cordial_buffer_memory cordial_etc2)
   target_compile_definitions(client_probe PRIVATE CORDIAL_NATIVE_GL)
   target_include_directories(client_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(client_probe PRIVATE cordial_gl)
