@@ -54,3 +54,17 @@ presentation/audio threads. Live gdb attach was refused by ptrace_scope=1 and
 sudo requires a password; do not change global ptrace policy. Launch a bounded
 next diagnostic as a child of the debugger instead. Preserve private session
 state and avoid account/token data in debugger output.
+
+The longer final observation subsequently aborts with uncaught std::bad_alloc
+on cordial-guest, PC 0x65729e (native abort), PID 3965996. Saved core stack:
+operator new -> vector<shared_ptr<jnivm::Object>>::push_back ->
+JNITypesObjectBase<Class>::ToJNIType -> GetObjectClass -> JNI CallMethod.
+This is a different failure from the old Android worker null handle. The native
+arena report last remained 174063616 bytes; that alone does not measure this
+reference vector or explain allocation failure. Source inspection finds that
+libjnivm internal/method.cpp calls GetObjectClass for virtual dispatch without
+releasing its temporary JNI local reference, and ToJNIType appends to the thread
+localframe vector. Reproduce repeated-call growth with a bounded JNI fixture
+before fixing it; avoid blindly clearing client-owned references. The saved
+core is accessible through coredumpctl debug 3965996; no live ptrace change is
+needed now. Local build/fmod3-core.log contains the symbolized metadata stack.

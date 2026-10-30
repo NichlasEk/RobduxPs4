@@ -28,8 +28,13 @@ result 0. Previous PC0x20371e503/read0x11600 does not recur in this observation.
 A later frame capture times out despite advancing presentation counters:
 NOT gameplay proof; subsequent loading freeze remains. See
 ports/orbis/runtime/FMOD_AUDIO.md for intermediate controls and next diagnostic.
-Live attach is blocked by ptrace_scope=1; sudo needs a password. Next launch
-under a debugger rather than weakening global host policy. No engine patches.
+The longer run later aborts with uncaught std::bad_alloc on cordial-guest,
+PC0x65729e, PID3965996. Saved core resolves allocation to libjnivm localframe
+vector growth in ToJNIType<Class>/GetObjectClass/CallMethod. Source shows an
+unreleased temporary class reference in internal/method.cpp virtual dispatch.
+Next reproduce bounded repeated-call growth and fix ownership without clearing
+client references. See build/fmod3-core.log; core is local via coredumpctl.
+Live ptrace is restricted; no host policy change or engine patch is needed.
 
 ## 2026-10-30: worker TLS-key hypothesis tested, no adapter mismatch observed
 
