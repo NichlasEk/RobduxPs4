@@ -13,6 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: cube-copy GPU control and real-client progress
+
+Cube-face glCopyTexSubImage2D now supports allocated base/mip storage in RGBA8
+and RGB10_A2. Matching packed formats preserve all 10 bits; crossing formats
+converts normalised components. Readback is synchronous and may be expensive.
+Native before control run-nvu6lcs2 fails; final run-4gl5ncgv passes the complete
+GPU fixture with Vulkan validation, including six faces, mip3, 257/513/769 colour
+components, display orientation and bounds/read-draw binding checks.
+
+The first real replay run-qq6hpm_t (RGBA8 only) completes 300 s with exit 0 and
+cleanup, but reveals actual RGB10_A2 cube copies. Final run-h5go029n joins at 56.6 s;
+initial trace records 71 successful cube copies, zero copy errors. Fresh capture:
+build/cube-copy-packed-joined.png. It still has black terrain/sky and incomplete
+materials. ETC2/EAC allocations (0x9278) and the cloud MRT output remain open.
+Final run passes its 240 s observation, with runner termination -15 and cleanup
+complete; last observation is 445 presentations and 13 input events. The
+rearmed trace totals 82 successful cube copies with zero copy errors. Menu and
+Resume are responsive. No VUID, RBXCRASH or allocation rejection was found.
+Physical PS4 and stable complete gameplay remain unverified.
+
 ## 2026-10-30: short UBO ranges restore visible scene objects
 
 Run-0x3_bt20 isolates the missing draws: an8176-byte declared uniform block is
@@ -23,13 +43,14 @@ specified bridge choice for otherwise undefined GLES short backing, not portable
 application semantics. Native control run-6f_b1loa fails before; run-b9h6wjrm
 passes after, including canaries outside the bound range and full GPU regression.
 
-Real run-auodo1lr passes its300s observation with normal exit0/cleanup complete.
+Real run-auodo1lr passes its300s observation with normal exit 0/cleanup complete.
 Fresh build/short-ubo-joined.png shows grass, trees, animals and zoo buildings;
 terrain/sky remain black. No allocation rejection, RBXCRASH or VUID found.
 GL trace rearm is verified via /data/cordial-gl-trace-reset; new records preserve
 old log contents and remain bounded. See graphics/SHADER_JOIN.md.
 
-Next concrete gaps: glTexStorage2D internalformat0x9278 (RGBA8 ETC2/EAC) rejects
+Gaps at this checkpoint (cube copies are addressed above):
+glTexStorage2D internalformat0x9278 (RGBA8 ETC2/EAC) rejects
 with GL_INVALID_ENUM, leaving zero-sized textures used by later draws; cube-face
 glCopyTexSubImage2D also rejects targets0x8515..0x851a. Only cloud MRT output1
 still fails startup compilation in the opt-in integer dialect. Do not claim
@@ -49,7 +70,7 @@ Removed the obsolete bridge reflection overrides: they reported cube as 2D,
 misclassified other types and used the wrong dynamic program-table bound.
 The public-dispatch regression fails before (run-1xy_0xz0), passes after
 (run-cr2qlv_s). Real strict run-rapwn88g completes its 300s observation with
-normal exit0, joined HUD/partial geometry, menu/resume input and 716 presents.
+normal exit 0, joined HUD/partial geometry, menu/resume input and 716 presents.
 That is one responsive run, not complete rendering or repeated stability proof.
 
 The clear crash in run-jubxbszf was the 32-target inventory, not byte exhaustion;

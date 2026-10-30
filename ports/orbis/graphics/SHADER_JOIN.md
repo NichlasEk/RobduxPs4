@@ -140,7 +140,7 @@ shows HUD and sparse geometry, still mostly black. No allocation rejection,
 RBXCRASH or VUID found. Keep startup compilation distinct from correct rendering.
 
 
-Joined draw tracing: run-6ntc_eao also completes its 300s observation with exit0.
+Joined draw tracing: run-6ntc_eao also completes its 300s observation with exit 0.
 The startup GL trace exhausted its line budget before the relevant scene. An
 explicit /data/cordial-gl-trace-reset marker now rearms that bounded trace at
 a frame boundary without truncating the prior log. Real validation records
@@ -174,10 +174,50 @@ bindings and far out-of-buffer offsets still fail. Run-b9h6wjrm passes the full
 native fixture with Vulkan validation and complete cleanup.
 
 
-Real short-range run-auodo1lr passes300s, exit0 and cleanup complete, with no
+Real short-range run-auodo1lr passes300s, exit 0 and cleanup complete, with no
 allocation rejection, RBXCRASH or VUID. Fresh build/short-ubo-joined.png shows
 grass, trees, animals and zoo buildings where previous captures had sparse
 shapes. Terrain/sky are still black. Rearmed trace identifies remaining rejected
 RGBA8 ETC2/EAC immutable storage (0x9278), followed by zero-size sampled textures,
 and unsupported cube-face glCopyTexSubImage2D calls. Those texture paths are next;
 one optional cloud MRT shader still fails startup compilation.
+
+## Cube-face copies
+
+`glCopyTexSubImage2D` now copies completed RGBA8/RGB10_A2 framebuffer pixels into the
+selected allocated cube face/mip, using the same packed CPU storage as cube
+framebuffer attachments. This is synchronous readback, not a native GPU cube
+subview transfer. The display image handle is retained across submission and
+its top-origin rows are reversed; offscreen rows retain GL order. Destination
+bounds, source bounds, unsupported formats and feedback remain checked.
+
+Native control `run-nvu6lcs2` fails at the first cube copy before the fix.
+`run-txy7wjcy` passes the complete integer-vertex GPU fixture with Vulkan
+validation: all six faces, base plus mip3, display orientation, out-of-range
+copies and separate read/draw binding preservation. Intermediate tests exposed
+continuation after Finish and display image lifetime mistakes; both are fixed.
+The standalone Orbis probe has no Cordial MCP endpoint, so this uses the existing
+run-emulator/control-client platform harness. ETC2/EAC and cloud MRT remain open.
+
+The first real replay (`run-qq6hpm_t`) joins at 75.6 s and captures scene objects,
+but its cube copies still return GL_INVALID_OPERATION: the actual cube storage
+uses RGB10_A2 (0x8059). The implementation now preserves raw 10-bit values between
+matching formats and converts normalised components when crossing RGBA8 and
+RGB10_A2. The GPU fixture additionally checks 257/513/769 colour components,
+which cannot survive a round-trip through 8-bit storage. Source tests use immutable
+storage, matching the client; mutable RGB10_A2 allocation is not added here.
+
+Final native `run-4gl5ncgv` passes the full fixture with Vulkan validation and
+cleanup complete. Real `run-h5go029n` joins at 56.6 s and its first trace window
+contains 71 successful cube copies and no cube-copy errors. Fresh
+`build/cube-copy-packed-joined.png` shows the live scene, still with black
+terrain/sky and incomplete materials. A successful copy is not proof that the
+entire lighting pipeline renders correctly. The earlier RGBA8-only real replay
+completes 300 s with normal exit 0 and cleanup complete.
+
+Final real run completes its 240 s observation successfully (runner termination
+-15, cleanup complete). The rearmed trace totals 82 successful cube copies with
+zero copy errors. Menu opens in fresh build/cube-copy-packed-menu.png, Resume
+input is consumed, and presentations continue to 445 (13 input events). No VUID,
+RBXCRASH or allocation rejection was found. ETC2/EAC upload errors and failed
+draws remain; no complete rendering, long-term stability or physical PS4 claim.

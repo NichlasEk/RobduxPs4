@@ -1102,8 +1102,49 @@ static PS4GLTexture *bound_texture(GLenum target) {
   if(!t) error(GL_INVALID_OPERATION);
   return t;
 }
+/* Cube storage is a packed CPU mip chain, as for cube framebuffer slices.
+ * Complete the source before copying real pixels; never reinterpret a cube as
+ * a tall 2D GPU target. Readback is deliberately synchronous until subviews
+ * provide an ordered GPU-to-cube transfer path. */
+static unsigned char* slice_pixels(PS4GLTexture*,unsigned,unsigned,unsigned*);
+static void copy_cube_sub_image(GLenum target,GLint level,GLint dx,GLint dy,GLint x,GLint y,GLsizei width,GLsizei height){
+  PS4GLTexture* t=bound_texture(GL_TEXTURE_CUBE_MAP);if(!t)return;
+  unsigned tw=0;unsigned char* destination=level<0?NULL:slice_pixels(t,target-GL_TEXTURE_CUBE_MAP_POSITIVE_X,(unsigned)level,&tw);
+  if(!destination || dx<0 || dy<0 || x<0 || y<0 || width<0 || height<0 || (unsigned)dx>tw || (unsigned)dy>tw || (unsigned)width>tw-(unsigned)dx || (unsigned)height>tw-(unsigned)dy){error(GL_INVALID_VALUE);return;}
+  if(!width || !height)return;
+  if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){error(GL_INVALID_FRAMEBUFFER_OPERATION);return;}
+  if((t->internal_format!=GL_RGBA && t->internal_format!=GL_RGBA8 && t->internal_format!=GL_RGB10_A2) || ps4glFramebufferTexture(current)==t->name){error(GL_INVALID_OPERATION);return;}
+  if(current->next_texture_revision==UINT64_MAX){error(GL_OUT_OF_MEMORY);return;}
+  if(!current->command && current->begin_frame && !current->begin_frame(current)){error(GL_INVALID_OPERATION);return;}
+  if(!prepare_target()){error(GL_INVALID_OPERATION);return;}
+  PS4GLTexture* source=ps4glFramebufferTextureObject(current);
+  unsigned sw=source?source->width:current->width,sh=source?source->height:current->height;
+  if((unsigned)x>sw || (unsigned)y>sh || (unsigned)width>sw-(unsigned)x || (unsigned)height>sh-(unsigned)y){error(GL_INVALID_VALUE);return;}
+  if(source && source->internal_format!=GL_RGBA && source->internal_format!=GL_RGBA8 && source->internal_format!=GL_RGB10_A2){error(GL_INVALID_OPERATION);return;}
+  size_t bytes=(size_t)sw*sh*4;
+  unsigned char* pixels=ps4glBufferAlloc(bytes);if(!pixels){error(GL_OUT_OF_MEMORY);return;}
+  VkImage display=current->default_image;
+  int ok=finish_current_commands() && (source?
+    (current->capture_texture && current->capture_texture(current,source,pixels)):
+    ps4glReadNativeImage(current,display,sw,sh,pixels));
+  if(ok){
+    for(GLsizei row=0;row<height;++row){unsigned sy=source?(unsigned)(y+row):sh-1-(unsigned)(y+row);
+      unsigned char* dst=destination+((size_t)(dy+row)*tw+dx)*4;
+      const unsigned char* src=pixels+((size_t)sy*sw+x)*4;
+      int source_packed=source && source->internal_format==GL_RGB10_A2,dest_packed=t->internal_format==GL_RGB10_A2;
+      if(source_packed==dest_packed)memcpy(dst,src,(size_t)width*4);
+      else for(GLsizei column=0;column<width;++column){
+        if(dest_packed){uint32_t value=0;for(unsigned k=0;k<3;++k)value|=((src[column*4+k]*1023u+127)/255)<<(k*10);
+          value|=((src[column*4+3]*3u+127)/255)<<30;memcpy(dst+column*4,&value,4);
+        }else{uint32_t value;memcpy(&value,src+column*4,4);for(unsigned k=0;k<3;++k)dst[column*4+k]=(((value>>(k*10))&1023)*255+511)/1023;dst[column*4+3]=(value>>30)*85;}
+      }}
+    t->revision=++current->next_texture_revision;if(!level)t->cpu_contents_defined=GL_TRUE;
+  }else error(GL_INVALID_OPERATION);
+  ps4glBufferFree(pixels);
+}
 static void copy_tex_sub_image_selected(GLenum target, GLint level, GLint dx, GLint dy, GLint x, GLint y, GLsizei width, GLsizei height) {
   if(!fixed_outside()) return;
+  if(target>=GL_TEXTURE_CUBE_MAP_POSITIVE_X && target<GL_TEXTURE_CUBE_MAP_POSITIVE_X+6){copy_cube_sub_image(target,level,dx,dy,x,y,width,height);return;}
   if(target!=GL_TEXTURE_2D && target!=GL_TEXTURE_RECTANGLE) {error(GL_INVALID_ENUM);return;}
   PS4GLTexture *t=bound_texture(target);if(!t) return;
   if(level || dx<0 || dy<0 || x<0 || y<0 || width<0 || height<0 || dx>t->width || dy>t->height || width>t->width-dx || height>t->height-dy) {error(GL_INVALID_VALUE);return;}

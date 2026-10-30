@@ -1068,6 +1068,43 @@ static int framebuffer_blit_test(FILE* out){
  glDeleteFramebuffers(2,fb);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glDeleteTextures(2,textures);
  std::fprintf(out,"PASS native equal-size framebuffer blit pixels/scissor/clip/display orientation/bindings/errors\n");return 0;
 }
+static int cube_copy_test(FILE* out,bool packed){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
+ GLuint cube,source,fb[2];glGenTextures(1,&cube);glGenTextures(1,&source);glGenFramebuffers(2,fb);
+ glBindTexture(GL_TEXTURE_CUBE_MAP,cube);glTexStorage2D(GL_TEXTURE_CUBE_MAP,4,packed?GL_RGB10_A2:GL_RGBA8,8,8);
+ glBindTexture(GL_TEXTURE_2D,source);glTexStorage2D(GL_TEXTURE_2D,1,packed?GL_RGB10_A2:GL_RGBA8,8,8);CHECK(glGetError()==0);
+ glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,source,0);
+ glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ glEnable(GL_SCISSOR_TEST);glScissor(0,4,8,4);glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);glDisable(GL_SCISSOR_TEST);
+ for(unsigned face=0;face<6;++face){
+  glCopyTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X+face,0,0,0,0,0,8,8);CHECK(glGetError()==0);
+  glCopyTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X+face,3,0,0,0,face&1?4:0,1,1);CHECK(glGetError()==0);
+ }
+ for(unsigned face=0;face<6;++face)for(unsigned level: {0u,3u}){
+  glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_CUBE_MAP_POSITIVE_X+face,cube,level);
+  CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+  unsigned char pixels[256];unsigned size=level?1:8;read(0,0,size,size,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==0);
+  for(unsigned y=0;y<size;++y)for(unsigned x=0;x<size;++x){auto* p=pixels+(y*size+x)*4;bool green=level?(face&1):y>=4;CHECK(p[0]==(green?0:255)&&p[1]==(green?255:0)&&p[2]==0&&p[3]==255);}
+ }
+ if(packed){
+  glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glClearColor(257.f/1023,513.f/1023,769.f/1023,1);glClear(GL_COLOR_BUFFER_BIT);
+  glCopyTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,3,0,0,0,0,1,1);CHECK(glGetError()==0);
+  glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_CUBE_MAP_POSITIVE_X,cube,3);
+  uint32_t raw=0;read(0,0,1,1,GL_RGBA,GL_UNSIGNED_INT_2_10_10_10_REV,&raw);CHECK(glGetError()==0);
+  CHECK(raw==(257u|(513u<<10)|(769u<<20)|(3u<<30)));
+ }
+ glBindFramebuffer(GL_FRAMEBUFFER,0);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
+ glEnable(GL_SCISSOR_TEST);glScissor(0,0,1,1);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glDisable(GL_SCISSOR_TEST);
+ glCopyTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,3,0,0,0,0,1,1);CHECK(glGetError()==0);
+ glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_CUBE_MAP_POSITIVE_X,cube,3);
+ unsigned char p[4];read(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,p);CHECK(glGetError()==0&&p[0]==255&&p[1]==0&&p[2]==0&&p[3]==255);
+ glBindFramebuffer(GL_READ_FRAMEBUFFER,fb[0]);
+ glCopyTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,3,1,0,0,0,1,1);CHECK(glGetError()==GL_INVALID_VALUE);
+ glCopyTexSubImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X,4,0,0,0,0,1,1);CHECK(glGetError()==GL_INVALID_VALUE);
+ GLint binding=0;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&binding);CHECK(binding==(GLint)fb[1]);
+ CHECK(!cordial_gl_present());glDeleteFramebuffers(2,fb);glDeleteTextures(1,&cube);glDeleteTextures(1,&source);
+ std::fprintf(out,"PASS cube copy packed=%d six faces/base/mip3/display orientation/bounds/bindings GPU pixels\n",packed);return 0;
+}
 static int native_frame_capture_test(FILE* out){
  int width,height;CHECK(!cordial_gl_geometry(&width,&height));glBindFramebuffer(GL_FRAMEBUFFER,0);
  glDisable(GL_SCISSOR_TEST);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
@@ -1080,6 +1117,8 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!cube_copy_test(out,false));
+ CHECK(!cube_copy_test(out,true));
  CHECK(!framebuffer_blit_test(out));
  CHECK(!texture_gradient_test(out));
  CHECK(!texture_bias_test(out));
