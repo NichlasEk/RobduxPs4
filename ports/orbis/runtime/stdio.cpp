@@ -1,3 +1,4 @@
+#include "file_trace.h"
 #include "epoll_ownership.h"
 #include "providers.h"
 #include "event_counter.h"
@@ -49,7 +50,7 @@ struct ErrnoScope {
 FILE* bridge_fopen(const char* path,const char* mode) {
     ErrnoScope error;std::string absolute;
     if(!cordial::guest_path(path,absolute))return nullptr;
-    return ::fopen(absolute.c_str(),mode);
+    FILE* result=::fopen(absolute.c_str(),mode);cordial::file_event("fopen",reinterpret_cast<intptr_t>(result),0,result?1:0,__builtin_return_address(0));return result;
 }
 FILE* bridge_fdopen(int fd,const char* mode) {
     ErrnoScope error;
@@ -76,7 +77,7 @@ bool block_overflow(size_t size,size_t count,FILE* stream) {
 size_t bridge_fread(void* p,size_t s,size_t n,FILE* f) {
     ErrnoScope error;f=native_stream(f);
     if(block_overflow(s,n,f))return 0;
-    return ::fread(p,s,n,f);
+    size_t result=::fread(p,s,n,f);cordial::file_event("fread",reinterpret_cast<intptr_t>(f),s*n,result*s,__builtin_return_address(0));return result;
 }
 size_t bridge_fwrite(const void* p,size_t s,size_t n,FILE* f) {
     ErrnoScope error;

@@ -1,3 +1,4 @@
+#include "file_trace.h"
 #include "epoll_ownership.h"
 #include "providers.h"
 #include "event_counter.h"
@@ -60,7 +61,7 @@ int bridge_open(const char* path,int flags,...) {
     int native=0;int invalid=open_flags(flags,native);if(invalid)return reject(invalid);
     mode_t mode=0;
     if(flags&00000100){va_list a;va_start(a,flags);mode=va_arg(a,unsigned int);va_end(a);}
-    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::open(p.c_str(),native,mode));
+    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);auto traced_result=e.finish(::open(p.c_str(),native,mode));cordial::file_event("open",-1,0,traced_result,__builtin_return_address(0));return traced_result;
 }
 int bridge___open_2(const char* path,int flags) {
     // Android O_TMPFILE includes O_DIRECTORY; a directory alone needs no mode.
@@ -185,8 +186,8 @@ int bridge_pipe(int* output){
     // Publish both descriptors only after creation succeeds.
     std::memcpy(output,pair,sizeof(pair));return 0;
 }
-int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);return e.finish(::close(fd));}
-ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);return e.finish(::read(fd,p,n));}
+int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);auto traced_result=e.finish(::close(fd));cordial::file_event("close",fd,0,traced_result,__builtin_return_address(0));return traced_result;}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);auto traced_result=e.finish(::read(fd,p,n));cordial::file_event("read",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
 ssize_t bridge_writev(int fd,const void* vectors,int count){
     Error preserve;
@@ -226,7 +227,7 @@ ssize_t bridge_writev(int fd,const void* vectors,int count){
 #endif
     }catch(const std::bad_alloc&){return reject(12);}
 }
-off_t bridge_lseek(int fd,off_t offset,int whence){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return whence>=0&&whence<=4?0:reject(22);if(whence<0||whence>2)return reject(22);Error e;return e.finish(::lseek(fd,offset,whence));}
+off_t bridge_lseek(int fd,off_t offset,int whence){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return whence>=0&&whence<=4?0:reject(22);if(whence<0||whence>2)return reject(22);Error e;auto traced_result=e.finish(::lseek(fd,offset,whence));cordial::file_event("lseek",fd,0,traced_result,__builtin_return_address(0));return traced_result;}
 ssize_t bridge___read_chk(int fd,void* buffer,size_t count,size_t available){
     if(count>SSIZE_MAX||count>available)std::abort();
     return bridge_read(fd,buffer,count);
@@ -235,7 +236,7 @@ ssize_t bridge___write_chk(int fd,const void* buffer,size_t count,size_t availab
     if(count>SSIZE_MAX||count>available)std::abort();
     return bridge_write(fd,buffer,count);
 }
-ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;return e.finish(::pread(fd,p,n,at));}
+ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;auto traced_result=e.finish(::pread(fd,p,n,at));cordial::file_event("pread",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
 ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;return e.finish(::pwrite(fd,p,n,at));}
 int bridge_posix_fallocate(int fd, off_t offset, off_t length) {
     // Unlike ordinary descriptor calls this returns Android errno directly,

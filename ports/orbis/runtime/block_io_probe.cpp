@@ -1,3 +1,4 @@
+#include "file_trace.h"
 #include "providers.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
@@ -21,9 +22,17 @@ int main(int argc,char** argv){
         if(fatal)fatal(path,argv[2][0]=='1');return 1;
     }
     auto test=reinterpret_cast<int(*)(const char*)>(linker::dlsym(guest,"cordial_block_io_test"));
+    // Repeat the existing guest buffer/EOF/errno contract with tracing enabled.
+    // This catches diagnostics accidentally changing errno or stream positions.
+    cordial::file_trace_enabled.store(true);
     errno=1234;int result=test?test(path):-1;bool isolated=errno==1234;
     std::fprintf(output,"%s Android block I/O result=%d native_errno_preserved=%d\n",result||!isolated?"FAIL":"PASS",result,isolated);
-    if(result||!isolated)return 1;
+    if(result||!isolated||cordial::file_trace_count.load()==0)return 1;
+    errno=1234;*cordial_guest_errno()=88;
+    cordial::file_trace_count.store(200000);
+    cordial::file_event("limit-test",-1,0,-1,nullptr);
+    if(errno!=1234||*cordial_guest_errno()!=88)return 1;
+    cordial::file_trace_enabled.store(false);
     const unsigned char expected[]={0,1,2,3,0xfc,0xfd,0xfe,0xff};unsigned char actual[9];
     FILE* file=std::fopen(path,"rb");if(!file||std::fread(actual,1,9,file)!=8||std::memcmp(actual,expected,8))return 1;
     if(std::fclose(file)||std::remove(path)||linker::dlclose(guest))return 1;

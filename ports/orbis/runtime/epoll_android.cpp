@@ -1,3 +1,4 @@
+#include "file_trace.h"
 #include "epoll_android.h"
 #include "event_counter.h"
 #include "message_errors.h"
@@ -86,7 +87,7 @@ int wait(int eq,CordialEpollEvent* events,int maximum,int timeout) {
     if(!events)return fail(14);
     return error.finish(cordial_shim_epoll_wait(eq,events,maximum,timeout));
 }
-int guest_close(int fd){Error error;return error.finish(epoll_shim_close(fd));}
+int guest_close(int fd){Error error;int result=error.finish(epoll_shim_close(fd));cordial::file_event("close",fd,0,result,__builtin_return_address(0));return result;}
 int guest_timer_create(int clock,int flags) {
     Error error;
     if(flags&~(0x80000|0x800))return fail(22);

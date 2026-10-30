@@ -1,3 +1,4 @@
+#include "../runtime/file_trace.h"
 #include "../runtime/session.h"
 #include "../runtime/diagnostic_report.h"
 #include "../runtime/finalizer_trace.h"
@@ -94,6 +95,10 @@ int main(int argc, char** argv) {
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
     cordial::trace_large_mappings(stderr);
+    if(FILE* marker=std::fopen("/app0/client-file-trace","r")){
+        std::fclose(marker);cordial::file_trace_enabled.store(true);
+        cordial::diagnostic_report(out,"DIAGNOSTIC file boundary trace enabled\n");
+    }
     std::string android_api_diagnostic;
     if(FILE* api=std::fopen("/app0/client-android-api-diagnostic","r")){
         unsigned level=0;int read=std::fscanf(api,"%u",&level);std::fclose(api);

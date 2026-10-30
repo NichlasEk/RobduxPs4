@@ -13,6 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: worker crash reproduced with file-boundary trace
+
+Opt-in `--client-file-trace` added; see ports/orbis/runtime/FILE_TRACE.md for
+coverage/privacy/limits. Run-gmnpmv0l used saved login and native pointer control:
+populated Home -> Steal An Egg details -> Play -> start_notifications=1.
+Engine reaches experience datamodel initialization/replacement and new RenderView.
+Same PC0x20371e503/read0x11600 now faults on Worker A (previously B).
+No causative short-read/file error identified. Missing proc files also occur on
+Home; DeviceUtils absence is already documented upstream and confirmed absent
+from current APK declarations. Neither warning justifies a fabricated stub.
+
+Validation: 84/84 host tests; native block_io_probe run-x7ye52rm PASS with trace
+active and guest/native errno/data/position/EOF checks. Effective epoll close
+trace added after the real-client run. All temporary emulator sessions ended.
+No game world or physical PS4 verification. Next: correlate worker task execution
+with the datamodel/view transition; worker crash remains unresolved.
+
 ## 2026-10-29: bounded framebuffer blit and autonomous start attempt
 
 Native GPU blit support added after run-pb61iyai render-thread PC0. Lookup log
