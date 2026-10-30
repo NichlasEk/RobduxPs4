@@ -13,6 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: preflight and continue frame upload payload
+
+See graphics/UPLOAD_CONTINUATION.md under ports/orbis. Draws preflight combined
+vertex/index/texture/uniform payload before uploading their inputs. If older
+work fills256MiB, submit/wait/resume via the existing frame owner and rebind the
+complete draw. Budgets unchanged; active queries and a single oversized draw
+still reject safely. Old path run-sni7ju99 fails real288MiB synthetic workload;
+fixed run-i4nf_z0e passes full native graphics with colour/depth/stencil retained,
+no implicit presentation and Vulkan validation. Host86/86 pass.
+
+Real run-fdotllk9 completes600s, exit0/cleanup, no VUID/crash/allocation rejection,
+but stalls at646 presentations after UI Respawn while polling continues.
+No upload continuation occurred in this replay, so use deterministic regression
+for memory-fix evidence. Capture timed out; respawn-alone motion remains unproved.
+10s CPU sample3256:20.36% registry Guard in mutex.cpp,4.48% TLS find_key.
+Next investigate contention/linear lookup separately; sample shares are not FPS
+or proof of the stall cause. Raw samples private in ignored build/. No emulator
+left running. Optimized build-dir remains build/orbis-loader-opt.
+
 ## 2026-10-30: input startup controls and first observed W/S movement
 
 See ports/orbis/runtime/GAMEPLAY_KEYS.md. Linux Cordial already has NewGameSeed

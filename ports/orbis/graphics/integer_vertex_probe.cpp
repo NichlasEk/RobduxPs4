@@ -964,6 +964,42 @@ static int finish_test(FILE* out){
  std::fprintf(out,"PASS Finish/Flush raw GPU readback/idle/repeat/no presentation/snapshot lifetime/missing owner/failure recovery\n");return 0;
 }
 static void* retired_upload_address;
+// Eighteen distinct revisions of a real 16MiB texture exceed the 256MiB
+// recording budget. Each stripe must survive retirement of earlier uploads.
+static int upload_rollover_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();CHECK(ctx);CHECK(!cordial_gl_present());
+ GLuint original=ctx->framebuffer;unsigned presents=cordial_gl_present_count(),rollovers=ctx->upload_rollovers;
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;uniform float depth;void main(){gl_Position=vec4(position,depth,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform sampler2D source;layout(location=0) out vec4 result;void main(){result=texture(source,vec2(0.5/2048.0));}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLint depth=glGetUniformLocation(program,"depth");CHECK(depth>=0);glUniform1i(glGetUniformLocation(program,"source"),0);
+ GLuint vao,buffer;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+ const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ GLuint textures[2],fbo,ds;glGenTextures(2,textures);glActiveTexture(GL_TEXTURE0);
+ glBindTexture(GL_TEXTURE_2D,textures[0]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,32,4,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,textures[0],0);
+ glGenRenderbuffers(1,&ds);glBindRenderbuffer(GL_RENDERBUFFER,ds);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,32,4);
+ glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,ds);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_STENCIL_ATTACHMENT,GL_RENDERBUFFER,ds);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ glBindTexture(GL_TEXTURE_2D,textures[1]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,2048,2048,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ glViewport(0,0,32,4);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(1);glEnable(GL_STENCIL_TEST);glStencilMask(255);glStencilFunc(GL_ALWAYS,7,255);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
+ glClearColor(0,0,1,1);glClearDepth(1);glClearStencil(0);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);glUniform1f(depth,-.5f);glEnable(GL_SCISSOR_TEST);
+ for(unsigned i=0;i<18;++i){
+  unsigned char pixel[4]={(unsigned char)(i+1),0,0,255};glTexSubImage2D(GL_TEXTURE_2D,0,0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);glScissor(i,0,1,4);glDrawArrays(GL_TRIANGLES,0,3);
+  CHECK(glGetError()==GL_NO_ERROR&&ctx->snapshot_bytes<=PS4GL_UPLOAD_BUDGET&&cordial_gl_present_count()==presents);
+ }
+ CHECK(ctx->upload_rollovers>rollovers);
+ // Farther fragments must still fail depth after the automatic continuation.
+ unsigned char pixel[4]={0,255,0,255};glTexSubImage2D(GL_TEXTURE_2D,0,0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+ glScissor(0,0,32,4);glStencilFunc(GL_EQUAL,7,255);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);glUniform1f(depth,.5f);glDrawArrays(GL_TRIANGLES,0,3);glFinish();CHECK(glGetError()==GL_NO_ERROR);
+ unsigned char pixels[32*4*4];glReadPixels(0,0,32,4,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==GL_NO_ERROR);
+ for(unsigned y=0;y<4;++y)for(unsigned x=0;x<32;++x){auto* p=pixels+(y*32+x)*4;CHECK(p[0]==(x<18?x+1:0)&&p[1]==0&&p[2]==(x<18?0:255)&&p[3]==255);}
+ // Nearer fragments pass only where the retained stencil was written.
+ glUniform1f(depth,-.75f);glDrawArrays(GL_TRIANGLES,0,3);glFinish();glReadPixels(0,0,32,4,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==GL_NO_ERROR);
+ for(unsigned y=0;y<4;++y)for(unsigned x=0;x<32;++x){auto* p=pixels+(y*32+x)*4;CHECK(p[0]==0&&p[1]==(x<18?255:0)&&p[2]==(x<18?0:255)&&p[3]==255);}
+ CHECK(cordial_gl_present_count()==presents);CHECK(!cordial_gl_present()&&cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);
+ glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glBindFramebuffer(GL_FRAMEBUFFER,original);glDeleteFramebuffers(1,&fbo);glDeleteRenderbuffers(1,&ds);glDeleteTextures(2,textures);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS real 288MiB upload continuation: colour/depth/stencil/one presentation/rebound vertex and texture inputs\n");return 0;
+}
 static int continuation_test(FILE* out){
  auto* ctx=ps4glCurrentContext();CHECK(ctx);GLuint original=ctx->framebuffer;
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;uniform float depth;void main(){gl_Position=vec4(position,depth,1);}";
@@ -1240,6 +1276,7 @@ int main(){
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
  CHECK(!thin_upload_test(out));
  CHECK(!cpu_texture_budget_test(out));
+ CHECK(!upload_rollover_test(out));
  CHECK(!cull_test(out));
  CHECK(!etc2_texture_test(out));
  CHECK(!cube_copy_test(out,false));

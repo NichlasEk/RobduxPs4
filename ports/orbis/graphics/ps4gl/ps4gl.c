@@ -856,13 +856,30 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
     vertices=p->vertex_stride ? max_index+1 : 0;
   }
   if(strip || indexed_arrays || type==GL_UNSIGNED_BYTE) index_bytes=(size_t)draw_count*sizeof(uint32_t);
+  uint32_t rows=vertices>(uint32_t)instances?vertices:(uint32_t)instances;
+  if(p->vertex_stride && rows>PS4GL_MAX_BUFFER_BYTES/p->vertex_stride) { error(GL_OUT_OF_MEMORY); return; }
+  size_t vertex_bytes=(size_t)rows*p->vertex_stride;
+  if(index_bytes>PS4GL_MAX_BUFFER_BYTES-vertex_bytes) { error(GL_OUT_OF_MEMORY); return; }
+  size_t bytes=vertex_bytes+index_bytes;
+  /* Preflight before binding any upload belonging to this draw. A completed
+   * submission can then retire old snapshots without invalidating its inputs. */
+  if(current->draw_uniform_bytes){
+    size_t uniforms=current->draw_uniform_bytes(current,p);
+    if(uniforms==SIZE_MAX)return;
+    if(uniforms>PS4GL_UPLOAD_BUDGET || bytes>PS4GL_UPLOAD_BUDGET-uniforms){error(GL_OUT_OF_MEMORY);return;}
+    if(bytes+uniforms>PS4GL_UPLOAD_BUDGET-current->snapshot_bytes){
+      if(current->active_query || !current->finish_commands || !current->begin_frame){error(GL_OUT_OF_MEMORY);return;}
+      if(!current->finish_commands(current) || current->command || !current->begin_frame(current) || !prepare_target()){error(GL_INVALID_OPERATION);return;}
+      ++current->upload_rollovers;
+      fprintf(stderr,"PS4GL upload continuation count=%u\n",current->upload_rollovers);
+      uniforms=current->draw_uniform_bytes(current,p);
+      if(uniforms==SIZE_MAX)return;
+      if(uniforms>PS4GL_UPLOAD_BUDGET || bytes>PS4GL_UPLOAD_BUDGET-uniforms || bytes+uniforms>PS4GL_UPLOAD_BUDGET-current->snapshot_bytes){error(GL_OUT_OF_MEMORY);return;}
+      if(current->select_pipeline){pipeline=current->select_pipeline(current,p);if(!pipeline)return;}
+    }
+  }
   if(p->vertex_stride || draw_type) {
     if(!current->upload_vertices) { error(GL_INVALID_OPERATION); return; }
-    uint32_t rows=vertices>(uint32_t)instances?vertices:(uint32_t)instances;
-    if(p->vertex_stride && rows>PS4GL_MAX_BUFFER_BYTES/p->vertex_stride) { error(GL_OUT_OF_MEMORY); return; }
-    size_t vertex_bytes=(size_t)rows*p->vertex_stride;
-    if(index_bytes>PS4GL_MAX_BUFFER_BYTES-vertex_bytes) { error(GL_OUT_OF_MEMORY); return; }
-    size_t bytes=vertex_bytes+index_bytes;
     void *packed=ps4glBufferAlloc(bytes);
     if(!packed) { error(GL_OUT_OF_MEMORY); return; }
     int ok=!p->vertex_stride || pack_instances(current,p,(GLsizei)vertices,instances,packed);

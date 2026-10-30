@@ -698,6 +698,8 @@ typedef struct PS4GLContext {
   size_t snapshot_bytes;
   /* Immutable payload: packed vertices followed by indices; index type 0 for arrays. */
   VkPipeline (*select_pipeline)(struct PS4GLContext *, PS4GLProgram *);
+  size_t (*draw_uniform_bytes)(struct PS4GLContext *, const PS4GLProgram *);
+  unsigned upload_rollovers;
   int (*upload_uniforms)(struct PS4GLContext *, const PS4GLProgram *);
   int (*begin_frame)(struct PS4GLContext *); /* optional lazy owner: 1 success */
   int (*blit_color)(struct PS4GLContext *, GLint, GLint, GLint, GLint, GLsizei, GLsizei);

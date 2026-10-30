@@ -280,7 +280,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   if(ctx->rgb10_depth_pass)vkDestroyRenderPass(device,ctx->rgb10_depth_pass,NULL);
   ctx->rgb10_pass=ctx->rgb10_depth_pass=VK_NULL_HANDLE;
   ctx->offscreen_depth_pass=VK_NULL_HANDLE; ctx->offscreen_pass=VK_NULL_HANDLE; ctx->prepare_target=NULL; ctx->end_target=NULL;
-  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->blit_color=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
+  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->blit_color=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->draw_uniform_bytes=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
   ctx->program=0; ctx->program_device=VK_NULL_HANDLE; ctx->program_pass=VK_NULL_HANDLE;
 }
 
@@ -370,7 +370,7 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
 #include "ps4gl-copy-vulkan.h"
 #include "ps4gl-blit-vulkan.h"
 #include "ps4gl-query-vulkan.h"
-static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
+static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t *required) {
   size_t texture_bytes=0;
   PS4GLTexture effective[PS4GL_MAX_SAMPLERS];
   const PS4GLTexture *sources[PS4GL_MAX_SAMPLERS]={0};
@@ -404,8 +404,6 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
     if((!sources[i]->render_target || (sources[i]->min_filter>=GL_NEAREST_MIPMAP_NEAREST && sources[i]->min_filter<=GL_LINEAR_MIPMAP_LINEAR)) && !find_texture_snapshot(ctx,sources[i]) && !duplicate)
       texture_bytes+=sources[i]->target==GL_TEXTURE_CUBE_MAP ? ((size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes)/6*32 : (size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes;
   }
-  static unsigned trace_draws;
-  if(trace_draws++<120) {fprintf(stderr,"HPL draw p=%u depth=%u/%x blend=%u mask=%u tex",ctx->program,ctx->raster.depth_enabled,ctx->raster.depth_func,ctx->blend.enabled,ctx->raster.color_mask);for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) fprintf(stderr," %u:u%d:t%u:%dx%d",i,p->sampler_units[i],sources[i]->name,sources[i]->width,sources[i]->height);fprintf(stderr,"\n");}
   /* Compact each reflected stage separately, preserving std140 offsets and
    * the native device's 256-byte uniform-buffer offset alignment. */
   size_t stage_bytes[2]={0,0};
@@ -424,6 +422,9 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   size_t block_offsets[PS4GL_MAX_UNIFORM_BLOCKS]={0};
   for(unsigned b=0;b<p->block_count;++b){block_offsets[b]=uniform_bytes;uniform_bytes+=(p->blocks[b].size+255u)&~255u;}
   if(!uniform_bytes) uniform_bytes=256; /* Sampler-only descriptor owner. */
+  if(required){*required=texture_bytes+uniform_bytes;return 1;}
+  static unsigned trace_draws;
+  if(trace_draws++<120) {fprintf(stderr,"HPL draw p=%u depth=%u/%x blend=%u mask=%u tex",ctx->program,ctx->raster.depth_enabled,ctx->raster.depth_func,ctx->blend.enabled,ctx->raster.color_mask);for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) fprintf(stderr," %u:u%d:t%u:%dx%d",i,p->sampler_units[i],sources[i]->name,sources[i]->width,sources[i]->height);fprintf(stderr,"\n");}
   if(texture_bytes+uniform_bytes>PS4GL_UPLOAD_BUDGET-ctx->snapshot_bytes)
     return allocation_failure(ctx,"texture/uniform frame budget");
   unsigned char packed[(2+PS4GL_MAX_UNIFORM_BLOCKS)*PS4GL_UNIFORM_BYTES]={0};
@@ -523,6 +524,11 @@ static VkPipeline select_pipeline(PS4GLContext *ctx, PS4GLProgram *p) {
   p->variants[p->variant_count++]=(PS4GLBlendVariant){.state=ctx->blend,.raster=raster,.pipeline=pipeline,.pass=pass};
   return pipeline;
 }
+static int upload_uniforms(PS4GLContext *ctx,const PS4GLProgram *p){return upload_uniforms_impl(ctx,p,NULL);}
+static size_t draw_uniform_bytes(PS4GLContext *ctx,const PS4GLProgram *p){
+  if(!p->uniform_stages && !p->sampler_mask && !p->block_count)return 0;
+  size_t required=0;return upload_uniforms_impl(ctx,p,&required)?required:SIZE_MAX;
+}
 void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
   PS4GLContext *ctx=ps4glCurrentContext();
   if(!ctx) return;
@@ -532,7 +538,7 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
     return;
   }
   ctx->prepare_target=prepare_render_target; ctx->end_target=end_render_target;
-  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->blit_color=blit_color; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->upload_uniforms=upload_uniforms; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
+  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->blit_color=blit_color; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->upload_uniforms=upload_uniforms; ctx->draw_uniform_bytes=draw_uniform_bytes; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
 }
 void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;
