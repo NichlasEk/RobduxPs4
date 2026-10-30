@@ -9,7 +9,7 @@ static const PS4GLUniform *uniform_at_index(const PS4GLProgram *p,GLuint index){
 }
 static GLint uniform_name_length(const PS4GLUniform *u){return (GLint)strlen(u->name)+(u->array_length?4:1);}
 static GLenum uniform_type(const PS4GLProgram *p,const PS4GLUniform *u){
-  if(u->sampler_binding){unsigned bit=1u<<(u->sampler_binding-2);return p->volume_sampler_mask&bit?GL_SAMPLER_3D:p->cube_sampler_mask&bit?GL_SAMPLER_CUBE:p->rectangle_sampler_mask&bit?GL_SAMPLER_2D_RECT:p->one_dimensional_sampler_mask&bit?GL_SAMPLER_1D:GL_SAMPLER_2D;}
+  if(u->sampler_binding){unsigned bit=1u<<(u->sampler_binding-PS4GL_SAMPLER_BINDING);return p->volume_sampler_mask&bit?GL_SAMPLER_3D:p->cube_sampler_mask&bit?GL_SAMPLER_CUBE:p->rectangle_sampler_mask&bit?GL_SAMPLER_2D_RECT:p->one_dimensional_sampler_mask&bit?GL_SAMPLER_1D:GL_SAMPLER_2D;}
   if(u->integer==2)return GL_BOOL;
   if(u->integer==1)return u->width==1?GL_INT:GL_INT_VEC2+u->width-2;
   if(u->integer==3)return u->width==1?GL_UNSIGNED_INT:GL_UNSIGNED_INT_VEC2+u->width-2;

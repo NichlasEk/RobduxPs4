@@ -14,7 +14,6 @@
 static PS4GLDisplayOwner display;
 static PS4GLFrameOwner frames;
 static PS4GLContext* context;
-#include "gl_reflection.inc"
 static int begin_frame(PS4GLContext* ctx) {
     (void)ctx;
     return ps4glFrameBegin(&frames) == 0;
@@ -130,8 +129,6 @@ int cordial_gl_stop(void) {
     return 0;
 }
 static void* cordial_gl_raw_proc(const char* name) {
-    if (!strcmp(name,"glGetActiveUniform")) return (void*)&get_active_uniform;
-    if (!strcmp(name,"glGetProgramiv")) return (void*)&get_program;
     if (!strcmp(name,"glClearDepthf")) return (void*)&clear_depth_float;
     if (!strcmp(name,"glGetFloatv")) return (void*)&get_float;
     if (!strcmp(name,"glTexParameterf")) return (void*)&texture_parameter_float;
@@ -187,11 +184,12 @@ static void diagnostic_frame(void){
     free(data);
 }
 int cordial_gl_diagnostic(int override_version){
-    if(diagnostic_fd>=0 || (override_version!=0&&override_version!=1))return 1;
+    if(diagnostic_fd>=0 || (override_version<0||override_version>2))return 1;
     diagnostic_fd=open("/data/cordial-gl-diagnostic.log",O_WRONLY|O_CREAT|O_TRUNC,0600);
     if(diagnostic_fd<0)return 1;
     diagnostic_link_fd=open("/data/cordial-program-links.log",O_WRONLY|O_CREAT|O_TRUNC,0600);
     diagnostic_override=override_version;
+    ps4glLegacyIntegerCompatibility(override_version==2);
     diagnostic_log("DIAGNOSTIC version_override=%d GLES3_support_verified=0\n",override_version);
     return 0;
 }

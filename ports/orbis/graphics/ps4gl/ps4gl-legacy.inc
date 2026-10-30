@@ -79,15 +79,30 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
   if(!initialized || !source) { diagnostic(log,cap,"Invalid legacy compiler state"); return 0; }
   size_t length=0; while(length<=256u*1024u && source[length]) ++length;
   if(!length || length>256u*1024u) { diagnostic(log,cap,"Legacy source exceeds size limit"); return 0; }
+  // Opt-in dialect comparison only. Never patch arithmetic tokens or suppress
+  // a parse error: the promoted source must pass the complete ES310 validator.
+  char *adapted=NULL;
+  if(legacy_integer_compatibility) {
+    const char *start=source;while(isspace((unsigned char)*start))++start;
+    const char *end=strchr(start,'\n');unsigned version=0;char profile[8]={0};int used=0;
+    if(end&&sscanf(start,"# version %u %7s%n",&version,profile,&used)==2&&version==300&&!strcmp(profile,"es")) {
+      const char *tail=start+used;while(tail<end&&isspace((unsigned char)*tail))++tail;
+      if(tail==end){
+        adapted=malloc(length+96);if(!adapted){diagnostic(log,cap,"Cannot allocate diagnostic shader dialect");return 0;}
+        snprintf(adapted,length+96,"#version 310 es\n#extension GL_EXT_shader_implicit_conversions : require\n%s",end+1);source=adapted;
+      }
+    }
+  }
   glslang_input_t input={.language=GLSLANG_SOURCE_GLSL,.stage=fragment ? GLSLANG_STAGE_FRAGMENT : GLSLANG_STAGE_VERTEX,
     .client=GLSLANG_CLIENT_NONE,.target_language=GLSLANG_TARGET_NONE,.code=source,.default_version=110,
     .default_profile=GLSLANG_NO_PROFILE,.resource=glslang_default_resource(),
     .callbacks={.include_local=reject_include,.include_system=reject_include}};
-  glslang_shader_t *shader=glslang_shader_create(&input); if(!shader) return 0;
-  if(!glslang_shader_preprocess(shader,&input)) { diagnostic(log,cap,glslang_shader_get_info_log(shader)); glslang_shader_delete(shader); return 0; }
+  glslang_shader_t *shader=glslang_shader_create(&input); if(!shader) {free(adapted);return 0;}
+  if(!glslang_shader_preprocess(shader,&input)) { diagnostic(log,cap,glslang_shader_get_info_log(shader)); glslang_shader_delete(shader); free(adapted);return 0; }
+  free(adapted);
   input.code=glslang_shader_get_preprocessed_code(shader);
-  /* Validate original language before rewriting, including reserved identifiers. */
-  if(!glslang_shader_parse(shader,&input)) { diagnostic(log,cap,glslang_shader_get_info_log(shader)); glslang_shader_delete(shader); return 0; }
+  /* Validate the selected language before rewriting, including reserved identifiers. */
+  if(!glslang_shader_parse(shader,&input)) { if(log&&cap) snprintf(log,cap,"%s GLSL validation: %s",legacy_integer_compatibility?"Compatibility":"Original",glslang_shader_get_info_log(shader)); glslang_shader_delete(shader); return 0; }
   length=strlen(input.code);
   if(length>=LEGACY_OUTPUT_LIMIT) { diagnostic(log,cap,"Expanded legacy source exceeds limit"); glslang_shader_delete(shader); return 0; }
   out->text=malloc(length+1);
@@ -103,12 +118,12 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
       ++p; while(p<end && isspace((unsigned char)*p)) ++p;
       if(strncmp(p,"version",7) && strncmp(p,"line",4)) {
         char extension[80],behavior[16];
-        if(sscanf(p,"extension %79s : %15s",extension,behavior)!=2 || strcmp(extension,"GL_ARB_texture_rectangle") ||
+        if(sscanf(p,"extension %79s : %15s",extension,behavior)!=2 || (strcmp(extension,"GL_ARB_texture_rectangle") && !(legacy_integer_compatibility&&!strcmp(extension,"GL_EXT_shader_implicit_conversions"))) ||
            (strcmp(behavior,"enable") && strcmp(behavior,"require"))) {diagnostic(log,cap,"Unsupported legacy directive");return 0;}
       }
       if(!strncmp(p,"version",7)){
         int version=0;char profile[8]={0};sscanf(p,"version %d %7s",&version,profile);
-        out->es300=version==300&&!strcmp(profile,"es");
+        out->es300=(version==300||(legacy_integer_compatibility&&version==310))&&!strcmp(profile,"es");
       }
       memset(line,' ',(size_t)(end-line));
     }
@@ -124,8 +139,9 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
     int client=fragment ? -1 : legacy_client(token);
     if(client>=0) { out->client_mask|=1u<<client; continue; }
     if(!strncmp(token,"gl_",3) && strcmp(token,"gl_Position") && strcmp(token,"gl_FragColor") &&
+       !(!fragment&&!strcmp(token,"gl_PointSize")) &&
        !(out->es300&&!fragment&&(!strcmp(token,"gl_InstanceID")||!strcmp(token,"gl_VertexID")))) {
-      diagnostic(log,cap,"Unsupported builtin in bounded shader translator"); return 0;
+      if(log&&cap)snprintf(log,cap,"Unsupported builtin %s in bounded shader translator",token); return 0;
     }
     if(!depth && !strcmp(token,"const")) {
       size_t q=at; char type[16],name[64],equal[4],value[64],semi[4];
@@ -133,7 +149,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
          legacy_token(out->text,&q,name,sizeof(name)) && legacy_token(out->text,&q,equal,sizeof(equal)) && !strcmp(equal,"=") &&
          legacy_token(out->text,&q,value,sizeof(value)) && legacy_token(out->text,&q,semi,sizeof(semi)) && !strcmp(semi,";")) {
         char *end; unsigned long v=strtoul(value,&end,10);
-        if(!*end && v && v<=128) {
+        if(!*end && v && v<=512) {
           if(out->constant_count==16) goto unsupported;
           strcpy(out->constant_names[out->constant_count],name); out->constants[out->constant_count++]=(unsigned)v;
         }
@@ -244,7 +260,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
         count=0;
         for(unsigned c=0;c<out->constant_count;++c) if(!strcmp(token,out->constant_names[c])) count=out->constants[c];
       }
-      if(!count || count>128) goto unsupported;
+      if(!count || count>512) goto unsupported;
       d->count=(unsigned)count;
       if(!legacy_token(out->text,&at,token,sizeof(token)) || strcmp(token,"]") ||
          !legacy_token(out->text,&at,token,sizeof(token))) goto unsupported;
@@ -267,7 +283,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
   }
   return 1;
 unsupported:
-  diagnostic(log,cap,"Unsupported declaration in bounded shader translator (uniforms, vertex inputs, float/flat integer varyings, one float/vector output)"); return 0;
+  if(log&&cap)snprintf(log,cap,"Unsupported declaration token=%.32s depth=%d kind=%.16s type=%.16s array=%u location=%u outputs=%u",token,depth,out->count<64?out->decl[out->count].kind:"limit",out->count<64?out->decl[out->count].type:"limit",out->count<64?out->decl[out->count].count:0,out->count<64?out->decl[out->count].location:0,out->outputs); return 0;
 }
 static int legacy_find(const LegacySource *source, const char *kind, const char *name) {
   for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].kind,kind) && !strcmp(source->decl[i].name,name)) return (int)i;
@@ -325,7 +341,7 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
       if(!strcmp(b->name,fs->blocks[j].name)){found=1;break;}++slot;
     }
     if(!found||slot>=PS4GL_MAX_UNIFORM_BLOCKS){snprintf(failure,sizeof(failure),"Named uniform block slot=%u exceeds combined limit=%u or is missing",slot,(unsigned)PS4GL_MAX_UNIFORM_BLOCKS);goto fail;}
-    legacy_emit(&out,"layout(std140,set=0,binding=%u) %.*s\n",10+slot,(int)(b->end-b->body),source->text+b->body);
+    legacy_emit(&out,"layout(std140,set=0,binding=%u) %.*s\n",PS4GL_NAMED_UBO_BINDING+slot,(int)(b->end-b->body),source->text+b->body);
   }
   int uniforms=source->fragcoord; unsigned used_attributes=0;
   for(unsigned i=0;i<source->count;++i) if(!strcmp(source->decl[i].type,"sampler2DRect") || !strcmp(source->decl[i].type,"samplerCube")) uniforms=1;
@@ -336,7 +352,7 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
     int sampler=legacy_sampler(d->type), attribute=!strcmp(d->kind,"attribute");
     if(location<0 || location>=(sampler ? PS4GL_MAX_SAMPLERS : attribute ? PS4GL_MAX_ATTRIBS : 16)){snprintf(failure,sizeof(failure),"Unsupported %s %s location=%d stage=%d",d->kind,d->type,location,fragment);goto fail;}
     if(attribute) { if(used_attributes&(1u<<location)){snprintf(failure,sizeof(failure),"Aliased attribute location=%d",location);goto fail;} used_attributes|=1u<<location; }
-    if(sampler) legacy_emit(&out,"layout(set=0,binding=%d) uniform %s %s%s;\n",location+2,!strcmp(d->type,"sampler3D")?"sampler3D":"sampler2D",!strcmp(d->type,"sampler1D") ? "ps4gl_1d_" : !strcmp(d->type,"samplerCube") ? "ps4gl_cube_" : "",d->name);
+    if(sampler) legacy_emit(&out,"layout(set=0,binding=%d) uniform %s %s%s;\n",location+PS4GL_SAMPLER_BINDING,!strcmp(d->type,"sampler3D")?"sampler3D":"sampler2D",!strcmp(d->type,"sampler1D") ? "ps4gl_1d_" : !strcmp(d->type,"samplerCube") ? "ps4gl_cube_" : "",d->name);
     else legacy_emit(&out,"layout(location=%d) %s%s %s %s;\n",location,d->flat?"flat ":"",!strcmp(d->kind,"result")?"out":attribute || fragment ? "in" : "out",d->type,d->name);
   }
   if(uniforms) {

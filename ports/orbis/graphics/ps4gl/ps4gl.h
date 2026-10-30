@@ -86,7 +86,7 @@ void glGetSynciv(GLsync,GLenum,GLsizei,GLsizei*,GLint*);
 #define GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT 0x8cd7
 #define GL_INVALID_FRAMEBUFFER_OPERATION 0x0506
 #define PS4GL_MAX_FRAMEBUFFERS 256
-#define PS4GL_MAX_TARGETS 32
+#define PS4GL_MAX_TARGETS 128
 typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created, draw_disabled; struct PS4GLTexture *slice; unsigned slice_face,slice_level; uint64_t slice_revision; } PS4GLFramebuffer;
 #define GL_DRAW_BUFFER0 0x8825
 #define GL_MAX_DRAW_BUFFERS 0x8824
@@ -339,8 +339,8 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_VERTEX_ARRAY_BINDING 0x85B5
 #define PS4GL_MAX_SNAPSHOTS 4096
 #define PS4GL_UPLOAD_PAGE_BYTES (1024u*1024u)
-#define PS4GL_UPLOAD_BUDGET (128u*1024u*1024u)
-#define PS4GL_MAX_UPLOAD_PAGES 128
+#define PS4GL_UPLOAD_BUDGET (256u*1024u*1024u)
+#define PS4GL_MAX_UPLOAD_PAGES 256
 #define PS4GL_MAX_BUFFER_BYTES (16u*1024u*1024u)
 typedef struct PS4GLBuffer {
   GLuint name;
@@ -424,7 +424,7 @@ typedef struct PS4GLQuery {
 #define PS4GL_MAX_PROGRAMS 4096
 /* Slots are retained through context teardown: recorded GPU commands may still
  * refer to programs after glDeleteProgram. Names are never recycled. */
-#define PS4GL_UNIFORM_BINDINGS 8
+#define PS4GL_UNIFORM_BINDINGS 16
 #define GL_UNIFORM_BUFFER 0x8A11
 #define GL_UNIFORM_BUFFER_BINDING 0x8A28
 #define GL_UNIFORM_BUFFER_START 0x8A29
@@ -489,7 +489,7 @@ void glUniformBlockBinding(GLuint,GLuint,GLuint);
 void glGetActiveUniformBlockiv(GLuint,GLuint,GLenum,GLint*);
 void glGetActiveUniformBlockName(GLuint,GLuint,GLsizei,GLsizei*,GLchar*);
 #define PS4GL_MAX_UNIFORMS 64
-#define PS4GL_UNIFORM_BYTES 8192
+#define PS4GL_UNIFORM_BYTES 16384
 /* Imported default-uniform blocks: set 0, binding 0 vertex / 1 fragment. */
 typedef struct PS4GLUniform {
   char name[64];
@@ -497,7 +497,7 @@ typedef struct PS4GLUniform {
   unsigned integer; /* 0=float, 1=signed int32, 2=translated scalar bool, 3=uint32 */
   int offset[2];
   unsigned block; /* zero=default, otherwise named block index plus one */
-  unsigned sampler_binding; /* 0 for block uniforms, 2..9 for texture samplers */
+  unsigned sampler_binding; /* 0 for block uniforms, 16..31 for texture samplers */
   unsigned array_length, array_stride[2]; /* zero length means non-array */
 } PS4GLUniform;
 typedef struct PS4GLProgram {

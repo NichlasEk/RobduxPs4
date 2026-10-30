@@ -16,6 +16,15 @@ def replace(old, new):
         raise SystemExit('donor source changed; review: ' + old[:80])
     text = text.replace(old, new)
 if source.name == 'vk_ps4_pipeline.c':
+    # Keep UBO offsets in the original 256-byte bank. Textures may extend to
+    # binding 31; table allocation and compiler validation must agree.
+    replace('pCreateInfo->bindingCount > 16', 'pCreateInfo->bindingCount > 32')
+    replace('b->binding >= 16 || b->descriptorCount != 1',
+            'b->binding >= 32 || (b->descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b->binding >= 16) || b->descriptorCount != 1')
+    replace('sceGnmDirectMemoryAllocate(&set->resource_table, 1280, 65536,',
+            'sceGnmDirectMemoryAllocate(&set->resource_table, 2304, 65536,')
+    replace('memset(set->resource_table.mapped, 0, 1280);',
+            'memset(set->resource_table.mapped, 0, 2304);')
     replace('        if (ci->pRasterizationState)\n            pipe->rasterization_state = *ci->pRasterizationState;', """        if (ci->pRasterizationState) {
             pipe->rasterization_state = *ci->pRasterizationState;
             /* Consume the caller chain now; retain only an immutable owned value. */

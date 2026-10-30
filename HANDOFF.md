@@ -13,6 +13,37 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: joined shader gaps, reflection and descriptor capacity
+
+See ports/orbis/graphics/SHADER_JOIN.md. Sixteen samplers (including cube slot15),
+gl_PointSize on triangle shaders, and 512-element default uniform arrays pass
+native GPU tests. Final descriptors use default UBOs0/1, named UBOs2..15,
+samplers16..31, with 16 indexed GL UBO bindings. The private compiler/driver
+adaptations agree; donor sources remain unchanged. Final native run-iza_umu5
+passes 40 independent render targets, 14 distinct UBO ranges plus 16 textures,
+and signed/unsigned scalar/vector arithmetic. 86 host tests also pass.
+
+Removed the obsolete bridge reflection overrides: they reported cube as 2D,
+misclassified other types and used the wrong dynamic program-table bound.
+The public-dispatch regression fails before (run-1xy_0xz0), passes after
+(run-cr2qlv_s). Real strict run-rapwn88g completes its 300s observation with
+normal exit0, joined HUD/partial geometry, menu/resume input and 716 presents.
+That is one responsive run, not complete rendering or repeated stability proof.
+
+The clear crash in run-jubxbszf was the 32-target inventory, not byte exhaustion;
+metadata now permits128, with lazy allocation. Integer compatibility is a separate
+explicit experiment: --client-gl-diagnostic gles3-integer-conversions promotes
+ES300 to ES310 + GL_EXT_shader_implicit_conversions before full validation.
+Default gles3 remains strict. This is a language change, not general ES310 support.
+
+Real dialect run-d4caao1q exposed a seventh UBO and the 128MiB upload ceiling.
+Final map permits14 named blocks; upload byte/page ceilings are256MiB/256.
+Current run-q0037qi6 (build/shader-ubo14-real.log) has only one startup compiler
+failure: CloudsReprojectFilterFS needs a second vec2 colour output. It enters
+play and creates a Replicator at88.9s; final scene/stability result pending.
+Full MRT remains unimplemented. Never drop the second output to hide that error.
+Physical PS4 and installable PKG remain unverified.
+
 ## 2026-10-30: identity comparison passes the 524 stopping point
 
 See ports/orbis/runtime/CORDIAL_IDENTITY.md. Opt-in replay of Linux Cordial's

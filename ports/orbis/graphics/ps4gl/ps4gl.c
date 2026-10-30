@@ -724,7 +724,7 @@ void glUniform1iv(GLint location, GLsizei count, const GLint *value) {
   }
   if(!count) return;
   if(!value || *value<0 || *value>=PS4GL_TEXTURE_UNITS) { error(GL_INVALID_VALUE); return; }
-  p->sampler_units[p->uniforms[location].sampler_binding-2]=*value;
+  p->sampler_units[p->uniforms[location].sampler_binding-PS4GL_SAMPLER_BINDING]=*value;
 }
 void glUniform1i(GLint location, GLint value) { glUniform1iv(location,1,&value); }
 void glUniform1fv(GLint l, GLsizei n, const GLfloat *v) { uniform(l,n,1,0,v,0); }

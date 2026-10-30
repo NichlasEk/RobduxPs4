@@ -189,12 +189,12 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
       bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=stage,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
         .descriptorCount=1,.stageFlags=stage ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT};
     for(unsigned sampler=0;sampler<PS4GL_MAX_SAMPLERS;++sampler) if(reflected.sampler_mask&(1u<<sampler))
-      bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=sampler+2,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+      bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=sampler+PS4GL_SAMPLER_BINDING,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         .descriptorCount=1,.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT};
     for(unsigned b=0;b<reflected.block_count;++b){
       failure="uniform block stage mask";
       if(!reflected.blocks[b].stages)goto cleanup;
-      bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=10+b,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.descriptorCount=1,
+      bindings[count++]=(VkDescriptorSetLayoutBinding){.binding=PS4GL_NAMED_UBO_BINDING+b,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.descriptorCount=1,
         .stageFlags=((reflected.blocks[b].stages&1)?VK_SHADER_STAGE_VERTEX_BIT:0)|((reflected.blocks[b].stages&2)?VK_SHADER_STAGE_FRAGMENT_BIT:0)};
     }
     VkDescriptorSetLayoutCreateInfo dci={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -432,8 +432,8 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   for(unsigned i=0;i<p->uniform_count;++i) {
     const PS4GLUniform *u=&p->uniforms[i];
     if(!strncmp(u->name,"ps4gl_rect_size",15) || !strncmp(u->name,"ps4gl_cube_size",15)) {
-      unsigned slot=u->name[15]-'0';
-      if(slot>=PS4GL_MAX_SAMPLERS || !sources[slot] || u->offset[1]<0) return 0;
+      unsigned slot=0;
+      if(!ps4glParseSamplerSlot(u->name+15,&slot) || !sources[slot] || u->offset[1]<0) return 0;
       GLfloat dimensions[2]={(GLfloat)sources[slot]->width,(GLfloat)(sources[slot]->height/(!strncmp(u->name,"ps4gl_cube_size",15) ? 6 : 1))};
       memcpy(packed+stage_bytes[0]+u->offset[1],dimensions,sizeof(dimensions));
     }
@@ -465,13 +465,13 @@ static int upload_uniforms(PS4GLContext *ctx, const PS4GLProgram *p) {
   }
   for(unsigned b=0;b<p->block_count;++b){
     VkDescriptorBufferInfo info={snap->buffer,snap->offset+block_offsets[b],p->blocks[b].size};
-    VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.dstBinding=10+b,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.pBufferInfo=&info};
+    VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.dstBinding=PS4GL_NAMED_UBO_BINDING+b,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.pBufferInfo=&info};
     vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);
   }
   for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) {
     if(!texture_snapshot(ctx,sources[i],&snap->textures[i])) goto fail;
     VkDescriptorImageInfo info={snap->textures[i].sampler,snap->textures[i].view,VK_IMAGE_LAYOUT_GENERAL};
-    VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.dstBinding=i+2,
+    VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.dstBinding=i+PS4GL_SAMPLER_BINDING,
       .descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,.pImageInfo=&info};
     vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);
   }

@@ -28,6 +28,12 @@ folder = output.parent / 'volume-compiler'
 folder.mkdir(parents=True, exist_ok=True)
 patched = folder / 'psbc_compile.c'
 text=text.replace(old,new)
+# Texture bank grows to 32 bindings; UBOs retain 0..15 to avoid overlapping it.
+# Runtime allocates 256 + 32*64 bytes using the unchanged bank addressing ABI.
+texture_limit='var->data.binding >= 16'
+if text.count(texture_limit)!=1:raise SystemExit('Expected one texture binding guard')
+text=text.replace(texture_limit,'var->data.binding >= 32')
+
 # The existing RADV/ACO path implements explicit gradients and bias. Enable only the
 # measured float, non-array 2D fragment case; retain all descriptor checks.
 guard_old='(tex->op != nir_texop_tex && tex->op != nir_texop_txl)'

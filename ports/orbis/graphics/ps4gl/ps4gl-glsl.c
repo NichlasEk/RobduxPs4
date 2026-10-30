@@ -6,6 +6,8 @@
 #include <string.h>
 #include "ps4gl-stage-interface.h"
 static int initialized;
+static int legacy_integer_compatibility;
+void ps4glLegacyIntegerCompatibility(int enabled) { legacy_integer_compatibility=!!enabled; }
 static glsl_include_result_t *reject_include(void *ctx, const char *name, const char *from, size_t depth) {
   (void)ctx; (void)name; (void)from; (void)depth; return NULL;
 }

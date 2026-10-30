@@ -82,7 +82,9 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
   unsigned slot;
   for(slot=0;slot<PS4GL_MAX_TARGETS;++slot) if(!c->targets[slot].image) break;
   size_t bytes=(size_t)texture->width*texture->height*4;
-  if(slot==PS4GL_MAX_TARGETS || bytes>PS4GL_TEXTURE_BUDGET-c->target_bytes) goto fail;
+  if(slot==PS4GL_MAX_TARGETS || bytes>PS4GL_TEXTURE_BUDGET-c->target_bytes) {
+    fprintf(stderr,"PS4GL target capacity rejected slot=%u limit=%u requested=%zu resident=%zu budget=%u\n",slot,(unsigned)PS4GL_MAX_TARGETS,bytes,c->target_bytes,(unsigned)PS4GL_TEXTURE_BUDGET);goto fail;
+  }
   const int depth=texture->owned_depth_stencil;
   VkFormat format=ps4glColorFormat(texture->internal_format);
   VkRenderPass *pass=target_pass(c,depth,format);
@@ -175,9 +177,9 @@ static int prepare_render_target(PS4GLContext *c) {
     fb=t->framebuffer; c->width=t->width; c->height=t->height; c->active_pass=*target_pass(c,!!t->depth_image,t->format);
     PS4GLRenderbuffer* depth=ps4glFramebufferDepthObject(c);
     if(depth){
-      if(!ensure_target_pass(c,1,t->format) || (!depth->depth_storage && !create_depth_store(c,depth))){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
+      if(!ensure_target_pass(c,1,t->format) || (!depth->depth_storage && !create_depth_store(c,depth))){fprintf(stderr,"PS4GL depth target rejected color=%u depth=%u resident=%zu\n",texture->render_target,depth->depth_storage,c->target_bytes);if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
       fb=attachment_framebuffer(c,texture->render_target,depth->depth_storage);
-      if(!fb){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
+      if(!fb){fprintf(stderr,"PS4GL attachment pair rejected color=%u depth=%u resident=%zu\n",texture->render_target,depth->depth_storage,c->target_bytes);if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
       c->active_pass=*target_pass(c,1,t->format);
     }
   }

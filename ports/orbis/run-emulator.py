@@ -141,7 +141,7 @@ def main():
     parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,301), help="bounded Activity observation window (1-300 seconds)")
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
     parser.add_argument("--client-settings", type=Path, help="explicit local official settings JSON for Activity bootstrap")
-    parser.add_argument("--client-gl-diagnostic", choices=["trace","gles3"], help="explicit tracing/optional false version experiment; never GLES3 acceptance")
+    parser.add_argument("--client-gl-diagnostic", choices=["trace","gles3","gles3-integer-conversions"], help="explicit trace/version/integer-dialect experiment; never GLES3 acceptance")
     parser.add_argument("--client-activity", action="store_true", help="explicit Activity/Surface diagnostic after JNI; requires client APK")
     parser.add_argument("--client-apk", type=Path, help="local APK for explicit asset_audit or client Activity diagnostic")
     parser.add_argument("--gl-guest", type=Path, help="own GLES guest override for explicit gl_probe controls")
@@ -208,7 +208,7 @@ def main():
             parser.error("invalid Cordial diagnostic engine version")
         if not args.client_session_dir or args.client_android_api_diagnostic!=33:
             parser.error("Cordial identity diagnostic requires --client-session-dir and --client-android-api-diagnostic 33")
-    if args.client_android_api_diagnostic and args.client_gl_diagnostic!="gles3":
+    if args.client_android_api_diagnostic and args.client_gl_diagnostic not in ("gles3","gles3-integer-conversions"):
         parser.error("--client-android-api-diagnostic requires --client-gl-diagnostic gles3")
     if args.client_observation_seconds!=5 and not args.client_activity:
         parser.error("--client-observation-seconds requires --client-activity")
@@ -630,7 +630,7 @@ def main():
             if args.client_android_api_diagnostic:(stage / "client-android-api-diagnostic").write_text(str(args.client_android_api_diagnostic)+"\n")
             if args.client_activity:(stage / "client-observation-seconds").write_text(str(args.client_observation_seconds)+"\n")
             if args.client_direct_memory:(stage / "client-direct-memory").write_text("1\n")
-            if args.client_gl_diagnostic:(stage / "client-gl-diagnostic").write_text("1\n" if args.client_gl_diagnostic=="gles3" else "0\n")
+            if args.client_gl_diagnostic:(stage / "client-gl-diagnostic").write_text("2\n" if args.client_gl_diagnostic=="gles3-integer-conversions" else "1\n" if args.client_gl_diagnostic=="gles3" else "0\n")
             if args.client_jni_onload:(stage / "client-jni-onload").write_text("1\n")
             if args.client_activity:
                 (stage / "client-activity").write_text("1\n")
