@@ -1275,7 +1275,7 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   GLboolean rgb=internal==GL_RGB || internal==GL_RGB8;
   GLsizei storage_height=face>=0 ? height*6 : height;
   size_t bytes=(size_t)width*storage_height*4, old=(size_t)t->width*t->height*4;
-  if(bytes>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-old)) { fprintf(stderr,"PS4GL texture budget: texture=%u size=%dx%d requested=%zu resident=%zu limit=%u\n",t->name,width,height,bytes,current->texture_bytes,(unsigned)PS4GL_TEXTURE_BUDGET); error(GL_OUT_OF_MEMORY); return; }
+  if(bytes>PS4GL_CPU_TEXTURE_BUDGET-(current->texture_bytes-old)) { fprintf(stderr,"PS4GL texture budget: texture=%u size=%dx%d requested=%zu resident=%zu limit=%u\n",t->name,width,height,bytes,current->texture_bytes,(unsigned)PS4GL_CPU_TEXTURE_BUDGET); error(GL_OUT_OF_MEMORY); return; }
   if(current->next_texture_revision==UINT64_MAX) { error(GL_OUT_OF_MEMORY); return; }
   unsigned char *copy=bytes ? ps4glBufferAllocZero(bytes) : NULL;
   if(bytes && !copy) { error(GL_OUT_OF_MEMORY); return; }

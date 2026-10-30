@@ -1068,6 +1068,20 @@ static int framebuffer_blit_test(FILE* out){
  glDeleteFramebuffers(2,fb);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&value);CHECK(value==0);glDeleteTextures(2,textures);
  std::fprintf(out,"PASS native equal-size framebuffer blit pixels/scissor/clip/display orientation/bindings/errors\n");return 0;
 }
+static int cpu_texture_budget_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();const size_t resident=ctx->texture_bytes,direct=ps4glBufferDirectBytes();
+ const size_t bytes=2048u*2048u*4u;const unsigned count=(PS4GL_CPU_TEXTURE_BUDGET-resident)/bytes;
+ CHECK(count>16&&count+1<64);GLuint textures[64]={0};glGenTextures(count+1,textures);CHECK(glGetError()==GL_NO_ERROR);
+ for(unsigned i=0;i<count;++i){
+  glBindTexture(GL_TEXTURE_2D,textures[i]);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,2048,2048);
+  CHECK(glGetError()==GL_NO_ERROR&&ctx->texture_bytes==resident+(i+1)*bytes);
+ }
+ glBindTexture(GL_TEXTURE_2D,textures[count]);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,2048,2048);
+ CHECK(glGetError()==GL_OUT_OF_MEMORY&&ctx->texture_bytes==resident+count*bytes);
+ const auto* rejected=ps4glTextureAtUnit(ctx,0);CHECK(rejected&&!rejected->pixels&&!rejected->immutable);
+ glDeleteTextures(count+1,textures);CHECK(glGetError()==GL_NO_ERROR&&ctx->texture_bytes==resident&&ps4glBufferDirectBytes()==direct);
+ std::fprintf(out,"PASS CPU texture budget above256MiB,512MiB rejection and full backing release\n");return 0;
+}
 static int cull_test(FILE* out){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
@@ -1179,6 +1193,7 @@ static int native_frame_capture_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!cpu_texture_budget_test(out));
  CHECK(!cull_test(out));
  CHECK(!etc2_texture_test(out));
  CHECK(!cube_copy_test(out,false));

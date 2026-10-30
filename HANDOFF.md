@@ -13,6 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: optimised ABI fixes and confirmed CPU texture cap
+
+Next native tests should explicitly use --build-dir build/orbis-loader-opt.
+Its RelWithDebInfo candidate has -O2/-g; build/orbis-loader artifacts remain the
+older unoptimised control. No global default/cache was silently switched.
+
+runtime/OPTIMIZED_NATIVE.md records CPU perf samples and two optimised-runtime
+fixes: protect locale wide loops from SDK wcslen lowering; keep math operations
+inside MXCSR changes with strict FP semantics. Existing native mutex controls
+fail before/pass after; looper, Activity, TLS, wide-memory and GPU suites pass.
+All86 host tests pass. GPU final run-17xvqqy6 includes real512MiB CPU storage,
+boundary rejection and full direct-memory/accounting release.
+
+The optimised real run-o7wr6nyf identifies the old intermittent OOM exactly:
+CPU budget256MiB, resident264492008, requested5592404 (1024x1024 ETC2/EAC,
+11mips). A separate512MiB CPU-texture budget now admits expanded RGBA mirrors;
+GPU/cache/renderbuffer budgets are unchanged. See graphics/CPU_TEXTURE_BUDGET.md.
+Final run-2qcw8evs completes600s, normal exit0, cleanup complete,675 presentations
+and18 input events, no VUID/crash/storage rejection. One clean repeat is not
+broad stability proof. World/avatar/Settings render; W movement still unverified.
+
+Next measured performance direction: surface tiled addressing and mip packing
+remain heavy in CPU samples, alongside allocator and mutex work. Sample shares
+are NOT wall time/FPS. Avoid arbitrary shader changes or another key mapping
+guess; compare the existing native surface-coordinate reference when optimising
+uploads. Donor libraries/sources remain unchanged. Physical PS4 untested.
+
 ## 2026-10-30: keepalive comparison and intermittent texture OOM
 
 See runtime/GAMEPLAY_KEYS.md under ports/orbis. Held-key zero-delta pointer

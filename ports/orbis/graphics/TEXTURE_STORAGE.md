@@ -3,8 +3,8 @@
 `glTexStorage2D` allocates all requested levels for GL_TEXTURE_2D in one
 transaction. Supported internal formats are R8, RG8, RGB8 and RGBA8, represented
 by RGBA8 CPU/native storage with missing color channels zero and missing alpha
-one. Dimensions are limited to 2048 and the existing total CPU texture budget
-is 256 MiB. Allocations, including replacement of existing mutable mip chains,
+one. Dimensions are limited to 2048 and the total CPU texture budget
+is 512 MiB (see [CPU_TEXTURE_BUDGET.md](CPU_TEXTURE_BUDGET.md)). Allocations, including replacement of existing mutable mip chains,
 update the budget only after all allocations succeed.
 
 Immutable dimensions, internal format and level count cannot be redefined by

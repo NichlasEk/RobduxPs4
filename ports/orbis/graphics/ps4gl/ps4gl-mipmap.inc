@@ -16,7 +16,7 @@ void glGenerateMipmap(GLenum target){
   unsigned limit=t->immutable?t->immutable_levels:PS4GL_MIP_LEVELS;
   unsigned count=1,w=t->width,h=face_height;size_t bytes=0;
   while(count<limit && (w>1 || h>1)){w=w>1?w/2:1;h=h>1?h/2:1;bytes+=(size_t)w*h*4*faces;++count;}
-  if(current->next_texture_revision==UINT64_MAX || bytes>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-t->mip_bytes)){error(GL_OUT_OF_MEMORY);return;}
+  if(current->next_texture_revision==UINT64_MAX || bytes>PS4GL_CPU_TEXTURE_BUDGET-(current->texture_bytes-t->mip_bytes)){error(GL_OUT_OF_MEMORY);return;}
   unsigned char* chain=bytes?ps4glBufferAlloc(bytes):NULL;
   if(bytes&&!chain){error(GL_OUT_OF_MEMORY);return;}
   const unsigned char* src=t->pixels;unsigned char* dst=chain;w=t->width;h=face_height;

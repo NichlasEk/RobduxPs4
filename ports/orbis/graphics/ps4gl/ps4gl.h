@@ -240,6 +240,8 @@ typedef struct PS4GLBlendVariant { PS4GLBlend state; PS4GLRaster raster; VkPipel
 #define PS4GL_TEXTURE_LIMIT 2048
 #define PS4GL_MIP_LEVELS 12
 #define PS4GL_TEXTURE_BUDGET (256u*1024u*1024u)
+/* CPU RGBA mirrors include expanded ETC2 chains; GPU budgets stay separate. */
+#define PS4GL_CPU_TEXTURE_BUDGET (512u*1024u*1024u)
 typedef struct PS4GLTexture {
   GLuint name;
   GLboolean created;

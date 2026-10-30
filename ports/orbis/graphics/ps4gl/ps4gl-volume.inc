@@ -13,7 +13,7 @@ void glTexStorage3D(GLenum target,GLsizei levels,GLenum internal,GLsizei width,G
   size_t base=(size_t)width*height*depth*4,mips=0;w=width;h=height;d=depth;
   for(GLsizei i=1;i<levels;++i){w=w>1?w/2:1;h=h>1?h/2:1;d=d>1?d/2:1;mips+=(size_t)w*h*d*4;}
   size_t old=(size_t)t->width*t->height*4+t->mip_bytes;
-  if(base+mips>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-old)||current->next_texture_revision==UINT64_MAX){error(GL_OUT_OF_MEMORY);return;}
+  if(base+mips>PS4GL_CPU_TEXTURE_BUDGET-(current->texture_bytes-old)||current->next_texture_revision==UINT64_MAX){error(GL_OUT_OF_MEMORY);return;}
   unsigned char* pixels=ps4glBufferAllocZero(base),*chain=mips?ps4glBufferAllocZero(mips):NULL;
   if(!pixels||(mips&&!chain)){ps4glBufferFree(pixels);ps4glBufferFree(chain);error(GL_OUT_OF_MEMORY);return;}
   if(internal!=GL_RGBA8){for(size_t i=3;i<base;i+=4)pixels[i]=255;for(size_t i=3;i<mips;i+=4)chain[i]=255;}

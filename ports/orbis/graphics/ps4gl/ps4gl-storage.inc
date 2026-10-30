@@ -17,8 +17,8 @@ void glTexStorage2D(GLenum target,GLsizei levels,GLenum internal,GLsizei width,G
   size_t base=(size_t)width*height*4*faces,mips=0;w=width;h=height;
   for(GLsizei i=1;i<levels;++i){w=w>1?w/2:1;h=h>1?h/2:1;mips+=(size_t)w*h*4*faces;}
   size_t old=(size_t)t->width*t->height*4+t->mip_bytes;
-  if(base+mips>PS4GL_TEXTURE_BUDGET-(current->texture_bytes-old) || current->next_texture_revision==UINT64_MAX){
-    fprintf(stderr,"PS4GL storage rejected: reason=%s texture=%u format=%x size=%dx%d levels=%d requested=%zu resident=%zu replaced=%zu budget=%u direct=%zu\n",current->next_texture_revision==UINT64_MAX?"revision":"budget",t->name,compressed?compressed:internal,width,height,levels,base+mips,current->texture_bytes,old,(unsigned)PS4GL_TEXTURE_BUDGET,ps4glBufferDirectBytes());
+  if(base+mips>PS4GL_CPU_TEXTURE_BUDGET-(current->texture_bytes-old) || current->next_texture_revision==UINT64_MAX){
+    fprintf(stderr,"PS4GL storage rejected: reason=%s texture=%u format=%x size=%dx%d levels=%d requested=%zu resident=%zu replaced=%zu budget=%u direct=%zu\n",current->next_texture_revision==UINT64_MAX?"revision":"budget",t->name,compressed?compressed:internal,width,height,levels,base+mips,current->texture_bytes,old,(unsigned)PS4GL_CPU_TEXTURE_BUDGET,ps4glBufferDirectBytes());
     error(GL_OUT_OF_MEMORY);return;
   }
   unsigned char *pixels=ps4glBufferAllocZero(base),*chain=mips?ps4glBufferAllocZero(mips):NULL;

@@ -45,7 +45,7 @@ but W/2000ms plus keepalive still shows no clear displacement. It later exits133
 at glTexStorage2D. The new rejection report establishes the cause: CPU texture
 budget268435456, resident264492008, requested5592404, replaced0, direct343457792;
 the request is a1024x1024 ETC2/EAC texture with11 levels. This was the bridge's
-CPU budget, not a native allocation failure. See graphics/CPU_TEXTURE_BUDGET.md.
+CPU budget, not a native allocation failure. See [CPU texture budget](../graphics/CPU_TEXTURE_BUDGET.md).
 
 Its30-second sample contains6642 samples. The owned surface-addressing source
 accounts for21.7%, mutex.cpp8.7%, mip packing4.6% and looper.cpp1.0%. Different
