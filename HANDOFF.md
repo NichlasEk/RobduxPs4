@@ -13,6 +13,24 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: FMOD worker identified; real PCM output now opens on Play
+
+RTTI in the saved worker core identifies Soundscape::FmodManagerImpl. Added
+org/fmod/AudioDevice backed by existing SceAudioOut; bounded copied stereo/mono
+PCM, real open result, propagated errors and tested close/reopen. Optional
+MediaCodec decoding explicitly refuses init; no fake decoding. FMOD startup
+previously aborted at the missing class. Diagnostic Build.VERSION.SDK_INT now
+matches the already selected API 26/33 profile, per VM.
+
+86 host tests and native FMOD JNI run-nkx45prs pass (including silent real
+emulated output). Real Play run-u5yu583i reaches AudioDevice(2,48000,512,4),
+result 0. Previous PC0x20371e503/read0x11600 does not recur in this observation.
+A later frame capture times out despite advancing presentation counters:
+NOT gameplay proof; subsequent loading freeze remains. See
+ports/orbis/runtime/FMOD_AUDIO.md for intermediate controls and next diagnostic.
+Live attach is blocked by ptrace_scope=1; sudo needs a password. Next launch
+under a debugger rather than weakening global host policy. No engine patches.
+
 ## 2026-10-30: worker TLS-key hypothesis tested, no adapter mismatch observed
 
 Added opt-in --client-tls-trace; see runtime/TLS_WORKER_TRACE.md. Get transitions
@@ -32,7 +50,7 @@ native task initialisation/lifetime with a discriminating boundary test.
 ## 2026-10-30: remaining observed shader-link failure fixed; worker persists
 
 The latest fault dump (run-5lhvupx2, PID3817416) confirms RDI=0 and the same
-Android stack as the earlier worker crash. No internal task identity is known.
+Android stack as the earlier worker crash. At that point the task was unknown; later RTTI identifies FmodManagerImpl (see above).
 A separate concrete gap was isolated: program45 declares five distinct std140
 blocks across its two stages, exceeding the bridge's combined limit of four.
 

@@ -236,7 +236,7 @@ endif()
 # Optional real-client diagnostic. No proprietary input is built or staged by default.
 add_executable(client_probe client_probe.cpp)
 target_compile_definitions(client_probe PRIVATE _GNU_SOURCE)
-target_link_libraries(client_probe PRIVATE linker cordial_guest_mutex jnivm cordial_framework cordial_webrtc_audio)
+target_link_libraries(client_probe PRIVATE linker cordial_guest_mutex jnivm cordial_framework cordial_webrtc_audio cordial_fmod_audio)
 if(CORDIAL_ORBIS)
   target_sources(client_probe PRIVATE ../runtime/native_heap.c)
   target_link_libraries(client_probe PRIVATE SceAudioOut ScePad SceUserService SceImeDialog SceSysmodule)

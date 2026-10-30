@@ -71,6 +71,13 @@ void register_bootstrap_framework(ENV* env,const FrameworkIdentity& identity){
     register_native_textbox(env);
     register_web_classes(env);
     if(vm->classes.count("java/lang/ClassLoader"))throw std::runtime_error("bootstrap framework already registered");
+    // Same explicitly selected experiment as device osVersion and system properties.
+    // Do not advertise an Android API level in the production Orbis profile.
+    if(!identity.android_api_diagnostic.empty()){
+        const jint level=identity.android_api_diagnostic=="26"?26:33;
+        env->GetClass("android/os/Build$VERSION")->HookGetterFunction(env,"SDK_INT",
+            [level](ENV*,Class*) -> jint {return level;});
+    }
     env->GetClass<ClassNotFound>("java/lang/ClassNotFoundException");
     env->GetClass<NullName>("java/lang/NullPointerException");
     env->GetClass("java/io/UnsupportedEncodingException");

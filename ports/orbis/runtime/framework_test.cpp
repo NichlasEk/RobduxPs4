@@ -51,6 +51,13 @@ int test_bootstrap_framework(){
     jnivm::VM invalid(false,true);auto before=invalid.classes.size();rejected=false;
     try{register_bootstrap_framework(invalid.GetEnv().get(),{"Test","Test","test","8.0"});}catch(const std::exception&){rejected=true;}
     CHECK(rejected&&invalid.classes.size()==before);
+    for(const char* api:{"26","33"}){
+        jnivm::VM diagnostic(false,true);
+        register_bootstrap_framework(diagnostic.GetEnv().get(),{"Fixture","Fixture","fixture",api});
+        auto* de=diagnostic.GetJNIEnv();auto vc=de->FindClass("android/os/Build$VERSION");CHECK(vc);
+        auto sdk=de->GetStaticFieldID(vc,"SDK_INT","I");CHECK(sdk);
+        CHECK(de->GetStaticIntField(vc,sdk)==(api[0]=='2'?26:33)&&!de->ExceptionCheck());
+    }
     return 0;
 }
 }

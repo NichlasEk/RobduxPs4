@@ -21,6 +21,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include "../runtime/webrtc_audio.h"
+#include "../runtime/fmod_audio.h"
 #include "../runtime/log.h"
 #include "../runtime/media.h"
 #ifdef CORDIAL_NATIVE_GL
@@ -257,6 +258,7 @@ int main(int argc, char** argv) {
                 property("ro.product.model",model);property("ro.product.manufacturer",manufacturer);property("ro.product.device",device);
                 cordial::register_bootstrap_framework(vm->GetEnv().get(),{model,manufacturer,device,android_api_diagnostic});
                 cordial::register_webrtc_audio(vm->GetEnv().get(),cordial::orbis_audio_output_api());
+                cordial::register_fmod_audio(vm->GetEnv().get(),cordial::orbis_audio_output_api());
                 cordial::SessionBoundary* session=nullptr;
                 if(FILE* marker=std::fopen("/app0/client-session","r")){
                     std::fclose(marker);session=new cordial::SessionBoundary(vm->GetEnv().get(),[&](const char* name){return linker::dlsym(guest,name);},"/data/cordial-session",out);
