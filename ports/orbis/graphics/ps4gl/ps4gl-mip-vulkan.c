@@ -4,6 +4,7 @@
 #include "ps4gl.h"
 #include "vk_ps4_internal.h"
 #include "gpuaddr.h"
+#include "ps4gl-thin-upload.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -36,12 +37,15 @@ static int pack_levels(VkImage image,unsigned levels,const unsigned char*const* 
     unsigned w=img->create_info.extent.width>>mip,h=img->create_info.extent.height>>mip;
     unsigned d=img->create_info.extent.depth>>mip;
     if(!w)w=1;if(!h)h=1;if(!d)d=1;
+    /* Donor coordinate helper uses padded depth as sample count. Volume
+     * uploads address independent thin slices and add their Z stride below. */
+    GpaSurfaceContext address=context;
+    if(volume)address.paddeddepth=1;
+    int packed=ps4glPackThin32(&address,w,h,d,pixels[mip],(char*)mapped+base,size);
+    if(packed<0)return 0;
+    if(packed){end=base+size;continue;}
     for(unsigned z=0;z<d;++z)for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
       uint64_t offset=0,bit=0;
-      /* Donor tiled-coordinate helper passes padded depth as sample count.
-       * This uploader uses thin micro tiles, one sample, independent Z slices. */
-      GpaSurfaceContext address=context;
-      if(volume)address.paddeddepth=1;
       GpaError result=sceGpaComputeSurfaceCoord(&offset,&bit,&address,x,y,0,0);
       if(volume)offset+=(uint64_t)z*context.paddedwidth*context.paddedheight*4;
       if(result!=GPA_ERR_OK || bit || offset>size-4){fprintf(stderr,"MIP address rejected level=%u xy=%u,%u size=%llu offset=%llu bit=%llu result=%d\n",mip,x,y,(unsigned long long)size,(unsigned long long)offset,(unsigned long long)bit,result);return 0;}

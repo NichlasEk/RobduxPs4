@@ -3,12 +3,16 @@ extern "C" {
 #include "ps4gl.h"
 #include "ps4gl-buffer-memory.h"
 #include "ps4gl-glsl.h"
+#include "ps4gl-thin-upload.h"
 }
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
 #include <string>
+#include <vector>
+#include <algorithm>
+#include <time.h>
 #include <initializer_list>
 #include <sys/mman.h>
 #include <fcntl.h>
@@ -1190,9 +1194,51 @@ static int native_frame_capture_test(FILE* out){
  for(int y=0;y<height;++y)for(int x=0;x<width;++x){auto* p=pixels+((size_t)y*width+x)*4;bool red=x<16 && y>=height-16;CHECK(p[0]==(red?255:0) && p[1]==0 && p[2]==(red?0:255) && p[3]==255);}
  std::free(pixels);CHECK(glGetError()==0 && !cordial_gl_present());std::fprintf(out,"PASS full native frame readback and top-left orientation %dx%d\n",width,height);return 0;
 }
+static int thin_upload_test(FILE* out){
+ for(unsigned width:{1u,7u,8u,9u,31u,64u,257u,1024u})for(unsigned depth:{1u,3u}){
+  unsigned height=width==1024?1024:width+2;
+  GpaSurfaceContext c={};c.tilemode=GNM_TM_DISPLAY_1D_THIN;
+  c.bitsperelement=32;c.numfragsperpixel=1;c.paddeddepth=1;
+  c.paddedwidth=(width+7)&~7u;c.paddedheight=(height+7)&~7u;
+  size_t slice=(size_t)c.paddedwidth*c.paddedheight*4,bytes=slice*depth;
+  std::vector<unsigned char> source((size_t)width*height*depth*4),fast(bytes+32,0xa5),reference(bytes+32,0xa5);
+  for(size_t i=0;i<source.size();++i)source[i]=(i*37+(i>>8)*19)&255;
+  timespec start={},middle={},end={};clock_gettime(CLOCK_MONOTONIC,&start);
+  for(unsigned z=0;z<depth;++z)for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x){
+   uint64_t offset=0,bit=0;CHECK(sceGpaComputeSurfaceCoord(&offset,&bit,&c,x,y,0,0)==GPA_ERR_OK);
+   CHECK(!bit && offset+4<=slice);
+   std::memcpy(reference.data()+16+z*slice+offset,source.data()+(((size_t)z*height+y)*width+x)*4,4);
+  }
+  clock_gettime(CLOCK_MONOTONIC,&middle);
+  CHECK(ps4glPackThin32(&c,width,height,depth,source.data(),fast.data()+16,bytes)==1);
+  clock_gettime(CLOCK_MONOTONIC,&end);CHECK(fast==reference);
+  if(width==1024){
+   double ref=(middle.tv_sec-start.tv_sec)*1000.0+(middle.tv_nsec-start.tv_nsec)/1e6;
+   double optimized=(end.tv_sec-middle.tv_sec)*1000.0+(end.tv_nsec-middle.tv_nsec)/1e6;
+   std::fprintf(out,"THIN upload 1024x1024 depth=%u reference_ms=%.3f fast_ms=%.3f\n",depth,ref,optimized);
+  }
+  // Unsupported contexts and undersized destinations must remain untouched.
+  std::fill(fast.begin(),fast.end(),0xa5);
+  for(unsigned invalid=0;invalid<6;++invalid){
+   GpaSurfaceContext bad=c;size_t capacity=bytes;unsigned w=width;
+   switch(invalid){
+    case 0:bad.tilemode=GNM_TM_DISPLAY_2D_THIN;break;
+    case 1:bad.bitsperelement=16;break;
+    case 2:bad.numfragsperpixel=2;break;
+    case 3:bad.paddeddepth=2;break;
+    case 4:capacity=bytes-1;break;
+    case 5:w=c.paddedwidth+1;break;
+   }
+   CHECK(ps4glPackThin32(&bad,w,height,depth,source.data(),fast.data()+16,capacity)==0);
+   for(auto b:fast)CHECK(b==0xa5);
+  }
+ }
+ std::fprintf(out,"PASS thin upload byte equivalence, edge tiles, volume slices, padding, guards and fallback\n");return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!thin_upload_test(out));
  CHECK(!cpu_texture_budget_test(out));
  CHECK(!cull_test(out));
  CHECK(!etc2_texture_test(out));

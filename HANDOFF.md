@@ -13,6 +13,26 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: thin tiled upload acceleration
+
+See ports/orbis/graphics/THIN_UPLOAD.md. The native uploader now reuses64
+oracle-derived local offsets per level and one origin per8x8 tile, only for
+32-bit DISPLAY_1D_THIN single-sample surfaces. Other layouts fall back. Donor
+code and archives are unchanged; no extra heap/cache. Exact byte comparisons
+cover odd dimensions, independent volume slices, padding, guards and six
+fallback variants. Native GPU run-3_oqdqk3 passes with Vulkan validation;
+86 host tests pass. Single1024x1024 packing sample53.680ms ->1.645ms is a
+microbenchmark, NOT gameplay FPS or physical-device evidence.
+
+Real run-qje9170r reaches textured Zoo Tycoon world and working Escape menu.
+Completes360s, exit0, cleanup complete,736 presentations/13 inputs, no VUID,
+RBXCRASH, storage rejection or mip-upload failure. Counts are not FPS.
+D2000ms with keepalive still produces no visible player movement; earlier W
+coincides with initial spawn and is not movement proof. Other avatars continue
+to update. Retain optimized build-dir explicitly. Next isolate gameplay-key
+consumption; allocator/mutex/TLS and copies remain profiling leads. Rendering
+and physical-PS4 acceptance remain incomplete.
+
 ## 2026-10-30: optimised ABI fixes and confirmed CPU texture cap
 
 Next native tests should explicitly use --build-dir build/orbis-loader-opt.
