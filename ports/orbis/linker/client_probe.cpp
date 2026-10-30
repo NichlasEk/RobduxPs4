@@ -389,11 +389,13 @@ int main(int argc, char** argv) {
                     cordial::PadPointer pointer;unsigned input_events=0,test_phase=0;bool pointer_sent=false;int pad_status=-999;uint32_t previous_buttons=0;unsigned previous_axes=0x8080;
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
+                    bool diagnostic_key_keepalive=false,control_pointer_known=false;float control_pointer_x=0,control_pointer_y=0;
+                    unsigned key_keepalive_events=0;
                     int diagnostic_key=0;auto key_release_time=cordial::MonotonicClock::time_point{};
                     auto release_diagnostic_key=[&]{
                         if(!diagnostic_key)return true;
                         if(!activity->key_input(input_exports[2],false,diagnostic_key))return false;
-                        cordial::diagnostic_report(out,"CONTROL key code=%d down=0\n",diagnostic_key);diagnostic_key=0;++input_events;
+                        cordial::diagnostic_report(out,"CONTROL key code=%d down=0 keepalive_events=%u\n",diagnostic_key,key_keepalive_events);diagnostic_key=0;++input_events;
                         FILE* result=std::fopen("/data/cordial-key-result.tmp","w");if(!result)return false;
                         std::fputs("released\n",result);std::fclose(result);
                         return std::rename("/data/cordial-key-result.tmp","/data/cordial-key-result")==0;
@@ -412,12 +414,12 @@ int main(int argc, char** argv) {
                         if(control_enabled){
                             if(diagnostic_key&&cordial::MonotonicClock::now()>=key_release_time&&!release_diagnostic_key()){cordial::diagnostic_report(out,"FAIL key release\n");return 1;}
                             if(FILE* command=std::fopen("/data/cordial-key-command","r")){
-                                int code=0,hold=0;char extra=0;int fields=std::fscanf(command,"%d %d %c",&code,&hold,&extra);
+                                int code=0,hold=0,keepalive=0;char extra=0;int fields=std::fscanf(command,"%d %d %d %c",&code,&hold,&keepalive,&extra);
                                 std::fclose(command);std::remove("/data/cordial-key-command");
-                                if(fields!=2||diagnostic_key||(code!=17&&code!=30&&code!=31&&code!=32&&code!=57&&code!=1)||hold<50||hold>2000||activity->textbox_snapshot().requested){cordial::diagnostic_report(out,"FAIL invalid diagnostic key command/state\n");return 1;}
+                                if(fields!=3||(keepalive!=0&&keepalive!=1)||diagnostic_key||(code!=17&&code!=30&&code!=31&&code!=32&&code!=57&&code!=1)||hold<50||hold>2000||activity->textbox_snapshot().requested){cordial::diagnostic_report(out,"FAIL invalid diagnostic key command/state\n");return 1;}
                                 if(!activity->key_input(input_exports[2],true,code)){cordial::diagnostic_report(out,"FAIL key press\n");return 1;}
-                                diagnostic_key=code;key_release_time=cordial::MonotonicClock::now()+std::chrono::milliseconds(hold);++input_events;
-                                cordial::diagnostic_report(out,"CONTROL key code=%d down=1 hold_ms=%d\n",code,hold);
+                                diagnostic_key=code;diagnostic_key_keepalive=keepalive;key_keepalive_events=0;key_release_time=cordial::MonotonicClock::now()+std::chrono::milliseconds(hold);++input_events;
+                                cordial::diagnostic_report(out,"CONTROL key code=%d down=1 hold_ms=%d keepalive=%d\n",code,hold,keepalive);
                             }
                             if(FILE* command=std::fopen("/data/cordial-pointer-command","r")){
                                 int x=0,y=0,button=0;char extra=0;
@@ -425,6 +427,7 @@ int main(int argc, char** argv) {
                                 std::fclose(command);std::remove("/data/cordial-pointer-command");
                                 if(fields!=3||x<0||x>=1280||y<0||y>=720||button< -1||button>1){cordial::diagnostic_report(out,"FAIL invalid diagnostic pointer command\n");return 1;}
                                 if(!activity->pointer_input(input_exports,x,y,0,0,true,button,-1)){cordial::diagnostic_report(out,"FAIL diagnostic pointer dispatch\n");return 1;}
+                                control_pointer_known=true;control_pointer_x=x;control_pointer_y=y;
                                 ++input_events;
                                 cordial::diagnostic_report(out,"CONTROL pointer x=%d y=%d button=%d\n",x,y,button);
                             }
@@ -440,6 +443,12 @@ int main(int argc, char** argv) {
                                 if(e->ExceptionCheck()){cordial::diagnostic_report(out,"FAIL wheel exception\n");return 1;}
                                 ++input_events;cordial::diagnostic_report(out,"CONTROL wheel x=%d y=%d steps=%d\n",x,y,steps);
                             }
+                        }
+                        // Match Linux Cordial idle_keepalive only during a held key.
+                        // Reuse the real pointer position; never invent a mouse move.
+                        if(diagnostic_key&&diagnostic_key_keepalive&&control_pointer_known){
+                            if(!activity->pointer_input(input_exports,control_pointer_x,control_pointer_y,0,0,true,-1,-1)){cordial::diagnostic_report(out,"FAIL key keepalive\n");return 1;}
+                            ++key_keepalive_events;
                         }
                         const bool was_editing=text_dialog.active();
                         if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed))return 1;

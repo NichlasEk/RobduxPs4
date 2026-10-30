@@ -13,6 +13,21 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: keepalive comparison and intermittent texture OOM
+
+See runtime/GAMEPLAY_KEYS.md under ports/orbis. Held-key zero-delta pointer
+keepalive is now an opt-in control (--key-keepalive), default off. W2000ms
+with/without produces no clear movement improvement in run-hza0_s7s. That run
+later exits133 with OutOfMemoryGraphics at glTexStorage2D; storage rejection
+reporting now distinguishes budget/revision from allocator exhaustion. Limits
+are unchanged. Repeat run-eu4gs853 completes600s, exit0/cleanup,605 presentations
+and18 input events; no OOM reproduced. Do not call the memory failure fixed.
+Settings shows UI navigation Off; the built-in overlay reads CPU1328.14ms in
+one sample, so next profile frame work rather than guessing another key table.
+GPU run-vr29l5om passes,86 host tests pass, release build passes. Parallel Rust
+suite has an updater test failure that passes alone; full serial1885 pass/38
+ignored. Movement and physical PS4 remain unverified.
+
 ## 2026-10-30: bounded gameplay key diagnostics
 
 See ports/orbis/runtime/GAMEPLAY_KEYS.md. Native platform keyboard callback now

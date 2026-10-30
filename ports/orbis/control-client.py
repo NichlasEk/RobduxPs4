@@ -45,7 +45,7 @@ def wheel(data, x, y, steps, timeout):
     wait_for(lambda: not command.exists(), timeout)
 
 
-def key(data, name, hold_ms, timeout):
+def key(data, name, hold_ms, timeout, keepalive=False):
     codes = {'w': 17, 'a': 30, 's': 31, 'd': 32, 'space': 57, 'escape': 1}
     command = data / 'cordial-key-command'
     result = data / 'cordial-key-result'
@@ -55,7 +55,7 @@ def key(data, name, hold_ms, timeout):
     temporary = data / 'cordial-key-command.tmp'
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'w') as stream:
-        stream.write(f'{codes[name]} {hold_ms}\n')
+        stream.write(f'{codes[name]} {hold_ms} {int(keepalive)}\n')
     temporary.replace(command)
     wait_for(lambda: result.exists(), timeout + hold_ms / 1000)
     if result.read_text() != 'released\n':
@@ -77,6 +77,7 @@ def main():
     parser.add_argument('--wheel', nargs=3, type=int, metavar=('X', 'Y', 'STEPS'))
     parser.add_argument('--key', choices=('w', 'a', 's', 'd', 'space', 'escape'))
     parser.add_argument('--hold-ms', type=int, default=500, help='key hold duration, 50..2000 ms')
+    parser.add_argument('--key-keepalive', action='store_true', help='resend the last real pointer position while the key is held')
     parser.add_argument('--capture', action='store_true')
     parser.add_argument('--timeout', type=float, default=10)
     args = parser.parse_args()
@@ -107,7 +108,7 @@ def main():
             wheel(data, *args.wheel, args.timeout)
             print('Wheel event consumed; inspect frame/log for UI result.')
         if args.key:
-            key(data, args.key, args.hold_ms, args.timeout)
+            key(data, args.key, args.hold_ms, args.timeout, args.key_keepalive)
             print('Key press and automatic release acknowledged; inspect frame for movement.')
         if args.capture:
             print(capture(data, args.timeout))

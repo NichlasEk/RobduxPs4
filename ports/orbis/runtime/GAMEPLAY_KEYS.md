@@ -55,3 +55,43 @@ Do not call this complete playable controls or jump support.
 Final run-9mja9uye result:600s observation complete, normal exit0, cleanup
 complete,533 presentations and22 input events. All six key presses have matching
 releases. Gameplay remains unverified in the runner result.
+
+## Held-key keepalive control
+
+`--key-keepalive` opts into Linux Cordial's `idle_keepalive` behaviour for the
+bounded key hold. Each main-loop tick resends the last real diagnostic pointer
+position with zero delta and no buttons. It does nothing before a pointer event;
+it stops at release. The default remains off, so both paths can be compared in
+one run. The private command now has three integers: code, hold_ms, keepalive
+(0 or1). Use the matching controller and rebuilt probe together.
+
+run-hza0_s7s compares W/2000ms off/on twice, first during loading and then with
+the avatar visible. Releases report0 versus116/117 pointer refreshes. Fresh
+build/key-keepalive-before.png, key-keepalive-off-w.png and key-keepalive-on-w.png
+show no clear displacement relative to the entrance. No clear presentation-rate
+improvement was observed in these short windows. This is a diagnostic control,
+not a movement fix or evidence that longer holds cannot help.
+
+The run then exits133 with RBXCRASH OutOfMemoryGraphics at glTexStorage2D.
+Last observation is392 presentations/23989 polls; cleanup completes, no VUID.
+The failure preceded acknowledgement of the subsequent wheel request; do not
+attribute the crash to that wheel command. Storage errors now distinguish
+budget/revision exhaustion from backing allocator failure and report requested,
+resident and direct bytes. No budget or allocation semantics changed.
+
+Diagnostic repeat run-eu4gs853 completes600s normally (exit0, cleanup complete,
+605 presentations/18 input events, no VUID or storage rejection). The Settings
+sequence succeeds. The OOM is therefore intermittent/unreproduced with the new
+reporting, not fixed or proven to be a budget cap. UI navigation is Off in the
+visible control settings. The built-in performance overlay reports CPU1328.14ms
+in build/storage-controls.png; memory/GPU readings are0 and are not reliable
+resource measurements on this incomplete platform. It is a single CPU sample,
+not a frame-rate benchmark. Next: profile the native graphics/frame work and
+retain the new rejection report if the allocation failure recurs.
+
+Validation: native integer_vertex_probe run-vr29l5om passes with Vulkan
+validation and complete cleanup. All86 host tests pass. Release build passes;
+parallel cargo test --workspace hits the existing updater environment-sensitive
+test, which passes alone. The full serial suite passes1885 tests,38 ignored.
+Standalone Orbis has no Cordial MCP endpoint; these controls use its existing
+private platform harness, not engine injection or compositor input.
