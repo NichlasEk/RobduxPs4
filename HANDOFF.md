@@ -13,6 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: remaining observed shader-link failure fixed; worker persists
+
+The latest fault dump (run-5lhvupx2, PID3817416) confirms RDI=0 and the same
+Android stack as the earlier worker crash. No internal task identity is known.
+A separate concrete gap was isolated: program45 declares five distinct std140
+blocks across its two stages, exceeding the bridge's combined limit of four.
+
+The final limit is six, shared by compiler/runtime and using descriptor bindings
+10..15 within the unchanged donor guard. Eight was experimentally rejected by
+the driver's descriptor layout limit and is NOT enabled. Native GPU suite
+run-2secr88n passes, including thirteen independent six-block pixel checks, with
+zero Vulkan VUIDs/errors. Exact saved shader pair fails on old code
+(run-hmvdza2k), passes on final code (run-174g20bp). All 85 host tests pass.
+See graphics/UNIFORM_BLOCKS.md. Private failed-link source capture is bounded
+and stays ignored; no proprietary source or crash dump is committed.
+
+Real-client run-86iivnqs: Home/details/Play, 81/81 shader links succeed, experience
+start count 1, then SAME PC0x20371e503/read0x11600 worker fault. This is a real
+graphics fix but not a crash fix. Continue native worker task attribution with
+shader-link rejection no longer present in this observed run. No game-world or
+physical-console acceptance.
+
 ## 2026-10-30: cached JNI invocation boundary verified through Play
 
 Added opt-in --client-jni-call-trace; see runtime/JNI_WORKER_TRACE.md. All virtual

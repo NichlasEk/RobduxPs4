@@ -236,6 +236,26 @@ static void diagnostic_program(GLuint name){
     if(!program->allocated)return;
     diagnostic_log("PROGRAM_LINK name=%u linked=%d vertex=%u fragment=%u bindings=%u reason=%.1024s\n",
                    name,program->pipeline!=0,program->attached[0],program->attached[1],program->binding_count,program->log);
+    /* Capture the actual link inputs while still owned by this context. A later
+     * datamodel switch destroys it, so a crash dump cannot reliably recover them.
+     * Like failed compile sources, these bounded artifacts stay private/local. */
+    static size_t link_capture_bytes;
+    if(!program->pipeline && diagnostic_link_fd>=0){
+        int saved_error=errno;
+        for(unsigned stage=0;stage<2;++stage){
+            for(unsigned i=0;i<ctx->shader_capacity;++i){
+                PS4GLShader* shader=&ctx->shaders[i];
+                if(shader->name!=program->attached[stage] || !shader->source)continue;
+                size_t size=strlen(shader->source);
+                if(size>256u*1024u || link_capture_bytes+size>16u*1024u*1024u)break;
+                char path[96];snprintf(path,sizeof(path),"/data/cordial-link-failed-%u-%u.glsl",name,stage);
+                int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0600);size_t done=0;
+                if(fd>=0){while(done<size){ssize_t n=write(fd,shader->source+done,size-done);if(n>0)done+=n;else if(n<0&&errno==EINTR)continue;else break;}close(fd);if(done!=size)unlink(path);}
+                link_capture_bytes+=size;break;
+            }
+        }
+        errno=saved_error;
+    }
     /* Routine per-draw tracing can fill before a later page opens. Keep a
      * separately bounded link history without changing program/error state. */
     if(diagnostic_link_fd<0)return;

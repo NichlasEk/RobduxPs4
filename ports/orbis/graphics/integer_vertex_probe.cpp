@@ -313,6 +313,22 @@ static int ubo_test(FILE* out,unsigned elements=2){
  std::fprintf(out,"UBO array_elements=%u bytes=%u\n",elements,block_bytes);
  std::fprintf(out,"PASS std140 UBO matrix/array/shared stages/range/default uniform/snapshot/deletion/GPU pixels\n");return 0;
 }
+static int six_ubo_test(FILE* out){
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(std140) uniform V0{vec4 v0;};layout(std140) uniform V1{vec4 v1;};layout(std140) uniform V2{vec4 v2;};void main(){gl_Position=vec4(position+v0.xy+v1.xy+v2.xy,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;layout(std140) uniform F0{vec4 f0;};layout(std140) uniform F1{vec4 f1;};layout(std140) uniform F2{vec4 f2;};out vec4 result;void main(){result=f0+f1+f2;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLint blocks=0;glGetProgramiv(program,GL_ACTIVE_UNIFORM_BLOCKS,&blocks);CHECK(blocks==6);
+ GLuint buffers[7],vao;glGenBuffers(7,buffers);glGenVertexArrays(1,&vao);glBindVertexArray(vao);
+ float positions[]={-1,-1,3,-1,-1,3};glBindBuffer(GL_ARRAY_BUFFER,buffers[6]);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);
+ glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ for(unsigned i=0;i<6;++i){char name[8];std::snprintf(name,sizeof(name),"%c%u",i<3?'V':'F',i%3);GLuint block=glGetUniformBlockIndex(program,name);CHECK(block!=GL_INVALID_INDEX);glUniformBlockBinding(program,block,i);float data[4]={i<3?0.f:(1.f/3.f),0,0,i<3?0.f:(1.f/3.f)};glBindBuffer(GL_UNIFORM_BUFFER,buffers[i]);glBufferData(GL_UNIFORM_BUFFER,sizeof(data),data,GL_DYNAMIC_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,i,buffers[i]);}
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ auto draw=[&](unsigned red,unsigned green){unsigned char pixel[4]{};glViewport(0,0,16,16);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);return glGetError()==GL_NO_ERROR&&abs(int(pixel[0])-int(red))<=1&&abs(int(pixel[1])-int(green))<=1&&pixel[2]==0&&pixel[3]==255&&!cordial_gl_present();};
+ CHECK(draw(255,0));
+ for(unsigned i=0;i<6;++i){float changed[4]={i<3?8.f:0.f,i<3?0.f:(1.f/3.f),0,i<3?0.f:(1.f/3.f)};glBindBuffer(GL_UNIFORM_BUFFER,buffers[i]);glBufferSubData(GL_UNIFORM_BUFFER,0,sizeof(changed),changed);CHECK(draw(i<3?0:170,i<3?0:85));float original[4]={i<3?0.f:(1.f/3.f),0,0,i<3?0.f:(1.f/3.f)};glBufferSubData(GL_UNIFORM_BUFFER,0,sizeof(original),original);CHECK(draw(255,0));}
+ glDeleteVertexArrays(1,&vao);glDeleteBuffers(7,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
+ std::fprintf(out,"PASS six distinct UBOs across stages and independent GPU contributions\n");return 0;
+}
 static int ubo_types_test(FILE* out){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
  const char* block="layout(std140) uniform Types{highp vec3 v;float f;ivec2 si;uvec2 ui;int ia[2];uint ua[2];vec2 fa[2];ivec3 s3;int scalar;uvec3 u3;uint us;ivec4 s4;uvec4 u4;} data;";
@@ -1022,6 +1038,7 @@ int main(){
  CHECK(!ubo_test(out,192));
  CHECK(!ubo_test(out,508)); // mat4 + 508 vec4s exercises the full 8 KiB buffer.
  CHECK(!ubo_types_test(out));
+ CHECK(!six_ubo_test(out));
  CHECK(!sampler_test(out));
  CHECK(!integer_uniform_test(out));
  CHECK(!integer_abs_test(out));

@@ -5,13 +5,13 @@ containing float/int/uint scalars, float/signed/unsigned vectors (2..4 component
 column-major `mat4`, and fixed numeric arrays of those types. Member precision
 qualifiers are accepted.
 Blocks can have an instance name. Matching blocks across shader stages must
-have identical member names, types and array lengths. Four distinct blocks per
+have identical member names, types and array lengths. Six distinct blocks per
 program, sixteen members per block, arrays up to 128 elements, eight GL binding
 points and 8192 bytes per block are bounded implementation limits. These limits
 and the supported types are **not full GLES3 conformance**.
 
 The original compiler validates ES syntax. Translation assigns private Vulkan
-bindings 10..13 after the existing default-uniform and sampler bindings. SPIR-V
+bindings 10..15 after the existing default-uniform and sampler bindings. SPIR-V
 reflection validates offsets, types, strides and total sizes, and merges named
 blocks by identity across stages. The existing native Vulkan uniform-buffer
 descriptors and per-draw upload allocator are reused; no donor driver changed.
@@ -99,3 +99,39 @@ physical-console proof. The correction is separately pushed to
 the identical source fix was built/tested in the existing e3ce810 verifier.
 See `../emulator/unsigned-sopk-e3ce810.patch` and verification.json
 `uniform_scalar_vector_types` for hashes and exact run evidence.
+
+## Combined block limit during client startup (2026-10-30)
+
+The remaining program-45 link failure in run-5lhvupx2 was reproduced from
+private diagnostic inputs captured in run-y77eky68. The pair declares three
+vertex blocks and two different fragment blocks: five combined slots exceed
+the former limit of four. Replay run-hmvdza2k fails before this correction;
+final six-slot replay run-174g20bp passes. No shader source is committed.
+
+The parser, translator and runtime now share PS4GL_MAX_UNIFORM_BLOCKS=6 in
+ps4gl-bindings.h. This also sizes reflection, descriptors and per-draw storage.
+Six fits the donor's existing binding-number guard (<16) with UBO bindings
+10..15. An eight-slot experiment linked the supplied pair but failed the
+independent eight-block GPU fixture at descriptor-layout creation
+(run-ss49di33); it is not the final implementation and no donor limit was bypassed.
+
+The final independent fixture uses three distinct blocks per stage. Mutating
+each vertex block moves the triangle off the sampled pixel; mutating each
+fragment block changes red to the expected red/green mixture. Restoring each
+block restores red. All thirteen pixel checks and the entire native graphics
+suite pass in run-2secr88n with zero VUIDs/validation errors. The original
+four-slot implementation fails the earlier independent eight-block control
+(run-6engejes). All 85 host tests pass on the final six-slot implementation.
+
+Real-client run-86iivnqs reaches Home, details and Play; all 81 recorded program
+links succeed. Nevertheless Worker A/B's known PC0x20371e503/read0x11600 fault
+recurs after start count 1. Removing the observed shader-link failure does not
+resolve that crash. No world rendering or physical-PS4 acceptance is claimed.
+
+GL diagnostics now retain bounded, private link-failure inputs (0600, maximum
+256 KiB/source and 16 MiB aggregate), because the original context may already
+be destroyed when a crash dump is captured. Partial files are removed. Like
+failed compile captures, these artifacts stay in ignored local run directories.
+The standalone Orbis probes have no Cordial MCP endpoint; verification uses the
+existing runner and native controller. Evidence is in build/six-ubo-*.log,
+build/link-interface-*.log and the named runs.

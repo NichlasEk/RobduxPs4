@@ -424,7 +424,6 @@ typedef struct PS4GLQuery {
 #define PS4GL_MAX_PROGRAMS 128
 /* Slots are retained through context teardown: recorded GPU commands may still
  * refer to programs after glDeleteProgram. Names are never recycled. */
-#define PS4GL_MAX_UNIFORM_BLOCKS 4
 #define PS4GL_UNIFORM_BINDINGS 8
 #define GL_UNIFORM_BUFFER 0x8A11
 #define GL_UNIFORM_BUFFER_BINDING 0x8A28

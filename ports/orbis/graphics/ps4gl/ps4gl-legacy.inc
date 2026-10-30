@@ -5,7 +5,7 @@
 typedef struct LegacyDecl { char kind[16],type[64],name[64]; unsigned count,has_location,location,flat; size_t begin,end; } LegacyDecl;
 typedef struct LegacyStruct { char name[64]; LegacyDecl fields[16]; unsigned count; size_t begin,end; } LegacyStruct;
 typedef struct LegacyBlock { char name[64]; LegacyDecl fields[16]; unsigned count; size_t begin,body,end; } LegacyBlock;
-typedef struct LegacySource { LegacyBlock blocks[4]; unsigned block_count; char *text; LegacyDecl decl[64]; unsigned count; LegacyStruct structs[8]; unsigned struct_count; int fragcoord; unsigned client_mask; char constant_names[16][64]; unsigned constants[16],constant_count; int es300; unsigned outputs; } LegacySource;
+typedef struct LegacySource { LegacyBlock blocks[PS4GL_MAX_UNIFORM_BLOCKS]; unsigned block_count; char *text; LegacyDecl decl[64]; unsigned count; LegacyStruct structs[8]; unsigned struct_count; int fragcoord; unsigned client_mask; char constant_names[16][64]; unsigned constants[16],constant_count; int es300; unsigned outputs; } LegacySource;
 typedef struct LegacyOutput { char *text; size_t length; int failed; } LegacyOutput;
 #define LEGACY_OUTPUT_LIMIT (512u*1024u)
 static void legacy_emit(LegacyOutput *out, const char *format, ...) {
@@ -179,7 +179,7 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
     if(out->es300&&!strcmp(token,"layout")) {
       size_t probe=at; char t[128];
       if(legacy_token(out->text,&probe,t,sizeof(t))&&!strcmp(t,"(")&&legacy_token(out->text,&probe,t,sizeof(t))&&!strcmp(t,"std140")) {
-        if(out->block_count==4)goto unsupported;
+        if(out->block_count==PS4GL_MAX_UNIFORM_BLOCKS)goto unsupported;
         LegacyBlock *b=&out->blocks[out->block_count];b->begin=begin;
         if(!legacy_token(out->text,&probe,t,sizeof(t))||strcmp(t,")"))goto unsupported;
         b->body=probe;
@@ -305,6 +305,7 @@ static int legacy_location(const LegacySource *vertex, const LegacySource *fragm
 static char *legacy_rewrite(const LegacySource *source, int fragment, const LegacySource *vs, const LegacySource *fs,
                             const PS4GLAttributeBinding *bindings, size_t count, char *log, size_t cap) {
   LegacyOutput out={.text=malloc(LEGACY_OUTPUT_LIMIT)}; if(!out.text) return NULL;
+  char failure[160]="Unsupported/missing legacy interface or output limit";
   out.text[0]=0; legacy_emit(&out,"#version 450\n");
   /* Keep source struct types for constructors and local values; flatten only
    * uniform storage, so the existing checked std140 upload path stays valid. */
@@ -323,7 +324,7 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
       if(shared)continue;
       if(!strcmp(b->name,fs->blocks[j].name)){found=1;break;}++slot;
     }
-    if(!found||slot>=4)goto fail;
+    if(!found||slot>=PS4GL_MAX_UNIFORM_BLOCKS){snprintf(failure,sizeof(failure),"Named uniform block slot=%u exceeds combined limit=%u or is missing",slot,(unsigned)PS4GL_MAX_UNIFORM_BLOCKS);goto fail;}
     legacy_emit(&out,"layout(std140,set=0,binding=%u) %.*s\n",10+slot,(int)(b->end-b->body),source->text+b->body);
   }
   int uniforms=source->fragcoord; unsigned used_attributes=0;
@@ -333,8 +334,8 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
     if(!strcmp(d->kind,"uniform") && !legacy_sampler(d->type)) { uniforms=1; continue; }
     int location=legacy_location(vs,fs,d,bindings,count);
     int sampler=legacy_sampler(d->type), attribute=!strcmp(d->kind,"attribute");
-    if(location<0 || location>=(sampler ? PS4GL_MAX_SAMPLERS : attribute ? PS4GL_MAX_ATTRIBS : 16)) goto fail;
-    if(attribute) { if(used_attributes&(1u<<location)) goto fail; used_attributes|=1u<<location; }
+    if(location<0 || location>=(sampler ? PS4GL_MAX_SAMPLERS : attribute ? PS4GL_MAX_ATTRIBS : 16)){snprintf(failure,sizeof(failure),"Unsupported %s %s location=%d stage=%d",d->kind,d->type,location,fragment);goto fail;}
+    if(attribute) { if(used_attributes&(1u<<location)){snprintf(failure,sizeof(failure),"Aliased attribute location=%d",location);goto fail;} used_attributes|=1u<<location; }
     if(sampler) legacy_emit(&out,"layout(set=0,binding=%d) uniform %s %s%s;\n",location+2,!strcmp(d->type,"sampler3D")?"sampler3D":"sampler2D",!strcmp(d->type,"sampler1D") ? "ps4gl_1d_" : !strcmp(d->type,"samplerCube") ? "ps4gl_cube_" : "",d->name);
     else legacy_emit(&out,"layout(location=%d) %s%s %s %s;\n",location,d->flat?"flat ":"",!strcmp(d->kind,"result")?"out":attribute || fragment ? "in" : "out",d->type,d->name);
   }
@@ -452,7 +453,7 @@ static char *legacy_rewrite(const LegacySource *source, int fragment, const Lega
   if(out.failed) goto fail;
   return out.text;
 fail:
-  free(out.text); diagnostic(log,cap,"Unsupported/missing legacy interface, aliased attributes or output limit"); return NULL;
+  free(out.text); diagnostic(log,cap,failure); return NULL;
 }
 static int legacy_pair(const char *v, const char *f, const PS4GLAttributeBinding *bindings, size_t count,
                        char **vo, char **fo, char *log, size_t cap) {
