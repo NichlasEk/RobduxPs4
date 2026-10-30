@@ -108,6 +108,7 @@ int main(int argc, char** argv) {
     }
 #ifdef CORDIAL_NATIVE_GL
     if(FILE* mode=std::fopen("/app0/client-gl-diagnostic","r")){
+        cordial_egl_trace(1);
         int override_version=-1;int read=std::fscanf(mode,"%d",&override_version);std::fclose(mode);
         if(read!=1||cordial_gl_diagnostic(override_version)){cordial::diagnostic_report(out,"FAIL GL diagnostic setup\n");return 1;}
         cordial::diagnostic_report(out,"DIAGNOSTIC GL version_override=%d; no GLES3 or rendering acceptance\n",override_version);

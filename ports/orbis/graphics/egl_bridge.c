@@ -3,12 +3,16 @@
 #include "../runtime/window.h"
 #include <orbis/libkernel.h>
 #include <string.h>
+#include <errno.h>
 
 _Static_assert(sizeof(EGLint)==4 && sizeof(EGLBoolean)==4 && sizeof(EGLContext)==8, "Android x86-64 EGL ABI");
 
 /* PS4GL has a process-global current context and compiler. Enforce its owner
  * here; a second render thread must not silently corrupt the first context. */
 static FILE* output;
+static int trace_enabled;
+static unsigned trace_events;
+void cordial_egl_trace(int enabled) { trace_enabled=!!enabled; }
 static OrbisPthread owner;
 static OrbisPthreadKey error_key;
 static int attached, initialized, backend, bound, dead_context, dead_surface;
@@ -259,17 +263,44 @@ static EGLBoolean egl_terminate(EGLDisplay display) {
     initialized=0; dead_context=!!context_handle; dead_surface=!!surface_handle;
     return collect() ? EGL_TRUE : EGL_FALSE;
 }
+/* Opt-in ABI observations only. Peek at the thread error without consuming it.
+ * Never read another thread's backend state on a rejected ownership call. */
+extern int* cordial_guest_errno(void) __attribute__((weak));
+static void trace_egl(const char* operation, uintptr_t result, void* caller) {
+    int saved=errno;int* guest=cordial_guest_errno?cordial_guest_errno():NULL;int guest_saved=guest?*guest:0;
+    unsigned sequence=__atomic_fetch_add(&trace_events,1,__ATOMIC_RELAXED);
+    if(sequence<4096) {
+        int is_owner=attached && scePthreadSelf()==__atomic_load_n(&owner,__ATOMIC_ACQUIRE);
+        uintptr_t error=attached?(uintptr_t)scePthreadGetspecific(error_key):EGL_SUCCESS;
+        fprintf(stderr,"EGL_EVENT seq=%u op=%s result=0x%llx error=0x%llx owner=%d bound=%d context=%p surface=%p caller=%p\n",
+                sequence,operation,(unsigned long long)result,(unsigned long long)(error?error:EGL_SUCCESS),
+                is_owner,is_owner?bound:-1,is_owner?context_handle:NULL,is_owner?surface_handle:NULL,caller);
+    } else if(sequence==4096)fprintf(stderr,"EGL_EVENT limit reached\n");
+    if(guest)*guest=guest_saved;errno=saved;
+}
+#define TRACE_EGL(type, function, args, call) \
+    static type traced_##function args { type result=function call; \
+        trace_egl(#function,(uintptr_t)result,__builtin_return_address(0));return result; }
+TRACE_EGL(EGLDisplay,egl_display,(void* n),(n))
+TRACE_EGL(EGLBoolean,egl_initialize,(EGLDisplay d,EGLint* a,EGLint* b),(d,a,b))
+TRACE_EGL(EGLContext,egl_create_context,(EGLDisplay d,EGLConfig c,EGLContext s,const EGLint* a),(d,c,s,a))
+TRACE_EGL(EGLSurface,egl_window,(EGLDisplay d,EGLConfig c,void* w,const EGLint* a),(d,c,w,a))
+TRACE_EGL(EGLBoolean,egl_make_current,(EGLDisplay d,EGLSurface a,EGLSurface b,EGLContext c),(d,a,b,c))
+TRACE_EGL(EGLBoolean,egl_destroy_context,(EGLDisplay d,EGLContext c),(d,c))
+TRACE_EGL(EGLBoolean,egl_destroy_surface,(EGLDisplay d,EGLSurface s),(d,s))
+TRACE_EGL(EGLBoolean,egl_terminate,(EGLDisplay d),(d))
+#undef TRACE_EGL
 void* cordial_egl_proc(const char* name) {
     if(!name) return NULL;
-#define ENTRY(symbol, function) if(!strcmp(name,#symbol)) return (void*)&function
-    ENTRY(eglGetDisplay,egl_display); ENTRY(eglGetError,egl_error);
-    ENTRY(eglInitialize,egl_initialize); ENTRY(eglChooseConfig,egl_choose);
-    ENTRY(eglGetConfigAttrib,egl_config_attribute); ENTRY(eglCreateContext,egl_create_context);
-    ENTRY(eglCreateWindowSurface,egl_window); ENTRY(eglCreatePbufferSurface,egl_pbuffer);
-    ENTRY(eglMakeCurrent,egl_make_current); ENTRY(eglGetCurrentContext,egl_current);
-    ENTRY(eglDestroyContext,egl_destroy_context); ENTRY(eglDestroySurface,egl_destroy_surface);
+#define ENTRY(symbol, function) if(!strcmp(name,#symbol)) return (void*)(function)
+    ENTRY(eglGetDisplay,trace_enabled?traced_egl_display:egl_display); ENTRY(eglGetError,egl_error);
+    ENTRY(eglInitialize,trace_enabled?traced_egl_initialize:egl_initialize); ENTRY(eglChooseConfig,egl_choose);
+    ENTRY(eglGetConfigAttrib,egl_config_attribute); ENTRY(eglCreateContext,trace_enabled?traced_egl_create_context:egl_create_context);
+    ENTRY(eglCreateWindowSurface,trace_enabled?traced_egl_window:egl_window); ENTRY(eglCreatePbufferSurface,egl_pbuffer);
+    ENTRY(eglMakeCurrent,trace_enabled?traced_egl_make_current:egl_make_current); ENTRY(eglGetCurrentContext,egl_current);
+    ENTRY(eglDestroyContext,trace_enabled?traced_egl_destroy_context:egl_destroy_context); ENTRY(eglDestroySurface,trace_enabled?traced_egl_destroy_surface:egl_destroy_surface);
     ENTRY(eglQuerySurface,egl_surface_query); ENTRY(eglSwapBuffers,egl_swap);
-    ENTRY(eglSwapInterval,egl_interval); ENTRY(eglTerminate,egl_terminate);
+    ENTRY(eglSwapInterval,egl_interval); ENTRY(eglTerminate,trace_enabled?traced_egl_terminate:egl_terminate);
     ENTRY(eglGetProcAddress,cordial_egl_proc);
 #undef ENTRY
     return cordial_gl_proc(name);

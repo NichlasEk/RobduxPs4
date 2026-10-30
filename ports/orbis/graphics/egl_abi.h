@@ -174,6 +174,7 @@ typedef uint32_t EGLenum;
 #ifdef __cplusplus
 extern "C" {
 #endif
+void cordial_egl_trace(int enabled);
 int cordial_egl_attach(FILE* log);
 int cordial_egl_release_owner(void);
 int cordial_egl_detach(void);

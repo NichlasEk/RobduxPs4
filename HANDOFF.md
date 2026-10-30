@@ -13,6 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: EGL transition verified; separate watcher candidate rolled back
+
+See ports/orbis/graphics/EGL_TRANSITION_TRACE.md. Opt-in GL diagnostics now trace
+EGL lifecycle without consuming errors. run-qcfqh2h3 reaches details and Play:
+old context/surface unbound/deleted, display terminated, new context/surface
+created/bound; all fourteen lifecycle events succeed on the owner. Old worker
+PC0x20371e503/read0x11600 still follows. Old saved core confirms null base pointer;
+no internal object identity established. No world/gameplay acceptance.
+
+Separate run-tnpqvf6j crashes inside emulator PageManager protection during
+readonly file munmap (EACCES). Experimental GPU-range clipping patch is saved in
+ports/orbis/emulator/, but NOT enabled in the default verifier or public fork.
+Candidate full GPU run25yahtsz failed in Nvidia/BufferCache::JoinOverlap teardown;
+repeat run7hurmyw2 passed. Original verifier passed both controls. Readonly-file
+probe baoln2tl passes on candidate. See emulator/GPU_WATCH_RANGES.md for exact
+runs/hashes. Default binary/source page-manager change restored; all unrelated
+dirty emulator source preserved. Candidate binary retained separately.
+
+Native EGL probe gcc7j2o9 passes with trace active. Next worker investigation:
+correlate its task/callback with datamodel replacement; rejected EGL ownership
+is not observed in the crashing transition. Next watcher investigation requires
+a deterministic EACCES reproducer and resolution of mixed shutdown results.
+
 ## 2026-10-30: worker crash reproduced with file-boundary trace
 
 Opt-in `--client-file-trace` added; see ports/orbis/runtime/FILE_TRACE.md for

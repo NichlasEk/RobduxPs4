@@ -258,3 +258,10 @@ in ProtectBytes and the file-backend protection callback. A read flag must not
 request host write access, particularly for shared files opened O_RDONLY.
 The full file_mapping_probe fails on the old verifier and passes after this
 patch; see ../runtime/FILE_MAPPING.md. Apply after the existing runtime patches.
+
+## GPU watcher range experiment (not in default verifier)
+
+`gpu-watch-mapped-ranges-e3ce810.patch` limits protection changes to live GPU
+mappings after a readonly-file unmap assertion. Validation is mixed; the default
+verifier was restored. See [GPU_WATCH_RANGES.md](GPU_WATCH_RANGES.md) for evidence,
+the unproven regression fixture and exact separately retained candidate.

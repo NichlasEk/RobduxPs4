@@ -9,6 +9,9 @@ extern "C" {
 #include <cstring>
 #include <cstdint>
 #include <initializer_list>
+#include <sys/mman.h>
+#include <fcntl.h>
+#include <unistd.h>
 #define CHECK(x) do{if(!(x)){std::fprintf(out,"FAIL integer vertex line=%d error=%x\n",__LINE__,glGetError());return 1;}}while(0)
 static GLuint compile_program(FILE* out,const char* vertex,const char* fragment){
  GLuint shaders[2]={glCreateShader(GL_VERTEX_SHADER),glCreateShader(GL_FRAGMENT_SHADER)};
@@ -819,6 +822,7 @@ static int finish_test(FILE* out){
  glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS Finish/Flush raw GPU readback/idle/repeat/no presentation/snapshot lifetime/missing owner/failure recovery\n");return 0;
 }
+static void* retired_upload_address;
 static int continuation_test(FILE* out){
  auto* ctx=ps4glCurrentContext();CHECK(ctx);GLuint original=ctx->framebuffer;
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;uniform float depth;void main(){gl_Position=vec4(position,depth,1);}";
@@ -850,6 +854,7 @@ static int continuation_test(FILE* out){
   glUniform1f(depth,-0.75f);glUniform4f(tint,0,1,0,1);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR&&ctx->default_image==image&&cordial_gl_present_count()==presents);sync();CHECK(check(true));
   // Wrong stencil reference is a negative control; it must not turn the right side blue.
   glStencilFunc(GL_EQUAL,6,255);glUniform1f(depth,-0.9f);glUniform4f(tint,0,0,1,1);glDrawArrays(GL_TRIANGLES,0,3);sync();CHECK(check(true));
+  CHECK(ctx->upload_page_count);retired_upload_address=ctx->upload_pages[0].mapped;
   CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);CHECK(!cordial_gl_present()&&cordial_gl_present_count()==presents+1);
   std::fprintf(out,"PASS continuation target=%u method=%u color/depth/stencil/image identity/single explicit present\n",offscreen,method);
  }
@@ -1028,7 +1033,23 @@ int main(){
  CHECK(!finish_test(out));
  CHECK(!continuation_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
- glDeleteBuffers(2,buffers);CHECK(!cordial_gl_stop());
+ glDeleteBuffers(2,buffers);
+ // Retire a real GPU upload allocation, then reuse its address for a read-only
+ // file. Buffer-cache invalidation must not upgrade this CPU-only mapping.
+ void* retired_address=retired_upload_address;
+ CHECK(retired_address&&!(reinterpret_cast<uintptr_t>(retired_address)&16383));
+ CHECK(!cordial_gl_stop());
+ const char* file_path="/data/cordial-retired-gpu-page.bin";
+ int file=::open(file_path,O_CREAT|O_TRUNC|O_RDWR,0600);CHECK(file>=0);
+ CHECK(!::ftruncate(file,16384));const unsigned char marker=0x5a;
+ CHECK(::pwrite(file,&marker,1,0)==1);CHECK(!::close(file));
+ file=::open(file_path,O_RDONLY);CHECK(file>=0);
+ void* remapped=::mmap(retired_address,16384,PROT_READ,MAP_SHARED|MAP_FIXED,file,0);
+ CHECK(remapped==retired_address);CHECK(*static_cast<volatile unsigned char*>(remapped)==marker);
+ CHECK(!::close(file));
+ std::fprintf(out,"BEGIN retired GPU address readonly file unmap\n");
+ CHECK(!::munmap(remapped,16384));CHECK(!::unlink(file_path));
+ std::fprintf(out,"PASS retired GPU address readonly file unmap\n");
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");
  std::fprintf(out,"PASS integer vertex and instancing formats/constants/ranges/GPU pixels\n");std::fclose(out);return 0;
 }

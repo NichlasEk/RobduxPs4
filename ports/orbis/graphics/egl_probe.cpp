@@ -27,6 +27,7 @@ static void* render_owner(void* opaque){
 int main() {
     FILE* out=std::fopen("/data/cordial-egl-probe.log","w");if(!out)return 1;
     std::setvbuf(out,nullptr,_IONBF,0);
+    cordial_egl_trace(1);
     if(cordial_egl_attach(out))return 1;
     int thread_ok=0;OrbisPthread thread;
     if(scePthreadCreate(&thread,nullptr,wrong_owner,&thread_ok,"cordial-egl-owner") ||
