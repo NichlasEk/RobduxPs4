@@ -259,9 +259,11 @@ request host write access, particularly for shared files opened O_RDONLY.
 The full file_mapping_probe fails on the old verifier and passes after this
 patch; see ../runtime/FILE_MAPPING.md. Apply after the existing runtime patches.
 
-## GPU watcher range experiment (not in default verifier)
+## GPU watcher range correction
 
 `gpu-watch-mapped-ranges-e3ce810.patch` limits protection changes to live GPU
-mappings after a readonly-file unmap assertion. Validation is mixed; the default
-verifier was restored. See [GPU_WATCH_RANGES.md](GPU_WATCH_RANGES.md) for evidence,
-the unproven regression fixture and exact separately retained candidate.
+mappings after a readonly-file unmap assertion. A component test compiling the
+real PageManager fails with EACCES before the patch and passes after it, preserving
+the readonly file between GPU intervals. The corrected verifier passes the full
+GPU suite with host core validation enabled. See [GPU_WATCH_RANGES.md](GPU_WATCH_RANGES.md)
+for the prior shutdown failure, rollback, verification scope and public fork commit.

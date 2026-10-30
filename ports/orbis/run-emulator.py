@@ -129,6 +129,7 @@ def main():
     parser.add_argument("--client-pad", action="store_true", help="poll native scePad and drive Roblox UI pointer")
     parser.add_argument("--client-text-roundtrip-test", action="store_true", help="synthetic dummy text callback, password focus and username readback; not host typing")
     parser.add_argument("--client-text-dialog-test", action="store_true", help="synthetic Sign In then username focus; verifies dialog opening only")
+    parser.add_argument("--vulkan-validation", action="store_true", help="enable host Vulkan core validation in this isolated emulator profile")
     parser.add_argument("--client-file-trace", action="store_true", help="bounded numeric file-boundary diagnostics; no file contents")
     parser.add_argument("--client-control", action="store_true", help="private file-based pointer diagnostic; no compositor input")
     parser.add_argument("--client-input-click-test", action="store_true", help="synthetic Sign In click through the pad adapter; no hardware-input claim")
@@ -679,11 +680,14 @@ def main():
                       "links":{entry:os.readlink(fixture/entry) for entry in links}}
             (stage/"lstat-fixture.manifest").write_text(json.dumps(manifest,sort_keys=True))
 
-        if (name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)):
+        if (args.vulkan_validation or name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)):
             # Match the existing ScummVM GPU readback runner for this pinned emulator.
             config_path = profile / "shadPS4/config.json"
             config_path.parent.mkdir(parents=True, exist_ok=True)
-            config_path.write_text(json.dumps({"GPU": {"readbacks_mode": 2}}))
+            config={"GPU": {"readbacks_mode": 2}}
+            if args.vulkan_validation:
+                config["Vulkan"]={"vkvalidation_enabled": True, "vkvalidation_core_enabled": True}
+            config_path.write_text(json.dumps(config))
         # e3ce810 asks about migrating saves whenever it creates user 1000,
         # even in an empty profile. Precreate only our empty test-user folders.
         for user in range(1000, 1004):
@@ -827,7 +831,7 @@ def main():
                             eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
-                            webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
+                            webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, vulkan_validation_requested=args.vulkan_validation, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                          for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))

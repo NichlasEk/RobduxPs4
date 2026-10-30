@@ -13,6 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: page-watch correction verified and enabled
+
+The previous watcher candidate is now component-verified: compile the actual
+PageManager against the isolated adapters in ports/orbis/emulator/page-watch-test.
+Original code produces EACCES while removing nested watchers spanning a readonly
+shared-file hole; corrected code restores both GPU intervals and preserves the
+file's protection/data. The clean public fork branch also passes this test.
+shadPS4 commit809379e8 is pushed on fix/gpu-watch-mapped-ranges (base e3ce810f),
+with only the page-manager fix and standalone test. Not merged into fork main.
+
+Added run-emulator.py --vulkan-validation. Actual Khronos layer activation is
+confirmed in logs. Original run-oobeix9b and corrected run-8rxh7va6 both pass the
+full GPU suite with zero VUIDs/validation errors. This does not explain away the
+prior Nvidia teardown failure; keep that separate unresolved observation.
+
+Corrected default verifier restored from the retained candidate, SHA256
+63cd409b93772b2305781bdaab43b3643a5a79021b5da2c45355eefd053e4911. Its source has the
+page-manager patch applied; unrelated dirty files preserved. Original rollback
+is shadps4-before-watch-range, hash in emulator/GPU_WATCH_RANGES.md.
+
+Real client with validation run-8my_95ce: authenticated Home, populated Steal An
+Egg details, Play consumed and experience start count1, then old worker fault
+PC0x20371e503/read0x11600. No VUIDs or validation errors recorded. No game-world
+acceptance. The bounded emulator correction does not fix this separate worker
+failure. Next worker investigation remains task/callback attribution during
+experience/datamodel startup, without guessing internal object identities.
+
 ## 2026-10-30: EGL transition verified; separate watcher candidate rolled back
 
 See ports/orbis/graphics/EGL_TRANSITION_TRACE.md. Opt-in GL diagnostics now trace
