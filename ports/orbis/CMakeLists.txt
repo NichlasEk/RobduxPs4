@@ -69,6 +69,7 @@ endfunction()
 set(JNIVM_ENABLE_DEBUG OFF CACHE BOOL "JNI code generation" FORCE)
 set(JNIVM_ENABLE_RETURN_NON_ZERO OFF CACHE BOOL "JNI fallback objects" FORCE)
 add_subdirectory(../../third_party/libjnivm libjnivm EXCLUDE_FROM_ALL)
+include(runtime/jni-dispatch.cmake)
 # With JNI_DEBUG off, vm.h instantiates unordered_map<string,...> before
 # including string. GCC 16's library rejects the incomplete hash specialisation;
 # make the header available without modifying the pinned submodule.
@@ -140,6 +141,8 @@ endif()
 if(CORDIAL_ORBIS)
   add_executable(native_heap_probe runtime/native_heap_probe.c runtime/native_heap.c)
   orbis_executable(native_heap_probe)
+  target_sources(native_heap_probe PRIVATE runtime/native_large_heap.c)
+  target_link_options(native_heap_probe PRIVATE "-Wl,--wrap=__mmap,--wrap=__munmap,--wrap=__mremap")
 endif()
 if(NOT CORDIAL_ORBIS)
   add_executable(native_heap_test runtime/native_heap_test.c)

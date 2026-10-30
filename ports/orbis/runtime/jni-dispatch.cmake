@@ -1,0 +1,30 @@
+# Scoped overlay on the pinned dependency; preserve the submodule checkout.
+# GetObjectClass creates a JNI local ref. Virtual dispatch only needs a shared
+# Class while resolving the overload, so release its temporary JNI ref promptly.
+set(_jni_method "${CMAKE_CURRENT_LIST_DIR}/../../../third_party/libjnivm/src/jnivm/internal/method.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_jni_method}")
+file(READ "${_jni_method}" _jni_source)
+set(_jni_old "auto cl = JNITypes<std::shared_ptr<Class>>::JNICast(ENV::FromJNIEnv(env), env->GetObjectClass(obj));")
+string(REGEX MATCHALL "env->GetObjectClass\\(obj\\)" _jni_matches "${_jni_source}")
+list(LENGTH _jni_matches _jni_count)
+if(NOT _jni_count EQUAL 2)
+  message(FATAL_ERROR "Unaudited libjnivm dispatch: expected two temporary class references")
+endif()
+string(FIND "${_jni_source}" "${_jni_old}" _jni_expected)
+if(_jni_expected EQUAL -1)
+  message(FATAL_ERROR "JNI dispatch source changed; review before patching")
+endif()
+string(REPLACE "${_jni_old}" "auto class_ref = env->GetObjectClass(obj);
+        auto cl = JNITypes<std::shared_ptr<Class>>::JNICast(ENV::FromJNIEnv(env), class_ref);
+        env->DeleteLocalRef(class_ref);" _jni_source "${_jni_source}")
+string(FIND "${_jni_source}" "${_jni_old}" _jni_unpatched)
+if(NOT _jni_unpatched EQUAL -1)
+  message(FATAL_ERROR "Failed to patch JNI dispatch references")
+endif()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/jni-dispatch.cpp" CONTENT "${_jni_source}" @ONLY)
+get_target_property(_jni_sources jnivm SOURCES)
+list(REMOVE_ITEM _jni_sources "src/jnivm/internal/method.cpp")
+set_property(TARGET jnivm PROPERTY SOURCES "${_jni_sources}")
+target_sources(jnivm PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/jni-dispatch.cpp")
+get_filename_component(_jni_internal "${_jni_method}" DIRECTORY)
+target_include_directories(jnivm PRIVATE "${_jni_internal}")

@@ -10,6 +10,7 @@ int main(){
     auto map=reinterpret_cast<void*(*)(void*,size_t,int,int,int,int64_t)>(symbols.at("mmap"));
     auto unmap=reinterpret_cast<int(*)(void*,size_t)>(symbols.at("munmap"));
     auto protect=reinterpret_cast<int(*)(void*,size_t,int)>(symbols.at("mprotect"));
+    auto advise=reinterpret_cast<int(*)(void*,size_t,int)>(symbols.at("madvise"));
     auto remap=reinterpret_cast<void*(*)(void*,size_t,size_t,int)>(symbols.at("mremap"));
     constexpr size_t page=16384,bytes=256u*1024u*1024u;
     cordial::enable_direct_mappings(true);cordial::trace_large_mappings(out);
@@ -32,6 +33,18 @@ int main(){
     CHECK(map(middle,page,3,0x32,-1,0)==middle&&*middle==0);
     CHECK(cordial::direct_mapping_bytes()==live-page);*middle=77;
     CHECK(unmap(p,live)==0&&cordial::direct_mapping_bytes()==0);
+    // Discarding anonymous pages must not migrate direct backing into the
+    // smaller flexible pool. Preserve neighbouring data and original rights.
+    p=static_cast<unsigned char*>(map(nullptr,bytes,3,0x22,-1,0));CHECK(p!=MAP_FAILED);
+    p[0]=41;p[page]=42;p[2*page]=43;
+    CHECK(protect(p+page,page,1)==0);
+    CHECK(advise(p+page,page,4)==0&&p[page]==0&&p[0]==41&&p[2*page]==43);
+    CHECK(cordial::direct_mapping_bytes()==bytes);
+    CHECK(protect(p+page,page,3)==0);p[page]=44;
+    CHECK(advise(p,bytes,4)==0&&cordial::direct_mapping_bytes()==bytes);
+    for(size_t j=0;j<bytes;++j)CHECK(p[j]==0);
+    p[page]=9;CHECK(advise(p,bytes,8)==0&&cordial::direct_mapping_bytes()==bytes);
+    CHECK(unmap(p,bytes)==0&&cordial::direct_mapping_bytes()==0);
     // Shrink a large direct mapping then force movement into a larger direct one.
     p=static_cast<unsigned char*>(map(nullptr,bytes,3,0x22,-1,0));CHECK(p!=MAP_FAILED);p[0]=39;p[page-1]=51;
     CHECK(remap(p,bytes,page,0)==p&&cordial::direct_mapping_bytes()==page);

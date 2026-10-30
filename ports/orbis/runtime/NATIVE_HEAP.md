@@ -31,8 +31,8 @@ Verification:
 - 81/81 host tests, build/native-heap-host-tests.log.
 - Standalone Orbis has no Cordial MCP endpoint; use existing emulator runner.
 
-Limits: large native malloc via libc __mmap and guest MAP_FIXED replacement still
-use flexible memory. This removes an observed arena-growth pressure source,
+Update: large native malloc backing is now wrapped separately; see MEMORY_REJOIN.md.
+General guest MAP_FIXED replacement still uses flexible memory. This removes an observed arena-growth pressure source,
 not every possible allocation limit. Actual authenticated five-minute stability
 and physical PS4 execution require separate validation.
 

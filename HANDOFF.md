@@ -13,6 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: memory pressure fixes and repeated joins
+
+See ports/orbis/runtime/MEMORY_REJOIN.md. Fixed a reproducible JNI dispatch
+local-reference leak (4096 calls leaked 4096 refs before; stable after). Native
+large malloc chunks now have tracked direct backing, full release on free and
+musl's copy/free realloc fallback. Most importantly, madvise DONTNEED/FREE on
+fully direct guest ranges no longer migrates them into the flexible pool.
+DONTNEED zeroes in place with restored access rights; FREE retains backing until
+unmap. General MAP_FIXED and mixed-range discard still use their prior paths.
+
+86 host tests pass. Native JNI run-uaghj9bv, large allocation/free/realloc
+run-qvwk3c9r, and direct discard run-hhlegvar pass. The new discard assertion
+failed before the fix in run-w4xjk0d2. JNI-only run-6u05zff3 and JNI+large-native
+run-jjx732d7 still exhausted flexible memory: these controls matter.
+
+Combined real client run-pdgiffba successfully reached a 524 dialog for Steal
+An Egg, returned Home, attempted Zoo Tycoon, reached another 524 dialog and
+returned Home again with fresh frame captures. A third attempt (Spot and Mark)
+also returned a 524 dialog and then Home. All three opened FMOD; zero flexible
+OOM, access violations, uncaught termination or VUID messages observed.
+Join authorization error 524 remains; no gameplay
+or physical PS4 proof. Keep authentication material private.
+
 ## 2026-10-30: FMOD worker identified; real PCM output now opens on Play
 
 RTTI in the saved worker core identifies Soundscape::FmodManagerImpl. Added

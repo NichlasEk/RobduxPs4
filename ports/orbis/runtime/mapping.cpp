@@ -316,6 +316,24 @@ int guest_madvise(void* address,size_t length,int advice){
             // FREE permits immediate reclamation. Preserve each segment's
             // protection and logical owner; later writes are never discarded.
             void* target=reinterpret_cast<void*>(first);
+#ifdef CORDIAL_ORBIS
+            if(direct_backing.covers(first,last)){
+                // MADV_FREE permits retaining pages/data until memory pressure.
+                // DONTNEED must read as zero, but need not change physical type.
+                // Replacing these pages through mmap would migrate the heap
+                // from direct into the much smaller flexible pool.
+                if(advice==8)continue;
+                Error error;
+                const bool change=(r.protection&3)!=3;
+                if(change&&::mprotect(target,last-first,3)<0){error.failed();return -1;}
+                std::memset(target,0,last-first);
+                if(change&&::mprotect(target,last-first,r.protection)<0){
+                    // Never report success with changed access rights.
+                    std::fprintf(stderr,"FATAL discard protection restore failed\n");std::abort();
+                }
+                continue;
+            }
+#endif
             if(raw_mmap(target,last-first,r.protection,2|0x20|0x10,-1,0)==MAP_FAILED)return -1;
         }
         return 0;

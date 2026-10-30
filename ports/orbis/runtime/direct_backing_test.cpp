@@ -12,6 +12,8 @@ int main(){
     std::mt19937 random(17);
     for(unsigned i=0;i<128;i++){
         uintptr_t first=0x10000+(random()%40)*0x1000,last=first+(1+random()%8)*0x1000;
+        bool covered=true;for(auto p=first;p<last;p+=0x1000)if(!expected.count(p))covered=false;
+        assert(backing.covers(first,last)==covered&&!backing.covers(first,first));
         auto plan=backing.prepare(first,last);assert(backing.bytes()==expected.size()*0x1000);
         auto after=expected;std::map<uint64_t,bool> released;
         for(auto it=after.begin();it!=after.end();){if(it->first>=first&&it->first<last){released[it->second]=false;it=after.erase(it);}else ++it;}

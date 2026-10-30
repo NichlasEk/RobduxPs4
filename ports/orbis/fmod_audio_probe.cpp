@@ -39,6 +39,15 @@ int main(){
         std::vector<int16_t> pcm(512*ch);for(size_t i=0;i<pcm.size();++i)pcm[i]=static_cast<int16_t>(i*19);
         auto bytes=e->NewByteArray(pcm.size()*2);e->SetByteArrayRegion(bytes,0,pcm.size()*2,reinterpret_cast<const jbyte*>(pcm.data()));
         received.clear();e->CallVoidMethod(obj,write,bytes,512*ch*2);CHECK(!e->ExceptionCheck()&&received==pcm);
+        // Dispatch must not accumulate private class references on an attached
+        // audio thread that repeatedly reuses the same JNI byte array.
+        const auto refs=vm.GetEnv()->localframe.front().size();
+        for(int n=0;n<4096;++n){
+            received.clear();e->CallVoidMethod(obj,write,bytes,512*ch*2);
+            CHECK(!e->ExceptionCheck()&&received==pcm);
+        }
+        std::fprintf(out,"FMOD repeated dispatch references before=%zu after=%zu\n",refs,vm.GetEnv()->localframe.front().size());
+        CHECK(vm.GetEnv()->localframe.front().size()==refs);
         e->CallVoidMethod(obj,write,bytes,1);CHECK(e->ExceptionCheck());e->ExceptionClear();
         e->CallVoidMethod(obj,write,bytes,-1);CHECK(e->ExceptionCheck());e->ExceptionClear();
         e->CallVoidMethod(obj,write,bytes,512*ch*2+2);CHECK(e->ExceptionCheck());e->ExceptionClear();

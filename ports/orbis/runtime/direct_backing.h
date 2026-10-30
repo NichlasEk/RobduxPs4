@@ -11,6 +11,15 @@ class DirectBacking {
 public:
     void reserve_add(){ranges_.reserve(ranges_.size()+1);}
     void add(uintptr_t begin,size_t size,uint64_t physical){ranges_.push_back({begin,begin+size,physical});}
+    bool covers(uintptr_t begin,uintptr_t end)const{
+        if(end<=begin)return false;
+        uintptr_t covered=0;
+        for(auto r:ranges_){
+            auto first=std::max(begin,r.begin),last=std::min(end,r.end);
+            if(first<last)covered+=last-first;
+        }
+        return covered==end-begin; // Owned ranges are disjoint.
+    }
     uint64_t bytes()const{uint64_t n=0;for(auto r:ranges_)n+=r.end-r.begin;return n;}
     DirectRemoval prepare(uintptr_t begin,uintptr_t end)const{
         DirectRemoval p;p.kept.reserve(ranges_.size()+1);p.released.reserve(ranges_.size());
