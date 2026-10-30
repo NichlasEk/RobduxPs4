@@ -37,6 +37,12 @@ cmake -S ports/orbis -B build/orbis-loader -G Ninja \
 cmake --build build/orbis-loader -j 4
 ```
 
+For an opt-in optimised candidate, configure a **separate** build directory with
+`-DCMAKE_BUILD_TYPE=RelWithDebInfo`, then pass that directory to the runner's
+`--build-dir`. Keep the original build for comparison. See
+[runtime/OPTIMIZED_NATIVE.md](runtime/OPTIMIZED_NATIVE.md) for native ABI checks
+and the remaining gameplay/performance limits.
+
 The guest mutex fixture also requires an Android NDK sysroot (headers only).
 Set `-DCORDIAL_ANDROID_SYSROOT=/path/to/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot`
 if it is not under `/opt/android-ndk`. The fixture uses the real Android pthread

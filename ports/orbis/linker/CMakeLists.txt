@@ -180,7 +180,13 @@ target_compile_definitions(cordial_binary128_fma PRIVATE SOFTFLOAT_FAST_INT64 IN
 target_compile_options(cordial_binary128_fma PRIVATE -O2 -fno-strict-aliasing -fno-fast-math)
 add_library(cordial_guest_mutex STATIC ../runtime/unicode.cpp ../runtime/utf8.cpp ../third_party/bionic/utf8/wchar.cpp ../third_party/bionic/utf8/mbrtoc32.cpp ../third_party/bionic/utf8/c32rtomb.cpp ../runtime/heap.cpp ../third_party/dlmalloc/malloc.c ../runtime/mutex.cpp ../runtime/thread.cpp ../runtime/rwlock.cpp ../runtime/providers.cpp ../runtime/locale.cpp ../runtime/hostname.cpp ../runtime/uname.cpp ../runtime/properties.cpp ../runtime/numbers.cpp ../runtime/ctype.cpp ../runtime/clocks.cpp ../runtime/scheduler.cpp ../runtime/semaphores.cpp ../runtime/resolver.cpp ../runtime/addrinfo.cpp ../runtime/sockets.cpp ../runtime/messages.cpp ../runtime/ioctl.cpp ../runtime/poll.cpp ../runtime/wide_memory.cpp ../runtime/process_control.cpp ../runtime/futex.cpp ../runtime/random.cpp ../runtime/error_strings.cpp ../runtime/errno.cpp ../runtime/getopt.c ../runtime/calendar.cpp ../runtime/stack.cpp ../runtime/descriptors.cpp ../runtime/directories.cpp ../runtime/auxiliary.cpp ../runtime/paths.cpp ../runtime/stat.cpp ../runtime/mapping.cpp ../runtime/finalizers.cpp ../runtime/math.cpp ../runtime/fortify.cpp)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_binary128_parse cordial_binary128_fma)
-set_source_files_properties(../runtime/wide_memory.cpp PROPERTIES COMPILE_OPTIONS "-fno-builtin")
+# Optimised locale wcsxfrm_l was folded to SDK wcslen, whose implementation
+# uses 16-bit units despite the headers declaring 32-bit wchar_t. Keep both
+# Android wide-code-unit implementations independent of SDK builtin lowering.
+set_source_files_properties(../runtime/wide_memory.cpp ../runtime/locale.cpp PROPERTIES COMPILE_OPTIONS "-fno-builtin")
+# The math bridge changes MXCSR around each native operation. Without strict
+# FP semantics O2 moved ldexp after the restoring destructor, reviving DAZ/FTZ.
+set_source_files_properties(../runtime/math.cpp PROPERTIES COMPILE_OPTIONS "-ffp-model=strict;-fno-builtin")
 target_compile_definitions(cordial_guest_mutex PRIVATE _GNU_SOURCE)
 target_link_libraries(cordial_guest_mutex PUBLIC cordial_loader_io)
 if(CORDIAL_ORBIS)
