@@ -169,3 +169,43 @@ Current result: movement is possible with the existing key ABI, demonstrated
 by the W/S screenshots after respawn plus hover stream in run-o_q8d6l0.
 Neither startup schedule fixes first spawn, and respawn alone remains unproved.
 No claim of reliable playable controls, complete graphics or physical PS4 support.
+
+
+## Actual pointer deltas, 2026-10-31
+
+The private absolute pointer command always supplied dx=dy=0, even for a changed
+position. It now matches input.rs::mouse_delta: first unknown position has zero
+delta; later commands subtract the previous known position; button press/release
+at the same coordinates remain zero. Game-seed and key-keepalive hovers still
+have zero deltas. Logs report the delivered delta (no account material).
+
+Native optimized client builds; existing activity_boundary and
+android_scanned_input host tests pass. In run-1mtr5r6l a bounded120s stream
+sent400 alternating8pixel moves from Play through start/load and into the world.
+The log confirms +/-8 deltas and startup/load notifications. W2000ms afterwards
+did not visibly move the view; the local avatar was absent in both fresh images
+(build/delta-world.png, build/delta-first-w.png). Other players/UI animated.
+This corrects pointer semantics, NOT first-spawn movement. Do not enable an
+automatic fake-motion stream as a fix. Existing game-seed remains OFF.
+
+Leave returned to Home. A proposed second join was cut off by the600s observation
+deadline; the controller's acknowledgement timeout is not evidence of a crash
+or failed rejoin. Run exited0 with cleanup complete. Standalone Orbis has no MCP
+endpoint; this used existing control-client.py boundary calls only.
+
+
+`run-mz_wa6xq` is a separate early-key control with the same build. From Play,
+105 W press/release pairs (500ms down, approximately500ms idle) were delivered
+over110s, spanning experience-start and game-loaded notifications. The avatar
+was visible. After this stream ended, a separate W2000ms hold again produced
+no visible displacement (build/early-before-w.png, build/early-after-w.png).
+Escape opened the menu. The proposed respawn positive control was NOT completed:
+the360s observation deadline interrupted its pointer sequence. Exit0, cleanup
+complete,869 presentations; no RBXCRASH or allocation rejection. The earlier
+run-76xase85 remains the positive respawn evidence, not this run.
+
+The pointer-only run ended with1330 presentations. These are bounded diagnostic
+runs, not a movement fix or stability/FPS claims. Next discriminate another
+experience and normal Linux Cordial with this APK, before attributing the
+remaining first-spawn failure to a particular platform lifecycle callback.
+Neither early-key nor moving-pointer streams are enabled automatically.

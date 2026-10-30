@@ -436,10 +436,14 @@ int main(int argc, char** argv) {
                                 int fields=std::fscanf(command,"%d %d %d %c",&x,&y,&button,&extra);
                                 std::fclose(command);std::remove("/data/cordial-pointer-command");
                                 if(fields!=3||x<0||x>=1280||y<0||y>=720||button< -1||button>1){cordial::diagnostic_report(out,"FAIL invalid diagnostic pointer command\n");return 1;}
-                                if(!activity->pointer_input(input_exports,x,y,0,0,true,button,-1)){cordial::diagnostic_report(out,"FAIL diagnostic pointer dispatch\n");return 1;}
+                                // Match input.rs::mouse_delta: an absolute pointer command
+                                // carries real motion after its first known position.
+                                const float dx=control_pointer_known?x-control_pointer_x:0;
+                                const float dy=control_pointer_known?y-control_pointer_y:0;
+                                if(!activity->pointer_input(input_exports,x,y,dx,dy,true,button,-1)){cordial::diagnostic_report(out,"FAIL diagnostic pointer dispatch\n");return 1;}
                                 control_pointer_known=true;control_pointer_x=x;control_pointer_y=y;
                                 ++input_events;
-                                cordial::diagnostic_report(out,"CONTROL pointer x=%d y=%d button=%d\n",x,y,button);
+                                cordial::diagnostic_report(out,"CONTROL pointer x=%d y=%d button=%d dx=%.1f dy=%.1f\n",x,y,button,dx,dy);
                             }
                             if(FILE* command=std::fopen("/data/cordial-wheel-command","r")){
                                 int x=0,y=0,steps=0;char extra=0;int fields=std::fscanf(command,"%d %d %d %c",&x,&y,&steps,&extra);

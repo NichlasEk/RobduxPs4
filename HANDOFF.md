@@ -13,6 +13,28 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: correct diagnostic mouse deltas; first-spawn still blocked
+
+Private pointer commands now pass actual x/y changes rather than unconditional
+zero deltas; first unknown position and stationary buttons remain zero. This
+matches Linux Cordial input.rs::mouse_delta. Native optimized client builds;
+activity_boundary and android_scanned_input host checks pass. See the appended
+2026-10-31 section in ports/orbis/runtime/GAMEPLAY_KEYS.md for exact evidence.
+
+run-1mtr5r6l:400 actual alternating8px moves over120s from Play, with logged
+nonzero deltas through start/load. No visible W motion afterwards; local avatar
+absent, world/UI still animate. Leave returned to Home. A second join was cut
+off by the600s deadline, NOT a crash. Exit0/cleanup,1330presentations.
+run-mz_wa6xq:105 early W500ms press/release pairs over110s, spanning start/load.
+Visible avatar, but later W2000ms still no displacement. Escape works. Proposed
+respawn control hit360s deadline before completion, NOT a positive result.
+Exit0/cleanup,869presentations. Neither run reported RBXCRASH/allocation rejection.
+
+No new playable-first-spawn claim, no automatic input streams. Prior successful
+respawn movement remains run-76xase85. Next compare another experience and a
+normal Linux Cordial run with the same APK to separate game-specific spawn from
+Orbis lifecycle behavior. Keep session material private. No emulator left running.
+
 ## 2026-10-30: partition TLS registry; respawn-only movement observed
 
 See `ports/orbis/runtime/TLS_REGISTRY.md`. TLS operations now have their own
