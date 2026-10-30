@@ -13,6 +13,25 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: cached JNI invocation boundary verified through Play
+
+Added opt-in --client-jni-call-trace; see runtime/JNI_WORKER_TRACE.md. All virtual
+and static method return types and variadic/V/A forms are paired with enter/exit
+records, opaque method IDs, thread/caller and non-consuming exception status.
+No argument/return contents logged. Nonvirtual calls/constructors are not traced.
+Host/native builds and the new forwarding/errno/exception/limit test pass; all
+85 host tests pass, with dedicated test rerun after exception reporting was added.
+
+run-kqj_xvjz and final run-5lhvupx2 both reach Home/details/Play then the old
+Worker A PC0x20371e503/read0x11600 fault. In the final run all 245 invocations
+have paired exits. Worker A's getAllocatableBytes calls and Worker B's
+onExperienceStart return without a pending exception. Final findClass on
+cordial-guest raises the known DeviceUtils exception (identified by the existing
+emulator message). No causal fix established. The fault is outside the wrapped
+method calls; earlier effects and untraced entry points remain possible.
+Next: follow Worker A native task/stack after callbacks, without assigning an
+internal object/task identity from a nearest exported symbol.
+
 ## 2026-10-30: JNI lookup thread attribution narrows the worker investigation
 
 See ports/orbis/runtime/JNI_WORKER_TRACE.md. The existing probe now records

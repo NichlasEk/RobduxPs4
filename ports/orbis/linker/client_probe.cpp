@@ -1,3 +1,4 @@
+#include "../runtime/jni_call_trace.h"
 #include "../runtime/file_trace.h"
 #include "../runtime/session.h"
 #include "../runtime/diagnostic_report.h"
@@ -70,7 +71,7 @@ JavaVM* invocation_vm(jnivm::VM* vm){
 }
 // Only metadata at our JNI boundary: no arguments, object contents or engine
 // state. Caller and native thread distinguish startup gaps from worker failures.
-void jni_lookup(const char* kind,const char* name,const char* signature,bool found,void* caller){
+void jni_lookup(const char* kind,const char* name,const char* signature,bool found,void* caller,void* method=nullptr){
     const int saved=errno;int* guest=cordial_guest_errno();const int saved_guest=*guest;
     static std::atomic<unsigned> count{0};unsigned seq=count.fetch_add(1,std::memory_order_relaxed);
     if(seq<8192){
@@ -80,8 +81,8 @@ void jni_lookup(const char* kind,const char* name,const char* signature,bool fou
 #else
         int error=pthread_getname_np(pthread_self(),thread,sizeof(thread));
 #endif
-        cordial::diagnostic_report(jni_report,"JNI_LOOKUP seq=%u kind=%s name=%s signature=%s found=%d thread=%s caller=%p\n",
-            seq,kind,name?name:"<null>",signature?signature:"-",found,error?"<unknown>":thread,caller);
+        cordial::diagnostic_report(jni_report,"JNI_LOOKUP seq=%u kind=%s name=%s signature=%s found=%d thread=%s caller=%p method=%p\n",
+            seq,kind,name?name:"<null>",signature?signature:"-",found,error?"<unknown>":thread,caller,method);
     }else if(seq==8192)cordial::diagnostic_report(jni_report,"JNI_LOOKUP limit reached\n");
     *guest=saved_guest;errno=saved;
 }
@@ -94,7 +95,7 @@ jfieldID traced_get_field(JNIEnv* env,jclass type,const char* name,const char* s
 auto real_get_method=jnivm::VM::GetNativeInterfaceTemplate<true>().GetMethodID;
 jmethodID traced_get_method(JNIEnv* env,jclass type,const char* name,const char* signature){
     auto value=real_get_method(env,type,name,signature);
-    jni_lookup("method",name,signature,value!=nullptr,__builtin_return_address(0));
+    jni_lookup("method",name,signature,value!=nullptr,__builtin_return_address(0),(void*)value);
     if(!value){
         auto cls=jnivm::JNITypes<std::shared_ptr<jnivm::Class>>::JNICast(jnivm::ENV::FromJNIEnv(env),type);
         cordial::diagnostic_report(jni_report,"JNI missing instance method %s %s class=%s\n",name?name:"<null>",signature?signature:"<null>",cls?cls->getName().c_str():"<null>");
@@ -104,7 +105,7 @@ jmethodID traced_get_method(JNIEnv* env,jclass type,const char* name,const char*
 auto real_get_static_method=jnivm::VM::GetNativeInterfaceTemplate<true>().GetStaticMethodID;
 jmethodID traced_get_static_method(JNIEnv* env,jclass type,const char* name,const char* signature){
     auto value=real_get_static_method(env,type,name,signature);
-    jni_lookup("static_method",name,signature,value!=nullptr,__builtin_return_address(0));
+    jni_lookup("static_method",name,signature,value!=nullptr,__builtin_return_address(0),(void*)value);
     return value;
 }
 auto real_find_class=jnivm::VM::GetNativeInterfaceTemplate<true>().FindClass;
@@ -240,6 +241,11 @@ int main(int argc, char** argv) {
                 // ReturnNull=true prevents fabricated missing class objects.
                 auto* vm=new jnivm::VM(true,true);
                 vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;table.GetMethodID=traced_get_method;table.GetFieldID=traced_get_field;table.GetStaticMethodID=traced_get_static_method;});
+                if(FILE* trace=std::fopen("/app0/client-jni-call-trace","r")){
+                    std::fclose(trace);cordial::jni_call_trace::output=out;
+                    vm->AddHook([](JNINativeInterface& table){cordial::jni_call_trace::install(table);});
+                    cordial::diagnostic_report(out,"DIAGNOSTIC JNI virtual/static invocation trace enabled; limit 20000 calls\n");
+                }
                 vm->initialize();
                 auto properties=cordial::property_symbols();auto property=reinterpret_cast<int(*)(const char*,char*)>(properties.at("__system_property_get"));
                 char model[92]={},manufacturer[92]={},device[92]={};

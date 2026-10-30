@@ -44,3 +44,50 @@ Java class merely because it appears in this list.
 
 Private evidence stays in build/jni-worker-{build,host-build,tests,run}.log and
 the run directory; no client data or session values belong in Git.
+
+## Invocation boundary, 2026-10-30
+
+Use `run-emulator.py --client-jni-call-trace` with the existing client/activity
+options. This opt-in marker wraps virtual and static method calls, all ten
+return types and the variadic, V and A entry points. It does not wrap nonvirtual
+calls, constructors, field access or other native APIs. Existing lookup records
+include an opaque method identity to correlate cached calls. A null method ID
+cannot be resolved to a name from that identity; never associate it with the
+last missing lookup merely because both are zero.
+
+The first 20,000 calls get paired enter/exit records (or unwind for a C++
+exception), native thread/caller and a non-consuming pending-exception check.
+No argument or return values are printed. Native/guest errno are preserved.
+The original table is captured once, since each attaching thread creates a new
+environment; repeatedly overwriting it would race with active calls. This
+instrument is scoped to the single VM in client_probe.
+
+Host/native builds pass. The new jni_call_trace test checks variadic promoted
+arguments, V/A forwarding, wide integer/object returns, void exceptions, errno,
+installation on another environment/thread and the recording limit. All 85
+host tests passed; after adding pending-exception reporting the dedicated test
+passed again with a pending exception preserved throughout. The runner also
+passes Python syntax compilation.
+
+- run-kqj_xvjz: first invocation trace, Home/details/Play, same Worker A fault.
+  getAllocatableBytes runs and returns on both workers; onExperienceStart runs
+  and returns on Worker B. No pending-exception field in this initial version.
+- run-5lhvupx2: final version with exception checks. All 245 calls have paired
+  exits, below the cap; no outstanding wrapped invocation at the recorded
+  fault. Worker's three getAllocatableBytes calls (IDs 198/220/221) return on
+  Worker A with pending_exception=0. onExperienceStart (243) returns on Worker B
+  with pending_exception=0. The fault remains Worker A PC0x20371e503/read0x11600.
+  Vulkan log records zero VUIDs/validation errors.
+- ClassLoader.findClass (244) returns on cordial-guest with an exception.
+  The emulator's existing exception message identifies DeviceUtils. Earlier
+  exceptions name PlatformSystemDialogHandler and SystemThemeProtocol; later
+  entries show pending_exception=0. These are real framework gaps, not causal
+  proof for the worker crash. DeviceUtils was already absent in the supplied
+  dex declarations and observed in earlier runs; do not invent it as a fix.
+
+The immediate failure is not inside one of the wrapped method calls in this
+run. This does not prove earlier JNI effects harmless or exclude the untraced
+entry points. Next follow Worker A's native task/stack after the callbacks;
+retain this instrument for correlating any later framework change. No gameplay
+or physical-device acceptance. Local evidence: build/jni-call-*.log and the two
+private run directories. No APK, core or session material is committed.
