@@ -13,6 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: JNI lookup thread attribution narrows the worker investigation
+
+See ports/orbis/runtime/JNI_WORKER_TRACE.md. The existing probe now records
+bounded JNI lookup metadata including static methods, thread and caller, without
+arguments or object contents. Host/native builds and four relevant host tests
+pass. Instrumented run-6cxi8lwe reproduces Home/details/Play and the old worker
+fault. All 260 lookups are on Main, cordial-guest or Worker B; none on the
+faulting Worker A. ActivityThread/SharedPreferences misses precede Home on
+cordial-guest. The final lookup resolves onExperienceStart on Worker B and the
+callback counter advances to 1. No new failed lookup appears after Play.
+
+These are lookup observations, not cached-method invocation tracing. Immediate
+callers are common JNI wrappers and do not yet identify the worker task. No
+causal fix or game-world acceptance. Continue task/invocation attribution after
+the launch notification; do not equate early missing framework calls with the
+null-pointer cause. Vulkan validation records zero VUIDs/errors in this run.
+
 ## 2026-10-30: storage JNI receiver corrected; worker fault persists
 
 LocalStorageManager.initStorageManagerNativeV3 is an instance native method,

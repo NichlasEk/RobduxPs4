@@ -30,6 +30,10 @@
 #include "egl_abi.h"
 #endif
 #include <cstdio>
+#include <pthread.h>
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#endif
 #ifdef CORDIAL_ORBIS
 extern "C" size_t cordial_native_heap_backed_bytes(void);
 #endif
@@ -64,24 +68,50 @@ JavaVM* invocation_vm(jnivm::VM* vm){
     public_invocation.DetachCurrentThread=invoke_detach;public_invocation.GetEnv=invoke_getenv;
     public_vm.functions=&public_invocation;return &public_vm;
 }
+// Only metadata at our JNI boundary: no arguments, object contents or engine
+// state. Caller and native thread distinguish startup gaps from worker failures.
+void jni_lookup(const char* kind,const char* name,const char* signature,bool found,void* caller){
+    const int saved=errno;int* guest=cordial_guest_errno();const int saved_guest=*guest;
+    static std::atomic<unsigned> count{0};unsigned seq=count.fetch_add(1,std::memory_order_relaxed);
+    if(seq<8192){
+        char thread[33]{};
+#ifdef CORDIAL_ORBIS
+        int error=scePthreadGetname(scePthreadSelf(),thread);
+#else
+        int error=pthread_getname_np(pthread_self(),thread,sizeof(thread));
+#endif
+        cordial::diagnostic_report(jni_report,"JNI_LOOKUP seq=%u kind=%s name=%s signature=%s found=%d thread=%s caller=%p\n",
+            seq,kind,name?name:"<null>",signature?signature:"-",found,error?"<unknown>":thread,caller);
+    }else if(seq==8192)cordial::diagnostic_report(jni_report,"JNI_LOOKUP limit reached\n");
+    *guest=saved_guest;errno=saved;
+}
 auto real_get_field=jnivm::VM::GetNativeInterfaceTemplate<true>().GetFieldID;
 jfieldID traced_get_field(JNIEnv* env,jclass type,const char* name,const char* signature){
     auto value=real_get_field(env,type,name,signature);
+    jni_lookup("field",name,signature,value!=nullptr,__builtin_return_address(0));
     if(!value)cordial::diagnostic_report(jni_report,"JNI missing instance field %s %s\n",name?name:"<null>",signature?signature:"<null>");return value;
 }
 auto real_get_method=jnivm::VM::GetNativeInterfaceTemplate<true>().GetMethodID;
 jmethodID traced_get_method(JNIEnv* env,jclass type,const char* name,const char* signature){
     auto value=real_get_method(env,type,name,signature);
+    jni_lookup("method",name,signature,value!=nullptr,__builtin_return_address(0));
     if(!value){
         auto cls=jnivm::JNITypes<std::shared_ptr<jnivm::Class>>::JNICast(jnivm::ENV::FromJNIEnv(env),type);
         cordial::diagnostic_report(jni_report,"JNI missing instance method %s %s class=%s\n",name?name:"<null>",signature?signature:"<null>",cls?cls->getName().c_str():"<null>");
     }
     return value;
 }
+auto real_get_static_method=jnivm::VM::GetNativeInterfaceTemplate<true>().GetStaticMethodID;
+jmethodID traced_get_static_method(JNIEnv* env,jclass type,const char* name,const char* signature){
+    auto value=real_get_static_method(env,type,name,signature);
+    jni_lookup("static_method",name,signature,value!=nullptr,__builtin_return_address(0));
+    return value;
+}
 auto real_find_class=jnivm::VM::GetNativeInterfaceTemplate<true>().FindClass;
 jclass traced_find_class(JNIEnv* env,const char* name){
     cordial::diagnostic_report(jni_report,"BEGIN JNI FindClass %s\n",name?name:"<null>");
     jclass value=real_find_class(env,name);
+    jni_lookup("class",name,nullptr,value!=nullptr,__builtin_return_address(0));
     cordial::diagnostic_report(jni_report,"END JNI FindClass %s: %s\n",name?name:"<null>",value?"found":"missing");return value;
 }
 }
@@ -209,7 +239,7 @@ int main(int argc, char** argv) {
                 // Process lifetime: client worker threads may retain the VM.
                 // ReturnNull=true prevents fabricated missing class objects.
                 auto* vm=new jnivm::VM(true,true);
-                vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;table.GetMethodID=traced_get_method;table.GetFieldID=traced_get_field;});
+                vm->AddHook([](JNINativeInterface& table){table.FindClass=traced_find_class;table.GetMethodID=traced_get_method;table.GetFieldID=traced_get_field;table.GetStaticMethodID=traced_get_static_method;});
                 vm->initialize();
                 auto properties=cordial::property_symbols();auto property=reinterpret_cast<int(*)(const char*,char*)>(properties.at("__system_property_get"));
                 char model[92]={},manufacturer[92]={},device[92]={};
