@@ -1,3 +1,4 @@
+#include "cordial_identity_diagnostic.h"
 #include "session.h"
 #include "framework.h"
 #include <fstream>
@@ -14,6 +15,10 @@ static void set(JNIEnv* e,jclass,jstring,jstring value){auto p=e->GetStringUTFCh
 static std::string read(const std::string& p){std::ifstream f(p);return {std::istreambuf_iterator<char>(f),{}};}
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL session test line=%d\n",__LINE__);return 1;}}while(0)
 int main(){
+ for(const char* version:{"2.742.1059","2..0.1059","2.742.0.1059\n","2.742.0.x"}){
+  bool rejected=false;try{cordial_identity_diagnostic.configure(version,31935);}catch(const std::invalid_argument&){rejected=true;}
+  CHECK(rejected&&!cordial_identity_diagnostic.enabled);
+ }
  std::string out;CHECK(session_cookie_header("",out)&&out.empty());
  CHECK(!session_cookie_header("not-a-netscape-record",out));
  CHECK(!session_cookie_header("x\tTRUE\t/\tTRUE\t0\ta\tb\n",out));
@@ -35,6 +40,9 @@ CHECK(first.restore()&&sets==0&&session_identity().id==0);CHECK(first.save());
  auth=true;for(unsigned i=0;i<4;++i){std::ofstream f(path+"/cookies-"+std::to_string(i));f<<".ROBLOSECURITY=dummy-test";}
  SessionBoundary authenticated(env.get(),resolve,path,stdout);
  CHECK(authenticated.restore()&&users==1&&!wrong&&session_identity().id==42);
+ {auto e=env->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/user/NativeUserJavaInterface");auto m=e->GetStaticMethodID(c,"getPlatformName","()Ljava/lang/String;");CHECK(m);
+ auto get_platform=[&](){auto v=(jstring)e->CallStaticObjectMethod(c,m);auto p=e->GetStringUTFChars(v,nullptr);std::string result=p;e->ReleaseStringUTFChars(v,p);e->DeleteLocalRef(v);return result;};
+ CHECK(get_platform().empty());cordial_identity_diagnostic.configure("2.742.0.1059",31935);CHECK(get_platform()=="Windows");cordial_identity_diagnostic={};CHECK(get_platform().empty());}
  auto missing_user=[&](const char* name)->void*{return std::strstr(name,"nativeSetUserId")?nullptr:resolve(name);};
  SessionBoundary missing(env.get(),missing_user,path,stdout);CHECK(!missing.restore()&&!missing.save()&&users==1);
  auto e=env->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/NativeGLJavaInterface");

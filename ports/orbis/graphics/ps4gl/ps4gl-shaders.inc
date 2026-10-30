@@ -112,9 +112,8 @@ void glGetShaderSource(GLuint name, GLsizei cap, GLsizei *length, char *out) {
 }
 GLuint glCreateProgram(void) {
   if(!current) return 0;
-  for(unsigned i=0;i<PS4GL_MAX_PROGRAMS;++i) if(!current->programs[i].pipeline && !current->programs[i].allocated) {
-    current->programs[i].allocated=1; return i+1;
-  }
+  int slot=ps4glFreeProgramSlot(current);
+  if(slot>=0){current->programs[slot].allocated=1;return (GLuint)slot+1;}
   error(GL_OUT_OF_MEMORY); return 0;
 }
 void glAttachShader(GLuint name, GLuint shader_name) {
@@ -172,7 +171,7 @@ void ps4glDestroyShaderObjects(PS4GLContext *ctx) {
     free(ctx->shaders[i].source); free(ctx->shaders[i].compiled_source); ctx->shaders[i]=(PS4GLShader){0};
   }
   free(ctx->shaders);ctx->shaders=NULL;ctx->shader_capacity=0;
-  for(unsigned i=0;i<PS4GL_MAX_PROGRAMS;++i) ctx->programs[i].attached[0]=ctx->programs[i].attached[1]=0;
+  for(unsigned i=0;i<ctx->program_capacity;++i) ctx->programs[i].attached[0]=ctx->programs[i].attached[1]=0;
   ctx->compile_source=NULL; ctx->link_sources=NULL;
 }
 

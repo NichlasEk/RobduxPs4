@@ -32,6 +32,15 @@ static int texture_gradient_test(FILE* out){
  const char* fs="#version 300 es\nprecision highp float;uniform sampler2D tex;uniform vec2 dx;uniform vec2 dy;layout(location=0) out vec4 result;void main(){result=textureGrad(tex,vec2(0.5),dx,dy);}";
  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
  glUniform1i(glGetUniformLocation(program,"tex"),0);GLint dx=glGetUniformLocation(program,"dx"),dy=glGetUniformLocation(program,"dy");CHECK(dx>=0&&dy>=0);
+ // Grow around a live linked executable. Subsequent gradient GPU readbacks
+ // verify pipeline handles, sampler/default uniforms and name survive moving.
+ auto* ctx=ps4glCurrentContext();auto retained_pipeline=ctx->programs[program-1].pipeline;
+ unsigned old_capacity=ctx->program_capacity;GLuint growth[512];
+ for(unsigned i=0;i<512;++i){growth[i]=glCreateProgram();CHECK(growth[i]);}
+ CHECK(ctx->program_capacity>old_capacity&&ctx->programs[program-1].pipeline==retained_pipeline);
+ for(GLuint name:growth)glDeleteProgram(name);
+ CHECK(glGetUniformLocation(program,"dx")==dx&&glGetError()==GL_NO_ERROR);
+
  GLint previous=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous);
  GLuint target,fbo;glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
  glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
@@ -246,6 +255,13 @@ static int shader_growth_test(FILE* out){
  glShaderSource(names[0],1,&source,nullptr);glCompileShader(names[0]);
  GLint value=0;glGetShaderiv(names[0],GL_COMPILE_STATUS,&value);CHECK(value==1);
  GLuint program=glCreateProgram();CHECK(program);glAttachShader(program,names[0]);glDeleteShader(names[0]);
+ // Preserve a compiled attached shader while program metadata crosses the old
+ // 128-slot ceiling. No fake native pipelines are installed for this fixture.
+ GLuint extra_programs[511];
+ for(unsigned i=0;i<511;++i){extra_programs[i]=glCreateProgram();CHECK(extra_programs[i]);}
+ CHECK(test->program_capacity>=512&&glIsProgram(program));
+ for(GLuint p:extra_programs)glDeleteProgram(p);
+
  for(unsigned i=1;i<required;++i){names[i]=glCreateShader(GL_FRAGMENT_SHADER);CHECK(names[i]&&names[i]>names[i-1]);}
  CHECK(test->shader_capacity==required);CHECK(glGetError()==GL_NO_ERROR);
  CHECK(glCreateShader(GL_VERTEX_SHADER)==0);CHECK(glGetError()==GL_OUT_OF_MEMORY);
@@ -259,8 +275,9 @@ static int shader_growth_test(FILE* out){
  ps4glDestroyShaderObjects(test);CHECK(!test->shaders&&!test->shader_capacity);
  CHECK(!glIsShader(names[required-1]));CHECK(glCreateShader(GL_VERTEX_SHADER)>replacement);
  ps4glDestroyShaderObjects(test);ps4glDestroyShaderObjects(test);
+ free(test->programs);test->programs=nullptr;test->program_capacity=0;
  ps4glMakeCurrent(owner);free(test);
- std::fprintf(out,"PASS shader table growth/4096 slots/retained compilation/deferred deletion/exhaustion/reuse/teardown\n");return 0;
+ std::fprintf(out,"PASS program table growth/512 slots/shader table growth/4096 slots/retained compilation/deferred deletion/exhaustion/reuse/teardown\n");return 0;
 }
 static int ubo_test(FILE* out,unsigned elements=2){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);

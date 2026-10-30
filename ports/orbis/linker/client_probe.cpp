@@ -1,3 +1,4 @@
+#include "../runtime/cordial_identity_diagnostic.h"
 #include "../runtime/tls_trace.h"
 #include "../runtime/jni_call_trace.h"
 #include "../runtime/file_trace.h"
@@ -135,6 +136,13 @@ int main(int argc, char** argv) {
     if(FILE* marker=std::fopen("/app0/client-tls-trace","r")){
         std::fclose(marker);cordial::tls_trace_enabled.store(true);
         cordial::diagnostic_report(out,"DIAGNOSTIC TLS metadata trace enabled\n");
+    }
+    if(FILE* profile=std::fopen("/app0/client-cordial-identity-diagnostic","r")){
+        char version[49]={};unsigned ram=0;char extra=0;
+        int count=std::fscanf(profile,"%48s %u %c",version,&ram,&extra);std::fclose(profile);
+        try{if(count!=2)throw std::invalid_argument("identity profile");cordial::cordial_identity_diagnostic.configure(version,ram);}
+        catch(...){cordial::diagnostic_report(out,"FAIL Cordial identity diagnostic setup\n");return 1;}
+        cordial::diagnostic_report(out,"DIAGNOSTIC Linux pc-windows-11 parameter replay; engine=%s host_memory_mb=%u; not PS4 capabilities\n",version,ram);
     }
     std::string android_api_diagnostic;
     if(FILE* api=std::fopen("/app0/client-android-api-diagnostic","r")){

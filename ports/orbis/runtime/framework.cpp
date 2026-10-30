@@ -1,3 +1,4 @@
+#include "cordial_identity_diagnostic.h"
 #include "framework.h"
 #include "native_textbox.h"
 #include "web_bridge.h"
@@ -39,7 +40,9 @@ public:
         auto p=std::make_shared<DeviceStaticParams>();
         p->osVersion=text(identity.android_api_diagnostic.c_str());p->deviceName=text(identity.model.c_str());
         p->manufacturer=text(identity.manufacturer.c_str());p->deviceSku=text(identity.device.c_str());
-        p->socModel=text("");p->appVersion=text("");p->appBuildVariant=text("development");return p;
+        p->socModel=text("");p->appVersion=text("");p->appBuildVariant=text("development");
+        if(cordial::cordial_identity_diagnostic.enabled){p->osVersion=text("33");p->deviceName=text("Cordial");p->manufacturer=text("Cordial");p->deviceSku=text("cordial");p->socModel=text("cordial");p->appBuildVariant=text("release");}
+        return p;
     }
 };
 // libjnivm stores JNI modified UTF-8. Decode through UTF-16 before returning

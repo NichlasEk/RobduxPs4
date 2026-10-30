@@ -1,3 +1,4 @@
+#include "cordial_identity_diagnostic.h"
 #include "session.h"
 // JNI parameter schemas adapted from native/init_params.cpp. Values below
 // describe the Orbis diagnostic, not an invented Android device.
@@ -148,7 +149,7 @@ void register_app_params(ENV* env){
     DeviceParams::Register(env);PlatformParams::Register(env);InitParams::Register(env);StartAppParams::Register(env);
 }
 static std::shared_ptr<PlatformParams> platform(const char* content){
-    auto p=std::make_shared<PlatformParams>();p->assetFolderPath=S(content);return p;
+    auto p=std::make_shared<PlatformParams>();p->assetFolderPath=S(content);if(cordial_identity_diagnostic.enabled){p->isKeyboardDevice=true;p->isMouseDevice=true;p->viewportWidthMm=338;p->viewportHeightMm=190;}return p;
 }
 jobject make_exit_history(ENV* env){return JNITypes<std::shared_ptr<ExitHistory>>::ToJNIType(env,std::make_shared<ExitHistory>());}
 jobject make_init_params(ENV* env,const char* content,int width,int height,const char* android_api_diagnostic){
@@ -159,7 +160,13 @@ jobject make_init_params(ENV* env,const char* content,int width,int height,const
     d->osVersion=S(android_api_diagnostic); // Explicit experiment; empty in the production profile.
     d->appBuildVariant=S("development");d->country=S("US");d->deviceName=S("Cordial PS4");d->deviceSku=S("orbis");d->manufacturer=S("Cordial");
     d->displayResolution=S((std::to_string(width)+"x"+std::to_string(height)).c_str());d->displayPhysicalWidthPixels=width;d->displayPhysicalHeightPixels=height;
+    if(cordial_identity_diagnostic.enabled){
+        p->buildVariant=S("release");p->userAgent=S(cordial_identity_diagnostic.user_agent(width,height).c_str());
+        d->appBuildVariant=S("release");d->osVersion=S("33");d->deviceName=S("Cordial");d->deviceSku=S("cordial");d->socModel=S("cordial");d->networkType=S("WIFI");
+        d->deviceTotalMemoryMB=8192;d->largeMemoryClass=512;d->memoryClass=256;
+    }
     p->deviceParams=d;p->platformParams=platform(content);
+    if(cordial_identity_diagnostic.enabled){p->platformParams->viewportWidthMm=static_cast<jint>(width*25.4/96.0);p->platformParams->viewportHeightMm=static_cast<jint>(height*25.4/96.0);}
     return JNITypes<std::shared_ptr<InitParams>>::ToJNIType(env,p);
 }
 jobject make_start_params(ENV* env,const char* content,jobject surface){

@@ -13,6 +13,46 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: identity comparison passes the 524 stopping point
+
+See ports/orbis/runtime/CORDIAL_IDENTITY.md. Opt-in replay of Linux Cordial's
+JNI identity values, with API33, reaches a real Zoo Tycoon server in
+run-yx_k58rj: Entered play session, Replicator, assigned peer ID. The default
+profile still has its original fields. 86 host tests pass. No per-field causal
+claim; the comparison changes a group of values at the user's request.
+Next failure: OutOfMemoryGraphics at glAttachShader, actually the preceding
+CreateProgram exhausting PS4GL's fixed 128-program table. Program metadata
+now grows on demand up to 4096, preserving names/GPU resources through teardown.
+Native regressions run-h9v4jmeo and run-0l0jkmlh pass. Real run-miowsuqm
+joins again and captures HUD plus partial 3D geometry, then hits the 64 MiB
+frame-payload budget. The 128 MiB retest run-0v5he9zb joins and responds to menu input, then aborts
+about 86 seconds after joining at glClearBufferfv (not the old budget check).
+Native final regression run-gxwbyg5u passes. See
+ports/orbis/graphics/PROGRAM_GROWTH.md; not stable/playable gameplay proof.
+
+## 2026-10-30: Linux Cordial control reaches actual gameplay
+
+Normal Linux target/release/cordial-run, same absolute candidate-0.apk and
+libroblox.so paths as Orbis, separate orbis-join-control profile, X11/Vulkan,
+CORDIAL_DEV_CONTROL=1 and --host-libc --game-activity --run 300 successfully
+reached Home, ExperienceDetail and an actual joined 3D experience after user
+login. Evidence: build/cordial-join-control-x11.log reports joining and joined
+place 108882317917336; MCP screenshot build/linux-control.png shows the player
+in the horse game. MCP info sampled 7974 presents and a reported median 60 FPS / p95 19.6ms.
+This is not a controlled gameplay FPS benchmark (input was not measured).
+User also confirms games can start. --host-libc is a diagnostic ABI compromise,
+not a claim that the plain Linux loader works (plain run failed missing system).
+Wayland/Vulkan stopped presenting after two frames; GLES reached Landing but
+Vulkan-only MCP capture could not show it. X11/Vulkan is the working control.
+
+Orbis run-jrd2y_p1 still showed 524 after fresh Quick Sign-in with an initially
+empty separate private session directory; restored disk state alone therefore
+does not explain the denial. Do not copy or log secret session data. The same
+APK can join on this host in Linux, so compare the Orbis platform/auth/network
+boundaries against this control; no causal adapter defect or fix established
+yet. For a strict per-experience comparison, use the same place in both runs.
+This is Linux gameplay evidence, not shadPS4 or physical PS4 gameplay proof.
+
 ## 2026-10-30: memory pressure fixes and repeated joins
 
 See ports/orbis/runtime/MEMORY_REJOIN.md. Fixed a reproducible JNI dispatch

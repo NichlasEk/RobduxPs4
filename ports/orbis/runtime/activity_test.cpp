@@ -1,3 +1,4 @@
+#include "cordial_identity_diagnostic.h"
 #include "app_params.h"
 #include "pad_pointer.h"
 #include "activity.h"
@@ -190,6 +191,17 @@ int test_activity_boundary(){
             auto value=(jstring)e->GetObjectField(d,e->GetFieldID(e->GetObjectClass(d),"osVersion","Ljava/lang/String;"));CHECK(value);
             const char* bytes=e->GetStringUTFChars(value,nullptr);CHECK(bytes);bool equal=!std::strcmp(bytes,api);e->ReleaseStringUTFChars(value,bytes);CHECK(equal);
         }
+        // The comparison must reach JNI objects, not just a host config struct.
+        cordial_identity_diagnostic.configure("2.742.0.1059",31935);
+        auto sample=make_init_params(env.get(),"/",1280,720,"33");
+        auto sc=e->GetObjectClass(sample);
+        auto ua=(jstring)e->CallObjectMethod(sample,e->GetMethodID(sc,"userAgent","()Ljava/lang/String;"));
+        const char* u=e->GetStringUTFChars(ua,nullptr);CHECK(u&&std::string(u)==cordial_identity_diagnostic.user_agent(1280,720));e->ReleaseStringUTFChars(ua,u);
+        auto sd=e->CallObjectMethod(sample,e->GetMethodID(sc,"deviceParams","()Lcom/roblox/engine/jni/model/DeviceParams;"));auto dc=e->GetObjectClass(sd);
+        CHECK(e->GetIntField(sd,e->GetFieldID(dc,"deviceTotalMemoryMB","I"))==8192);
+        auto sp=e->CallObjectMethod(sample,e->GetMethodID(sc,"platformParams","()Lcom/roblox/engine/jni/model/PlatformParams;"));auto pc=e->GetObjectClass(sp);
+        CHECK(e->GetBooleanField(sp,e->GetFieldID(pc,"isMouseDevice","Z"))&&e->GetIntField(sp,e->GetFieldID(pc,"viewportWidthMm","I"))==338);
+        CHECK(!e->ExceptionCheck());cordial_identity_diagnostic={};
         for(const char* api:{"8.0",static_cast<const char*>(nullptr)}){
             bool rejected=false;try{make_init_params(env.get(),"/",640,480,api);}catch(const std::exception&){rejected=true;}CHECK(rejected);
         }

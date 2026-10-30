@@ -164,9 +164,12 @@ GLuint ps4glCreateProgramSPIRV(VkDevice device, VkRenderPass pass,
   unsigned slot;
   if(ctx->link_destination) {
     slot=ctx->link_destination-1;
-    if(slot>=PS4GL_MAX_PROGRAMS || ctx->programs[slot].pipeline || !ctx->programs[slot].allocated) goto fail;
-  } else for(slot=0;slot<PS4GL_MAX_PROGRAMS;++slot) if(!ctx->programs[slot].pipeline && !ctx->programs[slot].allocated) break;
-  if(slot==PS4GL_MAX_PROGRAMS) { err=GL_OUT_OF_MEMORY; goto fail; }
+    if(slot>=ctx->program_capacity || ctx->programs[slot].pipeline || !ctx->programs[slot].allocated) goto fail;
+  } else {
+    int free_slot=ps4glFreeProgramSlot(ctx);
+    if(free_slot<0){err=GL_OUT_OF_MEMORY;goto fail;}
+    slot=(unsigned)free_slot;
+  }
   VkShaderModule modules[2]={VK_NULL_HANDLE,VK_NULL_HANDLE};
   VkPipelineLayout layout=VK_NULL_HANDLE;
   VkPipeline pipeline=VK_NULL_HANDLE;
@@ -240,7 +243,7 @@ cleanup:
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) ctx->programs[slot].components[i]=components[i];
   return slot+1;
 fail:
-  if(ctx->link_destination && ctx->link_destination<=PS4GL_MAX_PROGRAMS) {
+  if(ctx->link_destination && ctx->link_destination<=ctx->program_capacity) {
     PS4GLProgram* destination=&ctx->programs[ctx->link_destination-1];
     if(destination->allocated)snprintf(destination->log,sizeof(destination->log),"Native program import rejected %s (0x%x)",failure,err);
   }
@@ -259,7 +262,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   }
   ctx->query_command=NULL;ctx->complete_queries=NULL;ctx->active_query=0;
   ps4glDestroyShaderObjects(ctx);
-  for(unsigned i=0;i<PS4GL_MAX_PROGRAMS;++i) {
+  for(unsigned i=0;i<ctx->program_capacity;++i) {
     for(unsigned v=0;v<ctx->programs[i].variant_count;++v) vkDestroyPipeline(device,ctx->programs[i].variants[v].pipeline,NULL);
     for(unsigned stage=0;stage<2;++stage) if(ctx->programs[i].modules[stage]) vkDestroyShaderModule(device,ctx->programs[i].modules[stage],NULL);
     if(ctx->programs[i].pipeline) vkDestroyPipeline(device,ctx->programs[i].pipeline,NULL);
@@ -267,6 +270,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
     if(ctx->programs[i].descriptors) vkDestroyDescriptorSetLayout(device,ctx->programs[i].descriptors,NULL);
     ctx->programs[i]=(PS4GLProgram){0};
   }
+  free(ctx->programs);ctx->programs=NULL;ctx->program_capacity=0;
   ps4glReleaseVertexSnapshots(ctx);
   retire_texture_cache(ctx,1);
   collect_targets(ctx,1);

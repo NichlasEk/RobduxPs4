@@ -231,7 +231,7 @@ static void diagnostic_shader(GLuint name){
  * diagnostics preserve sticky errors and distinguish compilation from import. */
 static void diagnostic_program(GLuint name){
     PS4GLContext* ctx=ps4glCurrentContext();
-    if(!ctx || !name || name>PS4GL_MAX_PROGRAMS)return;
+    if(!ctx || !name || name>ctx->program_capacity)return;
     PS4GLProgram* program=&ctx->programs[name-1];
     if(!program->allocated)return;
     diagnostic_log("PROGRAM_LINK name=%u linked=%d vertex=%u fragment=%u bindings=%u reason=%.1024s\n",

@@ -605,8 +605,22 @@ void ps4glDestroyBuffers(PS4GLContext *ctx) {
   memset(ctx->vertex_arrays,0,sizeof(ctx->vertex_arrays));ctx->vertex_array=0;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) ctx->attribs[i]=(PS4GLAttrib){.size=4,.type=GL_FLOAT,.iconstant={0,0,0,1},.constant={0,0,0,1}};
 }
+int ps4glFreeProgramSlot(PS4GLContext *ctx) {
+  if(!ctx)return -1;
+  for(unsigned i=0;i<ctx->program_capacity;++i)
+    if(!ctx->programs[i].pipeline && !ctx->programs[i].allocated)return (int)i;
+  if(ctx->program_capacity==PS4GL_MAX_PROGRAMS)return -1;
+  unsigned old=ctx->program_capacity,capacity=old?old*2:32;
+  if(capacity>PS4GL_MAX_PROGRAMS)capacity=PS4GL_MAX_PROGRAMS;
+  /* GL names and Vulkan handles survive moving the host metadata. No growth
+   * during link_destination import: glLinkProgram owns a pointer to that slot. */
+  PS4GLProgram *grown=realloc(ctx->programs,(size_t)capacity*sizeof(*grown));
+  if(!grown)return -1;
+  memset(grown+old,0,(capacity-old)*sizeof(*grown));
+  ctx->programs=grown;ctx->program_capacity=capacity;return (int)old;
+}
 static PS4GLProgram *program(GLuint name) {
-  if (!current || !name || name>PS4GL_MAX_PROGRAMS) return NULL;
+  if (!current || !name || name>current->program_capacity) return NULL;
   PS4GLProgram *p=&current->programs[name-1];
   return (p->pipeline || p->allocated) && !p->retired ? p : NULL;
 }

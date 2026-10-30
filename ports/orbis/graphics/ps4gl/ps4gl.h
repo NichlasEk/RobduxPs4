@@ -339,8 +339,8 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_VERTEX_ARRAY_BINDING 0x85B5
 #define PS4GL_MAX_SNAPSHOTS 4096
 #define PS4GL_UPLOAD_PAGE_BYTES (1024u*1024u)
-#define PS4GL_UPLOAD_BUDGET (64u*1024u*1024u)
-#define PS4GL_MAX_UPLOAD_PAGES 64
+#define PS4GL_UPLOAD_BUDGET (128u*1024u*1024u)
+#define PS4GL_MAX_UPLOAD_PAGES 128
 #define PS4GL_MAX_BUFFER_BYTES (16u*1024u*1024u)
 typedef struct PS4GLBuffer {
   GLuint name;
@@ -421,7 +421,7 @@ typedef struct PS4GLQuery {
   GLboolean used, deleted, pending, available, recorded;
   GLuint result;
 } PS4GLQuery;
-#define PS4GL_MAX_PROGRAMS 128
+#define PS4GL_MAX_PROGRAMS 4096
 /* Slots are retained through context teardown: recorded GPU commands may still
  * refer to programs after glDeleteProgram. Names are never recycled. */
 #define PS4GL_UNIFORM_BINDINGS 8
@@ -639,7 +639,8 @@ typedef struct PS4GLContext {
   unsigned active_query;
   int (*query_command)(struct PS4GLContext *, PS4GLQuery *, int);
   void (*complete_queries)(struct PS4GLContext *);
-  PS4GLProgram programs[PS4GL_MAX_PROGRAMS];
+  PS4GLProgram *programs;
+  unsigned program_capacity;
   PS4GLShader *shaders;
   unsigned shader_capacity;
   GLuint next_shader, link_destination;
@@ -744,6 +745,9 @@ void glLinkProgram(GLuint);
 void glBindAttribLocation(GLuint, GLuint, const GLchar *);
 GLint glGetAttribLocation(GLuint, const GLchar *);
 void glGetProgramInfoLog(GLuint, GLsizei, GLsizei *, char *);
+
+/* Return a free program slot, growing metadata only; -1 on allocation/cap failure. */
+int ps4glFreeProgramSlot(PS4GLContext*);
 void ps4glDestroyShaderObjects(PS4GLContext *);
 PS4GLProc ps4glGetProcAddress(const char *);
 PS4GLContext *ps4glCurrentContext(void);
