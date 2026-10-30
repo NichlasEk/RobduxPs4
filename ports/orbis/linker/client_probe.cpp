@@ -1,3 +1,4 @@
+#include "../runtime/tls_trace.h"
 #include "../runtime/jni_call_trace.h"
 #include "../runtime/file_trace.h"
 #include "../runtime/session.h"
@@ -129,6 +130,10 @@ int main(int argc, char** argv) {
     if(FILE* marker=std::fopen("/app0/client-file-trace","r")){
         std::fclose(marker);cordial::file_trace_enabled.store(true);
         cordial::diagnostic_report(out,"DIAGNOSTIC file boundary trace enabled\n");
+    }
+    if(FILE* marker=std::fopen("/app0/client-tls-trace","r")){
+        std::fclose(marker);cordial::tls_trace_enabled.store(true);
+        cordial::diagnostic_report(out,"DIAGNOSTIC TLS metadata trace enabled\n");
     }
     std::string android_api_diagnostic;
     if(FILE* api=std::fopen("/app0/client-android-api-diagnostic","r")){

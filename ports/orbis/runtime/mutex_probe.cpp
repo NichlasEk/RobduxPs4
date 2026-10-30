@@ -1,3 +1,4 @@
+#include "tls_trace.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
 #include <cstring>
@@ -294,6 +295,7 @@ int main(int argc, char** argv) {
     if (!out) return 1;
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
+    cordial::tls_trace_enabled.store(true);
     linker::init();
     auto libc_symbols = cordial::libc_symbols();
     if (std::getenv("CORDIAL_CASE_SENSITIVE")) {

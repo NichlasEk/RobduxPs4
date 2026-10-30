@@ -13,6 +13,22 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: worker TLS-key hypothesis tested, no adapter mismatch observed
+
+Added opt-in --client-tls-trace; see runtime/TLS_WORKER_TRACE.md. Get transitions
+are tracked per key/thread; successful sets are compared with immediate native
+readback. Logs contain metadata/non-null bits only and preserve errno. Native
+mutex fixture run-tngrxgvs and all 85 host tests pass with tracing active.
+
+Real client run-8prz1epr: Home/details/Play, all 81 shader links succeed, then
+same PC0x20371e503/read0x11600. 681 TLS events cover 13 key creations, 350 sets
+(all matching readback), 318 get observations, no recorded errors or limit hits.
+Worker A/B key1 remains nonnull with no observed later transition. The supplied
+ELF has no PT_TLS segment or imported emutls/tls_get_addr helpers. This does not
+validate internal object contents/lifetimes or identify the task. No causal
+fix found; avoid treating this as proof that all TLS is correct. Next investigate
+native task initialisation/lifetime with a discriminating boundary test.
+
 ## 2026-10-30: remaining observed shader-link failure fixed; worker persists
 
 The latest fault dump (run-5lhvupx2, PID3817416) confirms RDI=0 and the same

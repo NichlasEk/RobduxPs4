@@ -1,3 +1,4 @@
+#include "tls_trace.h"
 // Bionic x86-64 guest objects are keys, never native pthread objects. Even
 // matching sizes hide different initialisers, mutex type numbers and errnos.
 #include <atomic>
@@ -309,10 +310,11 @@ int cordial_guest_key_create(void* destination, void (*destructor)(void*)) {
 #else
     int result = guest_error(pthread_key_create(&key->host, destructor));
 #endif
-    if (result) { std::free(key); return result; }
+    if (result) { cordial::tls_event("create",0,result,false,-1,__builtin_return_address(0));std::free(key); return result; }
     key->guest = static_cast<int32_t>(next_key++);
     key->next = keys;
     keys = key;
+    cordial::tls_event("create",key->guest,0,false,-1,__builtin_return_address(0));
     std::memcpy(destination, &key->guest, sizeof(key->guest));
     return 0;
 }
@@ -327,6 +329,7 @@ int cordial_guest_key_delete(int32_t guest) {
     int result = guest_error(pthread_key_delete(key->host));
 #endif
     if (result) return result;
+    cordial::tls_event("delete",guest,0,false,-1,__builtin_return_address(0));
     *link = key->next;
     std::free(key);
     return 0;
@@ -334,22 +337,35 @@ int cordial_guest_key_delete(int32_t guest) {
 int cordial_guest_setspecific(int32_t guest, const void* value) {
     Guard guard;
     Key* key = *find_key(guest);
-    if (!key) return 22;
+    if (!key){cordial::tls_event("set",guest,22,value!=nullptr,-1,__builtin_return_address(0));return 22;}
 #ifdef CORDIAL_ORBIS
-    return guest_error(scePthreadSetspecific(key->host, value));
+    int result=guest_error(scePthreadSetspecific(key->host, value));
 #else
-    return guest_error(pthread_setspecific(key->host, value));
+    int result=guest_error(pthread_setspecific(key->host, value));
 #endif
+    if(cordial::tls_trace_enabled.load(std::memory_order_relaxed)){
+        const int saved=errno;int* cell=cordial_guest_errno();const int guest_error=*cell;
+#ifdef CORDIAL_ORBIS
+        void* readback=scePthreadGetspecific(key->host);
+#else
+        void* readback=pthread_getspecific(key->host);
+#endif
+        cordial::tls_event("set",guest,result,value!=nullptr,result?-1:int(readback==value),__builtin_return_address(0));
+        *cell=guest_error;errno=saved;
+    }
+    return result;
 }
 void* cordial_guest_getspecific(int32_t guest) {
     Guard guard;
     Key* key = *find_key(guest);
-    if (!key) return nullptr;
+    if (!key){cordial::tls_get_event(guest,nullptr,false,__builtin_return_address(0));return nullptr;}
 #ifdef CORDIAL_ORBIS
-    return scePthreadGetspecific(key->host);
+    void* value=scePthreadGetspecific(key->host);
 #else
-    return pthread_getspecific(key->host);
+    void* value=pthread_getspecific(key->host);
 #endif
+    cordial::tls_get_event(guest,value,true,__builtin_return_address(0));
+    return value;
 }
 int cordial_guest_once(void* control, void (*initialise)()) {
     if (!control || !initialise || (reinterpret_cast<uintptr_t>(control) & 3)) return 22;
