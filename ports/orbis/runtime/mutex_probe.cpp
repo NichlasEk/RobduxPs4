@@ -513,6 +513,15 @@ int main(int argc, char** argv) {
     result = key_finish();
     if (result) { std::fprintf(out, "FAIL key cleanup %d\n", result); return 1; }
     std::fprintf(out, "PASS Bionic once/publication/key isolation/destructor rounds\n");
+    auto registry_test = resolve(guest, "cordial_key_registry_test");
+    timespec registry_begin{}, registry_end{};
+    probe_clock(1, &registry_begin);
+    result = registry_test ? registry_test() : -1;
+    probe_clock(1, &registry_end);
+    if (result) { std::fprintf(out, "FAIL key registry %d\n", result); return 1; }
+    std::fprintf(out, "PASS TLS registry collisions/isolation/deletion/mixed locks: %.3f ms\n",
+        (registry_end.tv_sec - registry_begin.tv_sec) * 1000.0 +
+        (registry_end.tv_nsec - registry_begin.tv_nsec) / 1000000.0);
     auto creation = resolve(guest, "cordial_thread_creation");
     result = creation ? creation() : -1;
     if (result) { std::fprintf(out, "FAIL guest thread creation %d\n", result); return 1; }

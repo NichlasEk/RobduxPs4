@@ -13,6 +13,30 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-30: partition TLS registry; respawn-only movement observed
+
+See `ports/orbis/runtime/TLS_REGISTRY.md`. TLS operations now have their own
+registry lock and 256 collision-chain buckets; native key lifetime stays
+locked. Mutex/condition semantics and storage unchanged. New NDK guest checks
+128 keys, colliding chains, four-thread isolation, deletion and mixed locks.
+Old implementation + fixture run-x63bj7t5 PASS; changed run-jlqiuv_9 PASS;
+native TLS run-igyjxpiy PASS; host86/86 PASS. Single fixture timings are not
+a speed claim. Optimized native build remains build/orbis-loader-opt.
+
+Real run-76xase85 completed600s, exit0, cleanup complete,1179presentations.
+No VUID/RBXCRASH/allocation rejection; zero upload continuations (budget rollover
+not exercised). Existing flags callback loaded=0/failed=1 despite entering world.
+Real run-76xase85 loaded Zoo Tycoon and a visible avatar. Initial W gave no
+visible movement. UI Respawn (startup hover seeding OFF throughout) returned
+to the world; W/S then moved forward/back, D/A right/left, with fresh captures.
+This establishes respawn-only movement in this run; first-spawn input is still
+broken and repeat-launch stability unproved. World text/rendering defects remain.
+Two loading/respawn CPU samples show Guard 3.21%/3.72%, with allocation/clearing
+now prominent; these phases differ from the prior stalled sample, so do not
+call this a controlled speedup. Raw perf files stay ignored/local. Next: isolate
+first-spawn versus respawn platform lifecycle, and profile allocation/upload
+churn in a matched scene. Do not force a respawn or add blind input events as a fix.
+
 ## 2026-10-30: preflight and continue frame upload payload
 
 See graphics/UPLOAD_CONTINUATION.md under ports/orbis. Draws preflight combined

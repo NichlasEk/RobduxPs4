@@ -385,3 +385,61 @@ int cordial_priority_range_test(void) {
     }
     errno=saved;return 0;
 }
+
+// Exercise colliding registry buckets and per-thread values through the NDK ABI.
+static pthread_key_t registry_keys[128];
+static pthread_mutex_t registry_gate = PTHREAD_MUTEX_INITIALIZER;
+static unsigned registry_count;
+static void* registry_worker(void* arg) {
+    uintptr_t id = (uintptr_t)arg;
+    for (unsigned k = 0; k < 128; ++k) {
+        if (pthread_getspecific(registry_keys[k]) ||
+            pthread_setspecific(registry_keys[k], (void*)(id * 256 + k + 1)))
+            return (void*)1;
+    }
+    for (unsigned n = 0; n < 20000; ++n) {
+        unsigned k = n % 128;
+        if (pthread_getspecific(registry_keys[k]) != (void*)(id * 256 + k + 1))
+            return (void*)2;
+        if (!(n % 100)) {
+            if (pthread_mutex_lock(&registry_gate)) return (void*)3;
+            ++registry_count;
+            if (pthread_mutex_unlock(&registry_gate)) return (void*)4;
+        }
+    }
+    return 0;
+}
+int cordial_key_registry_test(void) {
+    for (unsigned k = 0; k < 64; ++k)
+        if (pthread_key_create(&registry_keys[k], 0)) return 701;
+    for (unsigned k = 0; k < 192; ++k) {
+        pthread_key_t temporary;
+        if (pthread_key_create(&temporary, 0) || pthread_key_delete(temporary)) return 702;
+    }
+    for (unsigned k = 64; k < 128; ++k) {
+        if (pthread_key_create(&registry_keys[k], 0)) return 703;
+        if (registry_keys[k] - registry_keys[k - 64] != 256) return 704;
+    }
+    pthread_t threads[4];
+    for (uintptr_t i = 0; i < 4; ++i)
+        if (pthread_create(&threads[i], 0, registry_worker, (void*)(i + 1))) return 705;
+    for (unsigned i = 0; i < 4; ++i) {
+        void* result = (void*)1;
+        if (pthread_join(threads[i], &result) || result) return 706;
+    }
+    if (registry_count != 800) return 707;
+    for (unsigned k = 0; k < 128; ++k) {
+        if (pthread_getspecific(registry_keys[k])) return 708;
+        if (pthread_key_delete(registry_keys[k])) return 709;
+        if (pthread_key_delete(registry_keys[k]) != EINVAL ||
+            pthread_setspecific(registry_keys[k], (void*)1) != EINVAL ||
+            pthread_getspecific(registry_keys[k])) return 710;
+        // The other member of this bucket must survive deleting its neighbour.
+        if (k < 64 && pthread_setspecific(registry_keys[k + 64], 0)) return 711;
+    }
+    pthread_key_t replacement;
+    if (pthread_key_create(&replacement, 0) || pthread_getspecific(replacement) ||
+        pthread_setspecific(replacement, (void*)7) ||
+        pthread_getspecific(replacement) != (void*)7 || pthread_key_delete(replacement)) return 712;
+    return pthread_mutex_destroy(&registry_gate);
+}

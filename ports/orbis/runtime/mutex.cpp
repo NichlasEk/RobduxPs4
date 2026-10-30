@@ -21,8 +21,13 @@ struct Entry { void* guest; pthread_mutex_t host; Entry* next; };
 Entry* entries;
 std::atomic_flag registry = ATOMIC_FLAG_INIT;
 struct Guard {
-    Guard() { while (registry.test_and_set(std::memory_order_acquire)) {} }
-    ~Guard() { registry.clear(std::memory_order_release); }
+    std::atomic_flag& lock;
+    explicit Guard(std::atomic_flag& flag = registry) : lock(flag) {
+        while (lock.test_and_set(std::memory_order_acquire)) {}
+    }
+    ~Guard() { lock.clear(std::memory_order_release); }
+    Guard(const Guard&) = delete;
+    Guard& operator=(const Guard&) = delete;
 };
 
 int make(Entry* entry, int type) {
@@ -290,10 +295,17 @@ int cordial_guest_cond_broadcast(void* guest) { return notify_condition(guest, t
 
 namespace {
 struct Key { int32_t guest; pthread_key_t host; Key* next; };
-Key* keys;
+// Partition searches without limiting the number of live guest keys.
+// Keep native accesses under this lock: deletion may recycle a native key.
+constexpr unsigned key_bucket_count = 256;
+Key* keys[key_bucket_count];
+std::atomic_flag key_registry = ATOMIC_FLAG_INIT;
+Key*& key_bucket(int32_t guest) {
+    return keys[static_cast<uint32_t>(guest) % key_bucket_count];
+}
 int64_t next_key = 1;
 Key** find_key(int32_t guest) {
-    Key** link = &keys;
+    Key** link = &key_bucket(guest);
     while (*link && (*link)->guest != guest) link = &(*link)->next;
     return link;
 }
@@ -301,7 +313,7 @@ Key** find_key(int32_t guest) {
 extern "C" {
 int cordial_guest_key_create(void* destination, void (*destructor)(void*)) {
     if (!destination) return 22;
-    Guard guard;
+    Guard guard(key_registry);
     if (next_key > INT32_MAX) return 11;
     auto* key = static_cast<Key*>(std::calloc(1, sizeof(Key)));
     if (!key) return 12;
@@ -312,14 +324,14 @@ int cordial_guest_key_create(void* destination, void (*destructor)(void*)) {
 #endif
     if (result) { cordial::tls_event("create",0,result,false,-1,__builtin_return_address(0));std::free(key); return result; }
     key->guest = static_cast<int32_t>(next_key++);
-    key->next = keys;
-    keys = key;
+    key->next = key_bucket(key->guest);
+    key_bucket(key->guest) = key;
     cordial::tls_event("create",key->guest,0,false,-1,__builtin_return_address(0));
     std::memcpy(destination, &key->guest, sizeof(key->guest));
     return 0;
 }
 int cordial_guest_key_delete(int32_t guest) {
-    Guard guard;
+    Guard guard(key_registry);
     Key** link = find_key(guest);
     if (!*link) return 22;
     Key* key = *link;
@@ -335,7 +347,7 @@ int cordial_guest_key_delete(int32_t guest) {
     return 0;
 }
 int cordial_guest_setspecific(int32_t guest, const void* value) {
-    Guard guard;
+    Guard guard(key_registry);
     Key* key = *find_key(guest);
     if (!key){cordial::tls_event("set",guest,22,value!=nullptr,-1,__builtin_return_address(0));return 22;}
 #ifdef CORDIAL_ORBIS
@@ -356,7 +368,7 @@ int cordial_guest_setspecific(int32_t guest, const void* value) {
     return result;
 }
 void* cordial_guest_getspecific(int32_t guest) {
-    Guard guard;
+    Guard guard(key_registry);
     Key* key = *find_key(guest);
     if (!key){cordial::tls_get_event(guest,nullptr,false,__builtin_return_address(0));return nullptr;}
 #ifdef CORDIAL_ORBIS
