@@ -1085,11 +1085,16 @@ static int projective_target_test(FILE* out,int packed=0){
   vs="#version 300 es\nprecision highp float;layout(location=0) in vec4 point;layout(location=2) in vec4 tint;layout(location=4) in vec2 coord;uniform float projective;out vec2 a;out vec4 b;out vec3 c;out vec3 d;out vec4 e;out vec3 f;out vec2 g;void main(){float w=1.0+projective*coord.x;gl_Position=vec4(point.xy*w,0,w);a=coord;b=tint;c=point.xyz;d=point.yxz;e=vec4(coord,point.xy);f=vec3(coord,point.w);g=point.xy;}";
   fs="#version 300 es\nprecision highp float;in vec2 a;in vec4 b;in vec3 c;in vec3 d;in vec4 e;in vec3 f;in vec2 g;uniform sampler2D image;out vec4 result;void main(){result=texture(image,a);if(any(greaterThan(abs(b-vec4(1)),vec4(0.01)))||any(greaterThan(abs(c.xy-g),vec2(0.01)))||any(greaterThan(abs(d.yx-g),vec2(0.01)))||any(greaterThan(abs(e.xy-a),vec2(0.01)))||any(greaterThan(abs(e.zw-g),vec2(0.01)))||any(greaterThan(abs(f.xy-a),vec2(0.01)))||abs(f.z-1.0)>0.01||abs(c.z)>0.01||abs(d.z)>0.01)result=vec4(0,0,1,1);}";
  }
+ if(packed==3){
+  vs="#version 300 es\nprecision highp float;layout(location=0) in vec4 point;layout(location=2) in vec4 tint;layout(location=4) in vec2 coord;uniform float projective;uniform vec4 basis[6];out vec2 a;out vec4 b;out vec3 c;out vec3 d;out vec4 e;out vec3 f;out vec2 g;void main(){float w=1.0+projective*coord.x;gl_Position=vec4(point.xy*w,0,w);a=coord;b=tint*basis[0];c=point.xyz+basis[1].xyz;d=point.yxz+basis[2].xyz;e=vec4(coord,point.xy)+basis[3];f=vec3(coord,point.w)+basis[4].xyz;g=point.xy+basis[5].xy;}";
+  fs="#version 300 es\nprecision highp float;in vec2 a;in vec4 b;in vec3 c;in vec3 d;in vec4 e;in vec3 f;in vec2 g;uniform sampler2D image;uniform vec4 basis[6];out vec4 result;void main(){vec2 q=g-basis[5].xy;vec3 cc=c-basis[1].xyz,dd=d-basis[2].xyz,ff=f-basis[4].xyz;vec4 ee=e-basis[3];result=texture(image,a);if(any(greaterThan(abs(b-basis[0]),vec4(0.01)))||any(greaterThan(abs(cc.xy-q),vec2(0.01)))||any(greaterThan(abs(dd.yx-q),vec2(0.01)))||any(greaterThan(abs(ee.xy-a),vec2(0.01)))||any(greaterThan(abs(ee.zw-q),vec2(0.01)))||any(greaterThan(abs(ff.xy-a),vec2(0.01)))||abs(ff.z-1.0)>0.01||abs(cc.z)>0.01||abs(dd.z)>0.01)result=vec4(0,0,1,1);}";
+ }
  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
  glUniform1i(glGetUniformLocation(program,"image"),0);glActiveTexture(GL_TEXTURE0);
+ if(packed==3){const GLfloat values[]={1,0.5f,0.25f,1, 0.25f,0.5f,0.75f,1, 2,3,4,5, 0.5f,1,1.5f,2, 4,3,2,1, -2,-1,0,1};glUniform4fv(glGetUniformLocation(program,"basis"),6,values);}
  GLuint textures[2],fb[2],buffer;glGenTextures(2,textures);glGenFramebuffers(2,fb);glGenBuffers(1,&buffer);
  glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);
- if(packed==2){
+ if(packed>=2){
   struct Vertex {GLfloat point[3];unsigned char tint[4];GLfloat uv[2];};static_assert(sizeof(Vertex)==24);
   const Vertex vertices[]={{{-1,-1,0},{255,255,255,255},{0,0}},{{3,-1,0},{255,255,255,255},{2,0}},{{-1,3,0},{255,255,255,255},{0,2}}};
   glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STATIC_DRAW);glVertexAttribPointer(0,3,GL_FLOAT,0,24,nullptr);
@@ -1131,7 +1136,7 @@ static int projective_target_test(FILE* out,int packed=0){
    std::fprintf(out,"PASS spatial RT sampling size=%dx%d projective=%d packed=%d 16 pixels\n",size[0],size[1],projective,packed);
   }
  }
- if(packed==2){glDisableVertexAttribArray(2);glDisableVertexAttribArray(4);}
+ if(packed>=2){glDisableVertexAttribArray(2);glDisableVertexAttribArray(4);}
  glDisableVertexAttribArray(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(2,fb);glDeleteTextures(2,textures);return 0;
 }
 static int framebuffer_blit_test(FILE* out){
@@ -1406,7 +1411,7 @@ int main(){
  CHECK(!etc2_texture_test(out));
  CHECK(!cube_copy_test(out,false));
  CHECK(!cube_copy_test(out,true));
- CHECK(!projective_target_test(out));CHECK(!projective_target_test(out,1));CHECK(!projective_target_test(out,2));
+ CHECK(!projective_target_test(out));CHECK(!projective_target_test(out,1));CHECK(!projective_target_test(out,2));CHECK(!projective_target_test(out,3));
  CHECK(!framebuffer_blit_test(out));
  CHECK(!texture_gradient_test(out));
  CHECK(!texture_bias_test(out));

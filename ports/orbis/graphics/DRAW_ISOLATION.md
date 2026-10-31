@@ -61,3 +61,47 @@ fragment/sampler path. They do not prove that every use of sparse attributes,
 interpolation, texture storage or mixed sampler types is correct. Next capture
 the diffuse texture and packed UVs for a selected affected draw, then compare
 fragment sampling; do not rerun generic spatial tests as a substitute.
+
+## Selected draw inputs (2026-10-31)
+
+An optional third integer selects a zero-based draw ordinal within the lease:
+`5 1 10` omits program5 for one presentation and captures its eleventh draw.
+The default ordinal is0; values4096 and above are rejected. Requests now use
+a bounded line parser that rejects trailing junk. The accepted request removes
+the old metadata before capture, so an unobserved ordinal cannot masquerade
+as a fresh result. A lease may end before a requested ordinal is reached.
+
+The optional callback observes the already validated packed vertex/index data
+before upload. It records at most16 indexed UV pairs at float attribute4,
+with explicit range checks. It copies only defined CPU shadows of2D samplers,
+at most32MiB total per selected draw, into fixed0600 files. GPU-only, volume,
+cube and other non2D inputs are reported as unavailable, not fabricated.
+Capture occurs only while profiling and explicit omission are both active.
+The callback does not change GL error state, texels, indices or packed data.
+
+Private artifacts are cordial-draw-data.txt and cordial-draw-texture-SLOT.rgba.
+Each raw image is tightly packed RGBA using dimensions in the metadata; an
+image is complete only when bytes equals width*height*4. Source format remains
+reported separately (for example R8 has already expanded into the owned RGBA
+shadow). Sampler-object overrides are not reflected in the logged texture
+filter; this is CPU-source evidence, not effective GPU sampling-state proof.
+
+Real-client run-ri33b1bj sampled ordinals0,10,30,80,160,220 of program5.
+Private copies are under ignored build/draw-samples-ri33b1bj/. Slot4 is the
+diffuse2D texture: ordinal0 is1x1 white;10/80/220 use the2048x2048 R8 glyph
+atlas;30/160 use150x150 RGBA8 avatar images with mip filtering. Atlas and
+avatar images inspected visually are intact, not the vertical stripes seen
+in world signs. Packed UVs vary in both coordinates. For example, ordinal10
+uses a small glyph rectangle rather than a constant V;30 uses a full0..1 quad.
+This establishes valid-looking CPU input for the sampled draws only. It does
+not prove the GPU snapshot, interpolation or fragment result matches it.
+The client completes600s, exit0, cleanup/observation/finalizers complete.
+
+The spatial probe adds a fourth layout whose seven varyings use independent
+uniform offsets/scales in both stages. This strengthens the earlier redundant
+relations that a compiler may simplify; no claim is made about the exact
+post-optimization register count. Native run-zi6sm63u passes all256 spatial
+pixel checks and the complete prior suite; guest_pass/cleanup true, runner-15
+after PASS.86/86 host tests pass. No rendering fix or FPS improvement is
+claimed. The next discriminating observation is the actual GPU draw: uploaded
+texture, interpolated UV and fragment sampling, not another generic CPU/RT test.

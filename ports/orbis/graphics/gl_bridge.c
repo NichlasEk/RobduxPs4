@@ -37,6 +37,40 @@ static void diagnostic_draw_sources(unsigned name){
         fprintf(frame_profile,"DRAW_SOURCE program=%u stage=%u bytes=%zu\n",name,stage,saved);
     }
 }
+/* One selected API draw, bounded local diagnostics only. Never sample engine
+ * memory or invent GPU-only texture contents from an invalid CPU shadow. */
+static void diagnostic_upload(PS4GLContext* ctx,const PS4GLProgram* p,const void* data,size_t bytes,size_t vertex_bytes,GLenum type,GLsizei count,GLint first){
+    int saved_errno=errno;
+    int fd=open("/data/cordial-draw-data.txt",O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+    FILE* out=fd>=0?fdopen(fd,"w"):NULL;if(!out){if(fd>=0)close(fd);errno=saved_errno;return;}
+    fprintf(out,"DRAW program=%u ordinal=%u framebuffer=%u count=%d stride=%u vertex_bytes=%zu\n",ctx->program,ctx->diagnostic_sample_ordinal,ctx->framebuffer,count,p->vertex_stride,vertex_bytes);
+    unsigned offset=0;for(unsigned a=0;a<4;++a)offset+=p->components[a]*4;
+    if(p->components[4]>=2 && p->input_types[4]==GL_FLOAT && p->vertex_stride){
+        for(unsigned n=0;n<(unsigned)count && n<16;++n){
+            uint32_t index=(uint32_t)first+n;
+            if(type){unsigned width=type==GL_UNSIGNED_SHORT?2:type==GL_UNSIGNED_INT?4:0;size_t at=vertex_bytes+(size_t)n*width;
+                if(!width || at>bytes || width>bytes-at)break;index=0;memcpy(&index,(const char*)data+at,width);}
+            size_t at=(size_t)index*p->vertex_stride+offset;
+            if(at>vertex_bytes || 8>vertex_bytes-at)break;
+            float uv[2];memcpy(uv,(const char*)data+at,8);fprintf(out,"UV element=%u index=%u u=%.9g v=%.9g\n",n,index,uv[0],uv[1]);
+        }
+    }else fprintf(out,"UV attribute4 unavailable\n");
+    size_t budget=32u*1024u*1024u;
+    for(unsigned slot=0;slot<PS4GL_MAX_SAMPLERS;++slot){
+        char path[96];snprintf(path,sizeof(path),"/data/cordial-draw-texture-%u.rgba",slot);unlink(path);
+        if(!(p->sampler_mask&(1u<<slot)))continue;
+        unsigned unit=(unsigned)p->sampler_units[slot];
+        if((p->volume_sampler_mask|p->cube_sampler_mask|p->rectangle_sampler_mask|p->one_dimensional_sampler_mask)&(1u<<slot)){fprintf(out,"TEXTURE slot=%u unit=%u non2d=1\n",slot,unit);continue;}
+        const PS4GLTexture* t=ps4glTextureAtUnit(ctx,unit);if(!t)continue;
+        size_t size=t->width>0&&t->height>0?(size_t)t->width*t->height*4:0,done=0;
+        if(t->cpu_contents_defined && t->pixels && size && size<=budget){
+            int image=open(path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+            if(image>=0){while(done<size){ssize_t n=write(image,t->pixels+done,size-done);if(n>0)done+=n;else if(n<0&&errno==EINTR)continue;else break;}close(image);}budget-=size;
+        }
+        fprintf(out,"TEXTURE slot=%u unit=%u name=%u width=%d height=%d format=%x filter=%x cpu_defined=%u target=%u bytes=%zu\n",slot,unit,t->name,t->width,t->height,t->internal_format,t->min_filter,t->cpu_contents_defined,t->render_target,done);
+    }
+    fclose(out);errno=saved_errno;
+}
 /* Explicit debug omission, only in opt-in profiling. Requests are consumed once;
  * the lease expires after at most120 presentations or60 seconds. Zero restores.
  * Normal validation, resource ownership and upload paths remain unchanged. */
@@ -49,11 +83,16 @@ static void diagnostic_draw_isolation(void){
     if(frame_profile && context->timing.enabled){
         FILE* request=fopen("/data/cordial-draw-omit","r");
         if(request){
-            unsigned name=0,count=0;char extra;
-            int fields=fscanf(request,"%u %u %c",&name,&count,&extra);fclose(request);unlink("/data/cordial-draw-omit");
-            if(fields==2 && ((!name && !count) || (name && name<=context->program_capacity && context->programs[name-1].allocated && count>=1 && count<=120))){
-                requested=name;duration=count;changed=1;
-                if(name)diagnostic_draw_sources(name);
+            unsigned name=0,count=0,sample=0;char extra;
+            char line[96]={0};int fields=0;
+            if(fgets(line,sizeof(line),request) && fgetc(request)==EOF){
+                fields=sscanf(line,"%u %u %u %c",&name,&count,&sample,&extra);
+                if(fields==2 && sscanf(line,"%u %u %c",&name,&count,&extra)!=2)fields=4;
+            }
+            fclose(request);unlink("/data/cordial-draw-omit");
+            if((fields==2 || fields==3) && sample<4096 && ((!name && !count) || (name && name<=context->program_capacity && context->programs[name-1].allocated && count>=1 && count<=120))){
+                requested=name;duration=count;changed=1;context->diagnostic_sample_ordinal=sample;
+                if(name){unlink("/data/cordial-draw-data.txt");diagnostic_draw_sources(name);}
             }else {fprintf(frame_profile,"DRAW_OMIT rejected\n");fflush(frame_profile);}
         }
     }
@@ -150,7 +189,7 @@ int cordial_gl_start(FILE* log) {
         context->timing.enabled=frame_profile!=NULL;profile_start=ps4glProfileClock();profile_frames=profile_records=0;
     }
     context->default_depth_stencil=1;
-    context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
+    context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
@@ -203,7 +242,7 @@ int cordial_gl_reset(void) {
     if (!ps4glInit(context,display.width,display.height)) return 1;
     context->timing.enabled=frame_profile!=NULL && profile_records<4096;
     profile_start=ps4glProfileClock();profile_frames=frames.frames;
-    context->default_depth_stencil=1; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
+    context->default_depth_stencil=1; context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);

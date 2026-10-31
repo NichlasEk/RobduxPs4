@@ -951,6 +951,8 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
       for(uint32_t i=0;i<draw_count;++i)out[i]=index_data[i];
     } else if(ok && index_bytes) memcpy((unsigned char *)packed+vertex_bytes,index_data,index_bytes);
     if(ok)observe_upload(current,packed,bytes,vertex_bytes,draw_type);
+    if(ok && current->timing.enabled && current->diagnostic_omit_program==current->program && current->diagnostic_omitted_draws==current->diagnostic_sample_ordinal && current->diagnostic_upload)
+      current->diagnostic_upload(current,p,packed,bytes,vertex_bytes,draw_type,draw_count,first);
     if(!current->map_vertices) {
       if(ok) ok=current->upload_vertices(current,packed,bytes,vertex_bytes,draw_type);
       ps4glBufferFree(packed);

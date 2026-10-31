@@ -13,6 +13,31 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: selected program5 UV and texture data captured
+
+run-ri33b1bj completed600s, exit0, cleanup/observation/finalizers complete.
+Six explicit one-presentation diagnostic leases sampled program5 ordinals
+0/10/30/80/160/220. Packed float UVs at attribute4 vary in both coordinates.
+The CPU diffuse inputs include an intact2048x2048 R8 glyph atlas and two
+intact150x150 RGBA avatar images. No stripe corruption was seen in these
+CPU images. Private captures: build/draw-samples-ri33b1bj/.
+
+The optional third field in cordial-draw-omit selects an ordinal (0..4095).
+Capture is profiling-only, bounded to16 UV pairs and32MiB of defined CPU2D
+texture shadows, fixed0600 files. GPU-only/3D/cube inputs remain unavailable.
+No engine hooks or account/session contents are captured. See DRAW_ISOLATION.md.
+
+Independent-uniform varying fixture added: native run-zi6sm63u passes256
+spatial pixels and the complete prior suite, guest_pass/cleanup true
+(runner-15 after PASS).86/86 host tests pass. All temporary runs have ended.
+
+The striped world signs remain unresolved. Valid-looking CPU data does not
+prove correct GPU texture/cache, interpolation or fragment sampling. Next
+inspect an actual affected GPU draw. RenderDoc is not installed on this host;
+shad's source has optional integration, but no GPU capture was made in this
+increment. Do not claim the independent-uniform fixture proves the exact
+post-optimization varying/register count. No physical-PS4/FPS claim.
+
 ## 2026-10-31: striped world signs isolated to program5
 
 Native client run-5kc0_omy completed600s, exit0, cleanup/observation/finalizers
