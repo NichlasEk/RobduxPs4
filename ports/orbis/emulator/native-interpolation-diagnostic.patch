@@ -1,0 +1,25 @@
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include <ranges>
++#include <cstdlib>
+ 
+ #include "common/hash.h"
+ #include "common/io_file.h"
+@@ -316,6 +317,14 @@
+         .needs_clip_distance_emulation = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary,
+         .supports_shader_stencil_export = instance_.IsShaderStencilExportSupported(),
+     };
++    // Diagnostic only: use a fresh profile/cache for each comparison.
++    const char* native_interp = std::getenv("ROBDUX_NATIVE_INTERPOLATION");
++    if (native_interp && native_interp[0] == '1' && native_interp[1] == '\0') {
++        profile.supports_amd_shader_explicit_vertex_parameter = false;
++        profile.supports_fragment_shader_barycentric = false;
++        profile.needs_manual_interpolation = false;
++        LOG_WARNING(Render_Vulkan, "DIAGNOSTIC: native interpolation override active");
++    }
+     WarmUp();
+ 
+     auto [cache_result, cache] = instance.GetDevice().createPipelineCacheUnique({});

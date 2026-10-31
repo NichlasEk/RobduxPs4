@@ -267,3 +267,25 @@ real PageManager fails with EACCES before the patch and passes after it, preserv
 the readonly file between GPU intervals. The corrected verifier passes the full
 GPU suite with host core validation enabled. See [GPU_WATCH_RANGES.md](GPU_WATCH_RANGES.md)
 for the prior shutdown failure, rollback, verification scope and public fork commit.
+
+## Opt-in native interpolation diagnostic
+
+`native-interpolation-diagnostic.patch` adds the exact opt-in environment value
+`ROBDUX_NATIVE_INTERPOLATION=1`. It selects the existing ordinary interpolation
+path by disabling the manual and explicit-per-vertex profile capabilities.
+It logs `DIAGNOSTIC: native interpolation override active`. This is a diagnostic
+switch, not a general NVIDIA compatibility fix. Use a new isolated profile and
+empty shader cache for each comparison; do not share caches across settings.
+
+The local diagnostic executable is
+`build/emulator-fd-build/shadps4-interpolation-diagnostic`; the accepted
+`build/emulator-fd-build/shadps4` was not overwritten. The candidate was linked
+from the existing objects with only the pipeline-cache translation unit replaced
+by a private diagnostic copy. The original source checkout was left unchanged.
+
+SHA256 baseline: `63cd409b93772b2305781bdaab43b3643a5a79021b5da2c45355eefd053e4911`.
+SHA256 candidate: `32dce0b45d90225cc3031ad8a08225a128c65621d471efdbdb1cbfd0913224d8`.
+Native integer_vertex_probe passes with baseline (run-zpuncfjq) and override
+(run-e088lifb), including18816 analytic derivative/coverage pixels. Both clean
+up after PASS. The real-client override run still visibly exhibits world-text
+stripes; do not promote this diagnostic to a rendering fix.

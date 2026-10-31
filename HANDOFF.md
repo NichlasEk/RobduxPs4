@@ -13,6 +13,51 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: duplicated texture coordinate identified; offline causal control
+
+New native analytic fixture in integer_vertex_probe covers dFdx/dFdy/fwidth
+and smoothstep alpha with horizontal/vertical/mixed signed slopes, varying and
+FragCoord sources,18816 interior pixels across all quad parities. Full suite
+passes baseline run-zpuncfjq and native-interpolation candidate run-e088lifb,
+cleanup complete. Initial coverage reference was wrong: this SDK resolved
+std::abs(float) to integer abs even with cmath; the CPU reference now uses an
+explicit float sign selection. Failed development runs remain under build/.
+
+An opt-in native interpolation diagnostic bypasses the RenderDoc barycentric
+debugger limitation. Patch: ports/orbis/emulator/native-interpolation-diagnostic.patch.
+Candidate: build/emulator-fd-build/shadps4-interpolation-diagnostic, env
+ROBDUX_NATIVE_INTERPOLATION=1, always a fresh profile/cache. Baseline binary and
+original source checkout were not overwritten; hashes in emulator/README.md.
+This flag is NOT a graphics fix. run-tvlosn4z still shows stripes, but completes
+300s, exit0, guest PASS, observation/finalizers/cleanup complete. Private capture
+_frame577.rdc is400628665bytes. The original fragment shader is now debuggable.
+
+Private build/rd-native-debug/status.txt records pixel history at raw(220,500):
+selected event1413 primitive0, full755-step trace completed. Fragment UV input
+is (0.0456792675,0.711547196), but the first diffuse sample uses
+(0.0456792675,0.0456792675). Both input components are available and distinct;
+the translated sampling coordinate duplicates X. The locally captured API
+shader requests the original vec2 varying for that diffuse sample.
+
+The generated SPIR-V contains five vec2 constructions using the X value twice.
+A private offline control replaces only their second component with the already
+loaded Y value. At event2482, correcting the first construction restores poster
+images; correcting all five restores readable world text and sign contents,
+retaining the rest of the original fragment shader. Restore is byte-identical.
+Images: build/rd-native-debug/coordinate-corrected.png and
+coordinate-corrected-five.png. These are world intermediates before final
+composition, not a fixed live client. Do not commit captured shaders/assets or
+promote capture-specific numeric IDs/patches into production code.
+
+NEXT: identify which translation stage first duplicates Y: bridge-generated
+SPIR-V -> PSBC/Mesa/ACO GCN -> shad recompiler. Inspect the owned compilation
+outputs, then create a small independent regression case and fix that stage.
+Current proof localizes the semantic defect but does not yet distinguish PSBC
+from emulator translation. Native interpolation alone does not fix it.
+Private trace steps/inputs/generated SPIR-V/control scripts are under
+build/rd-native-debug and build/rd-native-*.py. No temporary processes should
+remain. No physical PS4 or performance claim.
+
 ## 2026-10-31: offline fragment path narrowed with pixel history
 
 No new client launch or emulator rebuild in this increment. Reused the private

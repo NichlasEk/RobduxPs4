@@ -185,3 +185,24 @@ This narrows the remaining investigation to the original translated fragment
 path, including its own interpolation instructions, coordinates/derivatives,
 and red-channel/SDF/alpha processing. The comparison does not establish which
 of those computations is wrong. Evidence: ignored build/rd-text-verified/.
+
+## Original shader stepping and duplicated-coordinate control
+
+Native analytic dFdx/dFdy/fwidth/smoothstep coverage checks now pass18816 pixels
+in the full integer_vertex_probe, both normal and diagnostic interpolation.
+The separate emulator diagnostic patch documented in emulator/README.md disables
+explicit barycentric input only for an opt-in fresh-profile comparison. It
+retains the stripe defect while making the original shader debuggable.
+
+run-tvlosn4z completes300s normally; frame577 captures the defect. At raw(220,500),
+event1413 primitive0 runs a complete755-step fragment trace. Input UV is about
+(0.0456793,0.711547), but the diffuse texture sample receives (0.0456793,0.0456793).
+The Y input is present, yet the generated sampling vector repeats X.
+
+A local offline control changes five duplicated UV constructions in the generated
+shader to use the existing Y component. Poster images and world text recover
+with the rest of the original shader unchanged; restoring the resource exactly
+reproduces baseline bytes. This is a capture-specific causality test, not a
+shipping fix. Native interpolation by itself leaves the stripes present.
+Next locate the first bad coordinate in the owned SPIR-V/PSBC-GCN/shad translation
+chain. Keep all captured inputs, generated binaries and patched copies private.

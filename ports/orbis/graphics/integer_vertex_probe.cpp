@@ -1400,9 +1400,32 @@ static int direct_vertex_upload_test(FILE* out){
  ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  return 0;
 }
+// Analytic derivatives and smooth coverage across every quad parity.
+// Keep the CPU float magnitude explicit: this SDK's std::abs resolves to int.
+static int fragment_derivative_test(FILE* out){
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;out vec2 coord;void main(){coord=(position+1.0)*32.0;gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;in vec2 coord;uniform vec2 slope;uniform int source;out vec4 result;void main(){vec2 p=source==0?coord:gl_FragCoord.xy;float v=dot(p,slope);float width=max(4.0*fwidth(v),0.25);float coverage=smoothstep(-width,width,abs(p.x-32.0)-10.0);result=vec4(abs(dFdx(v)),abs(dFdy(v)),fwidth(v),coverage);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint texture,fb,buffer;glGenTextures(1,&texture);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,64,64,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ const float positions[]={-1,-1,3,-1,-1,3};glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);
+ glViewport(0,0,64,64);glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);glColorMask(1,1,1,1);
+ const float slopes[][2]={{.125f,0},{0,.25f},{-.125f,.25f}};
+ unsigned checked=0;
+ for(int source=0;source<2;++source)for(const auto& slope:slopes){
+  glUniform1i(glGetUniformLocation(program,"source"),source);glUniform2f(glGetUniformLocation(program,"slope"),slope[0],slope[1]);glDrawArrays(GL_TRIANGLES,0,3);glFinish();
+  unsigned char pixels[64*64*4];glReadPixels(0,0,64,64,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==GL_NO_ERROR);
+  float dx=slope[0]<0?-slope[0]:slope[0],dy=slope[1]<0?-slope[1]:slope[1];int expected[]={int(dx*255+.5f),int(dy*255+.5f),int((dx+dy)*255+.5f),255};
+  for(int y=4;y<60;++y)for(int x=4;x<60;++x){float width=std::max(4*(dx+dy),.25f);float delta=float(x)+.5f-32;float distance=(delta<0?-delta:delta)-10;float t=std::clamp((distance+width)/(2*width),0.0f,1.0f);expected[3]=int(t*t*(3-2*t)*255+.5f);const auto* q=pixels+(y*64+x)*4;for(int c=0;c<4;++c)if(std::abs(int(q[c])-expected[c])>1){std::fprintf(out,"DERIVATIVE source=%d slope=%g,%g xy=%d,%d channel=%d got=%u expected=%d distance=%g width=%g t=%g\n",source,slope[0],slope[1],x,y,c,q[c],expected[c],distance,width,t);CHECK(false);}++checked;}
+ }
+ glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);glDeleteProgram(program);
+ std::fprintf(out,"PASS analytic dFdx/dFdy/fwidth/smoothstep coverage varying/FragCoord all quad parities pixels=%u\n",checked);return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!fragment_derivative_test(out));
  CHECK(!direct_vertex_upload_test(out));
  CHECK(!thin_upload_test(out));
  CHECK(!cpu_texture_budget_test(out));
