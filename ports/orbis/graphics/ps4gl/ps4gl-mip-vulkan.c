@@ -2,6 +2,7 @@
  * Doom3-Ps4 static mip helper; see ../MIPMAPS.md for provenance and limits.
  * The caller owns cleanup on failure and must supply a fresh, unused snapshot. */
 #include "ps4gl.h"
+#include "ps4gl-texture-transition.h"
 #include "vk_ps4_internal.h"
 #include "gpuaddr.h"
 #include "ps4gl-thin-upload.h"
@@ -113,31 +114,7 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
     .addressModeV=source->wrap_t==GL_REPEAT ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
     .addressModeW=source->wrap_r==GL_REPEAT?VK_SAMPLER_ADDRESS_MODE_REPEAT:VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
   if(vkCreateSampler(device,&si,NULL,&t->sampler)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
-  VkCommandPool pool=VK_NULL_HANDLE; VkFence fence=VK_NULL_HANDLE; int ok=0;
-  VkCommandPoolCreateInfo pc={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,.queueFamilyIndex=0};
-  if(vkCreateCommandPool(device,&pc,NULL,&pool)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
-  VkCommandBuffer command;
-  VkCommandBufferAllocateInfo ca={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,.commandPool=pool,.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
-  if(vkAllocateCommandBuffers(device,&ca,&command)!=VK_SUCCESS) goto done;
-  VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-  if(vkBeginCommandBuffer(command,&begin)!=VK_SUCCESS) goto done;
-  VkImageMemoryBarrier barrier={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,.srcAccessMask=VK_ACCESS_HOST_WRITE_BIT,
-    .dstAccessMask=VK_ACCESS_SHADER_READ_BIT,.oldLayout=VK_IMAGE_LAYOUT_PREINITIALIZED,.newLayout=VK_IMAGE_LAYOUT_GENERAL,
-    .srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
-    .image=t->image,.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,1}};
-  vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_HOST_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,NULL,0,NULL,1,&barrier);
-  if(vkEndCommandBuffer(command)!=VK_SUCCESS) goto done;
-  VkFenceCreateInfo fc={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-  if(vkCreateFence(device,&fc,NULL,&fence)!=VK_SUCCESS) goto done;
-  VkQueue queue; vkGetDeviceQueue(device,0,0,&queue);
-  VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&command};
-  if(vkQueueSubmit(queue,1,&submit,fence)!=VK_SUCCESS) goto done;
-  /* No timeout cleanup of resources that could still be in flight. */
-  ok=vkWaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX)==VK_SUCCESS;
-  if(!ok) vkDeviceWaitIdle(device);
-done:
-  if(fence) vkDestroyFence(device,fence,NULL);
-  vkDestroyCommandPool(device,pool,NULL);
+  int ok=ps4glTransitionTexture(ctx,t->image,levels);
   if(ok) {
     t->source_name=source->name;t->source_revision=source->revision;
     t->min_filter=source->min_filter;t->mag_filter=source->mag_filter;

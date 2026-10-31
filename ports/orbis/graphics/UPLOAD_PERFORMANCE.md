@@ -123,3 +123,51 @@ texture lookup/upload and texture-internal fence waits inside uniforms.
 Candidate240-second observation completed normally: exit0, cleanup true,
 activity_observation_completed=true; no RBXCRASH/VUID/Validation Error matches.
 No temporary emulator remains from these runs.
+
+## Reuse synchronous texture transition recording storage (2026-10-31)
+
+The phase trace now separates texture lookup, complete texture snapshot work,
+texture fence waits (including mips/volume/cube), descriptor pool/set allocation
+and uniform upload copying. These remain inclusive wall times, not additive CPU
+samples. Existing native runner/control is used because standalone Orbis has no
+MCP endpoint. Private sessions/assets remain ignored and local.
+
+Instrumented baseline run-baddkq10 completed240s, exit0/cleanup true. It reached
+Steal a Wild Horse's3D scene. Game windows60/90: texture work13.60/13.83s,
+lookup0.183/0.170s, texture fence wait0.146/0.151s, descriptor allocation
+1.50/1.39s, uniform upload0.033/0.032s. Those windows include1320/1364 texture
+transitions. The main cost was thus texture creation, not lookup or fence wait.
+Native driver source confirms every new command buffer allocates16MiB of PM4
+recording storage. Both linear and tiled upload paths created and destroyed
+such storage for each texture transition.
+
+Both paths now share one lazily created pool/command/fence per PS4GL context.
+Each upload retains its synchronous fence wait. Only completed recording storage
+is reset/reused; no barriers, texture revisions or immutable snapshots are
+skipped. Partial setup/recording failures clean up the pool/fence; failed waits
+retain the previous device-idle retirement rule. Full shader/device teardown
+releases retained storage before clearing the device. This retains one16MiB
+recording buffer plus driver metadata between uploads; it is not a texture
+cache-budget increase and does not retain texture payloads.
+
+Host86/86 passes. Native run-ql88e65n passes the complete pixel suite with
+validation enabled, including mutation/deletion/snapshot/mip/volume/cube tests;
+added assertions check that upload recording handles survive the storage tests
+and frame retirement. No validation-error matches. Physical PS4 is untested.
+
+Candidate run-0p0qaeq9 reaches3D. Window60:13261 draws,1271 texture waits,
+texture work2.124s, descriptors1.549s, total window19.527s; baseline window60:
+13302 draws,1320 waits, texture work13.603s, descriptors1.501s, window31.011s.
+This supports the localized allocation hypothesis; it is not a matched
+input-driven FPS benchmark (different live world/server, captures in window60).
+Existing striped textures remain. Next costs include vertex packing, descriptor
+allocation and frame retirement; retain safe GPU lifetime boundaries.
+
+Candidate completed 240 seconds with exit0, cleanup true and no
+RBXCRASH/VUID/Validation Error matches. Later capture-free windows150/180:
+texture2.009/1.878s, packing3.851/3.754s, descriptor allocation1.461/1.408s,
+retirement2.659/2.593s. Reduced texture cost persists within this run. This is
+not yet a matched repeat/control performance acceptance or physical PS4 test.
+Late capture shows world animation changed, but no local avatar is visible;
+whether that is camera/server state or a rendering defect is unresolved. Do not
+claim complete visual correctness from this run. Existing striped signs remain.

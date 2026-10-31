@@ -691,6 +691,9 @@ typedef struct PS4GLContext {
   size_t texture_cache_bytes;
   unsigned texture_snapshot_uploads, texture_snapshot_reuses;
   VkPhysicalDevice physical;
+  VkCommandPool texture_upload_pool;
+  VkCommandBuffer texture_upload_command;
+  VkFence texture_upload_fence;
   PS4GLSnapshot *snapshots;
   unsigned snapshot_count,snapshot_capacity;
   PS4GLUploadPage upload_pages[PS4GL_MAX_UPLOAD_PAGES];

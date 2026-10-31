@@ -758,6 +758,12 @@ static int buffer_mapping_test(FILE* out){
  std::fprintf(out,"PASS buffer mapping read/write/flush/aliases/ranges/snapshots/reinit/deletion\n");return 0;
 }
 static int texture_storage_test(FILE* out){
+ auto* upload_ctx=ps4glCurrentContext();
+ const auto retained_pool=upload_ctx->texture_upload_pool;
+ const auto retained_command=upload_ctx->texture_upload_command;
+ const auto retained_fence=upload_ctx->texture_upload_fence;
+ CHECK(retained_pool&&retained_command&&retained_fence);
+
  auto storage=reinterpret_cast<void(*)(GLenum,GLsizei,GLenum,GLsizei,GLsizei)>(cordial_gl_proc("glTexStorage2D"));
  auto get=reinterpret_cast<void(*)(GLenum,GLenum,GLint*)>(cordial_gl_proc("glGetTexParameteriv"));
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(storage&&get&&read);
@@ -830,7 +836,9 @@ static int texture_storage_test(FILE* out){
  glUniform2f(coord,0.5f,0.5f);std::fprintf(out,"PASS NPOT generated mips odd edges/transposition/formats/mutable/immutable/short chains/regeneration snapshots\n");
  glBindTexture(GL_TEXTURE_2D,0);storage(GL_TEXTURE_2D,1,GL_RGBA8,1,1);CHECK(glGetError()==GL_INVALID_OPERATION);
  glPixelStorei(GL_UNPACK_ALIGNMENT,4);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
- std::fprintf(out,"PASS immutable storage formats/mip uploads/NPOT/short chains/guards/snapshots/deletion\n");return 0;
+ std::fprintf(out,"PASS immutable storage formats/mip uploads/NPOT/short chains/guards/snapshots/deletion\n");CHECK(upload_ctx->texture_upload_pool==retained_pool&&upload_ctx->texture_upload_command==retained_command&&upload_ctx->texture_upload_fence==retained_fence);
+ std::fprintf(out,"PASS texture transition recording storage survives uploads, mutations and frame retirement\n");
+ return 0;
 }
 static int vertex_gap_test(FILE* out){
  for(const char* name:{"glVertexAttrib1f","glVertexAttrib1fv","glVertexAttrib2f","glVertexAttrib3f","glVertexAttrib4f","glDrawRangeElements"})CHECK(cordial_gl_proc(name));

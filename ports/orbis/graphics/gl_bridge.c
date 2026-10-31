@@ -21,7 +21,7 @@ static void report_frame_times(void){
     if(!frame_profile || !context || frames.frames-profile_frames<30 || profile_records>=4096)return;
     uint64_t now=ps4glProfileClock();
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",frames.frames,frames.frames-profile_frames,(unsigned long long)(now-profile_start));
-    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl"};
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload"};
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
         fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
         context->timing.us[i]=context->timing.calls[i]=0;

@@ -273,6 +273,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   free(ctx->programs);ctx->programs=NULL;ctx->program_capacity=0;
   ps4glReleaseVertexSnapshots(ctx);
   retire_texture_cache(ctx,1);
+  ps4glReleaseTextureUploader(ctx);
   collect_targets(ctx,1);
   if(ctx->offscreen_pass) vkDestroyRenderPass(device,ctx->offscreen_pass,NULL);
   if(ctx->offscreen_depth_pass) vkDestroyRenderPass(device,ctx->offscreen_depth_pass,NULL);
@@ -467,16 +468,18 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
     if(copied>block->size)copied=block->size;
     memcpy(packed+block_offsets[b],buffer->data+range->offset,copied);
   }
-  if(!upload_vertices(ctx,packed,uniform_bytes,0,0)) return 0;
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UNIFORM_UPLOAD);
+   if(!upload_vertices(ctx,packed,uniform_bytes,0,0)) return 0;}
   PS4GLSnapshot *snap=&ctx->snapshots[ctx->snapshot_count-1];
+  VkDescriptorSet set;
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_ALLOC);
   VkDescriptorPoolSize sizes[]={{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,2+PS4GL_MAX_UNIFORM_BLOCKS},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,PS4GL_MAX_SAMPLERS}};
   VkDescriptorPoolCreateInfo ci={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
     .maxSets=1,.poolSizeCount=2,.pPoolSizes=sizes};
   if(vkCreateDescriptorPool(ctx->program_device,&ci,NULL,&snap->pool)!=VK_SUCCESS) goto fail;
-  VkDescriptorSet set;
   VkDescriptorSetAllocateInfo ai={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
     .descriptorPool=snap->pool,.descriptorSetCount=1,.pSetLayouts=&p->descriptors};
-  if(vkAllocateDescriptorSets(ctx->program_device,&ai,&set)!=VK_SUCCESS) goto fail;
+  if(vkAllocateDescriptorSets(ctx->program_device,&ai,&set)!=VK_SUCCESS) goto fail;}
   for(unsigned stage=0;stage<2;++stage) if(p->uniform_stages&(1u<<stage)) {
     VkDescriptorBufferInfo info={snap->buffer,snap->offset+(stage ? stage_bytes[0] : 0),stage_bytes[stage]};
     VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,

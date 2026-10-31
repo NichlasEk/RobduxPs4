@@ -13,6 +13,32 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: reuse completed texture transition commands
+
+Performance work, no movement tests. Split optional graphics timing into texture
+lookup/snapshot/fence wait, descriptor allocation and uniform copying. Baseline
+run-baddkq10 reached the horse game's3D scene and completed240s normally.
+Texture creation dominated (13.60/13.83s in windows60/90); actual texture fence
+wait was only0.146/0.151s. Native command allocation reserves16MiB per buffer.
+
+Linear and tiled texture uploads now share context-owned recording storage.
+Every upload still waits for completion before reset/reuse. Full native device
+teardown releases it; failures retain existing safe retirement behavior. This
+retains one16MiB recording buffer plus metadata, not extra cached texture data.
+Host86/86 and complete native pixel suite run-ql88e65n pass, cleanup true,
+validation enabled; texture-storage checks cover retained upload handles and
+existing mutation/mip/deletion/snapshot pixels. Native standalone still has no
+MCP; the existing runner and control-client are used. Donor driver unchanged.
+
+Candidate run-0p0qaeq9 reaches3D. Window60 has13261 draws,1271 texture waits,
+texture work2.124s vs baseline13302 draws/1320 waits/13.603s. See
+ports/orbis/graphics/UPLOAD_PERFORMANCE.md. This is promising phase localization,
+not a matched FPS benchmark. Candidate completed 240 seconds: exit0/cleanup
+true, no crash/validation markers. Texture cost stays low in windows150/180
+(2.009/1.878s); packing and frame retirement remain expensive. Late capture has
+no visible local avatar (cause unresolved); existing striped signs remain.
+Do not claim full visual correctness. No emulator from these runs remains.
+
 ## 2026-10-31: graphics phase localization and uniform clear size
 
 Performance remains the priority; no movement/control testing. Added opt-in
