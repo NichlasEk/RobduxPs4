@@ -143,3 +143,45 @@ fragment interpolation or math. RenderDoc1.46 cannot debug the fragment shader:
 SPV_KHR_fragment_shader_barycentric / FragmentBarycentricKHR unsupported.
 Resource access indices in the replay are not the original bridge sampler
 slots. Resource reads before their upload event can legitimately be zero.
+
+## Offline world-text interpolation and sampling experiment
+
+The original fragment shader cannot be stepped with RenderDoc1.46, but pixel
+history works. In frame499 of run-1xobzt7_, target10410 is vertically flipped
+relative to the final display: raw(950,600) identifies draws2102/2109, and
+raw(220,500) identifies1709/1723/1755 among the contributing draws.
+
+`replay-text-diagnostic.py` compares ordinary UV interpolation and explicit
+barycentric FMA using two small original shaders, then displays the selected
+texture's red channel. It requires the captured pipeline's UV at location0,
+a separate 2D image and sampler, and changes all replay draws sharing that
+fragment shader up to the chosen event. It is not a general shader replacement
+or an in-process plugin. No original shader implementation is copied.
+
+From the repository root, with a compatible local RenderDoc and glslangValidator:
+
+```sh
+xvfb-run -a env QT_QPA_PLATFORM=xcb \
+  LD_LIBRARY_PATH="$PWD/build/renderdoc-local/usr/lib" \
+  ROBDUX_CAPTURE=/absolute/private/frame.rdc ROBDUX_EVENT=2109 \
+  ROBDUX_OUTPUT="$PWD/build/new-private-text-experiment" \
+  build/renderdoc-local/usr/bin/qrenderdoc \
+  --python "$PWD/ports/orbis/graphics/replay-text-diagnostic.py"
+```
+
+Output must be a new directory under ignored build/. Image/sampler reflection
+indices default to0; override with ROBDUX_IMAGE_INDEX/ROBDUX_SAMPLER_INDEX.
+The report records actual descriptor bindings and target format. Binary images
+use that native format; do not decode R10G10B10A2 as four8-bit channels.
+
+Verified at event2109: direct versus manual UV outputs differ at28 of921600
+pixels, maximum1/1023 RGB step. The red-channel sampling version shows readable
+world text/sign contents where the ordinary shader produces stripes. It also
+changes colours/opacity/lighting, so it is not a correctness fix. Restoring the
+original shader reproduces the baseline byte-for-byte. The rerun with the
+tracked harness matches the initial atlas diagnostic byte-for-byte.
+
+This narrows the remaining investigation to the original translated fragment
+path, including its own interpolation instructions, coordinates/derivatives,
+and red-channel/SDF/alpha processing. The comparison does not establish which
+of those computations is wrong. Evidence: ignored build/rd-text-verified/.

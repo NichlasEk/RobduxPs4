@@ -13,6 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: offline fragment path narrowed with pixel history
+
+No new client launch or emulator rebuild in this increment. Reused the private
+run-1xobzt7_ frame499 capture. Its world target10410 is R10G10B10A2_UNORM and
+vertically flipped relative to the final displayed frame. Pixel history at
+raw(950,600) identifies draws2102/2109; raw(220,500) includes1709/1723/1755.
+Do not use final-screen coordinates directly on this intermediate target.
+
+At event2109, offline replacement of FS11145 with two original diagnostic
+shaders compares hardware UV interpolation with explicit per-vertex barycentric
+FMA. Across1280x720 only28 pixels differ, at most1 RGB step out of1023; no
+larger differences. Both use captured vertex outputs and captured draw state.
+This does NOT prove the original translated shader computes the same UVs.
+
+A third diagnostic samples the existing image0 (set0/binding4) through sampler0
+(set0/binding9), displaying red intensity without ordinary lighting/alpha math.
+It restores recognizable world text and sign contents, while changing intended
+colours/opacity and many other draws that share FS11145. This is diagnostic
+replay only, not a production fix or replacement for Roblox's fragment shader.
+Next narrow the original translated fragment path: its interpolant calculations,
+texture coordinates/derivatives and red-channel/SDF/alpha processing. Do not
+claim a specific arithmetic instruction is faulty yet.
+
+Reusable owned harness: ports/orbis/graphics/replay-text-diagnostic.py, launched
+by qrenderdoc --python from repo root (embedded Python does not define __file__).
+Verified output build/rd-text-verified/report.json: completed=true,
+restored_byte_equal=true; atlas output byte-identical to the earlier experiment.
+All capture resources, images and binaries remain ignored/private in build/.
+No engine hooks, live client mutation, public assets, or physical PS4 test.
+
 ## 2026-10-31: isolated RenderDoc capture enabled
 
 Optional runner flag --renderdoc-library accepts a local librenderdoc.so,
