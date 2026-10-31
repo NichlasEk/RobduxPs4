@@ -73,3 +73,53 @@ cleanup_complete=true, activity_observation_completed=true, 482 presentations,
 17080 polls, no RBXCRASH marker and no VUID/Validation Error in emulator.log.
 Presentation totals include startup/UI and must not be reported as gameplay FPS.
 Both temporary emulator sessions have ended. No physical PS4 was tested.
+
+## Inclusive phase timing and bounded uniform clearing (2026-10-31)
+
+`--client-frame-profile` is opt-in for the standalone Activity probe. It writes
+`cordial-frame-times.log` every 30 presentations, capped at 4096 records. Phases
+are inclusive monotonic wall times, not CPU samples: GL contains draw, draw
+contains pack/uniforms, and present contains submit/wait/retirement. Do not sum
+nested phases or turn presentation totals into gameplay FPS. Texture-internal
+fence waits are inside uniforms, not the frame-submit wait counter. Captures add
+readback work; avoid those intervals. Reset starts a new measurement interval.
+No engine hooks, auth contents or proprietary inputs are added to the trace.
+
+Baseline run-ppqkg0lf reached Steal a Wild Horse's 3D scene (fresh capture and
+Welcome Back dialog). Before a later overlapping test, game rows 210/240 took
+15.17/15.19 seconds per 30 presentations: uniforms 6.56/6.70 s, packing
+1.83/1.84 s, full GL 11.33/11.31 s, present 3.60/3.62 s. This is diagnostic
+localization, not an input-driven FPS benchmark. The earlier run-gg5z68yn
+remained in menus and must not be cited as gameplay performance.
+
+Uniform packing cleared its entire 256 KiB stack capacity on every actual
+draw. It now checks capacity and clears only `uniform_bytes`, the uploaded
+prefix, preserving alignment padding and the defined zero tail for short UBO
+bindings. Unused stack capacity is neither read nor uploaded. Existing native
+pixel tests cover 14 simultaneous named blocks, a short range with a canary
+outside it, large arrays, sampler-only programs and snapshot isolation.
+
+The timing fixture checks exact draw/pack/present counts, positive fence elapsed
+time and unchanged counters with profiling disabled. A prematurely launched
+run-ofs6_zp0 briefly overlapped the baseline client and was deliberately stopped;
+it is not an accepted timing/complete-test result. Repeat GPU tests sequentially.
+Host tests pass 86/86. No end-to-end speedup or physical PS4 result is claimed.
+
+Final sequential native run-4jhhexu8: guest_pass=true, cleanup_complete=true;
+runner terminates after PASS (exit -15). All pixel fixtures and new timing
+assertions pass, with no VUID/validation-error matches. Final host86/86 passes.
+Baseline run-ppqkg0lf completed its 600-second observation, exit0, cleanup true.
+
+Candidate run-lhoqc9up reached the authenticated home/details/3D scene; fresh
+capture build/uniform-prefix-game.png shows avatar/world and existing striped
+world textures. No movement was driven. Steady windows 90/120/150 take
+26.63/25.29/20.22 s per 30 presentations, with uniforms15.53/14.53/11.53 s.
+This is NOT a measured speedup: unlike baseline's30 submits/window, this scene
+has77/76/58 and a different live server/world state. Clear-size reduction is a
+code-work reduction only; end-to-end acceptance still needs matched active
+workloads/repeats. Further localization should split descriptor allocation,
+texture lookup/upload and texture-internal fence waits inside uniforms.
+
+Candidate240-second observation completed normally: exit0, cleanup true,
+activity_observation_completed=true; no RBXCRASH/VUID/Validation Error matches.
+No temporary emulator remains from these runs.

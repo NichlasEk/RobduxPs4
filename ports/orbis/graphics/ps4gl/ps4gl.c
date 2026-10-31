@@ -572,6 +572,7 @@ static int validate_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei 
   return 1;
 }
 static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
+  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
   GLsizei rows=count>instances?count:instances;
   for(GLsizei v=0;v<rows;++v) {
     unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride;
@@ -776,6 +777,7 @@ int ps4glMarkTextureWritten(PS4GLContext* ctx,PS4GLTexture* texture){
   texture->revision=++ctx->next_texture_revision;texture->cpu_contents_defined=GL_FALSE;return 1;
 }
 static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type, const void *indices, GLsizei instances) {
+  PS4GL_PROFILE(current?&current->timing:NULL,PS4GL_TIME_DRAW);
   if (!current) return;
   if (mode!=GL_TRIANGLES && mode!=GL_TRIANGLE_STRIP) { error(GL_INVALID_ENUM); return; }
   if (count<0 || first<0 || instances<0) { error(GL_INVALID_VALUE); return; }

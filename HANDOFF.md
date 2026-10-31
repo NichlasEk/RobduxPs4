@@ -13,6 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: graphics phase localization and uniform clear size
+
+Performance remains the priority; no movement/control testing. Added opt-in
+`--client-frame-profile` to the existing native runner (standalone has no MCP).
+Inclusive GL/draw/uniform/pack/present/wait/retirement wall-time windows are
+bounded and contain no auth values. Do not sum nested phases or claim FPS.
+See graphics/UPLOAD_PERFORMANCE.md for interpretation and exact evidence.
+
+Baseline run-ppqkg0lf completed its 600-second observation, exit0 and cleanup
+true; authenticated home, horse details and the 3D scene were captured. Uniform
+processing dominates draw recording. Changed its unconditional 256 KiB scratch
+clear into a checked clear of just the uploaded prefix. Padding/short UBO tails
+remain zero. Existing native pixels cover the short binding plus adjacent
+canary, 14 UBOs, large arrays and snapshot isolation. Sequential native
+run-4jhhexu8 passes all pixels and timing assertions, cleanup true; no validation
+error matches. Timing assertions check exact phase counts and disabled behavior.
+Host86/86 passes. Candidate run-lhoqc9up reached the 3D world and completed
+240 seconds: exit0, cleanup true, no crash/validation markers. Existing striped
+textures remain. Its scene has more submits than baseline and worse aggregate
+timings; this is not a matched benchmark or proof of a speedup.
+
+Before-change ELF is ignored build/client-before-uniform-zero.elf. One early
+native test briefly overlapped the baseline and was stopped; do not use it for
+performance evidence. No user-visible FPS improvement is established. Next:
+compare the same active game scene, then split uniform descriptor allocation,
+texture snapshot lookup/upload and internal texture fence time if still costly.
+Cache capacity changes or GPU lifetime shortcuts are not justified by this data.
+
 ## 2026-10-31: actual hot allocation path is ALooper polling
 
 User still prioritizes performance; no gameplay control tests performed.

@@ -378,6 +378,7 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
 #include "ps4gl-blit-vulkan.h"
 #include "ps4gl-query-vulkan.h"
 static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t *required) {
+  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UNIFORMS);
   size_t texture_bytes=0;
   PS4GLTexture effective[PS4GL_MAX_SAMPLERS];
   const PS4GLTexture *sources[PS4GL_MAX_SAMPLERS]={0};
@@ -434,7 +435,11 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
   if(trace_draws++<120) {fprintf(stderr,"HPL draw p=%u depth=%u/%x blend=%u mask=%u tex",ctx->program,ctx->raster.depth_enabled,ctx->raster.depth_func,ctx->blend.enabled,ctx->raster.color_mask);for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) fprintf(stderr," %u:u%d:t%u:%dx%d",i,p->sampler_units[i],sources[i]->name,sources[i]->width,sources[i]->height);fprintf(stderr,"\n");}
   if(texture_bytes+uniform_bytes>PS4GL_UPLOAD_BUDGET-ctx->snapshot_bytes)
     return allocation_failure(ctx,"texture/uniform frame budget");
-  unsigned char packed[(2+PS4GL_MAX_UNIFORM_BLOCKS)*PS4GL_UNIFORM_BYTES]={0};
+  unsigned char packed[(2+PS4GL_MAX_UNIFORM_BLOCKS)*PS4GL_UNIFORM_BYTES];
+  if(uniform_bytes>sizeof(packed)) return allocation_failure(ctx,"uniform snapshot bounds");
+  /* Only this prefix is uploaded. Preserve zero padding and short-block tails
+   * without clearing the unused 256 KiB capacity on every draw. */
+  memset(packed,0,uniform_bytes);
   memcpy(packed,p->uniform_data[0],stage_bytes[0]);
   memcpy(packed+stage_bytes[0],p->uniform_data[1],stage_bytes[1]);
   for(unsigned i=0;i<p->uniform_count;++i) {

@@ -14,6 +14,22 @@
 static PS4GLDisplayOwner display;
 static PS4GLFrameOwner frames;
 static PS4GLContext* context;
+static FILE* frame_profile;
+static uint64_t profile_start;
+static unsigned profile_frames,profile_records;
+static void report_frame_times(void){
+    if(!frame_profile || !context || frames.frames-profile_frames<30 || profile_records>=4096)return;
+    uint64_t now=ps4glProfileClock();
+    fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",frames.frames,frames.frames-profile_frames,(unsigned long long)(now-profile_start));
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl"};
+    for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
+        fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
+        context->timing.us[i]=context->timing.calls[i]=0;
+    }
+    fputc('\n',frame_profile);fflush(frame_profile);
+    profile_start=now;profile_frames=frames.frames;++profile_records;
+    if(profile_records==4096)context->timing.enabled=0;
+}
 static int begin_frame(PS4GLContext* ctx) {
     (void)ctx;
     return ps4glFrameBegin(&frames) == 0;
@@ -39,6 +55,7 @@ static int sync_texture(PS4GLContext* ctx,PS4GLTexture* texture){
     return 1;
 }
 static void read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, void* out) {
+    PS4GL_PROFILE(context?&context->timing:NULL,PS4GL_TIME_READBACK);
     // GLES readback is synchronous: complete queued draws before the inherited
     // backend's completed-frame readback path. Keep snapshots until presentation.
     if (frames.state == 1 && ps4glFrameSubmit(&frames)) {
@@ -77,6 +94,10 @@ int cordial_gl_start(FILE* log) {
     memcpy(frames.depth_images,display.depth_images,sizeof(frames.depth_images));
     context=calloc(1,sizeof(*context));
     if (!context || !ps4glInit(context,display.width,display.height) || !ps4glGLSLInitialize()) return 3;
+    if(access("/app0/client-frame-profile",F_OK)==0){
+        frame_profile=fopen("/data/cordial-frame-times.log","w");
+        context->timing.enabled=frame_profile!=NULL;profile_start=ps4glProfileClock();profile_frames=profile_records=0;
+    }
     context->default_depth_stencil=1;
     context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
     ps4glMakeCurrent(context);
@@ -90,6 +111,7 @@ int cordial_gl_bind(int active) {
     return 0;
 }
 int cordial_gl_read_frame(void* pixels,size_t bytes){
+    PS4GL_PROFILE(context?&context->timing:NULL,PS4GL_TIME_READBACK);
     if(!context || !frames.state || !pixels || bytes<(size_t)frames.width*frames.height*4)return 0;
     if(frames.state==1 && ps4glFrameSubmit(&frames))return 0;
     return ps4glReadNativeImage(context,frames.images[frames.image],frames.width,frames.height,pixels);
@@ -97,7 +119,7 @@ int cordial_gl_read_frame(void* pixels,size_t bytes){
 static void diagnostic_frame(void);
 int cordial_gl_present(void) {
     diagnostic_frame();
-    return ps4glFramePresent(&frames);
+    int result=ps4glFramePresent(&frames);report_frame_times();return result;
 }
 unsigned cordial_gl_present_count(void) { return frames.frames; }
 int cordial_gl_reset(void) {
@@ -106,6 +128,8 @@ int cordial_gl_reset(void) {
     ps4glDestroyFramebuffers(context); ps4glDestroyRenderbuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
     ps4glDestroyPrograms(display.device,context);
     if (!ps4glInit(context,display.width,display.height)) return 1;
+    context->timing.enabled=frame_profile!=NULL && profile_records<4096;
+    profile_start=ps4glProfileClock();profile_frames=frames.frames;
     context->default_depth_stencil=1; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
@@ -125,6 +149,7 @@ int cordial_gl_stop(void) {
     ps4glDestroyPrograms(display.device,context);
     ps4glMakeCurrent(NULL); ps4glGLSLFinalize(); free(context); context=NULL;
     if (ps4glDisplayDestroy(&display)) return 3;
+    if(frame_profile){fclose(frame_profile);frame_profile=NULL;}
     vk_ps4_log_close();
     return 0;
 }

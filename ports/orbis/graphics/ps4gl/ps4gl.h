@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "ps4gl-bindings.h"
+#include "ps4gl-profile.h"
 #define GL_READ_FRAMEBUFFER 0x8CA8
 #define GL_DRAW_FRAMEBUFFER 0x8CA9
 #define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
@@ -625,6 +626,7 @@ void glFinish(void);
 void glCompressedTexSubImage2D(GLenum,GLint,GLint,GLint,GLsizei,GLsizei,GLenum,GLsizei,const void*);
 void glCompressedTexImage2D(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *);
 typedef struct PS4GLContext {
+  PS4GLTiming timing;
   PS4GLFixed fixed;
   VkCommandBuffer command;
   GLint width, height, scissor[4], viewport[4];

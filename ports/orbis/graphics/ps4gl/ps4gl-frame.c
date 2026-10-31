@@ -40,6 +40,7 @@ int ps4glFrameBegin(void *data) {
   PS4GLFrameOwner *f=data; PS4GLContext *c=ps4glCurrentContext();
   if(!f || f->failed || !f->command || !c || c->command || c->program_device!=f->device || c->program_pass!=f->pass) return -1;
   if(f->state!=0 && f->state!=2) return -1;
+  PS4GL_PROFILE(&c->timing,PS4GL_TIME_BEGIN);
   int resume=f->state==2;
   if(resume) {
     if(f->context!=c)return -1;
@@ -78,6 +79,7 @@ static void end_managed(PS4GLFrameOwner *f) {
 }
 int ps4glFrameSubmit(PS4GLFrameOwner *f) {
   if(!f || f->failed || !f->state || !f->context) return -1;
+  PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_SUBMIT);
   if(f->state==1) {
     end_managed(f); frame_barrier(f,1,0);
     FRAME_TRY(vkEndCommandBuffer(f->command)); f->state=2;
@@ -85,11 +87,13 @@ int ps4glFrameSubmit(PS4GLFrameOwner *f) {
   FRAME_TRY(vkResetFences(f->device,1,&f->fence));
   VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&f->command};
   FRAME_TRY(vkQueueSubmit(f->queue,1,&submit,f->fence));
-  FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,5000000000ULL));
+  {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_WAIT);
+   FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,5000000000ULL));}
   if(f->context->complete_queries) f->context->complete_queries(f->context);
   return 0;
 }
 static int frame_discard(PS4GLFrameOwner *f) {
+  PS4GL_PROFILE(f->context?&f->context->timing:NULL,PS4GL_TIME_RETIRE);
   FRAME_TRY(vkResetCommandBuffer(f->command,0));
   if(f->context) ps4glReleaseVertexSnapshots(f->context);
   f->state=0; f->context=NULL; return 0;
@@ -99,6 +103,7 @@ int ps4glFramePresent(void *data) {
   if(!f || f->failed) return -1;
   /* Empty swaps preserve the last displayed image, without acquiring a new one. */
   if(!f->state) return 0;
+  PS4GL_PROFILE(f->context?&f->context->timing:NULL,PS4GL_TIME_PRESENT);
   if(f->state==1 && ps4glFrameSubmit(f)) return -1;
   VkPresentInfoKHR present={.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,.swapchainCount=1,.pSwapchains=&f->swap,.pImageIndices=&f->image};
   FRAME_TRY(vkQueuePresentKHR(f->queue,&present));

@@ -1,0 +1,31 @@
+#ifndef PS4GL_PROFILE_H
+#define PS4GL_PROFILE_H
+#include <stdint.h>
+#if defined(__ORBIS__) || defined(CORDIAL_ORBIS)
+#include <orbis/libkernel.h>
+#else
+#include <time.h>
+#endif
+enum { PS4GL_TIME_DRAW, PS4GL_TIME_PACK, PS4GL_TIME_UNIFORMS,
+       PS4GL_TIME_BEGIN, PS4GL_TIME_SUBMIT, PS4GL_TIME_WAIT,
+       PS4GL_TIME_PRESENT, PS4GL_TIME_RETIRE, PS4GL_TIME_READBACK, PS4GL_TIME_GL, PS4GL_TIME_COUNT };
+typedef struct { unsigned enabled; uint64_t us[PS4GL_TIME_COUNT],calls[PS4GL_TIME_COUNT]; } PS4GLTiming;
+static inline uint64_t ps4glProfileClock(void){
+#if defined(__ORBIS__) || defined(CORDIAL_ORBIS)
+  return sceKernelGetProcessTime();
+#else
+  struct timespec now;clock_gettime(CLOCK_MONOTONIC,&now);
+  return (uint64_t)now.tv_sec*1000000u+now.tv_nsec/1000u;
+#endif
+}
+typedef struct { PS4GLTiming* timing; unsigned phase; uint64_t start; } PS4GLTimingScope;
+static inline PS4GLTimingScope ps4glProfileStart(PS4GLTiming* t,unsigned phase){
+  PS4GLTimingScope s={t&&t->enabled?t:0,phase,0};
+  if(s.timing)s.start=ps4glProfileClock();return s;
+}
+static inline void ps4glProfileEnd(PS4GLTimingScope* s){
+  if(s->timing){s->timing->us[s->phase]+=ps4glProfileClock()-s->start;++s->timing->calls[s->phase];}
+}
+// Context owner only. Inclusive wall times; nested phases must not be summed.
+#define PS4GL_PROFILE(t,p) PS4GLTimingScope ps4gl_timing_scope __attribute__((cleanup(ps4glProfileEnd)))=ps4glProfileStart((t),(p))
+#endif

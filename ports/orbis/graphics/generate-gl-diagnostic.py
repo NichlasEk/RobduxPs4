@@ -15,6 +15,8 @@ print('typedef unsigned char GLubyte;\ntypedef int64_t GLint64;')
 for ret,name,params,names in functions:
  signature=', '.join(params) or 'void';arguments=', '.join(names)
  print(f'static {ret} diagnostic_{name}({signature}){{')
+ print('  PS4GLContext* profile_context=ps4glCurrentContext();')
+ print('  PS4GL_PROFILE(profile_context?&profile_context->timing:NULL,PS4GL_TIME_GL);')
  floating=[p.startswith('GLfloat ') or p.startswith('GLclampf ') for p in params]
  floating=[f and '*' not in p for f,p in zip(floating,params)]
  formats=' '.join(n+('=%g' if f else '=0x%llx') for n,f in zip(names,floating))

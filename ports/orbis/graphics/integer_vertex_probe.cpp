@@ -1275,6 +1275,7 @@ static int thin_upload_test(FILE* out){
 // recording time excludes readback and is not a frame-rate benchmark.
 static int direct_vertex_upload_test(FILE* out){
  auto* ctx=ps4glCurrentContext();auto direct=ctx->map_vertices;CHECK(direct);
+ ctx->timing.enabled=1;const auto timing_before=ctx->timing;
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(location=1) in vec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=value;}";
  const char* fs="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
@@ -1296,6 +1297,14 @@ static int direct_vertex_upload_test(FILE* out){
   double ms=(end.tv_sec-start.tv_sec)*1000.0+(end.tv_nsec-start.tv_nsec)/1e6;
   std::fprintf(out,"PASS vertex upload path=%s round=%u immutable pixels 512 draws recording_ms=%.3f\n",(round&1)?"direct":"copy",round,ms);
  }
+ CHECK(ctx->timing.calls[PS4GL_TIME_DRAW]-timing_before.calls[PS4GL_TIME_DRAW]==3078);
+ CHECK(ctx->timing.calls[PS4GL_TIME_PACK]-timing_before.calls[PS4GL_TIME_PACK]==3078);
+ CHECK(ctx->timing.calls[PS4GL_TIME_PRESENT]-timing_before.calls[PS4GL_TIME_PRESENT]==6);
+ CHECK(ctx->timing.us[PS4GL_TIME_WAIT]>timing_before.us[PS4GL_TIME_WAIT]);
+ ctx->timing.enabled=0;const auto disabled=ctx->timing;
+ glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==0 && !cordial_gl_present());
+ CHECK(!std::memcmp(&disabled,&ctx->timing,sizeof(disabled)));
+ std::fprintf(out,"PASS frame phase timing counts, elapsed fence wait and disabled control\n");
  ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  return 0;
 }
