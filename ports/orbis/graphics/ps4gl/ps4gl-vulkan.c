@@ -564,6 +564,7 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
 void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
+  ctx->upload_sample_count=0;ctx->upload_sample_frame_bytes=0;
   release_queries(ctx);
   if(ctx->descriptor_cache_disabled)clear_descriptor_cache(ctx);
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_CACHE);retire_texture_cache(ctx,0);}

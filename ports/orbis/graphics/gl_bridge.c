@@ -17,15 +17,20 @@ static PS4GLContext* context;
 static FILE* frame_profile;
 static uint64_t profile_start;
 static unsigned profile_frames,profile_records;
+static void reset_upload_profile(void){
+    context->upload_probe_draws=context->upload_probe_bytes=context->upload_probe_checked=context->upload_probe_checked_bytes=context->upload_probe_matches=context->upload_probe_match_bytes=0;
+}
 static void report_frame_times(void){
     if(!frame_profile || !context || frames.frames-profile_frames<30 || profile_records>=4096)return;
     uint64_t now=ps4glProfileClock();
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",frames.frames,frames.frames-profile_frames,(unsigned long long)(now-profile_start));
-    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets"};
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe"};
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
         fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
         context->timing.us[i]=context->timing.calls[i]=0;
     }
+    fprintf(frame_profile," upload_draws=%llu upload_bytes=%llu upload_checked=%llu upload_checked_bytes=%llu upload_matches=%llu upload_match_bytes=%llu",(unsigned long long)context->upload_probe_draws,(unsigned long long)context->upload_probe_bytes,(unsigned long long)context->upload_probe_checked,(unsigned long long)context->upload_probe_checked_bytes,(unsigned long long)context->upload_probe_matches,(unsigned long long)context->upload_probe_match_bytes);
+    reset_upload_profile();
     fputc('\n',frame_profile);fflush(frame_profile);
     profile_start=now;profile_frames=frames.frames;++profile_records;
     if(profile_records==4096)context->timing.enabled=0;
@@ -127,6 +132,7 @@ int cordial_gl_present(void) {
             fprintf(frame_profile,"DESCRIPTOR_CACHE_MODE disabled=%u\n",disabled);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();
             profile_start=ps4glProfileClock();profile_frames=frames.frames;
         }
         unsigned transient=access("/data/cordial-texture-upload-transient",F_OK)==0;
@@ -135,6 +141,7 @@ int cordial_gl_present(void) {
             fprintf(frame_profile,"TEXTURE_UPLOAD_MODE transient=%u\n",transient);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();
             profile_start=ps4glProfileClock();profile_frames=frames.frames;
         }
     }

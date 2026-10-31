@@ -306,3 +306,58 @@ readback calls. The observer completed all three phases and restored cache on.
 Full600-second observation completed: exit0, cleanup complete, guest finalizers
 complete, no RBXCRASH/VUID/Validation Error matches. The temporary emulator
 ended. This turn changed documentation only; no rebuild was needed.
+
+## Bounded upload observation and spatial controls (2026-10-31)
+
+The user requested upload measurement, striped-world-texture investigation and
+control testing together. Frame profiling now also observes immutable mapped
+vertex/index payloads, with at most64 retained pointers and16MiB hashed per
+GPU submission. Length, vertex/index boundary, index type, hash and full byte
+equality must agree. No hash or geometry is logged. Pointers are discarded
+before upload-page retirement; CPU temporary uploads and disabled profiling
+are excluded. Report counters reset with timing windows and mode switches.
+`upload_probe_us` is inclusive diagnostic overhead, not an optimization.
+
+Real client run-29ls1ysx completed600seconds with exit0, cleanup, activity
+observation and guest finalizers complete. No RBXCRASH/VUID/Validation Error
+markers were found. Existing standalone runner/controller were used because
+the Orbis client has no MCP endpoint. The earlier run-ibhywmze was interrupted
+after an accidental overlap with the previous pixel probe; it is excluded
+from client/timing evidence.
+
+Capture-free world windows150,210,270,300,330,360 (before the later rebuild)
+contain65873 draws and8,796,953,440 upload bytes. The bounded observer checked
+20,330 draws/3,019,916,000 bytes (34.33% byte coverage) and found3970 exact
+matches/39,609,428 bytes:1.31% of checked bytes,0.45% of all bytes. The total
+observer time was635,096us over these180 presentations. These are coverage
+and payload counts, not gameplay FPS or a cache speedup. The64-entry bound
+and16MiB prefix bias mean this is a lower bound on duplicates, not proof that
+a larger or differently sampled cache could not help. No vertex cache or
+budget increase was introduced. Raw numeric rows remain ignored in
+`build/upload-observe-results.json`.
+
+World signs remain striped while screen menus remain legible. An owned native
+fixture renders four spatially distinct colour quadrants to130x66 and256x128
+textures, then samples them into a64x64 target. Sixteen samples per case test
+both ordinary and perspective-correct interpolation (varying clip W).
+run-oyf0jh_5 passes all64 pixels and the full existing pixel suite, with
+guest_pass/cleanup true (runner exit-15 after PASS). This disproves the simple
+RT pitch/projective cases tested; it does not establish that the actual
+world-sign shaders, formats or sampling paths are correct.
+
+The upload fixture also verifies513 observed direct draws with510 exact
+duplicates per direct round, zero temporary-copy observations, cleared
+retirement references and disabled-profiling counters. Existing alternating
+colour/uniform pixel checks still pass.86/86 host tests passed.
+
+Control evidence from this same client run is recorded in runtime/GAMEPLAY_KEYS.md.
+The remaining visual problem requires identifying the affected draw/program
+and its actual texture/attribute layout; generic pitch or UV fixes are not
+justified by the passing spatial control. Physical PS4 remains untested.
+
+Final fixture adds a second varying layout: UV uses `.yw` of a vec4 while
+`.xz` and a separate vec2 carry independently checked constants.
+run-gnc97odq passes all128 spatial samples across both layouts, both sizes
+and both projection modes, plus the exact-duplicate observer checks and the
+complete existing native pixel suite. This further narrows the tested
+interpolation cases without resolving world signs.

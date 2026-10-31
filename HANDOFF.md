@@ -13,6 +13,31 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: combined upload, texture and control investigation
+
+run-29ls1ysx:600s native client, exit0, cleanup/observation/finalizers complete.
+First-spawn W/S/D/A visibly move the avatar in Steal a Wild Horse without
+respawning; Escape opens the menu. Space delivered but jump not established.
+This does not prove the earlier intermittent first-spawn problem fixed.
+See runtime/GAMEPLAY_KEYS.md for exact captures and modal handling.
+
+Bounded profiling now measures exact immutable vertex/index duplicates,
+retaining at most64 references and hashing16MiB per submission. Six capture-free
+world windows cover34.33% of uploaded bytes; exact matches account for1.31% of
+checked bytes. This biased sample does not justify a new cache or exclude
+missed duplicates. No FPS or further performance improvement is claimed.
+
+Striped world signs remain. An owned spatial RT fixture passes130x66/256x128
+textures and ordinary/projective sampling in run-oyf0jh_5; the simple tested
+pitch/perspective cases do not reproduce the client symptom. Next: isolate
+the affected draw/program and actual attribute/texture layout. Do not patch
+texture pitches or disable mipmapping without a failing case.
+Final native run-gnc97odq also passes128 spatial samples including packed
+`.yw` UV and independent varying guards, duplicate-counter/reset checks and
+the complete existing pixel suite.86/86 host tests pass.
+Full numeric evidence: graphics/UPLOAD_PERFORMANCE.md. Private inputs/session
+remain local; no physical PS4 or installable/playable package claim.
+
 ## 2026-10-31: descriptor cache A/B/A measured
 
 Unchanged production a86e305, run-h5z7twc4, same live horse-game session.

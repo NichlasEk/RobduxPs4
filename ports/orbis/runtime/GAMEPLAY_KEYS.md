@@ -209,3 +209,30 @@ runs, not a movement fix or stability/FPS claims. Next discriminate another
 experience and normal Linux Cordial with this APK, before attributing the
 remaining first-spawn failure to a particular platform lifecycle callback.
 Neither early-key nor moving-pointer streams are enabled automatically.
+
+## First-spawn movement after performance work (2026-10-31)
+
+The user reauthorized controls together with graphics/performance investigation.
+Native run-29ls1ysx uses --client-control without --client-pad, the unchanged
+JNI key bridge and the optimized native build. Saved authentication worked.
+After dismissing Welcome Back and the leaderboard in Steal a Wild Horse:
+
+- W/2000ms visibly moves the avatar toward the fence/chests; S/2000ms moves
+  back and turns it around. Fixed fence/chest geometry changes consistently.
+- D/2000ms moves sideways into the shop proximity region and the Shop opens.
+  An A request while the modal was open is not used as movement evidence.
+  After explicitly closing Shop, A/2000ms moves left; the final avatar is
+  beside the small sign and the chest group is to its right.
+- Escape/100ms opens the Roblox pause menu.
+- Space/2000ms and its release are acknowledged, but the captured frame does
+  not establish a jump. Jump remains unverified.
+
+All presses have acknowledged automatic releases. No respawn was needed.
+Private captures: build/upload-before-w.png, upload-after-w.png,
+upload-after-s.png, upload-after-d.png, upload-after-a.png, upload-space.png,
+upload-escape.png. The run completes600seconds with exit0 and cleanup/finalizers
+complete. This is one positive first-spawn control sequence, not proof that
+the older intermittent initial-movement issue is fixed or attributable to a
+specific performance change. No input implementation changed in this increment.
+The diagnostic key route is not physical gamepad support; smooth gameplay,
+jump, camera controls and physical PS4 acceptance remain separate gates.

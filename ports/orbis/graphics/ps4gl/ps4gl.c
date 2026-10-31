@@ -571,6 +571,25 @@ static int validate_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei 
   }
   return 1;
 }
+/* Diagnostic only: exact comparison of immutable mapped payloads, bounded to
+ * 64 entries and 16 MiB of hashing per submission. No payload/hash is logged. */
+static void observe_upload(PS4GLContext *ctx,const void *data,size_t bytes,size_t vertex_bytes,GLenum type){
+  if(!ctx->timing.enabled||!ctx->map_vertices)return;
+  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UPLOAD_PROBE);
+  ++ctx->upload_probe_draws;ctx->upload_probe_bytes+=bytes;
+  if(bytes>16u*1024u*1024u-ctx->upload_sample_frame_bytes)return;
+  ctx->upload_sample_frame_bytes+=bytes;++ctx->upload_probe_checked;ctx->upload_probe_checked_bytes+=bytes;
+  uint64_t hash=1469598103934665603ull;const unsigned char *p=data;size_t n=bytes;
+  while(n>=8){uint64_t word;memcpy(&word,p,8);hash=(hash^word)*1099511628211ull;p+=8;n-=8;}
+  while(n--){hash=(hash^*p++)*1099511628211ull;}
+  for(unsigned i=0;i<ctx->upload_sample_count;++i){
+    if(ctx->upload_samples[i].bytes==bytes&&ctx->upload_samples[i].vertex_bytes==vertex_bytes&&ctx->upload_samples[i].type==type&&ctx->upload_samples[i].hash==hash&&!memcmp(ctx->upload_samples[i].data,data,bytes)){
+      ++ctx->upload_probe_matches;ctx->upload_probe_match_bytes+=bytes;return;
+    }
+  }
+  if(ctx->upload_sample_count<64){unsigned i=ctx->upload_sample_count++;
+    ctx->upload_samples[i].data=data;ctx->upload_samples[i].bytes=bytes;ctx->upload_samples[i].vertex_bytes=vertex_bytes;ctx->upload_samples[i].type=type;ctx->upload_samples[i].hash=hash;}
+}
 static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
   /* Decode active source layouts once per draw, not once per vertex/component.
@@ -931,6 +950,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
       uint32_t* out=(uint32_t*)((unsigned char*)packed+vertex_bytes);
       for(uint32_t i=0;i<draw_count;++i)out[i]=index_data[i];
     } else if(ok && index_bytes) memcpy((unsigned char *)packed+vertex_bytes,index_data,index_bytes);
+    if(ok)observe_upload(current,packed,bytes,vertex_bytes,draw_type);
     if(!current->map_vertices) {
       if(ok) ok=current->upload_vertices(current,packed,bytes,vertex_bytes,draw_type);
       ps4glBufferFree(packed);

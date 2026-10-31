@@ -701,6 +701,10 @@ typedef struct PS4GLContext {
   VkCommandPool texture_upload_pool;
   VkCommandBuffer texture_upload_command;
   VkFence texture_upload_fence;
+  struct {const void *data;size_t bytes,vertex_bytes;GLenum type;uint64_t hash;} upload_samples[64];
+  unsigned upload_sample_count;
+  size_t upload_sample_frame_bytes;
+  uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
   PS4GLSnapshot *snapshots;
   unsigned snapshot_count,snapshot_capacity;
   PS4GLUploadPage upload_pages[PS4GL_MAX_UPLOAD_PAGES];

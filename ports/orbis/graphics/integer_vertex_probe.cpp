@@ -1071,6 +1071,46 @@ static int normalized_vertex_test(FILE* out){
  glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(2,buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  std::fprintf(out,"PASS normalized/raw signed/unsigned 8/16/32-bit float attributes, unaligned interleaving and default W\n");return 0;
 }
+// Spatial RT sampling control: distinguish row/pitch corruption from projective
+// varying interpolation. All texels and shaders here are owned test data.
+static int projective_target_test(FILE* out,bool packed=false){
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;uniform float projective;out vec2 uv;void main(){uv=(position+1.0)*0.5;float w=1.0+projective*uv.x;gl_Position=vec4(position*w,0,w);}";
+ const char* fs="#version 300 es\nprecision highp float;in vec2 uv;uniform sampler2D image;out vec4 result;void main(){result=texture(image,uv);}";
+ if(packed){
+  vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;uniform float projective;out vec4 packedUv;out vec2 guard;void main(){vec2 uv=(position+1.0)*0.5;float w=1.0+projective*uv.x;gl_Position=vec4(position*w,0,w);packedUv=vec4(0.25,uv.x,0.75,uv.y);guard=vec2(0.125,0.875);}";
+  fs="#version 300 es\nprecision highp float;in vec4 packedUv;in vec2 guard;uniform sampler2D image;out vec4 result;void main(){result=texture(image,packedUv.yw);if(abs(packedUv.x-0.25)>0.01||abs(packedUv.z-0.75)>0.01||abs(guard.x-0.125)>0.01||abs(guard.y-0.875)>0.01)result=vec4(0,0,1,1);}";
+ }
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ glUniform1i(glGetUniformLocation(program,"image"),0);glActiveTexture(GL_TEXTURE0);
+ GLuint textures[2],fb[2],buffer;glGenTextures(2,textures);glGenFramebuffers(2,fb);glGenBuffers(1,&buffer);
+ glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);
+ glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glColorMask(1,1,1,1);
+ const int sizes[2][2]={{130,66},{256,128}};
+ for(const auto& size:sizes){
+  for(int i=0;i<2;++i){glBindTexture(GL_TEXTURE_2D,textures[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,i?64:size[0],i?64:size[1],0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+   glBindFramebuffer(GL_FRAMEBUFFER,fb[i]);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,textures[i],0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);}
+  glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glEnable(GL_SCISSOR_TEST);
+  for(int y=0;y<2;++y)for(int x=0;x<2;++x){glScissor(x*size[0]/2,y*size[1]/2,size[0]/2,size[1]/2);glClearColor(x,y,0,1);glClear(GL_COLOR_BUFFER_BIT);}
+  glDisable(GL_SCISSOR_TEST);glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glBindTexture(GL_TEXTURE_2D,textures[0]);glViewport(0,0,64,64);
+  for(int projective=0;projective<2;++projective){
+   glUniform1f(glGetUniformLocation(program,"projective"),(float)projective);glDrawArrays(GL_TRIANGLES,0,3);
+   unsigned char pixels[64*64*4];read(0,0,64,64,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==0);
+   for(int y=8;y<64;y+=16)for(int x=8;x<64;x+=16){
+    float u=(x+0.5f)/64,v=(y+0.5f)/64;
+    if(projective){float denominator=1-u/3;u=u/3/denominator;v=v/denominator;}
+    const auto* p=pixels+(y*64+x)*4;unsigned r=u>=0.5f?255:0,g=v>=0.5f?255:0;
+    if(p[0]!=r||p[1]!=g||p[2]!=0||p[3]!=255)std::fprintf(out,"PROJECTIVE RT size=%dx%d mode=%d xy=%d,%d rgba=%u,%u,%u,%u expected=%u,%u,0,255\n",size[0],size[1],projective,x,y,p[0],p[1],p[2],p[3],r,g);
+    CHECK(p[0]==r&&p[1]==g&&p[2]==0&&p[3]==255);
+   }
+   CHECK(!cordial_gl_present());
+   std::fprintf(out,"PASS spatial RT sampling size=%dx%d projective=%d packed=%d 16 pixels\n",size[0],size[1],projective,packed);
+  }
+ }
+ glDisableVertexAttribArray(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(2,fb);glDeleteTextures(2,textures);return 0;
+}
 static int framebuffer_blit_test(FILE* out){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
  CHECK(read && cordial_gl_proc("glBlitFramebuffer") && cordial_gl_proc("glBlitFramebufferEXT"));
@@ -1295,6 +1335,7 @@ static int direct_vertex_upload_test(FILE* out){
  for(unsigned round=0;round<6;++round){
   ctx->descriptor_cache_disabled=round==2||round==3;
   const auto reuses_before=ctx->descriptor_cache_reuses;
+  const auto checked_before=ctx->upload_probe_checked, matches_before=ctx->upload_probe_matches;
   ctx->map_vertices=(round&1)?direct:nullptr;
   glViewport(0,0,8,16);glVertexAttrib4f(1,1,0,0,1);glDrawArrays(GL_TRIANGLES,0,3);glFinish();
   timespec start{},end{};clock_gettime(CLOCK_MONOTONIC,&start);
@@ -1303,11 +1344,14 @@ static int direct_vertex_upload_test(FILE* out){
    glViewport((i&1)?8:0,0,8,16);glVertexAttrib4f(1,(i&1)?0:1,(i&1)?1:0,0,1);glDrawArrays(GL_TRIANGLES,0,3);
   }
   clock_gettime(CLOCK_MONOTONIC,&end);
+  CHECK(ctx->upload_probe_checked-checked_before==((round&1)?513u:0u));
+  CHECK(ctx->upload_probe_matches-matches_before==((round&1)?510u:0u));
   unsigned char pixels[2][4];read(4,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixels[0]);read(12,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixels[1]);
   const unsigned expected_red=(round&1)?64:191;
   std::fprintf(out,"DESCRIPTOR PIXELS round=%u left=%u,%u,%u,%u right=%u,%u,%u,%u expected_red_alpha=%u\n",round,pixels[0][0],pixels[0][1],pixels[0][2],pixels[0][3],pixels[1][0],pixels[1][1],pixels[1][2],pixels[1][3],expected_red);
   CHECK(glGetError()==0 && pixels[0][0]+1>=expected_red && pixels[0][0]<=expected_red+1 && pixels[0][1]==0 && pixels[1][0]==0 && pixels[1][1]==255 && pixels[0][3]+1>=expected_red && pixels[0][3]<=expected_red+1 && pixels[1][3]==255);
   CHECK(!cordial_gl_present());
+  CHECK(ctx->upload_sample_count==0 && ctx->upload_sample_frame_bytes==0);
   CHECK(ctx->descriptor_cache_count<=PS4GL_DESCRIPTOR_CACHE_SLOTS);
   if(ctx->descriptor_cache_disabled)CHECK(ctx->descriptor_cache_count==0&&ctx->descriptor_cache_reuses==reuses_before);
   else {CHECK(ctx->descriptor_cache_count>0);if(round==1||round==5)CHECK(ctx->descriptor_cache_reuses>reuses_before);}
@@ -1319,9 +1363,11 @@ static int direct_vertex_upload_test(FILE* out){
  CHECK(ctx->timing.calls[PS4GL_TIME_PACK]-timing_before.calls[PS4GL_TIME_PACK]==3078);
  CHECK(ctx->timing.calls[PS4GL_TIME_PRESENT]-timing_before.calls[PS4GL_TIME_PRESENT]==6);
  CHECK(ctx->timing.us[PS4GL_TIME_WAIT]>timing_before.us[PS4GL_TIME_WAIT]);
- ctx->timing.enabled=0;const auto disabled=ctx->timing;
+ ctx->timing.enabled=0;const auto disabled=ctx->timing;const auto probe_disabled=ctx->upload_probe_draws;
  glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==0 && !cordial_gl_present());
  CHECK(!std::memcmp(&disabled,&ctx->timing,sizeof(disabled)));
+ CHECK(ctx->upload_probe_draws==probe_disabled);
+ std::fprintf(out,"PASS bounded exact upload duplicate counts, retirement reset and disabled control\n");
  std::fprintf(out,"PASS frame phase timing counts, elapsed fence wait and disabled control\n");
  ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  return 0;
@@ -1337,6 +1383,7 @@ int main(){
  CHECK(!etc2_texture_test(out));
  CHECK(!cube_copy_test(out,false));
  CHECK(!cube_copy_test(out,true));
+ CHECK(!projective_target_test(out));CHECK(!projective_target_test(out,true));
  CHECK(!framebuffer_blit_test(out));
  CHECK(!texture_gradient_test(out));
  CHECK(!texture_bias_test(out));
