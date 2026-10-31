@@ -709,6 +709,9 @@ typedef struct PS4GLContext {
   uintptr_t sync_tokens[PS4GL_SYNC_OBJECTS];
   int (*sync_texture)(struct PS4GLContext *, PS4GLTexture *);
   int (*read_pixels)(struct PS4GLContext *, GLint, GLint, GLsizei, GLsizei, void *);
+  /* Reserve immutable upload storage and record bindings. Writable only until
+   * command submission; even a rejected draw retains it until retirement. */
+  void *(*map_vertices)(struct PS4GLContext *, size_t, size_t, GLenum);
   int (*upload_vertices)(struct PS4GLContext *, const void *, size_t, size_t, GLenum);
 } PS4GLContext;
 typedef void (*PS4GLProc)(void);

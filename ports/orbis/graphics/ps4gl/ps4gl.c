@@ -551,10 +551,9 @@ static uint32_t integer_component(const unsigned char* source,GLenum type){
   default:{uint32_t v;memcpy(&v,source,4);return v;}
   }
 }
-static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
-  if(!ctx || !p || count<0 || (count && !dest)) return 0;
+static int validate_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances) {
+  if(!ctx || !p || count<0) return 0;
   if(!count||!instances)return 1;
-  GLsizei rows=count>instances?count:instances;
   /* Validate every source range and input kind before touching output. */
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i] && ctx->attribs[i].enabled && count) {
     PS4GLAttrib *a=&ctx->attribs[i]; PS4GLBuffer *b=a->object;
@@ -570,6 +569,10 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
       return 0;
     }
   }
+  return 1;
+}
+static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
+  GLsizei rows=count>instances?count:instances;
   for(GLsizei v=0;v<rows;++v) {
     unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride;
     for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i]) {
@@ -600,6 +603,10 @@ static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei coun
       memcpy(out,bits,p->components[i]*4); out+=p->components[i]*4;
     }
   }
+}
+static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
+  if((count && !dest) || !validate_instances(ctx,p,count,instances))return 0;
+  if(count && instances)pack_validated_instances(ctx,p,count,instances,dest);
   return 1;
 }
 int ps4glPackVertices(PS4GLContext* ctx,const PS4GLProgram* p,GLsizei count,void* dest){return pack_instances(ctx,p,count,1,dest);}
@@ -879,10 +886,13 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
     }
   }
   if(p->vertex_stride || draw_type) {
-    if(!current->upload_vertices) { error(GL_INVALID_OPERATION); return; }
-    void *packed=ps4glBufferAlloc(bytes);
+    if(!current->map_vertices && !current->upload_vertices) { error(GL_INVALID_OPERATION); return; }
+    /* Reject invalid sources before reserving immutable GPU storage. */
+    if(p->vertex_stride && !validate_instances(current,p,(GLsizei)vertices,instances))return;
+    void *packed=current->map_vertices ? current->map_vertices(current,bytes,vertex_bytes,draw_type) : ps4glBufferAlloc(bytes);
     if(!packed) { error(GL_OUT_OF_MEMORY); return; }
-    int ok=!p->vertex_stride || pack_instances(current,p,(GLsizei)vertices,instances,packed);
+    if(p->vertex_stride)pack_validated_instances(current,p,(GLsizei)vertices,instances,packed);
+    int ok=1;
     if(ok && strip) {
       uint32_t *out=(uint32_t *)((unsigned char *)packed+vertex_bytes);
       for(uint32_t i=0;i<(uint32_t)count-2;++i) {
@@ -897,8 +907,10 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
       uint32_t* out=(uint32_t*)((unsigned char*)packed+vertex_bytes);
       for(uint32_t i=0;i<draw_count;++i)out[i]=index_data[i];
     } else if(ok && index_bytes) memcpy((unsigned char *)packed+vertex_bytes,index_data,index_bytes);
-    if(ok) ok=current->upload_vertices(current,packed,bytes,vertex_bytes,draw_type);
-    ps4glBufferFree(packed);
+    if(!current->map_vertices) {
+      if(ok) ok=current->upload_vertices(current,packed,bytes,vertex_bytes,draw_type);
+      ps4glBufferFree(packed);
+    }
     if(!ok) return;
   }
   /* GL window coordinates have a bottom-left origin. Render-to-texture

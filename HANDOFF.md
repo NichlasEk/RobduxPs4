@@ -13,6 +13,41 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: reduce draw upload and exhausted-trace overhead
+
+User explicitly prioritizes performance; control tests are deferred.
+See ports/orbis/graphics/UPLOAD_PERFORMANCE.md for evidence and limits.
+
+Vulkan draws now pack directly into immutable mapped upload storage, avoiding
+one scratch allocation/free and one full payload copy per draw. Source
+validation runs before reserving that storage. Copying fallback remains for
+host callbacks and probe A/B control; uniforms retain their copying path.
+The capped GL logger now skips formatting/locking after saturation and can
+still be explicitly rearmed. No donor/emulator changes in this increment.
+
+86/86 host tests pass. Native full integer/instancing/upload/pixel probe passes
+in run-urhkohhy and final run-4_a4iucx with Vulkan validation and cleanup.
+Six alternating copy/direct rounds check independent red/green snapshot pixels.
+Recording timings are noisy: no speedup claimed from these tiny benchmarks.
+
+Real direct-upload client run-egvp3nfd completed 420 seconds normally, 736
+presentations, no RBXCRASH; rendered horse-game scene with visible avatar.
+Final client run-5f0d7iml rendered horse-game 3D scene and completed 300 seconds
+(exit 0, cleanup true, 482 presentations, no RBXCRASH/VUID). Both sessions ended. Existing striped world signs remain.
+No movement/control test in either run.
+
+Final private matched-ELF 10-second profile: 2211 samples, 1009 in native ELF.
+memset 9.59%, malloc 7.37%, __bin_chunk 7.24%, vertex packing 4.75%, memcpy 2.99%,
+registry Guard 2.71%. Allocation owners are not established by leaf samples.
+The earlier run's profile has no preserved matching debug ELF; do not symbolize
+it against the later relink. All raw files remain ignored under build/.
+
+Low presentation progress persists. This is verified removal of redundant work,
+not proof of an acceptable frame rate or physical PS4 playability. Next isolate
+allocation ownership and CPU/GPU frame phases; guest ownership-set node traffic
+is a concrete source-code lead but not yet attributed by profiling. Do not
+revisit control tests before the requested performance work.
+
 ## 2026-10-31: Linux/Orbis comparison and performance priority
 
 See ports/orbis/runtime/INPUT_COMPARISON.md. Same APK/library hashes verified.

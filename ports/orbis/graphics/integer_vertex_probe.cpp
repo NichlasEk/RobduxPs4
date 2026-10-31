@@ -1271,9 +1271,38 @@ static int thin_upload_test(FILE* out){
  }
  std::fprintf(out,"PASS thin upload byte equivalence, edge tiles, volume slices, padding, guards and fallback\n");return 0;
 }
+// Both paths share upload ownership/budgets. Alternate them in one process;
+// recording time excludes readback and is not a frame-rate benchmark.
+static int direct_vertex_upload_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();auto direct=ctx->map_vertices;CHECK(direct);
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(location=1) in vec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=value;}";
+ const char* fs="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint texture,fb,buffer;glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
+ glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);glDisableVertexAttribArray(1);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ for(unsigned round=0;round<6;++round){
+  ctx->map_vertices=(round&1)?direct:nullptr;
+  glViewport(0,0,8,16);glVertexAttrib4f(1,1,0,0,1);glDrawArrays(GL_TRIANGLES,0,3);glFinish();
+  timespec start{},end{};clock_gettime(CLOCK_MONOTONIC,&start);
+  for(unsigned i=0;i<512;++i){
+   glViewport((i&1)?8:0,0,8,16);glVertexAttrib4f(1,(i&1)?0:1,(i&1)?1:0,0,1);glDrawArrays(GL_TRIANGLES,0,3);
+  }
+  clock_gettime(CLOCK_MONOTONIC,&end);
+  unsigned char pixels[2][4];read(4,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixels[0]);read(12,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixels[1]);
+  CHECK(glGetError()==0 && pixels[0][0]==255 && pixels[0][1]==0 && pixels[1][0]==0 && pixels[1][1]==255 && pixels[0][3]==255 && pixels[1][3]==255);
+  CHECK(!cordial_gl_present());
+  double ms=(end.tv_sec-start.tv_sec)*1000.0+(end.tv_nsec-start.tv_nsec)/1e6;
+  std::fprintf(out,"PASS vertex upload path=%s round=%u immutable pixels 512 draws recording_ms=%.3f\n",(round&1)?"direct":"copy",round,ms);
+ }
+ ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
+ return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!direct_vertex_upload_test(out));
  CHECK(!thin_upload_test(out));
  CHECK(!cpu_texture_budget_test(out));
  CHECK(!upload_rollover_test(out));

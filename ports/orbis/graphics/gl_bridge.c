@@ -144,18 +144,23 @@ static int diagnostic_fd=-1,diagnostic_link_fd=-1,diagnostic_override;
 static unsigned diagnostic_links;
 static unsigned char diagnostic_lock;
 static unsigned diagnostic_lines;
+static unsigned char diagnostic_saturated;
 enum { diagnostic_record_limit=262144 };
 static void diagnostic_log(const char* format,...){
-    if(diagnostic_fd<0)return;
+    if(diagnostic_fd<0 || __atomic_load_n(&diagnostic_saturated,__ATOMIC_ACQUIRE))return;
     int saved=errno;char buffer[1024];va_list args;va_start(args,format);
     int length=vsnprintf(buffer,sizeof(buffer),format,args);va_end(args);
     if(length<0){errno=saved;return;}
     if(length>=(int)sizeof(buffer))length=sizeof(buffer)-1;
     while(__atomic_test_and_set(&diagnostic_lock,__ATOMIC_ACQUIRE)){}
-    if(diagnostic_lines++<diagnostic_record_limit){
+    if(diagnostic_lines<diagnostic_record_limit){
+        ++diagnostic_lines;
         size_t offset=0;
         while(offset<(size_t)length){ssize_t n=write(diagnostic_fd,buffer+offset,length-offset);if(n>0)offset+=n;else if(n<0&&errno==EINTR)continue;else break;}
-    }else if(diagnostic_lines==diagnostic_record_limit+1){const char limit[]="TRACE_LIMIT reached\n";write(diagnostic_fd,limit,sizeof(limit)-1);}
+    }else if(!__atomic_load_n(&diagnostic_saturated,__ATOMIC_RELAXED)){
+        const char limit[]="TRACE_LIMIT reached\n";write(diagnostic_fd,limit,sizeof(limit)-1);
+        __atomic_store_n(&diagnostic_saturated,1,__ATOMIC_RELEASE);
+    }
     __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);errno=saved;
 }
 static void diagnostic_frame(void){
@@ -165,6 +170,7 @@ static void diagnostic_frame(void){
     if(unlink("/data/cordial-gl-trace-reset")==0){
         while(__atomic_test_and_set(&diagnostic_lock,__ATOMIC_ACQUIRE)){}
         diagnostic_lines=0;
+        __atomic_store_n(&diagnostic_saturated,0,__ATOMIC_RELEASE);
         __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);
         diagnostic_log("TRACE_REARM frame=%llu\n",(unsigned long long)frames.frames);
     }

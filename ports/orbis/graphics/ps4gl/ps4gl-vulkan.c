@@ -280,7 +280,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   if(ctx->rgb10_depth_pass)vkDestroyRenderPass(device,ctx->rgb10_depth_pass,NULL);
   ctx->rgb10_pass=ctx->rgb10_depth_pass=VK_NULL_HANDLE;
   ctx->offscreen_depth_pass=VK_NULL_HANDLE; ctx->offscreen_pass=VK_NULL_HANDLE; ctx->prepare_target=NULL; ctx->end_target=NULL;
-  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->blit_color=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->upload_uniforms=NULL; ctx->draw_uniform_bytes=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
+  ctx->physical=VK_NULL_HANDLE; ctx->copy_texture=NULL; ctx->blit_color=NULL; ctx->read_pixels=NULL; ctx->capture_texture=NULL; ctx->upload_vertices=NULL; ctx->map_vertices=NULL; ctx->upload_uniforms=NULL; ctx->draw_uniform_bytes=NULL; ctx->select_pipeline=NULL; ctx->import_program=NULL;
   ctx->program=0; ctx->program_device=VK_NULL_HANDLE; ctx->program_pass=VK_NULL_HANDLE;
 }
 
@@ -337,12 +337,12 @@ fail:
   if(page.memory) vkFreeMemory(device,page.memory,NULL);
   allocation_failure(ctx,"Vulkan upload allocation"); return NULL;
 }
-static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, size_t vertex_bytes, GLenum index_type) {
-  if(!ctx->physical || !ctx->program_device || !bytes || !data) {
+static void *map_vertices(PS4GLContext *ctx, size_t bytes, size_t vertex_bytes, GLenum index_type) {
+  if(!ctx->physical || !ctx->program_device || !bytes) {
     if(!ctx->error) ctx->error=GL_INVALID_OPERATION;
     return 0;
   }
-  if(bytes>PS4GL_UPLOAD_BUDGET-ctx->snapshot_bytes) return allocation_failure(ctx,"frame payload budget");
+  if(bytes>PS4GL_UPLOAD_BUDGET-ctx->snapshot_bytes) { allocation_failure(ctx,"frame payload budget"); return NULL; }
   if(!reserve_snapshot(ctx)) return 0;
   PS4GLUploadPage *page=NULL; size_t offset=0;
   for(unsigned i=0;i<ctx->upload_page_count;++i) {
@@ -352,7 +352,6 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
     }
   }
   if(!page) { page=create_upload_page(ctx,bytes); if(!page) return 0; }
-  memcpy((unsigned char *)page->mapped+offset,data,bytes);
   page->used=offset+bytes;
   PS4GLSnapshot snap={.buffer=page->buffer,.offset=offset};
   ctx->snapshots[ctx->snapshot_count++]=snap; ctx->snapshot_bytes+=bytes;
@@ -363,6 +362,14 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
   }
   if(index_type) vkCmdBindIndexBuffer(ctx->command,snap.buffer,offset+vertex_bytes,
       index_type==GL_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+  return (unsigned char *)page->mapped+offset;
+}
+/* Preserve the copying entry point for uniform snapshots and non-draw callers. */
+static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, size_t vertex_bytes, GLenum index_type) {
+  if(!data) { if(!ctx->error)ctx->error=GL_INVALID_OPERATION; return 0; }
+  void *mapped=map_vertices(ctx,bytes,vertex_bytes,index_type);
+  if(!mapped)return 0;
+  memcpy(mapped,data,bytes);
   return 1;
 }
 #include "ps4gl-framebuffer-vulkan.h"
@@ -538,7 +545,7 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
     return;
   }
   ctx->prepare_target=prepare_render_target; ctx->end_target=end_render_target;
-  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->blit_color=blit_color; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->upload_uniforms=upload_uniforms; ctx->draw_uniform_bytes=draw_uniform_bytes; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
+  ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->blit_color=blit_color; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->map_vertices=map_vertices; ctx->upload_uniforms=upload_uniforms; ctx->draw_uniform_bytes=draw_uniform_bytes; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
 }
 void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;
