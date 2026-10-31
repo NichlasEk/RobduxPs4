@@ -213,3 +213,57 @@ Final candidate completed its240-second observation and Activity teardown plus
 all guest finalizers. Runner cleanup then sent SIGTERM (emulator exit-15,
 cleanup_forced=false, cleanup_complete=true); do not describe this as exit0.
 No RBXCRASH/VUID/Validation Error matches. All owned emulator sessions ended.
+
+## Descriptor retirement and bounded reuse (2026-10-31)
+
+Optional timing now separates cache maintenance, descriptor destruction,
+texture retirement, snapshot records, upload pages and target collection.
+Descriptor retirement call counts include vertex-only snapshot records; they
+are not a count of actual Vulkan descriptor pools. Inclusive timings remain
+non-additive. Standalone Orbis has no MCP; existing runner/control is used.
+
+Instrumented baseline run-hf9k7w4f completed 240 seconds, exit0/cleanup true.
+Post-join window180: total retirement1.345s, descriptor retirement0.905s,
+textures0.296s, upload pages0.129s. This selects descriptor lifetime, not vertex
+page retention, as the next target. Native driver allocation gives each set its
+own GNM resource table, released when its per-draw pool is destroyed.
+
+A context cache now retains at most128 completed pool/set/layout triples.
+Only an identical descriptor layout is eligible; removing a cache entry gives
+exclusive ownership to the new snapshot. Every shader-visible binding is
+rewritten. In-flight snapshots never enter this cache; retirement is still after
+GPU completion. Overflow and failed uploads destroy their pools. Full device
+teardown drains the cache before discarding the device. This retains bounded
+descriptor resources, not upload pages or texture payload ownership. Donor
+Vulkan code and all existing upload/texture budgets remain unchanged.
+
+With --client-frame-profile, the private data marker
+cordial-descriptor-cache-disabled provides a lifetime control. Switching resets
+partial timing windows. The default is reuse. Disabled retirement drains all
+cached pools; exact-layout mismatches allocate normally rather than borrowing
+another program's bindings.
+
+Host86/86 and native run-_yi0osn1 pass. The initial run-iiqvv8y3 test had no
+uniforms/samplers and therefore allocated no descriptors; its new cache-entry
+assertion correctly failed. The fixture now uses a real uniform. It alternates
+cache on/off/on for six512-draw rounds, checks the128-entry bound, no reuse or
+retained entries when disabled, and reuse when reenabled. A further test
+strengthening changes gain per draw and per frame to detect stale uniform
+bindings; its shader also scales alpha, which must be reflected in expectations.
+
+Candidate run-v3n2drnx completed300 seconds, exit0/cleanup true, guest finalizers
+complete and no crash/validation-error matches. A fresh capture shows world and
+local avatar with existing striped signs. Window240 reports descriptor allocation
+0.650s and retirement0.774s for8810 draws. This differs from the baseline scene;
+it does not prove a gameplay speedup. The attempted live disable marker arrived
+at the end of the observation, so there is no accepted same-session client A/B
+comparison. Native pixel/control evidence is separate from that missing metric.
+
+Final strengthened run-nbf2i1hx passes the complete pixel suite, guest_pass and
+cleanup true, with no validation-error matches (runner stops after PASS, exit-15).
+Across on/off/on rounds the left RGBA alternates191,0,0,191 and64,0,0,64; the
+right remains0,255,0,255. The earlier strengthened run-93tpddzq expected alpha255
+while multiplying all RGBA channels by gain; that stale fixture expectation was
+corrected, not the renderer. Pixel values now verify both uniform updates and
+snapshot isolation. Production code is identical to the real-client candidate;
+only the fixture was strengthened afterwards. No temporary emulator remains.

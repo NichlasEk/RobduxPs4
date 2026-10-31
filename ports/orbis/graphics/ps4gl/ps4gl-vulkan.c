@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include "ps4gl-reflect.h"
 #include "ps4gl-texture-vulkan.h"
+#include "ps4gl-descriptor-cache.h"
 static void collect_targets(PS4GLContext *, int);
 /* Explicit bootstrap import. The caller supplies a compatible color render pass.
  * Program code is compiled to GCN by the native Vulkan driver, not by the host. */
@@ -272,6 +273,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   }
   free(ctx->programs);ctx->programs=NULL;ctx->program_capacity=0;
   ps4glReleaseVertexSnapshots(ctx);
+  clear_descriptor_cache(ctx);
   retire_texture_cache(ctx,1);
   ps4glReleaseTextureUploader(ctx);
   collect_targets(ctx,1);
@@ -473,13 +475,17 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
   PS4GLSnapshot *snap=&ctx->snapshots[ctx->snapshot_count-1];
   VkDescriptorSet set;
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_ALLOC);
+  if(take_descriptor_cache(ctx,p->descriptors,snap))set=snap->set;
+  else {
   VkDescriptorPoolSize sizes[]={{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,2+PS4GL_MAX_UNIFORM_BLOCKS},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,PS4GL_MAX_SAMPLERS}};
   VkDescriptorPoolCreateInfo ci={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
     .maxSets=1,.poolSizeCount=2,.pPoolSizes=sizes};
   if(vkCreateDescriptorPool(ctx->program_device,&ci,NULL,&snap->pool)!=VK_SUCCESS) goto fail;
   VkDescriptorSetAllocateInfo ai={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
     .descriptorPool=snap->pool,.descriptorSetCount=1,.pSetLayouts=&p->descriptors};
-  if(vkAllocateDescriptorSets(ctx->program_device,&ai,&set)!=VK_SUCCESS) goto fail;}
+  if(vkAllocateDescriptorSets(ctx->program_device,&ai,&set)!=VK_SUCCESS) goto fail;
+  snap->set=set;snap->descriptor_layout=p->descriptors;
+  }}
   for(unsigned stage=0;stage<2;++stage) if(p->uniform_stages&(1u<<stage)) {
     VkDescriptorBufferInfo info={snap->buffer,snap->offset+(stage ? stage_bytes[0] : 0),stage_bytes[stage]};
     VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,
@@ -559,16 +565,22 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
   release_queries(ctx);
-  retire_texture_cache(ctx,0);
+  if(ctx->descriptor_cache_disabled)clear_descriptor_cache(ctx);
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_CACHE);retire_texture_cache(ctx,0);}
   for(unsigned i=0;i<ctx->snapshot_count;++i) {
-    if(ctx->snapshots[i].pool) vkDestroyDescriptorPool(ctx->program_device,ctx->snapshots[i].pool,NULL);
+    {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_DESCRIPTORS);
+     retire_descriptor_snapshot(ctx,&ctx->snapshots[i]);}
+    {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TEXTURES);
     for(unsigned t=0;t<PS4GL_MAX_SAMPLERS;++t) {
       cache_retired_texture(ctx,&ctx->snapshots[i].textures[t]);
       destroy_texture_snapshot(ctx->program_device,&ctx->snapshots[i].textures[t]);
     }
+    }
     ctx->snapshots[i]=(PS4GLSnapshot){0};
   }
-  ps4glBufferFree(ctx->snapshots); ctx->snapshots=NULL; ctx->snapshot_capacity=0;
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_RECORDS);
+   ps4glBufferFree(ctx->snapshots); ctx->snapshots=NULL; ctx->snapshot_capacity=0;}
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_PAGES);
   for(unsigned i=0;i<ctx->upload_page_count;++i) {
     PS4GLUploadPage *p=&ctx->upload_pages[i];
     if(p->mapped) vkUnmapMemory(ctx->program_device,p->memory);
@@ -576,8 +588,9 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
     vkFreeMemory(ctx->program_device,p->memory,NULL);
     *p=(PS4GLUploadPage){0};
   }
+  }
   ctx->upload_page_count=0; ctx->upload_memory_bytes=0; ctx->allocation_failure=NULL;
   ctx->snapshot_count=0; ctx->snapshot_bytes=0;
   ctx->texture_snapshot_uploads=ctx->texture_snapshot_reuses=0;
-  collect_targets(ctx,0);
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TARGETS);collect_targets(ctx,0);}
 }

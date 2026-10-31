@@ -387,6 +387,8 @@ typedef struct PS4GLUploadPage {
 typedef struct PS4GLSnapshot {
   VkBuffer buffer;
   VkDescriptorPool pool;
+  VkDescriptorSet set;
+  VkDescriptorSetLayout descriptor_layout;
   VkDeviceSize offset; /* Slice in a frame-owned upload page. */
   PS4GLTextureSnapshot textures[PS4GL_MAX_SAMPLERS];
 } PS4GLSnapshot;
@@ -691,6 +693,10 @@ typedef struct PS4GLContext {
   size_t texture_cache_bytes;
   unsigned texture_snapshot_uploads, texture_snapshot_reuses;
   VkPhysicalDevice physical;
+#define PS4GL_DESCRIPTOR_CACHE_SLOTS 128
+  struct { VkDescriptorPool pool; VkDescriptorSet set; VkDescriptorSetLayout layout; } descriptor_cache[PS4GL_DESCRIPTOR_CACHE_SLOTS];
+  unsigned descriptor_cache_count,descriptor_cache_disabled;
+  uint64_t descriptor_cache_reuses;
   unsigned texture_upload_transient; /* Explicit profiling control, default off. */
   VkCommandPool texture_upload_pool;
   VkCommandBuffer texture_upload_command;

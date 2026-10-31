@@ -13,6 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: bounded descriptor retirement cache
+
+Optional profiling now separates descriptor/texture/page/record/cache/target
+retirement costs. Baseline run-hf9k7w4f completed240s normally. Post-join
+window180:1.345s retirement,0.905s descriptor release,0.296s textures,0.129s pages.
+A bounded cache retains128 completed pool/set/layout triples; only exact layouts
+match and all bindings are rewritten. Entries are removed before reuse, so
+in-flight draws cannot alias. Overflow/failure/full teardown destroy pools.
+Donor driver and existing texture/upload budgets are unchanged.
+
+Profiling-only marker `cordial-descriptor-cache-disabled` disables reuse and
+drains retained pools at retirement. Defaults to enabled. Host86/86 passes.
+Final native run-nbf2i1hx passes complete pixels and strengthened on/off/on
+512-draw tests: changing uniforms retain correct RGBA and snapshot isolation,
+capacity128, no retained entries/reuse when disabled, reuse after reenable.
+Two earlier fixture errors (no uniform, then wrong scaled-alpha expectation)
+are documented in graphics/UPLOAD_PERFORMANCE.md; no false PASS claims.
+
+Real candidate run-v3n2drnx completed300s with exit0, cleanup and guest finalizers
+complete, no crash/validation markers. Fresh capture shows avatar/world;
+striped signs persist. The attempted live disable marker arrived at observation
+end, so same-session client A/B is still missing. Do not claim FPS improvement.
+Current tests verify behavior and bounded ownership, not end-to-end playability.
+No temporary emulator remains. Next: get timely same-session cache on/off/on
+windows (mode markers reset partial windows), then inspect remaining retirement
+costs; do not enlarge resource budgets on speculation.
+
 ## 2026-10-31: same-session texture control and vertex layout decoding
 
 Native standalone uses the existing runner/control client (no MCP endpoint).

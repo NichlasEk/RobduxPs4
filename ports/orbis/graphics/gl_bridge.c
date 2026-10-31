@@ -21,7 +21,7 @@ static void report_frame_times(void){
     if(!frame_profile || !context || frames.frames-profile_frames<30 || profile_records>=4096)return;
     uint64_t now=ps4glProfileClock();
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",frames.frames,frames.frames-profile_frames,(unsigned long long)(now-profile_start));
-    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload"};
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets"};
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
         fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
         context->timing.us[i]=context->timing.calls[i]=0;
@@ -121,6 +121,14 @@ int cordial_gl_present(void) {
     diagnostic_frame();
     int result=ps4glFramePresent(&frames);report_frame_times();
     if(frame_profile && context){
+        unsigned disabled=access("/data/cordial-descriptor-cache-disabled",F_OK)==0;
+        if(disabled!=context->descriptor_cache_disabled){
+            context->descriptor_cache_disabled=disabled;
+            fprintf(frame_profile,"DESCRIPTOR_CACHE_MODE disabled=%u\n",disabled);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
         unsigned transient=access("/data/cordial-texture-upload-transient",F_OK)==0;
         if(transient!=context->texture_upload_transient){
             context->texture_upload_transient=transient;
