@@ -6,7 +6,9 @@
     "Makefile": "c468e81f965765dd8c246428563ff348d2e9927c538a1d725ed53283cbdb5f41",
     "Makefile.orbis": "ee85425ae003b3ab5ac8a1e52ca14dfc03702ef7c298d0dcf332f8e17f3ea2a5",
     "config.orbis.mak": "47af13246f39aa078e14d6e40cbeadcd027bac190db74dc740b36ef877035c98",
-    "libpsbc/psbc_compile.h": "ebb7d0f9ac4aa127217f40ef092ab44152206b9f49ca7e94622e0caa363d3ce7"
+    "libpsbc/psbc_compile.h": "ebb7d0f9ac4aa127217f40ef092ab44152206b9f49ca7e94622e0caa363d3ce7",
+    "src/amd/common/nir/ac_nir_lower_tex_coords.c": "5b17c1f9c0701b9ffd985fea927f00c3577956ce49e21bb2433ef5fad91860eb"
   },
-  "sampler_expansion": "Bounded set-0 texture bindings 0..31; UBO bindings remain below 16. The matching runtime allocates a 2304-byte table with unchanged 256-byte texture-bank offset."
+  "sampler_expansion": "Bounded set-0 texture bindings 0..31; UBO bindings remain below 16. The matching runtime allocates a 2304-byte table with unchanged 256-byte texture-bank offset.",
+  "coordinate_lowering": "Preserve the resolved scalar component when moving vector input texture coordinates to strict WQM."
 }

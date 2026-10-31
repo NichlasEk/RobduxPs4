@@ -1422,9 +1422,29 @@ static int fragment_derivative_test(FILE* out){
  glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);glDeleteProgram(program);
  std::fprintf(out,"PASS analytic dFdx/dFdy/fwidth/smoothstep coverage varying/FragCoord all quad parities pixels=%u\n",checked);return 0;
 }
+// Implicit samples inside divergent flow move coordinates into strict WQM.
+// An asymmetric texture exposes selecting component zero for both axes.
+static int divergent_texture_coordinate_test(FILE* out){
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;out vec2 uv;uniform int swapped;void main(){vec2 p=swapped==0?position:position.yx;uv=(p+1.0)*0.5;gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;in vec2 uv;uniform sampler2D image;out vec4 result;void main(){if(uv.x+uv.y>0.5)result=texture(image,uv);else result=vec4(0,0,0,1);}";
+ GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);
+ GLuint target,fb,buffer,texture;glActiveTexture(GL_TEXTURE0);glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ unsigned char data[16*16*4];for(int y=0;y<16;++y)for(int x=0;x<16;++x){auto* q=data+(y*16+x)*4;q[0]=x*16;q[1]=y*16;q[2]=37;q[3]=255;}
+ glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,data);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);glUniform1i(glGetUniformLocation(program,"image"),0);
+ const float positions[]={-1,-1,3,-1,-1,3};glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);
+ glViewport(0,0,16,16);glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);glColorMask(1,1,1,1);
+ unsigned checked=0;
+ for(int swapped=0;swapped<2;++swapped){glUniform1i(glGetUniformLocation(program,"swapped"),swapped);glDrawArrays(GL_TRIANGLES,0,3);glFinish();unsigned char pixels[16*16*4];glReadPixels(0,0,16,16,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==GL_NO_ERROR);
+  for(int y=1;y<15;++y)for(int x=1;x<15;++x){if(x+y<10)continue;const auto* q=pixels+(y*16+x)*4;int expected[]={16*(swapped?y:x),16*(swapped?x:y),37,255};for(int c=0;c<4;++c)if(std::abs(int(q[c])-expected[c])>1){std::fprintf(out,"WQM COORD swapped=%d xy=%d,%d channel=%d got=%u expected=%d\n",swapped,x,y,c,q[c],expected[c]);CHECK(false);}++checked;}
+ }
+ glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);glDeleteTextures(1,&texture);glDeleteProgram(program);
+ std::fprintf(out,"PASS divergent texture coordinate components pixels=%u\n",checked);return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));
  CHECK(!direct_vertex_upload_test(out));
  CHECK(!thin_upload_test(out));

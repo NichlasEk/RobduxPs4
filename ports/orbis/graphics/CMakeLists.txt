@@ -111,6 +111,7 @@ if(CORDIAL_ORBIS)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-volume-compiler.py"
       "${_native}" "${_psbc_donor}" "${_volume_compiler}" "${OO_PS4_TOOLCHAIN}"
     DEPENDS prepare-volume-compiler.py volume-compiler-origin.json "${_psbc_donor}"
+      "${_native}/opengnm-psbc/src/amd/common/nir/ac_nir_lower_tex_coords.c"
       "${_native}/opengnm-psbc/libpsbc/psbc_compile.c"
       "${_native}/opengnm-psbc/libpsbc/psbc_compile.h"
       "${_native}/opengnm-psbc/Makefile" "${_native}/opengnm-psbc/Makefile.orbis"
@@ -179,6 +180,7 @@ endif()
 if(CORDIAL_ORBIS)
   add_executable(shader_pair_probe shader_pair_probe.cpp)
   target_link_libraries(shader_pair_probe PRIVATE cordial_gl)
+  target_include_directories(shader_pair_probe PRIVATE "${_native}/opengnm-psbc/libpsbc")
   orbis_executable(shader_pair_probe)
   add_executable(integer_vertex_probe integer_vertex_probe.cpp)
   target_link_libraries(integer_vertex_probe PRIVATE cordial_gl)

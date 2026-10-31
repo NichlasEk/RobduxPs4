@@ -116,6 +116,7 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path("build/orbis-loader"))
     parser.add_argument("--probe", choices=("shader_pair_probe", "file_mapping_probe", "native_heap_probe", "buffer_memory_probe", "integer_vertex_probe", "futex_probe", "direct_mapping_probe", "direct_memory_probe", "bootstrap_probe", "activity_probe", "fmod_audio_probe", "webrtc_audio_probe", "audio_output_probe", "renderbuffer_probe", "timer_epoll_probe", "timer_native_probe", "epoll_probe", "epoll_native_probe", "kqueue_backend_probe", "realpath_probe", "event_counter_probe", "file_times_probe", "inet_probe", "socketpairs_probe", "terminals_probe", "signals_probe", "signal_fault_probe", "signal_action_probe", "scan_probe", "messages_probe", "auxiliary_probe", "directories_probe", "vm_probe", "jni_probe", "loader_probe", "tls_probe", "mutex_probe", "client_probe", "android_probe", "log_probe", "dl_probe", "asset_audit", "media_probe", "shader_probe", "gl_probe", "egl_probe", "stdio_probe", "codec_backend_probe", "codec_probe", "signal_probe", "jump_probe", "stack_probe", "descriptors_probe", "finalizers_probe", "looper_backend_probe", "looper_probe", "window_probe", "format_probe", "numbers_probe", "clocks_probe", "error_strings_probe", "detach_probe", "scheduler_probe", "random_probe", "block_io_probe", "process_control_probe", "semaphores_probe", "wide_memory_probe", "dns_backend_probe", "resolver_probe", "sockets_probe", "ioctl_probe", "poll_probe", "addrinfo_probe"))
     parser.add_argument("--client-session-dir", type=Path, help="private persistent cookie/identity store; native client only")
+    parser.add_argument("--shader-pair-capture", action="store_true", help="private bounded compiler-stage capture in standalone shader_pair_probe only")
     parser.add_argument("--shader-pair", nargs=2, type=Path, metavar=("VERTEX", "FRAGMENT"), help="local bounded GLES sources for shader_pair_probe; no draw claim")
     parser.add_argument("--toolchain", type=Path, default=Path(os.environ.get(
         "OO_PS4_TOOLCHAIN", "/opt/openorbis/OpenOrbis/PS4Toolchain")))
@@ -278,6 +279,8 @@ def main():
         session_directory, session_lock = prepare_session(args.client_session_dir)
     if bool(args.shader_pair) != (args.probe == "shader_pair_probe"):
         parser.error("--shader-pair requires --probe shader_pair_probe, and vice versa")
+    if args.shader_pair_capture and args.probe != "shader_pair_probe":
+        parser.error("--shader-pair-capture requires shader_pair_probe")
     if args.shader_pair:
         for path in args.shader_pair:
             if not path.is_file() or not 0 < path.stat().st_size <= 256*1024:
@@ -483,6 +486,8 @@ def main():
         shutil.copy2(binary, stage / "eboot.bin")
         shutil.copytree(modules, stage / "sce_module")
         if name == "shader_pair_probe":
+            if args.shader_pair_capture:
+                (stage / "capture-compiler").write_bytes(b"1\n")
             for source, target in zip(args.shader_pair, ("replay.vert", "replay.frag")):
                 destination = stage / target
                 shutil.copyfile(source, destination)
@@ -821,6 +826,17 @@ def main():
                 if firefox_process is not None:
                     stop_process_group(firefox_process);firefox_output.close()
         passed = (observed or (not cleanup_requested and observe())) and cleanup_complete
+        compiler_capture = None
+        if name == "shader_pair_probe" and args.shader_pair_capture:
+            compiler_capture = {}
+            for filename in ("replay-vertex.spv", "replay-fragment.spv", "replay-vertex.psbc", "replay-fragment.psbc"):
+                artifact = profile / "shadPS4/data" / filename
+                if artifact.is_file():
+                    artifact.chmod(0o600)
+                    size = artifact.stat().st_size
+                    digest = hashlib.sha256(artifact.read_bytes()).hexdigest() if 0 < size <= 4*1024*1024 else None
+                    compiler_capture[filename] = dict(bytes=size, sha256=digest)
+            passed = passed and len(compiler_capture) == 4 and all(0 < item["bytes"] <= 4*1024*1024 for item in compiler_capture.values())
         identity_verified = None
         if name=="descriptors_probe":
             identity_verified=identity_matches(guest_log.read_text(errors="replace") if guest_log.exists() else "",host_identity)
@@ -872,6 +888,8 @@ def main():
                             jni_onload_entered=("BEGIN client JNI_OnLoad" in guest_text) if name=="client_probe" else None,
                             jni_onload_returned=("END client JNI_OnLoad version=" in guest_text) if name=="client_probe" else None,
                             gameplay_verified=False if name=="client_probe" else None,
+                            shader_pair_capture_requested=args.shader_pair_capture,
+                            compiler_capture=compiler_capture,
                             renderdoc_library_sha256=renderdoc_hash,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,

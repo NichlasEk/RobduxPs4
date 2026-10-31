@@ -206,3 +206,44 @@ reproduces baseline bytes. This is a capture-specific causality test, not a
 shipping fix. Native interpolation by itself leaves the stripes present.
 Next locate the first bad coordinate in the owned SPIR-V/PSBC-GCN/shad translation
 chain. Keep all captured inputs, generated binaries and patched copies private.
+
+## 2026-10-31: strict WQM coordinate component fix
+
+The defect is in the PSBC dependency's NIR texture-coordinate hoisting, before
+ACO instruction selection or shadPS4. `build_coordinate()` returned the entire
+input vector; its caller extracted component zero for every axis. The owned
+`prepare-volume-compiler.py` overlay now returns `nir_mov_scalar(b, scalar)`
+to retain the resolved component. Donor source/archive remain unchanged and
+the additional source is SHA256-pinned in volume-compiler-origin.json.
+
+Standalone shader_pair_probe now optionally exports bridge SPIR-V and PSBC
+with run-emulator.py `--shader-pair-capture`. It is compile-only, not a draw
+claim. Four bounded private files are required, chmod0600 on host finalization,
+and reported by size/hash. No-capture control run-i6mnrcka passes
+with no exports; invalid probe/flag combination is rejected. This probe and
+control-client are used because the
+native Orbis client has no Linux Cordial MCP endpoint. No engine hooks or raw
+client shaders/assets are committed.
+
+Evidence: run-1u2in632 captured correct bridge UV but duplicated X in PSBC GCN.
+An isolated Linux build of the adapted compiler reproduced byte-identical
+machine code. NIR/ACO stage dumps localized it to coordinate hoisting. A local
+host compiler with the scalar fix matches native run-tl9s4u95 byte-for-byte
+(fragment PSBC2864bytes). Capture outputs have mode0600, complete cleanup.
+
+The independent asymmetric nearest-texture regression uses divergent flow and
+normal/swapped axes. Unfixed run-ajl_kfji fails at pixel(9,1): green144 instead
+of16, exactly the X component. Fixed run-h460p0y7 passes all320 pixel checks and
+the entire integer_vertex_probe, including18816 derivative/coverage checks.
+Both terminate cleanly via runner cleanup; no validation/crash markers.
+`cargo build --release` and `cargo test --workspace` pass (1885 tests).
+
+Real client run-8qosilj_ uses the unchanged default shadPS4 binary and the fixed
+Orbis compiler. Private session resumes and +1 Speed Dragon Escape reaches a
+rendered world with readable labels and textured surfaces. Local screenshots:
+build/compiler-stages/world-play.png and world-play-clear.png. This is a new
+scene smoke test, not a matched before/after of the original horse-game signs,
+a performance measurement, or physical PS4 verification. The360s run completes
+exit0, guest PASS, observation/finalizers/cleanup complete, no validation/crash
+markers. Revisit that exact
+scene before declaring every world-text/material issue resolved.

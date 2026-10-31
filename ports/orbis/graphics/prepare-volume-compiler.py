@@ -71,3 +71,16 @@ mapping.write_text(''.join(f'{n.removeprefix("ps4gl_psbc_")} {n}\n' for n in nam
 subprocess.run(['llvm-objcopy', '--redefine-syms='+str(mapping), str(obj)], check=True)
 shutil.copyfile(donor_archive, output)
 subprocess.run(['llvm-ar', 'r', str(output), str(obj)], check=True)
+
+# WQM hoisting returns a scalar, including its component selection. Returning
+# the whole vector here made the caller extract X for every texture axis.
+coords = (root / 'src/amd/common/nir/ac_nir_lower_tex_coords.c').read_text()
+old_coords = 'return &info.load->def;'
+if coords.count(old_coords) != 1:
+    raise SystemExit('Expected one WQM coordinate load return')
+coords_source = folder / 'ac_nir_lower_tex_coords.c'
+coords_source.write_text(coords.replace(old_coords, 'return nir_mov_scalar(b, scalar);'))
+coords_obj = folder / 'ac_nir_lower_tex_coords.orbis.o'
+subprocess.run([*shlex.split(flags), '-c', str(coords_source), '-o', str(coords_obj)], cwd=root, check=True)
+subprocess.run(['llvm-objcopy', '--redefine-syms='+str(mapping), str(coords_obj)], check=True)
+subprocess.run(['llvm-ar', 'r', str(output), str(coords_obj)], check=True)
