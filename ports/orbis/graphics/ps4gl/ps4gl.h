@@ -693,10 +693,10 @@ typedef struct PS4GLContext {
   size_t texture_cache_bytes;
   unsigned texture_snapshot_uploads, texture_snapshot_reuses;
   VkPhysicalDevice physical;
-#define PS4GL_DESCRIPTOR_CACHE_SLOTS 128
+#define PS4GL_DESCRIPTOR_CACHE_SLOTS 512
   struct { VkDescriptorPool pool; VkDescriptorSet set; VkDescriptorSetLayout layout; } descriptor_cache[PS4GL_DESCRIPTOR_CACHE_SLOTS];
-  unsigned descriptor_cache_count,descriptor_cache_disabled;
-  uint64_t descriptor_cache_reuses;
+  unsigned descriptor_cache_count,descriptor_cache_disabled,descriptor_cache_limit;
+  uint64_t descriptor_cache_reuses,descriptor_cache_misses,descriptor_cache_evictions;
   unsigned texture_upload_transient; /* Explicit profiling control, default off. */
   VkCommandPool texture_upload_pool;
   VkCommandBuffer texture_upload_command;

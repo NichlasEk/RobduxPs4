@@ -1352,6 +1352,7 @@ static int thin_upload_test(FILE* out){
 // recording time excludes readback and is not a frame-rate benchmark.
 static int direct_vertex_upload_test(FILE* out){
  auto* ctx=ps4glCurrentContext();auto direct=ctx->map_vertices;CHECK(direct);
+ const unsigned original_descriptor_limit=ctx->descriptor_cache_limit;
  ctx->timing.enabled=1;const auto timing_before=ctx->timing;
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(location=1) in vec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=value;}";
  const char* fs="#version 300 es\nprecision highp float;in vec4 color;uniform float gain;out vec4 result;void main(){result=color*gain;}";
@@ -1361,6 +1362,7 @@ static int direct_vertex_upload_test(FILE* out){
  glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);glDisableVertexAttribArray(1);
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
  for(unsigned round=0;round<6;++round){
+  ctx->descriptor_cache_limit=round<2?512:128;
   ctx->descriptor_cache_disabled=round==2||round==3;
   const auto reuses_before=ctx->descriptor_cache_reuses;
   const auto checked_before=ctx->upload_probe_checked, matches_before=ctx->upload_probe_matches;
@@ -1380,7 +1382,8 @@ static int direct_vertex_upload_test(FILE* out){
   CHECK(glGetError()==0 && pixels[0][0]+1>=expected_red && pixels[0][0]<=expected_red+1 && pixels[0][1]==0 && pixels[1][0]==0 && pixels[1][1]==255 && pixels[0][3]+1>=expected_red && pixels[0][3]<=expected_red+1 && pixels[1][3]==255);
   CHECK(!cordial_gl_present());
   CHECK(ctx->upload_sample_count==0 && ctx->upload_sample_frame_bytes==0);
-  CHECK(ctx->descriptor_cache_count<=PS4GL_DESCRIPTOR_CACHE_SLOTS);
+  CHECK(ctx->descriptor_cache_count<=ctx->descriptor_cache_limit);
+  if(round<2)CHECK(ctx->descriptor_cache_count>128);
   if(ctx->descriptor_cache_disabled)CHECK(ctx->descriptor_cache_count==0&&ctx->descriptor_cache_reuses==reuses_before);
   else {CHECK(ctx->descriptor_cache_count>0);if(round==1||round==5)CHECK(ctx->descriptor_cache_reuses>reuses_before);}
   std::fprintf(out,"PASS descriptor retirement cache round=%u disabled=%u entries=%u reused=%llu immutable pixels\n",round,ctx->descriptor_cache_disabled,ctx->descriptor_cache_count,(unsigned long long)(ctx->descriptor_cache_reuses-reuses_before));
@@ -1397,6 +1400,7 @@ static int direct_vertex_upload_test(FILE* out){
  CHECK(ctx->upload_probe_draws==probe_disabled);
  std::fprintf(out,"PASS bounded exact upload duplicate counts, retirement reset and disabled control\n");
  std::fprintf(out,"PASS frame phase timing counts, elapsed fence wait and disabled control\n");
+ ctx->descriptor_cache_limit=original_descriptor_limit;
  ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  return 0;
 }
@@ -1444,6 +1448,7 @@ static int divergent_texture_coordinate_test(FILE* out){
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(ctx->descriptor_cache_limit==PS4GL_DESCRIPTOR_CACHE_SLOTS);
  CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));
  CHECK(!direct_vertex_upload_test(out));

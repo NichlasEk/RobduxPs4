@@ -236,3 +236,33 @@ the older intermittent initial-movement issue is fixed or attributable to a
 specific performance change. No input implementation changed in this increment.
 The diagnostic key route is not physical gamepad support; smooth gameplay,
 jump, camera controls and physical PS4 acceptance remain separate gates.
+
+## 2026-10-31: horse-scene verification after WQM fix
+
+run-u4ndpib4 reaches Steal a Wild Horse with the unchanged shadPS4 baseline
+and native WQM fix85dbdbc. The same chest area now shows DESIGN YOUR RANCH,
+Ranch/Golden/Halloween Crate labels, the Lost City of Gold poster and the
+Halloween Pack sign without the old stripes. Capture:
+build/horse-fixed-before-w.png. This is a real native client image, not an
+offline replacement shader. Server/player/event contents vary between runs.
+
+W2000ms advances toward the fence; S2000ms retreats; A1000ms moves left.
+Space2000ms was captured during flight and after landing: world geometry moves
+down with the rising camera and returns afterward. Captures are
+build/horse-fixed-after-w.png, horse-fixed-after-sa.png,
+horse-fixed-jump-{0,1,2}.png and horse-fixed-jump-landed.png. No respawn was
+needed. This verifies this startup sequence, not every intermittent input
+issue or physical gamepad/camera support.
+
+A60second capture-free controller interval delivered600 pointer events (10Hz).
+Two complete windows excluding the first partial interval and any nonzero
+readback_calls contain60 presentations in26.105852s:2.298 presentations/s with
+active input. Each30-frame window takes12.76–13.34s; descriptor allocation plus
+retirement takes2.45–2.47s, about19percent. This is slow despite active input,
+not a startup-total or idle FPS inference. An additional internal readback
+window was excluded. Numeric rows: build/horse-input-timing.json.
+
+The600second run exits0 with guest PASS, observation/finalizers/cleanup complete
+and no validation/crash markers. No physical PS4 test or new performance fix
+is claimed by this baseline. Next compare bounded descriptor reuse capacity
+under the same scene and input schedule.

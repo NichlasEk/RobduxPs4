@@ -361,3 +361,85 @@ run-gnc97odq passes all128 spatial samples across both layouts, both sizes
 and both projection modes, plus the exact-duplicate observer checks and the
 complete existing native pixel suite. This further narrows the tested
 interpolation cases without resolving world signs.
+
+## Descriptor capacity experiment (2026-10-31)
+
+After the WQM graphics fix, run-u4ndpib4 shows the original horse-scene signs
+correctly. With600 pointer events over60seconds, two full windows without
+readbacks contain60 presentations in26.105852seconds (2.298/s). Descriptor
+allocation/retirement consumes about19percent of those windows. This is the
+input-driven baseline; startup presentation totals are not used.
+
+The existing128-set cache can be expanded to512 in the profiling build for a
+bounded same-scene comparison. Only completed submissions enter the cache;
+layout identity and full binding rewrites remain required. Shrinking trims
+retired entries after GPU completion. Each native resource table rounds to
+64KiB, so the retained table ceiling rises from8MiB to32MiB, plus pool/set
+metadata. This is an explicit24MiB tradeoff, not an unbounded cache.
+
+Native run-07tfsi7w passes the full pixel suite, including512 cached sets,
+128 cached sets, reuse with changing uniforms, disabled-cache controls and
+the WQM regression.86 host tests pass serially. The initial parallel run had
+one android_poll failure at guest line135 (empty TCP poll); its isolated
+repeat and full serial suite passed. No causal connection to graphics is
+established. Release build and1885 Rust tests pass.
+
+Same-scene A/B/A/B run-m_kreljy used750 pointer events per75second phase
+(10Hz), Vulkan validation and frame profiling enabled, no captures during the
+phases. Excluding partial/transition windows and any readback calls:
+
+| Phase | Retained limit | Complete windows | Active presentations/s | Descriptor allocation + retirement ms/frame |
+| --- | ---: | ---: | ---: | ---: |
+| A1 |128|5|2.677|40.934|
+| B1 |512|7|3.265|0.087|
+| A2 |128|6|3.106|38.856|
+| B2 |512|6|3.156|0.099|
+
+The512 phases retain306–335 entries, so128 was insufficient. Between accepted
+window endpoints, A phases miss20260/24868 times; B phases miss2/3 times.
+Raw numeric evidence: build/descriptor-capacity-abab.json. This establishes
+the repeatable reduction in descriptor work. Total throughput does not show
+a repeatable fixed percentage improvement: scene draw count and other costs
+vary, and A2 nearly reaches B2. Do not claim a general FPS speedup or playability.
+The final frame still renders readable signs and the avatar.
+
+The final default is512, bounded to32MiB of resource tables plus metadata;
+retention is demand-driven, not a32MiB preallocation. In profiling mode only,
+create data/cordial-descriptor-cache-compact to select the128 rollback and
+remove it to restore512. Mode acknowledgements reset timing windows. The
+experimental measured binary used the inverse expanded marker; production
+uses compact so normal unprofiled launches receive the verified reuse capacity.
+Existing disabled-cache control remains available. Cumulative reuse/miss/
+eviction counters and current count/limit are included in timing rows.
+
+Remaining B-phase costs per frame: texture snapshot handling54–60ms, vertex
+packing54–62ms and submission wait66–67ms. These timings are nested within
+other phase totals and must not be added to them. Next quantify texture-cache
+misses/budget rejection and native CPU work, with a validation-disabled control
+before treating these diagnostic rates as normal interactive performance.
+
+The600second A/B/A/B run exits0 with guest PASS and complete observation,
+finalizers and cleanup. No validation/crash markers were found.
+
+Final default-capacity client run-_qxb0f6l disables Vulkan validation but keeps
+frame profiling. With 600 pointer events over 60 seconds (10 Hz), four complete
+readback-free windows contain 120 presentations in 46.495830 seconds: 2.581/s.
+The workload is different: 424.6 draws/frame versus 252.8–272.9 in A/B/A/B, so
+this does not measure validation overhead or a direct before/after speedup.
+Per frame: packing 98.72 ms, texture snapshots 68.30 ms, submission wait 49.53 ms,
+descriptor allocation/retirement 4.70 ms. The port remains slow without Vulkan
+validation. The local avatar was absent in this startup, a previously observed
+intermittent issue; do not count this run as movement acceptance.
+
+The 240-second observation completes with guest PASS, finalizers and cleanup;
+runner exit -15 follows the completed markers. No crash marker was found.
+A compact-marker toggle attempted after the deadline was not acknowledged and
+is not used as control evidence. Its marker was removed. Earlier A/B/A/B is
+the measured capacity-change evidence. No fresh post-measurement screenshot
+was obtained in this last run; the prior capture remains the visual evidence.
+
+Final native suite run-2zidcsek passes with the default 512 capacity restored
+after the explicit 512/128/disabled controls, so subsequent pixel tests exercise
+the production default. Cleanup completes, with no validation/crash markers.
+Earlier default build run-408x1bz_ also passed; it predates only that test-state
+restoration. The final client executable is the one used by run-_qxb0f6l.

@@ -247,3 +247,10 @@ a performance measurement, or physical PS4 verification. The360s run completes
 exit0, guest PASS, observation/finalizers/cleanup complete, no validation/crash
 markers. Revisit that exact
 scene before declaring every world-text/material issue resolved.
+
+Subsequent native run-u4ndpib4 verifies the original horse scene with the WQM
+fix: chest labels, DESIGN YOUR RANCH, poster contents and Halloween Pack text
+are readable in build/horse-fixed-before-w.png. The600second run exits0 with
+complete cleanup and no validation/crash markers. No offline shader replacement
+is involved. Input/performance evidence is in ../runtime/GAMEPLAY_KEYS.md and
+UPLOAD_PERFORMANCE.md; physical PS4 remains unverified.

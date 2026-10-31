@@ -13,6 +13,60 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: bounded descriptor capacity performance change
+
+Default retired-descriptor capacity is now512 instead of128. The same-scene
+A/B/A/B experiment run-m_kreljy reduces descriptor allocation+retirement from
+38.9–40.9ms/frame to0.087–0.099ms/frame in both512 phases, retaining306–335
+entries. All shader-visible bindings still rewrite per draw; recycling and
+capacity shrink happen after GPU completion. Resource-table ceiling is32MiB
+plus metadata (previous8MiB). Profiling-only compact marker restores128.
+
+Active input was10Hz throughout. Phase rates2.677/3.265/3.106/3.156 are from
+complete capture-free windows with Vulkan validation enabled. Specific native
+work is reduced, but no fixed total-FPS gain or smooth playability is claimed.
+See graphics/UPLOAD_PERFORMANCE.md for counters, test evidence and next costs:
+texture snapshots, vertex packing and submission waits. Donors/emulator are
+unchanged. Original horse-scene text fix and first-spawn input are verified
+below; physical PS4 remains untested. A final validation-disabled run
+(run-_qxb0f6l) still measures 2.581 active presentations/s with frame profiling,
+424.6 draws/frame and an absent avatar in this startup. It completes its
+240-second observation and cleanup. Do not call the intermittent input issue
+fixed or compare its different scene directly with the A/B/A/B FPS.
+
+Final native graphics suite run-2zidcsek passes with production capacity
+restored after controls, cleanup complete and no validation/crash markers.
+
+## 2026-10-31: horse-scene verification after WQM fix
+
+run-u4ndpib4 reaches Steal a Wild Horse with the unchanged shadPS4 baseline
+and native WQM fix85dbdbc. The same chest area now shows DESIGN YOUR RANCH,
+Ranch/Golden/Halloween Crate labels, the Lost City of Gold poster and the
+Halloween Pack sign without the old stripes. Capture:
+build/horse-fixed-before-w.png. This is a real native client image, not an
+offline replacement shader. Server/player/event contents vary between runs.
+
+W2000ms advances toward the fence; S2000ms retreats; A1000ms moves left.
+Space2000ms was captured during flight and after landing: world geometry moves
+down with the rising camera and returns afterward. Captures are
+build/horse-fixed-after-w.png, horse-fixed-after-sa.png,
+horse-fixed-jump-{0,1,2}.png and horse-fixed-jump-landed.png. No respawn was
+needed. This verifies this startup sequence, not every intermittent input
+issue or physical gamepad/camera support.
+
+A60second capture-free controller interval delivered600 pointer events (10Hz).
+Two complete windows excluding the first partial interval and any nonzero
+readback_calls contain60 presentations in26.105852s:2.298 presentations/s with
+active input. Each30-frame window takes12.76–13.34s; descriptor allocation plus
+retirement takes2.45–2.47s, about19percent. This is slow despite active input,
+not a startup-total or idle FPS inference. An additional internal readback
+window was excluded. Numeric rows: build/horse-input-timing.json.
+
+The600second run exits0 with guest PASS, observation/finalizers/cleanup complete
+and no validation/crash markers. No physical PS4 test or new performance fix
+is claimed by this baseline. Next compare bounded descriptor reuse capacity
+under the same scene and input schedule.
+
 ## 2026-10-31: strict WQM coordinate component fix
 
 The defect is in the PSBC dependency's NIR texture-coordinate hoisting, before
