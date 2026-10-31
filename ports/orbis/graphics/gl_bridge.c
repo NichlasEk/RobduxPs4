@@ -119,7 +119,18 @@ int cordial_gl_read_frame(void* pixels,size_t bytes){
 static void diagnostic_frame(void);
 int cordial_gl_present(void) {
     diagnostic_frame();
-    int result=ps4glFramePresent(&frames);report_frame_times();return result;
+    int result=ps4glFramePresent(&frames);report_frame_times();
+    if(frame_profile && context){
+        unsigned transient=access("/data/cordial-texture-upload-transient",F_OK)==0;
+        if(transient!=context->texture_upload_transient){
+            context->texture_upload_transient=transient;
+            fprintf(frame_profile,"TEXTURE_UPLOAD_MODE transient=%u\n",transient);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+    }
+    return result;
 }
 unsigned cordial_gl_present_count(void) { return frames.frames; }
 int cordial_gl_reset(void) {

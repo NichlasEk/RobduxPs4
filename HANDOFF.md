@@ -13,6 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: same-session texture control and vertex layout decoding
+
+Native standalone uses the existing runner/control client (no MCP endpoint).
+Profiling-only data marker `cordial-texture-upload-transient` switches back to
+per-upload allocation; remove it to restore reuse. Changes reset partial timing
+windows. Default/off-profile behavior remains reuse. Native pixel tests now run
+the complete texture-storage suite with both lifetimes; run-adkx2zj0 passes.
+
+run-biwnfgo6 completed 420 seconds, exit0/cleanup true, no crash/validation
+markers. Same-server reuse/transient/reuse captures all show the local avatar.
+The earlier missing-avatar observation is not a deterministic reuse regression;
+its cause is still unknown. Existing striped signs remain in both modes.
+Capture-free texture timing windows: reuse 1.293/1.291s, transient 7.052/6.165s,
+restored reuse 1.136s. Upload counts and limits are in UPLOAD_PERFORMANCE.md.
+This supports the localized optimization, not a gameplay FPS/playability claim.
+Later CPU build activity is excluded from the cited timing windows.
+
+Vertex packing now decodes active attribute layouts once per draw, preserving
+validation, arithmetic and output order. Final host86/86 and native full pixel
+suite run-tigv2ab1 pass (including both upload lifetimes), cleanup true and no
+validation-error matches. The texture A/B/A run predates this vertex change;
+do not claim it measures the vertex improvement. Frame retirement is not yet
+optimized; separate its texture/descriptor/page-release costs before changing
+resource retention budgets. Final candidate run-3hxi_cnh shows world and avatar;
+240-second observation, Activity teardown and guest finalizers completed. Runner
+cleanup exit-15, not exit0; cleanup complete/non-forced, no crash/validation
+markers. Existing striped textures remain. No temporary emulator remains.
+
 ## 2026-10-31: reuse completed texture transition commands
 
 Performance work, no movement tests. Split optional graphics timing into texture

@@ -691,6 +691,7 @@ typedef struct PS4GLContext {
   size_t texture_cache_bytes;
   unsigned texture_snapshot_uploads, texture_snapshot_reuses;
   VkPhysicalDevice physical;
+  unsigned texture_upload_transient; /* Explicit profiling control, default off. */
   VkCommandPool texture_upload_pool;
   VkCommandBuffer texture_upload_command;
   VkFence texture_upload_fence;

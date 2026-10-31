@@ -38,7 +38,10 @@ static inline int ps4glTransitionTexture(PS4GLContext *ctx,VkImage image,unsigne
   VkResult waited;
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_TEXTURE_WAIT);
    waited=vkWaitForFences(device,1,&ctx->texture_upload_fence,VK_TRUE,UINT64_MAX);}
-  if(waited==VK_SUCCESS)return 1;
+  if(waited==VK_SUCCESS){
+    if(ctx->texture_upload_transient)ps4glReleaseTextureUploader(ctx);
+    return 1;
+  }
   /* Preserve the existing device-error retirement rule. Never recycle pending
    * storage merely because a finite timeout expired. */
   vkDeviceWaitIdle(device);

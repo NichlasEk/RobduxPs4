@@ -573,35 +573,57 @@ static int validate_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei 
 }
 static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
+  /* Decode active source layouts once per draw, not once per vertex/component.
+   * Validation has already checked all source ranges; output order is unchanged. */
+  struct PackSource {
+    const PS4GLAttrib *attrib;
+    const unsigned char *base;
+    size_t stride;
+    unsigned components,component;
+    int integer,sign;
+    double maximum;
+  } sources[PS4GL_MAX_ATTRIBS];
+  unsigned active=0;
+  for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i]) {
+    const PS4GLAttrib *a=&ctx->attribs[i];
+    struct PackSource *source=&sources[active++];
+    source->attrib=a;source->components=p->components[i];
+    source->integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
+    unsigned component=a->type==GL_FLOAT?4:integer_width(a->type);
+    source->component=component;
+    source->stride=a->stride?(size_t)a->stride:(size_t)a->size*component;
+    source->base=a->enabled?a->object->data+a->offset:NULL;
+    source->sign=a->type==GL_BYTE||a->type==GL_SHORT||a->type==GL_INT;
+    source->maximum=source->sign?(component==1?127.0:component==2?32767.0:2147483647.0):
+      (component==1?255.0:component==2?65535.0:4294967295.0);
+  }
   GLsizei rows=count>instances?count:instances;
   for(GLsizei v=0;v<rows;++v) {
     unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride;
-    for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i]) {
-      PS4GLAttrib *a=&ctx->attribs[i];
-      int integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
+    for(unsigned i=0;i<active;++i) {
+      const struct PackSource *source=&sources[i];
+      const PS4GLAttrib *a=source->attrib;
+      int integer=source->integer;
       uint32_t bits[4]={0,0,0,integer?1u:0x3f800000u};
       if(a->enabled) {
-        PS4GLBuffer *b=a->object;
-        unsigned component=a->type==GL_FLOAT?4:integer_width(a->type);
-        size_t stride=a->stride ? (size_t)a->stride : (size_t)a->size*component;
-        if(v>=(a->divisor?instances:count)){memcpy(out,bits,p->components[i]*4);out+=p->components[i]*4;continue;}
+        unsigned component=source->component;
+        if(v>=(a->divisor?instances:count)){memcpy(out,bits,source->components*4);out+=source->components*4;continue;}
         size_t source_index=a->divisor?(size_t)v/a->divisor:(size_t)v;
-        const unsigned char* input=b->data+a->offset+source_index*stride;
+        const unsigned char* input=source->base+source_index*source->stride;
         if(integer)for(int j=0;j<a->size;++j)bits[j]=integer_component(input+j*component,a->type);
         else if(a->type==GL_FLOAT)memcpy(bits,input,(size_t)a->size*4);
         else for(int j=0;j<a->size;++j){
           uint32_t raw=integer_component(input+j*component,a->type);
-          int sign=a->type==GL_BYTE || a->type==GL_SHORT || a->type==GL_INT;
+          int sign=source->sign;
           double v=sign?(double)(int32_t)raw:(double)raw;
           if(a->normalized){
-            double maximum=sign?(component==1?127.0:component==2?32767.0:2147483647.0):
-              (component==1?255.0:component==2?65535.0:4294967295.0);
+            double maximum=source->maximum;
             v/=maximum;if(v < -1)v=-1;
           }
           GLfloat value=(GLfloat)v;memcpy(&bits[j],&value,4);
         }
       } else memcpy(bits,integer?(const void*)a->iconstant:(const void*)a->constant,sizeof(bits));
-      memcpy(out,bits,p->components[i]*4); out+=p->components[i]*4;
+      memcpy(out,bits,source->components*4); out+=source->components*4;
     }
   }
 }

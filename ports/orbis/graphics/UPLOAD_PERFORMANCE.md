@@ -171,3 +171,45 @@ not yet a matched repeat/control performance acceptance or physical PS4 test.
 Late capture shows world animation changed, but no local avatar is visible;
 whether that is camera/server state or a rendering defect is unresolved. Do not
 claim complete visual correctness from this run. Existing striped signs remain.
+
+## Same-session texture control and per-draw vertex layout (2026-10-31)
+
+With `--client-frame-profile` only, presence of the private data marker
+`cordial-texture-upload-transient` disables retention after each completed upload.
+Remove it to restore reuse. The marker is checked after present; switching emits
+TEXTURE_UPLOAD_MODE and discards a partial timing window. It changes only owned
+adapter allocation lifetime, not engine state, and is off by default. The native
+storage pixel suite is run in both modes, covering mutations/mips/deletion and
+snapshot isolation; the transient mode must leave no retained upload handles.
+Host86/86 and native run-adkx2zj0 pass (before the vertex-layout change).
+
+run-biwnfgo6 compares reuse/transient/reuse in one live server without moving the
+camera or driving gameplay. Capture-free windows: reuse210/240 texture work
+1.293/1.291s for605/665 uploads; transient273/303 texture7.052/6.165s for643/540
+uploads; restored reuse398 texture1.136s for508 uploads. Other players/world
+state still vary, so this is repeatable phase-local evidence, not gameplay FPS.
+Fresh captures show the local avatar in all three modes. The missing avatar in
+the previous run is not a deterministic consequence of command reuse; its actual
+cause remains unknown. Existing striped world signs remain in both modes.
+
+Vertex packing now builds a compact list of active source layouts once per draw.
+Source stride/base, input kind, component width and normalization denominator
+are no longer decoded inside each vertex/component iteration. Row/attribute
+order, integer conversion, division/clamping, default components, instance
+selection and validation-before-write remain unchanged. No persistent state is
+cached, so buffer/VAO/program changes are picked up on each draw. Performance of
+this separate change is not established by the earlier texture A/B/A run.
+
+The 420-second A/B/A observation completed with exit0/cleanup true and no
+RBXCRASH/VUID/Validation Error matches. Final vertex-layout host86/86 and native
+run-tigv2ab1 pass, including typed/default/gapped inputs, normalization,
+instancing, invalid-range guards and both texture upload lifetimes. Candidate
+run-3hxi_cnh reaches the 3D world with the local avatar visible. Capture-free
+window150 records packing0.840s for7167 draws, but this scene differs from the
+A/B/A scene: no isolated vertex speedup is claimed. The shader/texture corruption
+on world signs persists; this is not general rendering or physical-PS4 proof.
+
+Final candidate completed its240-second observation and Activity teardown plus
+all guest finalizers. Runner cleanup then sent SIGTERM (emulator exit-15,
+cleanup_forced=false, cleanup_complete=true); do not describe this as exit0.
+No RBXCRASH/VUID/Validation Error matches. All owned emulator sessions ended.
