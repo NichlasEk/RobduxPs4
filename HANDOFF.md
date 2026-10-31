@@ -13,6 +13,40 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: actual hot allocation path is ALooper polling
+
+User still prioritizes performance; no gameplay control tests performed.
+An ownership-node cache candidate passed its tests but real-client counters
+reported ZERO requests. Candidate/cache test removed; ignored build/ retains
+experiment evidence. Do not resurrect it as a Roblox performance fix.
+
+Opt-in --client-native-allocation-profile samples native malloc/new callsites
+(no payload/allocation pointers/engine hooks). The exact owned ELF must be
+preserved and symbolized with llvm-addr2line -i, including outer inline frames.
+run-pmpbq39o, 240s: malloc399310066, new397162315 (overlapping counts).
+About98% of new samples originate at looper.cpp's per-poll Registration copy
+and pollfd reserve, rather than the guest heap. See runtime/HEAP.md and LOOPER.md.
+
+The fix uses per-call stack snapshots for up to16 registrations plus wake fd;
+larger sets keep vectors. No timeout/readiness changes or artificial sleeps.
+Native NDK looper fixture now covers20 registrations and recursive polling from
+a callback. Host86/86 and native run-k7ij69np pass. The initial fixture failed
+its stale expected callback count1; the new recursive case correctly makes2.
+
+Standalone looper counters now print every10s without requiring the web bridge.
+One actual client worker polls timeout0 about a million times/sec, mostly
+TIMEOUT, zero errors. Removing allocation churn does not remove that busy loop.
+
+Post-change real-client run-cob2c8qi reaches horse-game3D. Its matched ELF is
+build/looper-stack-profile.elf. A10s99Hz cycle sample has2271samples,680native:
+memset176, Guard92, vertexpack80, memcpy76. malloc/bin bookkeeping no longer
+appears among the leading sampled functions. Still no matched FPS benchmark,
+physical console proof, or claim of acceptable game speed. Final observation
+and allocation totals are recorded in LOOPER.md:300s exit0/cleanup true,
+669presentations; malloc9.96M/new7.16M versus old399M/397M over240s.
+No RBXCRASH/VUID. All temporary emulator sessions ended. Next isolate zeroing/packing
+and remaining poll costs; do not mask legitimate timeout0 with fabricated waits.
+
 ## 2026-10-31: reduce draw upload and exhausted-trace overhead
 
 User explicitly prioritizes performance; control tests are deferred.

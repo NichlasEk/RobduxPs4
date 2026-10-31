@@ -12,6 +12,7 @@ uint64_t direct_mapping_bytes();
 Symbols pthread_symbols();
 Symbols libc_symbols();
 Symbols heap_symbols();
+void heap_bookkeeping_report(FILE* report);
 Symbols utf8_symbols();
 Symbols unicode_symbols();
 Symbols binary128_parse_symbols();

@@ -41,6 +41,8 @@
 #endif
 #ifdef CORDIAL_ORBIS
 extern "C" size_t cordial_native_heap_backed_bytes(void);
+extern "C" void cordial_native_allocation_profile_begin(void);
+extern "C" void cordial_native_allocation_profile_end(FILE*);
 #endif
 #include <jnivm.h>
 #include <exception>
@@ -407,6 +409,9 @@ int main(int argc, char** argv) {
                     cordial::GameInputSeed game_seed(120000);bool game_seed_enabled=false;unsigned game_seed_events=0;
                     auto session_tick=cordial::MonotonicClock::now();bool session_saved=false;
                     auto looper_report=cordial::MonotonicClock::now();
+#ifdef CORDIAL_ORBIS
+                    cordial_native_allocation_profile_begin();
+#endif
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                     cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
                     while(cordial::MonotonicClock::now()<deadline){
@@ -539,7 +544,7 @@ int main(int argc, char** argv) {
                         }
                         if(web&&!web->poll()){cordial::diagnostic_report(out,"FAIL %s\n",web->error());return 1;}
                         if(web&&web->deliveries()!=web_deliveries){web_deliveries=web->deliveries();cordial::diagnostic_report(out,"WEB inbound callbacks returned=%u; authentication unverified\n",web_deliveries);}
-                        if(web&&cordial::MonotonicClock::now()>=looper_report){
+                        if(cordial::MonotonicClock::now()>=looper_report){
                             for(const auto& l:cordial::looper_snapshots())
                                 cordial::diagnostic_report(out,"LOOPER id=%llu polls=%llu callbacks=%llu timeouts=%llu errors=%llu wakes=%llu registered=%u pending=%u timeout_ms=%d\n",
                                     (unsigned long long)l.id,(unsigned long long)l.polls,(unsigned long long)l.callbacks,(unsigned long long)l.timeouts,(unsigned long long)l.errors,(unsigned long long)l.wakes,l.registrations,l.pending,l.last_timeout);
@@ -565,6 +570,10 @@ int main(int argc, char** argv) {
                     if(scripted_text&&!text_roundtrip&&(!text_dialog.active()||!dialog_sustained)){cordial::diagnostic_report(out,"FAIL synthetic text dialog did not remain open after release\n");return 1;}
                     if(scripted_text&&!text_dialog.opened()){cordial::diagnostic_report(out,"FAIL synthetic text focus did not open dialog\n");return 1;}
                     const unsigned after=cordial_egl_presentations();
+#ifdef CORDIAL_ORBIS
+                    cordial_native_allocation_profile_end(out);
+#endif
+                    cordial::heap_bookkeeping_report(out);
                     const auto helper=activity->helper_snapshot();
                     cordial::diagnostic_report(out,"END client main looper observation polls=%u presentations_before=%u presentations_after=%u flags_loaded=%u flags_failed=%u app_ready_bytes=%zu\n",polls,before,after,helper.flags_loaded,helper.flags_failed,helper.app_ready.size());
                     cordial::diagnostic_report(out,"OBSERVED engine notifications game_loaded=%u orientation_changes=%u; neither proves rendering or gameplay\n",helper.game_loaded,helper.orientation_changes);

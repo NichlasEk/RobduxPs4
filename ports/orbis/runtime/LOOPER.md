@@ -93,3 +93,45 @@ validated backend rather than return an arbitrary non-null pointer. The Rust
 `android/window.rs` reference assumes a process-owned host window and ignores its
 acquire/release calls; that assumption must be checked against the new native
 window and actual JNI Surface lifecycle before reuse.
+
+
+## 2026-10-31: remove per-poll heap churn
+
+The opt-in native allocation profile (run-pmpbq39o, 240-second observation)
+counted 399310066 malloc calls and 397162315 C++ new calls. These overlap.
+Inlining-aware symbolization of the exact owned ELF identified the two leading
+new sites as poll_once_impl's Registration vector copy (40-byte requests) and
+pollfd vector reserve (16-byte requests), not the unused guest ownership heap.
+They account for 1524645 samples, approximately 98% of sampled C++ new calls.
+The run reached the horse game's 3D scene and completed normally.
+
+Poll now snapshots up to 16 registrations and 17 pollfds into per-call stack
+storage. Larger registration sets retain vectors. All entries passed to poll
+are initialized; unused stack entries are never read. No cache is shared across
+recursive polls. Registration snapshots still occur under the mutex, callbacks
+still execute outside it, and generation checks/pending delivery remain intact.
+No timeout or readiness result is changed and no sleep is inserted.
+
+The NDK fixture now also exercises 20 ready registrations (vector fallback)
+and a callback that removes itself, registers another fd and polls recursively.
+Its expected callback count changed from one to two; the initial test run failed
+that stale counter assertion, then the corrected fixture passed on host and
+shadPS4 run-k7ij69np, four full lifecycles with no FD leaks. All 86 host tests
+pass. No additional Rust build is needed for this native-only change.
+
+Looper counters are now emitted every ten seconds in standalone observations,
+including runs without the browser bridge. Early post-change evidence shows
+one worker polling with timeout=0 millions of times, mostly returning TIMEOUT,
+with zero errors. That polling frequency is still real CPU work; eliminating
+its allocations must not be described as eliminating the spin or proving FPS.
+
+Post-change run-cob2c8qi completed300s: exit0, cleanup true, observation complete,
+669presentations,17121main-loop polls, no RBXCRASH or Vulkan validation errors.
+It rendered the horse-game3D scene. malloc9956861/new7158798 calls, no filtered
+or dropped samples, zero guest-heap owned insertions. Old run:399310066/397162315
+calls over240s. Despite the longer post-change run, totals are much lower;
+servers/loading phases differ, so this is allocation evidence, not an FPS ratio.
+A10s99Hz CPU profile after the fix has2271samples,680native, led by memset176,
+Guard92, vertexpack80, memcpy76; malloc/bin bookkeeping no longer dominates.
+The remaining allocation sample includes shader compiler/IR validation and
+native Vulkan allocation, plus guest_poll. Full frame-phase timing remains next.

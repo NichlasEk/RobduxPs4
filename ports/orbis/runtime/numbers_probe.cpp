@@ -43,6 +43,7 @@ int main(int argc,char** argv){
     auto max_ulp=reinterpret_cast<unsigned long long(*)()>(linker::dlsym(guest,"cordial_pow_max_ulp"));
     std::fprintf(output,"PASS binary128 power reference vectors max_ulp=%llu\n",max_ulp?max_ulp():~0ULL);
     if(linker::dlclose(guest))return 1;
+    cordial::heap_bookkeeping_report(output);
     std::fprintf(output,"PASS guest heap/mallinfo live accounting/calloc/realloc failure/foreign ownership/four workers\n");
     std::fprintf(output,"PASS Android ldiv signed 64-bit quotient/remainder ABI\n");
     std::fprintf(output,"PASS Android ASCII ctype/int domain and integer/float conversions; binary128 parsing verified\n");

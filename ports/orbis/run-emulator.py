@@ -139,6 +139,7 @@ def main():
     parser.add_argument("--client-cordial-identity-diagnostic", metavar="ENGINE_VERSION", help="replay Linux pc-windows-11 JNI identity parameters; diagnostic only")
     parser.add_argument("--client-android-api-diagnostic", type=int, choices=[26,33], help="explicit API-level parameter experiment; no Android conformance claim")
     parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,601), help="bounded Activity observation window (1-600 seconds)")
+    parser.add_argument("--client-native-allocation-profile", action="store_true", help="sample owned native malloc/new callsites during observation")
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
     parser.add_argument("--client-settings", type=Path, help="explicit local official settings JSON for Activity bootstrap")
     parser.add_argument("--client-gl-diagnostic", choices=["trace","gles3","gles3-integer-conversions"], help="explicit trace/version/integer-dialect experiment; never GLES3 acceptance")
@@ -187,6 +188,8 @@ def main():
         parser.error("client_probe requires --client-library; client inputs are never staged by default")
     if args.client_jni_onload and args.probe != "client_probe":
         parser.error("--client-jni-onload requires --probe client_probe")
+    if args.client_native_allocation_profile and (args.probe != "client_probe" or not args.client_activity):
+        parser.error("--client-native-allocation-profile requires --probe client_probe --client-activity")
     if args.client_direct_memory and (args.probe != "client_probe" or not args.client_activity):
         parser.error("--client-direct-memory requires --probe client_probe --client-activity")
     if (args.client_pad or args.client_input_click_test or args.client_control or args.client_file_trace or args.client_jni_call_trace or args.client_tls_trace) and not args.client_activity:
@@ -629,6 +632,7 @@ def main():
                 (stage / "client-cordial-identity-diagnostic").write_text(f"{args.client_cordial_identity_diagnostic} {ram_kb//1024}\n")
             if args.client_android_api_diagnostic:(stage / "client-android-api-diagnostic").write_text(str(args.client_android_api_diagnostic)+"\n")
             if args.client_activity:(stage / "client-observation-seconds").write_text(str(args.client_observation_seconds)+"\n")
+            if args.client_native_allocation_profile:(stage / "client-native-allocation-profile").write_text("1\n")
             if args.client_direct_memory:(stage / "client-direct-memory").write_text("1\n")
             if args.client_gl_diagnostic:(stage / "client-gl-diagnostic").write_text("2\n" if args.client_gl_diagnostic=="gles3-integer-conversions" else "1\n" if args.client_gl_diagnostic=="gles3" else "0\n")
             if args.client_jni_onload:(stage / "client-jni-onload").write_text("1\n")
@@ -820,6 +824,7 @@ def main():
                             activity_init_returned=("END client Activity initializeNativeCode handle=" in guest_text) if name=="client_probe" else None,
                             activity_surface_delivered=("PASS client Activity lifecycle and Surface delivered" in guest_text) if name=="client_probe" else None,
                             timeout_seconds=args.timeout_seconds,
+                            native_allocation_profile_requested=args.client_native_allocation_profile if name=="client_probe" else None,
                             direct_memory_requested=args.client_direct_memory if name=="client_probe" else None,
                             engine_init_params_returned=("END client engine InitParams" in guest_text) if name=="client_probe" else None,
                             engine_bridge_init_entered=("BEGIN client Activity callback nativeAppBridgeV2InitWithParams" in guest_text) if name=="client_probe" else None,
@@ -848,7 +853,7 @@ def main():
                                              for path in sorted(stage.glob("*.so"))},
                             webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, vulkan_validation_requested=args.vulkan_validation, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, client_tls_trace_requested=args.client_tls_trace, client_jni_call_trace_requested=args.client_jni_call_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-cordial-identity-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-tls-trace"), *stage.glob("client-jni-call-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-native-allocation-profile"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-cordial-identity-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-tls-trace"), *stage.glob("client-jni-call-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         label="DIAGNOSTIC ONLY " if args.client_gl_diagnostic else ""

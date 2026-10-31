@@ -30,7 +30,7 @@ static void delay(){
 static void* worker(void*){
     errno=1234;int result=test();
     auto snapshots=cordial::looper_snapshots();
-    if(!result&&(snapshots.size()!=1||!snapshots[0].polls||snapshots[0].callbacks!=1||snapshots[0].timeouts<3||!snapshots[0].wakes||snapshots[0].registrations))result=-3;
+    if(!result&&(snapshots.size()!=1||!snapshots[0].polls||snapshots[0].callbacks!=2||snapshots[0].timeouts<3||!snapshots[0].wakes||snapshots[0].registrations))result=-3;
     if(!result&&errno!=1234)result=-2;
     return reinterpret_cast<void*>(static_cast<intptr_t>(result));
 }

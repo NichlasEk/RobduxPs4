@@ -143,12 +143,26 @@ int poll_once_impl(int timeout,int* out_fd,int* out_events,void** out_data){
     auto* looper=for_thread();if(!looper){fail(22);return -4;}
     int ready=take_pending(looper,out_fd,out_events,out_data);if(ready>=0)return ready;
     try{
-        std::vector<Registration> registrations;
-        {std::lock_guard<std::mutex> lock(looper->mutex);registrations=looper->registrations;}
-        std::vector<pollfd> fds;fds.reserve(registrations.size()+1);
-        fds.push_back({looper->wake_read,POLLIN,0});
-        for(const auto& r:registrations)fds.push_back({r.fd,static_cast<short>(((r.events&1)?POLLIN:0)|((r.events&2)?POLLOUT:0)),0});
-        int count=::poll(fds.data(),fds.size(),timeout);
+        // Per-call stack snapshots avoid allocator traffic for small loopers.
+        // Keeping them on this call's stack also preserves recursive callbacks.
+        constexpr size_t inline_capacity=16;
+        Registration inline_registrations[inline_capacity];
+        pollfd inline_fds[inline_capacity+1];
+        std::vector<Registration> overflow_registrations;
+        std::vector<pollfd> overflow_fds;
+        Registration* registrations=inline_registrations;
+        size_t registration_count;
+        {std::lock_guard<std::mutex> lock(looper->mutex);
+         registration_count=looper->registrations.size();
+         if(registration_count<=inline_capacity)
+             std::copy(looper->registrations.begin(),looper->registrations.end(),inline_registrations);
+         else{overflow_registrations=looper->registrations;registrations=overflow_registrations.data();}}
+        pollfd* fds=inline_fds;
+        if(registration_count>inline_capacity){overflow_fds.resize(registration_count+1);fds=overflow_fds.data();}
+        fds[0]={looper->wake_read,POLLIN,0};
+        for(size_t i=0;i<registration_count;++i){const auto& r=registrations[i];
+            fds[i+1]={r.fd,static_cast<short>(((r.events&1)?POLLIN:0)|((r.events&2)?POLLOUT:0)),0};}
+        int count=::poll(fds,registration_count+1,timeout);
         if(count<0){if(errno==EINTR)return -1;fail(cordial::guest_error(errno,false));return -4;}
         if(!count)return -3;
         if(fds[0].revents&(POLLERR|POLLHUP|POLLNVAL)){fail(5);return -4;}
@@ -159,7 +173,7 @@ int poll_once_impl(int timeout,int* out_fd,int* out_events,void** out_data){
             if(n==0||(n<0&&errno!=EAGAIN)){fail(5);return -4;}
         }
         bool callbacks=false;
-        for(size_t i=0;i<registrations.size();++i){
+        for(size_t i=0;i<registration_count;++i){
             const auto& r=registrations[i];int bits=fds[i+1].revents;if(!bits)continue;
             int events=((bits&POLLIN)?1:0)|((bits&POLLOUT)?2:0)|((bits&POLLERR)?4:0)|((bits&POLLHUP)?8:0)|((bits&POLLNVAL)?16:0);
             {std::lock_guard<std::mutex> lock(looper->mutex);if(!matches(looper,r))continue;}

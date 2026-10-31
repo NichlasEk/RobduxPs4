@@ -1,4 +1,5 @@
 #include "providers.h"
+#include "diagnostic_report.h"
 #include <cstdlib>
 #include <cerrno>
 #include <cstdint>
@@ -22,12 +23,13 @@ namespace {
 std::mutex heap_mutex;
 void* heap;
 std::unordered_set<void*> owned;
+size_t ownership_insertions;
 struct Error {int saved=errno;~Error(){errno=saved;}};
 void* failed(){*cordial_guest_errno()=12;return nullptr;}
 bool initialise(){if(!heap)heap=create_mspace(0,0);return heap;}
 void* remember(void* p){
     if(!p)return failed();
-    try{owned.insert(p);}catch(const std::bad_alloc&){mspace_free(heap,p);return failed();}
+    try{owned.insert(p);++ownership_insertions;}catch(const std::bad_alloc&){mspace_free(heap,p);return failed();}
     return p;
 }
 void* guest_malloc(size_t size){Error saved;std::lock_guard<std::mutex> lock(heap_mutex);if(!initialise())return failed();return remember(mspace_malloc(heap,size));}
@@ -60,6 +62,11 @@ size_t guest_usable(const void* p){
 AndroidMallinfo guest_mallinfo(){Error saved;std::lock_guard<std::mutex> lock(heap_mutex);return heap?mspace_mallinfo(heap):AndroidMallinfo{};}
 }
 namespace cordial {
+void heap_bookkeeping_report(FILE* out){
+    size_t insertions,live;
+    {std::lock_guard<std::mutex> lock(heap_mutex);insertions=ownership_insertions;live=owned.size();}
+    diagnostic_report(out,"HEAP bookkeeping owned_insertions=%zu owned_live=%zu\n",insertions,live);
+}
 Symbols heap_symbols(){return {{"malloc",reinterpret_cast<void*>(&guest_malloc)},
     {"calloc",reinterpret_cast<void*>(&guest_calloc)},
     {"realloc",reinterpret_cast<void*>(&guest_realloc)},

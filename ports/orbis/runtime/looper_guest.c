@@ -30,6 +30,16 @@ static int callback(int fd,int events,void* data){
     if(ALooper_addFd(current,fd,42,ALOOPER_EVENT_INPUT,0,(void*)456)!=1)callback_error=2;
     return 0;
 }
+static int recursive_fd,recursive_write,recursive_error;
+static int recursive_callback(int fd,int events,void* data){
+    char byte;int ready=-1,bits=0;void* value=0;
+    if(read(fd,&byte,1)!=1||byte!='r'||events!=ALOOPER_EVENT_INPUT)recursive_error=1;
+    if(ALooper_removeFd(current,fd)!=1||ALooper_addFd(current,recursive_fd,91,1,0,(void*)91)!=1)recursive_error=2;
+    if(write(recursive_write,"s",1)!=1)recursive_error=3;
+    if(ALooper_pollOnce(0,&ready,&bits,&value)!=91||ready!=recursive_fd||bits!=1||value!=(void*)91)recursive_error=4;
+    if(read(recursive_fd,&byte,1)!=1||byte!='s')recursive_error=5;
+    return 0;
+}
 int cordial_looper_test(void){
     int baseline=cordial_looper_fd_count();
     CHECK(!ALooper_forThread());
@@ -81,6 +91,20 @@ int cordial_looper_test(void){
     CHECK(ALooper_pollOnce(0,&fd,&events,&data)==42&&(events&ALOOPER_EVENT_INVALID));
     CHECK(ALooper_removeFd(current,a[0])==1);
     CHECK(close(b[0])==0&&close(b[1])==0);
+    CHECK(cordial_looper_fd_count()==baseline+2);
+    // Exceed the stack snapshot capacity; all pending responses survive.
+    int many[20][2];
+    for(int i=0;i<20;++i){CHECK(!cordial_looper_pipe(many[i]));CHECK(ALooper_addFd(current,many[i][0],100+i,1,0,(void*)(uintptr_t)(100+i))==1);CHECK(write(many[i][1],"x",1)==1);}
+    for(int i=0;i<20;++i){CHECK(ALooper_pollOnce(0,&fd,&events,&data)==100+i);CHECK(fd==many[i][0]&&events==1&&data==(void*)(uintptr_t)(100+i));CHECK(read(fd,&byte,1)==1&&byte=='x');}
+    for(int i=0;i<20;++i){CHECK(ALooper_removeFd(current,many[i][0])==1);CHECK(!close(many[i][0])&&!close(many[i][1]));}
+    // Nested polling must not overwrite the outer callback's registration.
+    int first[2],second[2];CHECK(!cordial_looper_pipe(first)&&!cordial_looper_pipe(second));
+    recursive_fd=second[0];recursive_write=second[1];recursive_error=0;
+    CHECK(ALooper_addFd(current,first[0],-1,1,recursive_callback,0)==1);
+    CHECK(write(first[1],"r",1)==1);
+    CHECK(ALooper_pollOnce(0,0,0,0)==ALOOPER_POLL_CALLBACK&&!recursive_error);
+    CHECK(ALooper_removeFd(current,second[0])==1);
+    CHECK(!close(first[0])&&!close(first[1])&&!close(second[0])&&!close(second[1]));
     CHECK(cordial_looper_fd_count()==baseline+2);
     return 0;
 }
