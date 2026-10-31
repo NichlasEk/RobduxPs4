@@ -13,6 +13,33 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: Linux/Orbis comparison and performance priority
+
+See ports/orbis/runtime/INPUT_COMPARISON.md. Same APK/library hashes verified.
+Linux control uses --host-libc diagnostic, separate existing authenticated profile,
+headless sway Xwayland, MCP input/capture. Xvfb stalls at2frames; ptrace denied,
+no system permission changes. Working virtual Linux displays/clients cleaned up.
+
+Linux Zoo Tycoon with startup seed OFF: W2s no first-spawn motion, then UI Respawn
+and W2s visibly walks through entrance. This reproduces Orbis's symptom in Linux;
+do not claim it is uniquely an Orbis lifecycle defect. Linux default seed ON was
+not tested. Fresh Linux horse game with seed OFF: first-spawn W2s DOES move to
+fence after welcome panel/leaderboard dismissal. Game/dialog differences remain.
+Linux world signs/text are legible versus native striped/missing world text.
+
+Orbis horse run-1vhr4l5j joins/rendered the3Dscene, but user requested visible
+handover before W testing. Deliberately stopped, not a crash or movement failure.
+Visible run-cfe6sck_ uses --client-pad (pointer controls, not direct keyboard test),
+600s observation. It has now ended normally; no emulator is left running.
+
+User prioritizes clear performance problems as well as controls.10s99Hz sample
+from visible run:1653 samples; malloc10.83%, __bin_chunk10.83%, memset5.81%,
+Guard2.84%, thin texture packing2.78%. Allocator lock/bin handling is a measured
+CPU hotspot, not yet a proven causal frame-time bottleneck or graphics-only
+allocation source.Callchain unwinding is incomplete for more than half the samples. Linux reported roughly
+38-44FPS during inspected scenes; not a controlled FPS comparison. Next measure
+allocation rate/ownership and CPU/GPU frame phases; no performance fix claimed.
+
 ## 2026-10-31: correct diagnostic mouse deltas; first-spawn still blocked
 
 Private pointer commands now pass actual x/y changes rather than unconditional
