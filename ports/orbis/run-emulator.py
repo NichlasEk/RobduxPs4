@@ -129,6 +129,7 @@ def main():
     parser.add_argument("--client-pad", action="store_true", help="poll native scePad and drive Roblox UI pointer")
     parser.add_argument("--client-text-roundtrip-test", action="store_true", help="synthetic dummy text callback, password focus and username readback; not host typing")
     parser.add_argument("--client-text-dialog-test", action="store_true", help="synthetic Sign In then username focus; verifies dialog opening only")
+    parser.add_argument("--renderdoc-library", type=Path, help="optional local librenderdoc.so; enables capture only in this isolated profile")
     parser.add_argument("--vulkan-validation", action="store_true", help="enable host Vulkan core validation in this isolated emulator profile")
     parser.add_argument("--client-jni-call-trace", action="store_true", help="bounded JNI invocation metadata; no argument values")
     parser.add_argument("--client-tls-trace", action="store_true", help="bounded thread-local storage metadata; no stored values")
@@ -230,6 +231,10 @@ def main():
         parser.error("--gl-guest requires explicit --probe gl_probe")
     build = args.build_dir.resolve()
     emulator = args.emulator.resolve(strict=True)
+    renderdoc = args.renderdoc_library.resolve(strict=True) if args.renderdoc_library else None
+    if renderdoc and (not renderdoc.is_file() or renderdoc.name != "librenderdoc.so"):
+        parser.error("--renderdoc-library must name a local librenderdoc.so")
+    renderdoc_hash = hashlib.sha256(renderdoc.read_bytes()).hexdigest() if renderdoc else None
     modules = args.toolchain.resolve() / "samples/hello_world/sce_module"
     runs = build / "emulator-runs"
     runs.mkdir(exist_ok=True)
@@ -703,13 +708,15 @@ def main():
                       "links":{entry:os.readlink(fixture/entry) for entry in links}}
             (stage/"lstat-fixture.manifest").write_text(json.dumps(manifest,sort_keys=True))
 
-        if (args.vulkan_validation or name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)):
+        if (renderdoc or args.vulkan_validation or name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)):
             # Match the existing ScummVM GPU readback runner for this pinned emulator.
             config_path = profile / "shadPS4/config.json"
             config_path.parent.mkdir(parents=True, exist_ok=True)
             config={"GPU": {"readbacks_mode": 2}}
             if args.vulkan_validation:
                 config["Vulkan"]={"vkvalidation_enabled": True, "vkvalidation_core_enabled": True}
+            if renderdoc:
+                config.setdefault("Vulkan", {})["renderdoc_enabled"] = True
             config_path.write_text(json.dumps(config))
         # e3ce810 asks about migrating saves whenever it creates user 1000,
         # even in an empty profile. Precreate only our empty test-user folders.
@@ -719,6 +726,22 @@ def main():
         env = dict(os.environ, SDL_VIDEODRIVER="x11",
                    XDG_DATA_HOME=str(profile), XDG_CONFIG_HOME=str(stage / "config"),
                    XDG_CACHE_HOME=str(stage / "cache"))
+        if renderdoc:
+            # No global layer registration or LD_PRELOAD. Load through shad's API,
+            # then let Vulkan discover the same library in this private profile.
+            layers = stage / "renderdoc-layers"
+            layers.mkdir(mode=0o700)
+            (layers / "renderdoc.json").write_text(json.dumps({
+                "file_format_version": "1.0.0", "layer": {
+                    "name": "VK_LAYER_RENDERDOC_Capture", "type": "GLOBAL",
+                    "library_path": str(renderdoc), "api_version": "1.3.0",
+                    "implementation_version": "1", "description": "Isolated capture",
+                    "functions": {
+                        "vkGetInstanceProcAddr": "VK_LAYER_RENDERDOC_CaptureGetInstanceProcAddr",
+                        "vkGetDeviceProcAddr": "VK_LAYER_RENDERDOC_CaptureGetDeviceProcAddr"}}}))
+            env["LD_LIBRARY_PATH"] = str(renderdoc.parent) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+            env["VK_ADD_LAYER_PATH"] = str(layers)
+            env["VK_INSTANCE_LAYERS"] = "VK_LAYER_RENDERDOC_Capture" + (":" + env["VK_INSTANCE_LAYERS"] if env.get("VK_INSTANCE_LAYERS") else "")
         command = ([] if args.visible else ["xvfb-run", "-a"]) + [str(emulator), "--", str(stage / "eboot.bin")]
         if name == "descriptors_probe":
             stats = os.statvfs(stage)
@@ -849,6 +872,7 @@ def main():
                             jni_onload_entered=("BEGIN client JNI_OnLoad" in guest_text) if name=="client_probe" else None,
                             jni_onload_returned=("END client JNI_OnLoad version=" in guest_text) if name=="client_probe" else None,
                             gameplay_verified=False if name=="client_probe" else None,
+                            renderdoc_library_sha256=renderdoc_hash,
                             emulator_exit=process.returncode,
                             cleanup_requested=cleanup_requested,
                             cleanup_forced=cleanup_forced, cleanup_complete=cleanup_complete,

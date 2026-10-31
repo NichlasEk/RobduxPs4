@@ -13,6 +13,45 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: isolated RenderDoc capture enabled
+
+Optional runner flag --renderdoc-library accepts a local librenderdoc.so,
+creates a per-run Vulkan layer manifest, enables shad's existing integration,
+and records the library SHA256. No system installation/layer registration.
+Local signed Arch RenderDoc1.46 package extracted under build/renderdoc-local.
+
+Native control run-1n0yaqhg and capture run-lpherlux both pass the complete
+integer_vertex_probe, cleanup complete, exit-15 after PASS. Capture run produced
+_frame100.rdc (16600801bytes), and embedded RenderDoc Python replay succeeded:
+1682 actions,6 textures. Temporary controller must pump ReceiveMessage until
+target exit. The initial immediate-disconnect attempt run-3u3jwrd5 exited141
+without PASS/capture; this is retained as a diagnostic failure, not hidden.
+This establishes host capture/replay, not a world-stripe fix or PS4 validation.
+See ports/orbis/graphics/DRAW_ISOLATION.md for scope/privacy.
+
+Real client run-1xobzt7_ completed360s with exit0, guest PASS, cleanup,
+observation and finalizers complete; no VUID/Validation Error/RBXCRASH markers.
+Private world capture _frame499.rdc is350208900bytes and replays successfully:
+569 actions,300 draws,60 textures,26 vertex/fragment pipeline pairs.
+build/rd-world.png confirms the avatar and striped world signs in this run.
+Analysis stays under ignored build/rd-world-analysis; never publish captures.
+
+At event900, the world-text pipeline (VS11146/FS11145) samples intact2048x2048
+red-channel glyph atlas ResourceId21922. Its post-VS UVs vary in both axes:
+first quad u0.09130859375..0.1103515625,v0.05615234375..0.07421875.
+Thus CPU-upload corruption and collapsed vertex-shader UVs are not supported
+for this sampled draw. Do not generalize this to all textures/draws.
+The shader has five sampled resources; RenderDoc access index0 is this atlas,
+NOT the bridge's original sampler slot0. Index4 is a different packed texture.
+The atlas readback is zero at event813 and populated at event900. That earlier
+readback alone is not evidence of corruption; read at the actual consuming draw.
+
+Next: distinguish fragment interpolation from fragment calculations on the
+world-text path. RenderDoc1.46 reports fragment debugging unavailable because
+SPV_KHR_fragment_shader_barycentric / FragmentBarycentricKHR are unsupported.
+Capture/replay and post-VS readback work; CPU fragment stepping does not.
+No stripe fix, performance improvement or physical PS4 result claimed.
+
 ## 2026-10-31: selected program5 UV and texture data captured
 
 run-ri33b1bj completed600s, exit0, cleanup/observation/finalizers complete.

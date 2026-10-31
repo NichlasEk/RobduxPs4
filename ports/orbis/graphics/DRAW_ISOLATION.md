@@ -105,3 +105,41 @@ pixel checks and the complete prior suite; guest_pass/cleanup true, runner-15
 after PASS.86/86 host tests pass. No rendering fix or FPS improvement is
 claimed. The next discriminating observation is the actual GPU draw: uploaded
 texture, interpolated UV and fragment sampling, not another generic CPU/RT test.
+
+## Optional host GPU capture
+
+`run-emulator.py --renderdoc-library /absolute/path/librenderdoc.so` enables
+shadPS4's existing RenderDoc integration only in the fresh test profile. The
+runner writes a private Vulkan layer manifest and records the library SHA256
+in results.json. It does not install/register a global layer or preload code
+into the guest. Omit the option for the normal control run. This requires a
+compatible RenderDoc build; the runner does not download one.
+
+A remote RenderDoc controller can request one frame through `TriggerCapture(1)`.
+Keep pumping `ReceiveMessage(None)` until the target exits; immediately closing
+the first experimental controller coincided with target exit141 and no capture.
+Do not treat an accepted trigger as a completed capture: require the NewCapture
+message, the .rdc file, successful replay, and the guest's independent PASS.
+Use a separate Xvfb display for qrenderdoc, never host-compositor key injection.
+The standalone Orbis guest has no Cordial MCP endpoint.
+
+Capture files contain GPU resources and must stay in ignored private build
+storage, especially when capturing the real client. They are diagnostics, not
+artifacts for commit or upload. Run replay after the emulator stops so it does
+not contend with the measured GPU workload.
+
+RenderDoc1.46 initial verification (2026-10-31): run-1n0yaqhg with the layer
+loaded and run-lpherlux with one capture both pass integer_vertex_probe and
+complete cleanup. Captured _frame100.rdc is16600801bytes; replay succeeds with
+1682 actions and6 textures. The separate failed immediate-disconnect experiment
+is run-3u3jwrd5 (exit141). No graphics fix is implied by capture success.
+
+Real-world capture run-1xobzt7_ completed360s normally with cleanup/finalizers.
+_frame499.rdc (350208900bytes) replays:569 actions,300 draws,60 textures.
+Event900 uses the five-resource world-text shader pair11146/11145. GPU atlas
+21922 is intact; post-VS first-quad UVs span both axes. This narrows the sampled
+path beyond CPU shadows and vertex packing, but does not establish correct
+fragment interpolation or math. RenderDoc1.46 cannot debug the fragment shader:
+SPV_KHR_fragment_shader_barycentric / FragmentBarycentricKHR unsupported.
+Resource access indices in the replay are not the original bridge sampler
+slots. Resource reads before their upload event can legitimately be zero.
