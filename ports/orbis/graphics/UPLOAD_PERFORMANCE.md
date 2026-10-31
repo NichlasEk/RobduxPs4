@@ -267,3 +267,42 @@ while multiplying all RGBA channels by gain; that stale fixture expectation was
 corrected, not the renderer. Pixel values now verify both uniform updates and
 snapshot isolation. Production code is identical to the real-client candidate;
 only the fixture was strengthened afterwards. No temporary emulator remains.
+
+## Descriptor cache same-session A/B/A result (2026-10-31)
+
+run-h5z7twc4 uses unchanged production commit a86e305. Existing native runner
+and control-client navigate to Steal a Wild Horse. An ignored local observer
+only reads the existing timing log and toggles the existing owned-adapter marker
+(no engine hooks; standalone Orbis has no MCP). Four complete30-frame windows
+per phase, one discarded warm-up window initially and after each acknowledged
+mode change; windows containing readbacks are rejected. No builds, other GPU
+tests or gameplay input are driven during the measured interval. The session
+and server remain the same; other players/world state can still change.
+
+Times below are weighted sums divided by descriptor_alloc_calls (one uniform
+snapshot per measured draw), not by retirement calls, which also count vertex
+snapshots. Combined cost means descriptor allocation plus descriptor retirement;
+these two phases do not overlap.
+
+| Mode | End-frame windows | Draws | Allocation us/draw | Retirement us/draw | Combined us/draw |
+|---|---|---:|---:|---:|---:|
+| On | 180,210,240,270 | 38302 | 84.84 | 109.89 | 194.72 |
+| Off | 331,361,391,421 | 38611 | 111.83 | 148.61 | 260.43 |
+| On again | 482,512,542,572 | 39540 | 78.32 | 98.94 | 177.25 |
+
+Individual combined costs: on198.48/190.99/192.77/196.57; off262.12/269.07/
+248.08/262.39; on179.94/175.20/178.36/175.53us per draw. The ranges do not
+intersect. Relative to off, the enabled phases reduce this measured cost by
+25.2% and31.9%. This supports keeping the bounded cache.
+
+This is NOT a25-32% gameplay FPS claim. Mean30-frame wall windows were
+10.957/11.843/11.824s, and vertex packing1.589/1.553/1.691s respectively;
+the final enabled phase did not restore the first total-window duration.
+No input-driven FPS benchmark was performed. Post-measurement capture shows
+world/avatar still rendered; existing striped signs persist. Private raw numeric
+results are build/descriptor-aba-results.json; all12 accepted windows have zero
+readback calls. The observer completed all three phases and restored cache on.
+
+Full600-second observation completed: exit0, cleanup complete, guest finalizers
+complete, no RBXCRASH/VUID/Validation Error matches. The temporary emulator
+ended. This turn changed documentation only; no rebuild was needed.

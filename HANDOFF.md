@@ -13,6 +13,23 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: descriptor cache A/B/A measured
+
+Unchanged production a86e305, run-h5z7twc4, same live horse-game session.
+Ignored local observer toggles existing profiling marker automatically after
+four capture-free windows per phase, discarding one warm-up window per switch.
+All12 windows have zero readbacks. Descriptor allocation+retirement per draw:
+on194.72us, off260.43us, on177.25us. Individual window ranges do not overlap;
+this establishes25.2-31.9% lower descriptor cost, not equivalent gameplay FPS.
+Mean30-frame windows10.957/11.843/11.824s do not show matching total recovery.
+Full evidence and limitations: graphics/UPLOAD_PERFORMANCE.md. Raw safe numeric
+results: ignored build/descriptor-aba-results.json. No production code changed.
+Full600-second observation completed: exit0, cleanup/finalizers complete, no
+crash/validation markers. Temporary emulator ended. Observer completed all
+phases and restored cache on. Final capture still shows
+world/avatar with existing striped signs. Next work should address remaining
+measured costs, not enlarge cache budgets based only on this improvement.
+
 ## 2026-10-31: bounded descriptor retirement cache
 
 Optional profiling now separates descriptor/texture/page/record/cache/target
