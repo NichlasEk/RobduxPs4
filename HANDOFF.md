@@ -13,6 +13,34 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-10-31: striped world signs isolated to program5
+
+Native client run-5kc0_omy completed600s, exit0, cleanup/observation/finalizers
+complete; no RBXCRASH/VUID/Validation Error markers. Baseline/omitted/restored
+captures identify program5 as the source of striped sign contents and world
+text: omitting only that program removes the contents while keeping sign
+frames and screen UI; restoring it restores the stripes. This is NOT a fix.
+Avatar was absent already in the baseline; do not attribute that to omission.
+
+New profiling-only diagnostic consumes data/cordial-draw-omit (`PROGRAM FRAMES`,
+1..120 frames; `0 0` restores), expires automatically within60s and records
+omitted draw counts. Both120/12-presentation leases auto-restored; an invalid
+121-frame request was rejected. Bounded0600 shader API captures remain ignored.
+See graphics/DRAW_ISOLATION.md. The standalone client has no MCP endpoint.
+
+The actual API interface has sparse inputs0/2/4 with24-byte interleaving and
+seven mixed-width varyings, plus2D/3D/cube samplers. An independently authored
+fixture now tests that input/varying structure. Final native run-hvdd2j36
+passes all192 spatial pixel checks, explicit omission/disabled-profiling
+controls and the complete prior suite (guest_pass/cleanup true, runner-15
+after PASS).86/86 host tests pass.
+
+Next: inspect the diffuse texture and packed UVs at a selected program5 draw,
+then its actual fragment/sampler path. Generic RT pitch, projective interpolation
+and sparse input/seven-varying tests do not reproduce the stripes; do not
+repeat those as if the client bug were fixed. No performance or physical-PS4
+claim. Temporary client/emulator sessions ended.
+
 ## 2026-10-31: combined upload, texture and control investigation
 
 run-29ls1ysx:600s native client, exit0, cleanup/observation/finalizers complete.

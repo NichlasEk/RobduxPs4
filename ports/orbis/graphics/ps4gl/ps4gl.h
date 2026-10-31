@@ -703,6 +703,8 @@ typedef struct PS4GLContext {
   VkFence texture_upload_fence;
   struct {const void *data;size_t bytes,vertex_bytes;GLenum type;uint64_t hash;} upload_samples[64];
   unsigned upload_sample_count;
+  GLuint diagnostic_omit_program; /* Profiling-only leased draw isolation. Never a rendering fix. */
+  uint64_t diagnostic_omitted_draws;
   size_t upload_sample_frame_bytes;
   uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
   PS4GLSnapshot *snapshots;

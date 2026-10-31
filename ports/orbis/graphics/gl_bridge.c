@@ -17,6 +17,52 @@ static PS4GLContext* context;
 static FILE* frame_profile;
 static uint64_t profile_start;
 static unsigned profile_frames,profile_records;
+static unsigned omit_until_frame;
+static uint64_t omit_until_time;
+static void diagnostic_draw_sources(unsigned name){
+    const char* paths[]={"/data/cordial-draw-vertex.glsl","/data/cordial-draw-fragment.glsl"};
+    for(unsigned stage=0;stage<2;++stage){
+        unlink(paths[stage]);
+        unsigned shader=context->programs[name-1].attached[stage];size_t saved=0;
+        for(unsigned i=0;i<context->shader_capacity;++i){
+            const PS4GLShader* s=&context->shaders[i];
+            if(s->name!=shader || !s->compiled_source)continue;
+            size_t size=strlen(s->compiled_source);
+            if(size<=256u*1024u){
+                int fd=open(paths[stage],O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+                if(fd>=0){while(saved<size){ssize_t n=write(fd,s->compiled_source+saved,size-saved);if(n>0)saved+=n;else if(n<0&&errno==EINTR)continue;else break;}close(fd);}
+            }
+            break;
+        }
+        fprintf(frame_profile,"DRAW_SOURCE program=%u stage=%u bytes=%zu\n",name,stage,saved);
+    }
+}
+/* Explicit debug omission, only in opt-in profiling. Requests are consumed once;
+ * the lease expires after at most120 presentations or60 seconds. Zero restores.
+ * Normal validation, resource ownership and upload paths remain unchanged. */
+static void diagnostic_draw_isolation(void){
+    if(!context)return;
+    int changed=0;unsigned requested=context->diagnostic_omit_program, duration=0;
+    if(requested && (!context->timing.enabled || frames.frames>=omit_until_frame || ps4glProfileClock()>=omit_until_time)){
+        requested=0;changed=1;
+    }
+    if(frame_profile && context->timing.enabled){
+        FILE* request=fopen("/data/cordial-draw-omit","r");
+        if(request){
+            unsigned name=0,count=0;char extra;
+            int fields=fscanf(request,"%u %u %c",&name,&count,&extra);fclose(request);unlink("/data/cordial-draw-omit");
+            if(fields==2 && ((!name && !count) || (name && name<=context->program_capacity && context->programs[name-1].allocated && count>=1 && count<=120))){
+                requested=name;duration=count;changed=1;
+                if(name)diagnostic_draw_sources(name);
+            }else {fprintf(frame_profile,"DRAW_OMIT rejected\n");fflush(frame_profile);}
+        }
+    }
+    if(changed){
+        if(frame_profile){fprintf(frame_profile,"DRAW_OMIT program=%u frames=%u previous=%u omitted=%llu\n",requested,duration,context->diagnostic_omit_program,(unsigned long long)context->diagnostic_omitted_draws);fflush(frame_profile);}
+        context->diagnostic_omit_program=requested;context->diagnostic_omitted_draws=0;
+        omit_until_frame=frames.frames+duration;omit_until_time=ps4glProfileClock()+60000000u;
+    }
+}
 static void reset_upload_profile(void){
     context->upload_probe_draws=context->upload_probe_bytes=context->upload_probe_checked=context->upload_probe_checked_bytes=context->upload_probe_matches=context->upload_probe_match_bytes=0;
 }
@@ -125,6 +171,7 @@ static void diagnostic_frame(void);
 int cordial_gl_present(void) {
     diagnostic_frame();
     int result=ps4glFramePresent(&frames);report_frame_times();
+    diagnostic_draw_isolation();
     if(frame_profile && context){
         unsigned disabled=access("/data/cordial-descriptor-cache-disabled",F_OK)==0;
         if(disabled!=context->descriptor_cache_disabled){

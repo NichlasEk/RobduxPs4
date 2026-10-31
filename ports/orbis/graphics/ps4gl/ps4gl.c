@@ -972,7 +972,9 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   vkCmdSetViewport(current->command,0,1,&vp);
   vkCmdSetScissor(current->command,0,1,&sc);
   if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,1)){error(GL_OUT_OF_MEMORY);return;}
-  if(draw_type) vkCmdDrawIndexed(current->command,draw_count,(uint32_t)instances,0,0,0);
+  if(current->timing.enabled && current->diagnostic_omit_program==current->program){
+    ++current->diagnostic_omitted_draws;
+  }else if(draw_type) vkCmdDrawIndexed(current->command,draw_count,(uint32_t)instances,0,0,0);
   else vkCmdDraw(current->command,draw_count,(uint32_t)instances,(uint32_t)first,0);
   if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,0))error(GL_OUT_OF_MEMORY);
 }
