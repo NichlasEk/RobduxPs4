@@ -712,6 +712,8 @@ typedef struct PS4GLContext {
   unsigned diagnostic_sample_ordinal;
   void (*diagnostic_upload)(struct PS4GLContext*,const PS4GLProgram*,const void*,size_t,size_t,GLenum,GLsizei,GLint);
   size_t upload_sample_frame_bytes;
+  unsigned pack_scalar;
+  uint64_t pack_exact_bytes;
   uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
   PS4GLSnapshot *snapshots;
   unsigned snapshot_count,snapshot_capacity;

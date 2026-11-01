@@ -13,6 +13,58 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## Paused 2026-11-01 at user request
+
+Work is paused after the exact-format packing commit/push. Resume from this
+checkout and the latest commit, not the unrelated enclosing Git repository.
+The latest change is a measured packing substep, not a demonstrated FPS fix.
+
+- Latest client: `build/orbis-loader-opt/emulator-runs/run-5yy42me5/`.
+  480-second observation and guest finalizers completed, emulator exit 0,
+  cleanup complete. Avatar and readable signs were visible before/after.
+- Latest native suite: `build/orbis-loader-opt/emulator-runs/run-5atds8gi/`.
+  Guest pixel/packing tests passed and cleanup completed, but validation is
+  **not clean**: emulator.log around line 56286 reports simultaneous command
+  pool/buffer access by shadPS4:GpuComm and shadPS4:Present, followed by
+  `VUID-vkCmdCopyBuffer-commandBuffer-recording`, during resource teardown.
+  Cause remains unresolved. Do not report this as a clean Vulkan validation
+  pass or assume it was caused/fixed by the packing change.
+- Local measurements: `build/vertex-{scalar1,exact1,scalar2,exact2}.json`;
+  aggregate log `build/vertex-policy-measurement.log`. Captures:
+  `build/vertex-exact-before.png`, `build/vertex-exact-after.png`.
+  These generated/proprietary artifacts stay ignored and local.
+- 87 host tests and 1,885 Rust tests pass; 38 Rust tests ignored. Linux release
+  build passes. Build/test logs use the `build/vertex-exact-` prefix.
+- No new interactive launch is needed during this pause. Saved session remains
+  private in `/home/nichlas/.local/state/robdux-ps4/session`; never print tokens.
+- Resume by inspecting the emulator teardown validation messages. Then measure
+  the remaining generic vertex conversions/dense-prefix packing before another
+  optimization. Preserve vertex IDs, instancing and immutable GPU snapshots.
+  Repeat same-scene controls and distinguish lower pack cost from total FPS.
+- No SDK/donor/compiler/emulator source change, console package or physical
+  PS4 validation in this step. Input/control testing remains deferred.
+
+## 2026-11-01: exact-format vertex packing
+
+Enabled attributes already matching the packed representation now use fixed-width
+copies without per-component dispatch. Unaligned input is supported; conversion,
+normalization, padding and instanced data retain the generic path. Validation
+still precedes all writes. No additional cache or memory budget.
+
+Native run-5atds8gi passed the complete GPU suite with Vulkan validation and
+cleanup, including a byte-exact comparison across mixed layouts. All 87 host
+tests and 1,885 Rust tests pass (38 ignored); release build passes.
+
+Real-client run-5yy42me5 compared scalar/exact/scalar/exact in the same horse
+scene: pack time 83.55/73.42/79.83/81.81 ms per frame. Workload grew in the last
+phase; normalized pack cost was 1.843/1.616/1.880/1.620 ms per uploaded MB.
+This supports a narrower packing improvement, NOT a proven total FPS gain:
+presentation rates were 3.419/3.443/3.416/3.332 per second. Avatar and signs
+were visible before/after. Profiling control is `cordial-pack-scalar`.
+See `ports/orbis/graphics/UPLOAD_PERFORMANCE.md` for exact workload limits.
+Next: generic attribute conversion and dense-prefix work, preserving vertex IDs.
+Donor SDK/compiler/emulator unchanged; no physical-console test or deployment.
+
 ## 2026-11-01: replace unused texture cache owners
 
 The 128-slot / 32 MiB texture cache now replaces least recently used owners
@@ -127,7 +179,7 @@ rendered world with readable labels and textured surfaces. Local screenshots:
 build/compiler-stages/world-play.png and world-play-clear.png. This is a new
 scene smoke test, not a matched before/after of the original horse-game signs,
 a performance measurement, or physical PS4 verification. The360s run completes
-exit0, guest PASS, observation/finalizers/cleanup complete, no validation/crash
+exit 0, guest PASS, observation/finalizers/cleanup complete, no validation/crash
 markers. Revisit that exact
 scene before declaring every world-text/material issue resolved.
 
@@ -147,7 +199,7 @@ Candidate: build/emulator-fd-build/shadps4-interpolation-diagnostic, env
 ROBDUX_NATIVE_INTERPOLATION=1, always a fresh profile/cache. Baseline binary and
 original source checkout were not overwritten; hashes in emulator/README.md.
 This flag is NOT a graphics fix. run-tvlosn4z still shows stripes, but completes
-300s, exit0, guest PASS, observation/finalizers/cleanup complete. Private capture
+300s, exit 0, guest PASS, observation/finalizers/cleanup complete. Private capture
 _frame577.rdc is400628665bytes. The original fragment shader is now debuggable.
 
 Private build/rd-native-debug/status.txt records pixel history at raw(220,500):
@@ -222,7 +274,7 @@ without PASS/capture; this is retained as a diagnostic failure, not hidden.
 This establishes host capture/replay, not a world-stripe fix or PS4 validation.
 See ports/orbis/graphics/DRAW_ISOLATION.md for scope/privacy.
 
-Real client run-1xobzt7_ completed360s with exit0, guest PASS, cleanup,
+Real client run-1xobzt7_ completed360s with exit 0, guest PASS, cleanup,
 observation and finalizers complete; no VUID/Validation Error/RBXCRASH markers.
 Private world capture _frame499.rdc is350208900bytes and replays successfully:
 569 actions,300 draws,60 textures,26 vertex/fragment pipeline pairs.
@@ -247,7 +299,7 @@ No stripe fix, performance improvement or physical PS4 result claimed.
 
 ## 2026-10-31: selected program5 UV and texture data captured
 
-run-ri33b1bj completed600s, exit0, cleanup/observation/finalizers complete.
+run-ri33b1bj completed600s, exit 0, cleanup/observation/finalizers complete.
 Six explicit one-presentation diagnostic leases sampled program5 ordinals
 0/10/30/80/160/220. Packed float UVs at attribute4 vary in both coordinates.
 The CPU diffuse inputs include an intact2048x2048 R8 glyph atlas and two
@@ -272,7 +324,7 @@ post-optimization varying/register count. No physical-PS4/FPS claim.
 
 ## 2026-10-31: striped world signs isolated to program5
 
-Native client run-5kc0_omy completed600s, exit0, cleanup/observation/finalizers
+Native client run-5kc0_omy completed600s, exit 0, cleanup/observation/finalizers
 complete; no RBXCRASH/VUID/Validation Error markers. Baseline/omitted/restored
 captures identify program5 as the source of striped sign contents and world
 text: omitting only that program removes the contents while keeping sign
@@ -300,7 +352,7 @@ claim. Temporary client/emulator sessions ended.
 
 ## 2026-10-31: combined upload, texture and control investigation
 
-run-29ls1ysx:600s native client, exit0, cleanup/observation/finalizers complete.
+run-29ls1ysx:600s native client, exit 0, cleanup/observation/finalizers complete.
 First-spawn W/S/D/A visibly move the avatar in Steal a Wild Horse without
 respawning; Escape opens the menu. Space delivered but jump not established.
 This does not prove the earlier intermittent first-spawn problem fixed.
@@ -334,7 +386,7 @@ this establishes25.2-31.9% lower descriptor cost, not equivalent gameplay FPS.
 Mean30-frame windows10.957/11.843/11.824s do not show matching total recovery.
 Full evidence and limitations: graphics/UPLOAD_PERFORMANCE.md. Raw safe numeric
 results: ignored build/descriptor-aba-results.json. No production code changed.
-Full600-second observation completed: exit0, cleanup/finalizers complete, no
+Full600-second observation completed: exit 0, cleanup/finalizers complete, no
 crash/validation markers. Temporary emulator ended. Observer completed all
 phases and restored cache on. Final capture still shows
 world/avatar with existing striped signs. Next work should address remaining
@@ -358,7 +410,7 @@ capacity128, no retained entries/reuse when disabled, reuse after reenable.
 Two earlier fixture errors (no uniform, then wrong scaled-alpha expectation)
 are documented in graphics/UPLOAD_PERFORMANCE.md; no false PASS claims.
 
-Real candidate run-v3n2drnx completed300s with exit0, cleanup and guest finalizers
+Real candidate run-v3n2drnx completed300s with exit 0, cleanup and guest finalizers
 complete, no crash/validation markers. Fresh capture shows avatar/world;
 striped signs persist. The attempted live disable marker arrived at observation
 end, so same-session client A/B is still missing. Do not claim FPS improvement.
@@ -375,7 +427,7 @@ per-upload allocation; remove it to restore reuse. Changes reset partial timing
 windows. Default/off-profile behavior remains reuse. Native pixel tests now run
 the complete texture-storage suite with both lifetimes; run-adkx2zj0 passes.
 
-run-biwnfgo6 completed 420 seconds, exit0/cleanup true, no crash/validation
+run-biwnfgo6 completed 420 seconds, exit 0/cleanup true, no crash/validation
 markers. Same-server reuse/transient/reuse captures all show the local avatar.
 The earlier missing-avatar observation is not a deterministic reuse regression;
 its cause is still unknown. Existing striped signs remain in both modes.
@@ -392,7 +444,7 @@ do not claim it measures the vertex improvement. Frame retirement is not yet
 optimized; separate its texture/descriptor/page-release costs before changing
 resource retention budgets. Final candidate run-3hxi_cnh shows world and avatar;
 240-second observation, Activity teardown and guest finalizers completed. Runner
-cleanup exit-15, not exit0; cleanup complete/non-forced, no crash/validation
+cleanup exit-15, not exit 0; cleanup complete/non-forced, no crash/validation
 markers. Existing striped textures remain. No temporary emulator remains.
 
 ## 2026-10-31: reuse completed texture transition commands
@@ -415,7 +467,7 @@ MCP; the existing runner and control-client are used. Donor driver unchanged.
 Candidate run-0p0qaeq9 reaches3D. Window60 has13261 draws,1271 texture waits,
 texture work2.124s vs baseline13302 draws/1320 waits/13.603s. See
 ports/orbis/graphics/UPLOAD_PERFORMANCE.md. This is promising phase localization,
-not a matched FPS benchmark. Candidate completed 240 seconds: exit0/cleanup
+not a matched FPS benchmark. Candidate completed 240 seconds: exit 0/cleanup
 true, no crash/validation markers. Texture cost stays low in windows150/180
 (2.009/1.878s); packing and frame retirement remain expensive. Late capture has
 no visible local avatar (cause unresolved); existing striped signs remain.
@@ -429,7 +481,7 @@ Inclusive GL/draw/uniform/pack/present/wait/retirement wall-time windows are
 bounded and contain no auth values. Do not sum nested phases or claim FPS.
 See graphics/UPLOAD_PERFORMANCE.md for interpretation and exact evidence.
 
-Baseline run-ppqkg0lf completed its 600-second observation, exit0 and cleanup
+Baseline run-ppqkg0lf completed its 600-second observation, exit 0 and cleanup
 true; authenticated home, horse details and the 3D scene were captured. Uniform
 processing dominates draw recording. Changed its unconditional 256 KiB scratch
 clear into a checked clear of just the uploaded prefix. Padding/short UBO tails
@@ -438,7 +490,7 @@ canary, 14 UBOs, large arrays and snapshot isolation. Sequential native
 run-4jhhexu8 passes all pixels and timing assertions, cleanup true; no validation
 error matches. Timing assertions check exact phase counts and disabled behavior.
 Host86/86 passes. Candidate run-lhoqc9up reached the 3D world and completed
-240 seconds: exit0, cleanup true, no crash/validation markers. Existing striped
+240 seconds: exit 0, cleanup true, no crash/validation markers. Existing striped
 textures remain. Its scene has more submits than baseline and worse aggregate
 timings; this is not a matched benchmark or proof of a speedup.
 
@@ -478,7 +530,7 @@ build/looper-stack-profile.elf. A10s99Hz cycle sample has2271samples,680native:
 memset176, Guard92, vertexpack80, memcpy76. malloc/bin bookkeeping no longer
 appears among the leading sampled functions. Still no matched FPS benchmark,
 physical console proof, or claim of acceptable game speed. Final observation
-and allocation totals are recorded in LOOPER.md:300s exit0/cleanup true,
+and allocation totals are recorded in LOOPER.md:300s exit 0/cleanup true,
 669presentations; malloc9.96M/new7.16M versus old399M/397M over240s.
 No RBXCRASH/VUID. All temporary emulator sessions ended. Next isolate zeroing/packing
 and remaining poll costs; do not mask legitimate timeout0 with fabricated waits.
@@ -577,7 +629,7 @@ Old implementation + fixture run-x63bj7t5 PASS; changed run-jlqiuv_9 PASS;
 native TLS run-igyjxpiy PASS; host86/86 PASS. Single fixture timings are not
 a speed claim. Optimized native build remains build/orbis-loader-opt.
 
-Real run-76xase85 completed600s, exit0, cleanup complete,1179presentations.
+Real run-76xase85 completed600s, exit 0, cleanup complete,1179presentations.
 No VUID/RBXCRASH/allocation rejection; zero upload continuations (budget rollover
 not exercised). Existing flags callback loaded=0/failed=1 despite entering world.
 Real run-76xase85 loaded Zoo Tycoon and a visible avatar. Initial W gave no
@@ -601,7 +653,7 @@ still reject safely. Old path run-sni7ju99 fails real288MiB synthetic workload;
 fixed run-i4nf_z0e passes full native graphics with colour/depth/stencil retained,
 no implicit presentation and Vulkan validation. Host86/86 pass.
 
-Real run-fdotllk9 completes600s, exit0/cleanup, no VUID/crash/allocation rejection,
+Real run-fdotllk9 completes600s, exit 0/cleanup, no VUID/crash/allocation rejection,
 but stalls at646 presentations after UI Respawn while polling continues.
 No upload continuation occurred in this replay, so use deterministic regression
 for memory-fix evidence. Capture timed out; respawn-alone motion remains unproved.
@@ -621,7 +673,7 @@ Native activity run-8yqv7sha and86 host tests pass; optimized final client build
 run-o_q8d6l0: first spawn stays still; after UI Respawn plus a90s hover stream,
 W moves towards the entrance and S moves back/turns. Fresh screenshot evidence
 is in ignored build/seed-respawn-*.png. Respawn and hover stream are confounded.
-run-8viw4wei:120s hovers still fail first spawn. Both runs complete600s, exit0,
+run-8viw4wei:120s hovers still fail first spawn. Both runs complete600s, exit 0,
 cleanup, no VUID/crash/storage rejection. Control respawn test timed out before
 its subsequent key request; do not count that as movement evidence.
 
@@ -650,7 +702,7 @@ fallback variants. Native GPU run-3_oqdqk3 passes with Vulkan validation;
 microbenchmark, NOT gameplay FPS or physical-device evidence.
 
 Real run-qje9170r reaches textured Zoo Tycoon world and working Escape menu.
-Completes360s, exit0, cleanup complete,736 presentations/13 inputs, no VUID,
+Completes360s, exit 0, cleanup complete,736 presentations/13 inputs, no VUID,
 RBXCRASH, storage rejection or mip-upload failure. Counts are not FPS.
 D2000ms with keepalive still produces no visible player movement; earlier W
 coincides with initial spawn and is not movement proof. Other avatars continue
@@ -675,7 +727,7 @@ The optimised real run-o7wr6nyf identifies the old intermittent OOM exactly:
 CPU budget256MiB, resident264492008, requested5592404 (1024x1024 ETC2/EAC,
 11mips). A separate512MiB CPU-texture budget now admits expanded RGBA mirrors;
 GPU/cache/renderbuffer budgets are unchanged. See graphics/CPU_TEXTURE_BUDGET.md.
-Final run-2qcw8evs completes600s, normal exit0, cleanup complete,675 presentations
+Final run-2qcw8evs completes600s, normal exit 0, cleanup complete,675 presentations
 and18 input events, no VUID/crash/storage rejection. One clean repeat is not
 broad stability proof. World/avatar/Settings render; W movement still unverified.
 
@@ -692,7 +744,7 @@ keepalive is now an opt-in control (--key-keepalive), default off. W2000ms
 with/without produces no clear movement improvement in run-hza0_s7s. That run
 later exits133 with OutOfMemoryGraphics at glTexStorage2D; storage rejection
 reporting now distinguishes budget/revision from allocator exhaustion. Limits
-are unchanged. Repeat run-eu4gs853 completes600s, exit0/cleanup,605 presentations
+are unchanged. Repeat run-eu4gs853 completes600s, exit 0/cleanup,605 presentations
 and18 input events; no OOM reproduced. Do not call the memory failure fixed.
 Settings shows UI navigation Off; the built-in overlay reads CPU1328.14ms in
 one sample, so next profile frame work rather than guessing another key table.
@@ -711,14 +763,14 @@ but W/D have no clear visual displacement; later avatar disappearance after a
 click/W is ambiguous. Movement is NOT verified; diagnostic input is not a full
 pad mapping. Next: distinguish game control locking/input from slow simulation.
 Fresh evidence is build/movement-before.png and movement-after-*.png.
-Final600s result: normal exit0, cleanup complete,533 presentations/22 input events.
+Final600s result: normal exit 0, cleanup complete,533 presentations/22 input events.
 
 ## 2026-10-30: culling and textured joined world
 
 See ports/orbis/graphics/CULLING.md. Culling now reaches GNM at bind/restore;
 pipeline winding accounts for the offscreen negative viewport versus VideoOut.
 Native before control run-fvzaecox fails, final run-joytlv1o passes the entire
-GPU suite. Real run-2dud4c09 completes600s, normal exit0, cleanup complete,
+GPU suite. Real run-2dud4c09 completes600s, normal exit 0, cleanup complete,
 471 presentations and13 input events. Fresh frames show sky, ground textures,
 grass and zoo buildings; menu/Resume respond. No culling/draw errors in the
 rearmed trace, no VUID/RBXCRASH/allocation rejection found. Remaining defects:

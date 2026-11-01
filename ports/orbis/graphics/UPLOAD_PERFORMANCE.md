@@ -511,3 +511,70 @@ fixed by this cache change.
 
 The 420-second comparison run completed observation and guest finalizers,
 exited 0 and cleaned up successfully. No RBXCRASH marker was found.
+
+
+## 2026-11-01: exact-format vertex attribute packing
+
+Validated enabled attributes whose source already matches the packed width and
+representation now use fixed-width copies. Float-to-float and 32-bit integer
+inputs retain their exact bits, including unaligned sources. Per-attribute
+loops remove the per-vertex component/type dispatch. Only non-divisor inputs
+with matching row counts qualify; mixed draws retain the scalar conversion,
+normalization, constants, component padding and instanced-row paths where needed.
+All source ranges are validated before any output writes. Upload lifetime,
+vertex IDs, memory caps and immutable GPU snapshots are unchanged.
+
+The profiling-only marker `cordial-pack-scalar` selects the generic path for
+same-process comparisons; removing it restores exact-format copies. Changes
+reset the frame timing window. `pack_exact_bytes` counts cumulative bytes copied
+by the exact-format path while profiling is enabled, not cache reuse or avoided
+upload bytes. There is no new cache.
+
+Native run-5atds8gi passes the complete GPU suite with Vulkan validation and
+cleanup. A new byte-comparison test covers all four component widths, 33 rows,
+unaligned padded sources, float/integer representations, mixed normalized
+attributes, disabled constants, divisors and missing components. Existing GPU
+pixel tests exercise the default fast path, including signed/unsigned formats,
+instancing and immutable source snapshots. All 87 host tests and 1,885 Rust
+tests pass (38 ignored); the Linux release build also passes.
+
+As with the texture work, the standalone Orbis runner/control client is used
+because this executable has no Cordial MCP endpoint. Captures and private
+session artifacts remain local; donor SDK/compiler/emulator sources are
+unchanged. This does not establish physical PS4 performance.
+
+
+Live comparison run-5yy42me5 reached Steal a Wild Horse with the avatar and
+readable signs visible before and after. Scalar/exact/scalar/exact phases each
+sent 600 pointer moves over 60 seconds. No capture was requested during these
+phases; first partial windows and reported readback windows are excluded.
+Vulkan validation was disabled for timing. The default texture replacement and
+512 descriptor capacity were unchanged throughout.
+
+| Phase | Frames | Presents/s | Pack ms/frame | Upload MB/frame | Pack ms/upload MB | Draws/frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scalar 1 | 150 | 3.419 | 83.55 | 45.34 | 1.843 | 328.22 |
+| Exact 1 | 150 | 3.443 | 73.42 | 45.42 | 1.616 | 326.17 |
+| Scalar 2 | 120 | 3.416 | 79.83 | 42.45 | 1.880 | 332.52 |
+| Exact 2 | 150 | 3.332 | 81.81 | 50.49 | 1.620 | 356.55 |
+
+MB means decimal million bytes; upload volume includes vertex and index payload,
+so this normalization is a workload indicator, not pure vertex throughput.
+The exact path copied approximately 8.93 / 9.99 MB per frame in the two exact
+phases, with no increase in retained memory. Normalized pack cost is lower in
+both phases (12.3% / 13.8% versus their preceding scalar phase), but the last
+phase also draws more geometry. Whole-frame performance is NOT established
+improved: presentation rates overlap and remain around 3.3–3.4/s. This live
+scene is not a deterministic replay. More work remains in generic conversions
+and dense-prefix packing; changing the latter must preserve gl_VertexID and
+snapshot lifetime. No new claim of playability or console performance.
+
+
+Validation caveat: run-5atds8gi's guest suite passes, but its emulator.log
+around line 56286 contains UNASSIGNED-Threading-MultipleThreads-Write for the
+GpuComm/Present command pool/buffer and
+VUID-vkCmdCopyBuffer-commandBuffer-recording during resource teardown.
+This was discovered in the final log audit; cause remains unresolved. It is
+not a clean Vulkan validation result. The real-client 480-second run completed
+observation/finalizers, exited 0 and cleaned up; no RBXCRASH marker was found.
+Work paused at the user's request after documenting this remaining issue.

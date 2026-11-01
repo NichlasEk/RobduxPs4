@@ -117,6 +117,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," upload_draws=%llu upload_bytes=%llu upload_checked=%llu upload_checked_bytes=%llu upload_matches=%llu upload_match_bytes=%llu",(unsigned long long)context->upload_probe_draws,(unsigned long long)context->upload_probe_bytes,(unsigned long long)context->upload_probe_checked,(unsigned long long)context->upload_probe_checked_bytes,(unsigned long long)context->upload_probe_matches,(unsigned long long)context->upload_probe_match_bytes);
     reset_upload_profile();
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
+    fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
     unsigned texture_entries=0,texture_unused=0;size_t texture_unused_bytes=0;
     for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)if(context->texture_cache[i].sampler){
         ++texture_entries;
@@ -220,6 +221,14 @@ int cordial_gl_present(void) {
     int result=ps4glFramePresent(&frames);report_frame_times();
     diagnostic_draw_isolation();
     if(frame_profile && context){
+        unsigned scalar=access("/data/cordial-pack-scalar",F_OK)==0;
+        if(scalar!=context->pack_scalar){
+            context->pack_scalar=scalar;
+            fprintf(frame_profile,"VERTEX_PACK_POLICY scalar=%u\n",scalar);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
         unsigned keep_first=access("/data/cordial-texture-cache-keep-first",F_OK)==0;
         if(keep_first!=context->texture_cache_keep_first){
             context->texture_cache_keep_first=keep_first;

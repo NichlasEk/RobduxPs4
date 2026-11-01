@@ -591,6 +591,15 @@ static void observe_upload(PS4GLContext *ctx,const void *data,size_t bytes,size_
   if(ctx->upload_sample_count<64){unsigned i=ctx->upload_sample_count++;
     ctx->upload_samples[i].data=data;ctx->upload_samples[i].bytes=bytes;ctx->upload_samples[i].vertex_bytes=vertex_bytes;ctx->upload_samples[i].type=type;ctx->upload_samples[i].hash=hash;}
 }
+/* Fixed-width memcpy keeps unaligned Android sources legal and lets the
+ * compiler emit direct loads/stores without per-component type dispatch. */
+static void pack_exact_attribute(unsigned char *out, size_t out_stride,
+    const unsigned char *in, size_t in_stride, GLsizei rows, unsigned bytes) {
+#define COPY_ROWS(N) do { for(GLsizei v=0;v<rows;++v) { memcpy(out,in,N); out+=out_stride;in+=in_stride; } } while(0)
+  switch(bytes) { case 4:COPY_ROWS(4);break;case 8:COPY_ROWS(8);break;
+    case 12:COPY_ROWS(12);break;case 16:COPY_ROWS(16);break; }
+#undef COPY_ROWS
+}
 static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
   /* Decode active source layouts once per draw, not once per vertex/component.
@@ -601,27 +610,38 @@ static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, G
     size_t stride;
     unsigned components,component;
     int integer,sign;
+    size_t output_offset;
     double maximum;
   } sources[PS4GL_MAX_ATTRIBS];
-  unsigned active=0;
+  unsigned active=0;size_t output_offset=0;
+  GLsizei rows=count>instances?count:instances;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i]) {
     const PS4GLAttrib *a=&ctx->attribs[i];
     struct PackSource *source=&sources[active++];
     source->attrib=a;source->components=p->components[i];
+    source->output_offset=output_offset;output_offset+=source->components*4;
     source->integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
     unsigned component=a->type==GL_FLOAT?4:integer_width(a->type);
     source->component=component;
     source->stride=a->stride?(size_t)a->stride:(size_t)a->size*component;
     source->base=a->enabled?a->object->data+a->offset:NULL;
+    if(!ctx->pack_scalar && a->enabled && !a->divisor && rows==count &&
+       a->size==(GLint)source->components &&
+       ((!source->integer && a->type==GL_FLOAT) || (source->integer && component==4))) {
+      pack_exact_attribute((unsigned char *)dest+source->output_offset,p->vertex_stride,
+        source->base,source->stride,rows,source->components*4);
+      if(ctx->timing.enabled)ctx->pack_exact_bytes+=(uint64_t)rows*source->components*4;
+      --active;continue;
+    }
     source->sign=a->type==GL_BYTE||a->type==GL_SHORT||a->type==GL_INT;
     source->maximum=source->sign?(component==1?127.0:component==2?32767.0:2147483647.0):
       (component==1?255.0:component==2?65535.0:4294967295.0);
   }
-  GLsizei rows=count>instances?count:instances;
+  if(!active)return;
   for(GLsizei v=0;v<rows;++v) {
-    unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride;
     for(unsigned i=0;i<active;++i) {
       const struct PackSource *source=&sources[i];
+      unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride+source->output_offset;
       const PS4GLAttrib *a=source->attrib;
       int integer=source->integer;
       uint32_t bits[4]={0,0,0,integer?1u:0x3f800000u};

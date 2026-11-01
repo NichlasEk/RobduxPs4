@@ -1445,6 +1445,34 @@ static int divergent_texture_coordinate_test(FILE* out){
  glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);glDeleteTextures(1,&texture);glDeleteProgram(program);
  std::fprintf(out,"PASS divergent texture coordinate components pixels=%u\n",checked);return 0;
 }
+// Compare exact-copy and scalar packing byte for byte, including mixed
+// fallback attributes, unaligned offsets, padding and all component widths.
+static int exact_vertex_pack_test(FILE* out){
+ auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
+ auto* p=(PS4GLProgram*)std::calloc(1,sizeof(PS4GLProgram));CHECK(ctx&&p);
+ unsigned char source[4096];for(unsigned i=0;i<sizeof(source);++i)source[i]=(unsigned char)(i*73+19);
+ PS4GLBuffer buffer={};buffer.created=1;buffer.data=source;buffer.size=sizeof(source);
+ unsigned char scalar[33*40],fast[33*40];
+ for(unsigned mode=0;mode<6;++mode){
+  p->vertex_stride=40;
+  for(unsigned i=0;i<4;++i){
+   p->components[i]=i+1;p->input_types[i]=mode==1?GL_UNSIGNED_INT:GL_FLOAT;
+   auto& a=ctx->attribs[i];a={};a.enabled=1;a.object=&buffer;a.offset=1+i*16;a.stride=80;a.size=i+1;
+   a.type=mode==1?GL_UNSIGNED_INT:GL_FLOAT;a.integer=mode==1;
+   a.constant[3]=1;a.iconstant[3]=1;
+   if(mode==2&&i==1){a.type=GL_UNSIGNED_BYTE;a.normalized=1;}
+   if(mode==3&&i==2)a.enabled=0;
+   if(mode==4&&i==1)a.divisor=2;
+   if(mode==5&&i==2)a.size=1;
+  }
+  std::memset(scalar,0xa5,sizeof(scalar));std::memset(fast,0x5a,sizeof(fast));
+  ctx->pack_scalar=1;CHECK(ps4glPackVertices(ctx,p,33,scalar));
+  ctx->pack_scalar=0;CHECK(ps4glPackVertices(ctx,p,33,fast));
+  CHECK(!std::memcmp(scalar,fast,sizeof(scalar)));
+ }
+ std::free(p);std::free(ctx);
+ std::fprintf(out,"PASS exact vertex packing scalar comparison, widths, unaligned mixed fallback layouts\n");return 0;
+}
 // Fill the byte budget with valid but subsequently unused images. Retention
 // must recover space for the new working set without changing sampled pixels.
 static int texture_cache_pressure_test(FILE* out){
@@ -1481,6 +1509,7 @@ int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
  CHECK(ctx->descriptor_cache_limit==PS4GL_DESCRIPTOR_CACHE_SLOTS);
+ CHECK(!exact_vertex_pack_test(out));
  CHECK(!texture_cache_pressure_test(out));
  CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));
