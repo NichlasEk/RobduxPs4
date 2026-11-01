@@ -592,6 +592,11 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   }
   ctx->upload_page_count=0; ctx->upload_memory_bytes=0; ctx->allocation_failure=NULL;
   ctx->snapshot_count=0; ctx->snapshot_bytes=0;
+  if(ctx->timing.enabled){
+    ctx->texture_profile_builds+=ctx->texture_snapshot_uploads;
+    ctx->texture_profile_reuses+=ctx->texture_snapshot_reuses;
+  }
+  ++ctx->texture_cache_epoch;
   ctx->texture_snapshot_uploads=ctx->texture_snapshot_reuses=0;
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TARGETS);collect_targets(ctx,0);}
 }

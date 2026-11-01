@@ -31,11 +31,41 @@ static void retire_texture_cache(PS4GLContext *ctx, int all) {
     }
   }
 }
+/* A completed submission may replace old cache owners, but never evict an
+ * entry used in this submission merely to admit another member of that set.
+ * Preflight capacity before discarding anything if the working set cannot fit. */
+static int texture_cache_room(PS4GLContext *ctx,size_t bytes) {
+  size_t available=PS4GL_TEXTURE_CACHE_BUDGET-ctx->texture_cache_bytes;
+  unsigned free_slots=0,eligible=0;
+  size_t reclaimable=0;
+  for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i){
+    if(!ctx->texture_cache[i].sampler)++free_slots;
+    else if(!ctx->texture_cache_keep_first && ctx->texture_cache_used[i]<ctx->texture_cache_epoch){
+      ++eligible;reclaimable+=ctx->texture_cache[i].allocation_bytes;
+    }
+  }
+  if(bytes>available+reclaimable){if(ctx->timing.enabled)++ctx->texture_profile_budget_rejects;return 0;}
+  if(!free_slots&&!eligible){if(ctx->timing.enabled)++ctx->texture_profile_slot_rejects;return 0;}
+  while(bytes>available || !free_slots){
+    unsigned oldest=PS4GL_TEXTURE_CACHE_SLOTS;
+    for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)
+      if(ctx->texture_cache[i].sampler && ctx->texture_cache_used[i]<ctx->texture_cache_epoch &&
+         (oldest==PS4GL_TEXTURE_CACHE_SLOTS || ctx->texture_cache_used[i]<ctx->texture_cache_used[oldest]))oldest=i;
+    if(oldest==PS4GL_TEXTURE_CACHE_SLOTS)return 0;
+    PS4GLTextureSnapshot *old=&ctx->texture_cache[oldest];
+    available+=old->allocation_bytes;ctx->texture_cache_bytes-=old->allocation_bytes;
+    destroy_texture_snapshot(ctx->program_device,old);
+    if(ctx->timing.enabled)++ctx->texture_profile_evictions;
+    ++free_slots;
+  }
+  return 1;
+}
 static void cache_retired_texture(PS4GLContext *ctx, PS4GLTextureSnapshot *t) {
   if(!t->sampler || t->borrowed_snapshot || !texture_snapshot_current(ctx,t) ||
-     !t->allocation_bytes || t->allocation_bytes>PS4GL_TEXTURE_CACHE_BUDGET-ctx->texture_cache_bytes) return;
+     !t->allocation_bytes || !texture_cache_room(ctx,t->allocation_bytes)) return;
   for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i) if(!ctx->texture_cache[i].sampler) {
     ctx->texture_cache[i]=*t;
+    ctx->texture_cache_used[i]=ctx->texture_cache_epoch;
     ctx->texture_cache_bytes+=t->allocation_bytes;
     t->borrowed_snapshot=1; /* Ownership moved; retiring the frame must not free it. */
     return;

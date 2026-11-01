@@ -13,6 +13,29 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-11-01: replace unused texture cache owners
+
+The 128-slot / 32 MiB texture cache now replaces least recently used owners
+that were not used by the completed submission. Preflight prevents partial
+eviction when the incoming image cannot fit; all destruction remains after GPU
+completion. GL sources remain valid. No larger memory budget or emulator change.
+
+Real-client run-s4af3ek8 measured the old policy then replacement twice in the
+same Steal a Wild Horse scene, at 600 pointer events per 60 seconds. Clean timing
+windows: 3.085 presentations/s baseline, 3.377 and 3.350 with replacement.
+Texture phase 58.38 ms/frame fell to 35.93/35.88 ms. Avatar and readable scene signs
+were visible before/after. This remains far from playable; vertex packing is
+now the larger measured phase at about 88 ms/frame. Rebuilding is reduced, not
+eliminated, and intermittent avatar visibility is not established fixed.
+
+Native run-ilzbhhf4 passed the entire GPU probe with Vulkan validation,
+including exact pixels under cache pressure and reloading an evicted source.
+87 host tests, release build and 1,885 Rust tests pass (38 ignored).
+The 420-second client run completed observation/finalizers, exited 0 and
+cleaned up successfully. No temporary session remains from these tests.
+Details and control marker: `ports/orbis/graphics/UPLOAD_PERFORMANCE.md`.
+Donor SDK/compiler/emulator unchanged; no physical-console test or deployment.
+
 ## 2026-10-31: bounded descriptor capacity performance change
 
 Default retired-descriptor capacity is now512 instead of128. The same-scene

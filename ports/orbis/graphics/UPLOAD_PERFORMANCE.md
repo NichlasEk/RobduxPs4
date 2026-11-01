@@ -443,3 +443,71 @@ after the explicit 512/128/disabled controls, so subsequent pixel tests exercise
 the production default. Cleanup completes, with no validation/crash markers.
 Earlier default build run-408x1bz_ also passed; it predates only that test-state
 restoration. The final client executable is the one used by run-_qxb0f6l.
+
+
+## 2026-11-01: replace unused texture snapshots within the existing budget
+
+Persistent sampled-texture snapshots previously retained the first valid images
+that filled 128 slots / 32 MiB. Later scene textures could be rebuilt every
+submission even when most retained bytes were unused by that submission.
+Observation run-p398v9hz recorded 33,537,024 retained bytes, of which
+26,455,296 were unused by the last completed submission at frame 360, and
+10,087 cumulative budget rejections. Unused does not mean permanently obsolete
+or identify which assets own those bytes.
+
+Admission now preflights both slots and bytes, then replaces the least recently
+used eligible owners after GPU completion. Owners used by that submission are
+protected. A source that cannot fit does not cause partial eviction. The GL
+source stays alive and can be sampled again; revisions and sampler matching
+remain unchanged. The 128-slot / 32 MiB caps are unchanged.
+
+Profiling adds cumulative cache hits, snapshot builds, reuse, rejection and
+eviction counters, plus current retained/unused bytes. Builds include sampler
+views and are not uploaded-byte counts. With frame profiling enabled, the
+private marker `cordial-texture-cache-keep-first` selects the previous policy;
+removing it restores replacement and resets the timing window. A repaired cache
+is not restored to its original stale contents by re-enabling that marker, so
+an A/B/A switch would not establish reversible whole-frame performance.
+
+Native run-ilzbhhf4 passes the complete integer_vertex_probe with Vulkan
+validation and cleanup. Its new pressure fixture fills the budget with 32 own
+red textures, then samples a new green texture. Old policy builds once in both
+rounds; replacement builds once then zero times, with one eviction and exact
+green pixels. Sampling the evicted red source again remains correct. Earlier
+fixture failures were direct readback without glFinish and assuming an empty
+present retired deleted owners; both test sequencing errors are corrected.
+87 host tests pass, including byte/slot pressure, current-submission protection,
+oldest selection, oversized admission and keep-first control. Linux release
+build and all 1,885 Rust tests pass (38 ignored).
+
+This is the standalone native Orbis path: run-emulator.py/control-client.py are
+used because it has no Cordial MCP endpoint. Donor SDK/compiler and emulator
+sources are unchanged. Proprietary assets, images, session state and generated
+run artifacts remain local. No physical PS4 performance claim is made.
+
+
+Same-process real-client comparison run-s4af3ek8 reached Steal a Wild Horse
+with avatar, world and readable signs visible before and after the switch.
+Three 60-second periods each delivered 600 pointer moves (10 Hz); no capture
+was requested during them. First partial windows and any reported readback
+windows are excluded. Vulkan validation was disabled for these timings.
+
+| Policy / phase | Accepted frames | Presentations/s | Texture ms/frame | Pack ms/frame | Draws/frame | Snapshot builds/frame* |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Keep first | 180 | 3.085 | 58.38 | 83.96 | 325.32 | 27.48 |
+| Replace unused | 120 | 3.377 | 35.93 | 88.51 | 328.60 | 19.20 |
+| Replace unused repeat | 180 | 3.350 | 35.88 | 88.31 | 325.53 | 18.49 |
+
+*Build rates use differences between cumulative counters, excluding the first
+accepted row. Inclusive phase times must not be summed. This is one live scene,
+not a fixed-rate replay or general FPS promise. Both candidate periods retain
+about 38.5% less texture time and 8.6–9.4% greater presentation rate than the
+baseline. Retained unused bytes fell from 20,089,088 to 110,592; total retained
+bytes remain below 32 MiB. Some working textures still fail admission under the
+budget, so this does not eliminate all rebuilding. Vertex packing remains the
+larger measured per-frame phase, and approximately 3.35 presentations/s remains
+far from playable. The prior intermittent missing-avatar symptom is not claimed
+fixed by this cache change.
+
+The 420-second comparison run completed observation and guest finalizers,
+exited 0 and cleaned up successfully. No RBXCRASH marker was found.

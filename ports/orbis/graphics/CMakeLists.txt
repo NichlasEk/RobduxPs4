@@ -1,3 +1,12 @@
+# The metadata policy test needs headers only, not a Vulkan runtime or donor.
+if(NOT CORDIAL_ORBIS)
+  find_path(CORDIAL_VULKAN_HEADER_DIR vulkan/vulkan.h)
+  if(CORDIAL_VULKAN_HEADER_DIR)
+    add_executable(texture_cache_policy_test texture_cache_policy_test.c)
+    target_include_directories(texture_cache_policy_test PRIVATE "${CORDIAL_VULKAN_HEADER_DIR}")
+    add_test(NAME texture_cache_policy COMMAND texture_cache_policy_test)
+  endif()
+endif()
 # Optional first integration of the user's existing PS4 graphics stack.
 # Source wrapper is pinned in-tree; compiler build artifacts stay external/local.
 set(CORDIAL_SCUMMVM_ROOT "" CACHE PATH "Existing ScummVM-PS4 compiler checkout/build root")

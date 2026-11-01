@@ -117,6 +117,13 @@ static void report_frame_times(void){
     fprintf(frame_profile," upload_draws=%llu upload_bytes=%llu upload_checked=%llu upload_checked_bytes=%llu upload_matches=%llu upload_match_bytes=%llu",(unsigned long long)context->upload_probe_draws,(unsigned long long)context->upload_probe_bytes,(unsigned long long)context->upload_probe_checked,(unsigned long long)context->upload_probe_checked_bytes,(unsigned long long)context->upload_probe_matches,(unsigned long long)context->upload_probe_match_bytes);
     reset_upload_profile();
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
+    unsigned texture_entries=0,texture_unused=0;size_t texture_unused_bytes=0;
+    for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)if(context->texture_cache[i].sampler){
+        ++texture_entries;
+        if(context->texture_cache_epoch-context->texture_cache_used[i]>1){++texture_unused;texture_unused_bytes+=context->texture_cache[i].allocation_bytes;}
+    }
+    fprintf(frame_profile," texture_entries=%u texture_cache_bytes=%zu texture_unused=%u texture_unused_bytes=%zu texture_cache_hits=%llu texture_builds=%llu texture_reuses=%llu texture_budget_rejects=%llu texture_slot_rejects=%llu",texture_entries,context->texture_cache_bytes,texture_unused,texture_unused_bytes,(unsigned long long)context->texture_profile_hits,(unsigned long long)context->texture_profile_builds,(unsigned long long)context->texture_profile_reuses,(unsigned long long)context->texture_profile_budget_rejects,(unsigned long long)context->texture_profile_slot_rejects);
+    fprintf(frame_profile," texture_keep_first=%u texture_evictions=%llu",context->texture_cache_keep_first,(unsigned long long)context->texture_profile_evictions);
     fputc('\n',frame_profile);fflush(frame_profile);
     profile_start=now;profile_frames=frames.frames;++profile_records;
     if(profile_records==4096)context->timing.enabled=0;
@@ -213,6 +220,14 @@ int cordial_gl_present(void) {
     int result=ps4glFramePresent(&frames);report_frame_times();
     diagnostic_draw_isolation();
     if(frame_profile && context){
+        unsigned keep_first=access("/data/cordial-texture-cache-keep-first",F_OK)==0;
+        if(keep_first!=context->texture_cache_keep_first){
+            context->texture_cache_keep_first=keep_first;
+            fprintf(frame_profile,"TEXTURE_CACHE_POLICY keep_first=%u\n",keep_first);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
         unsigned limit=access("/data/cordial-descriptor-cache-compact",F_OK)==0?128:PS4GL_DESCRIPTOR_CACHE_SLOTS;
         if(limit!=context->descriptor_cache_limit){
             context->descriptor_cache_limit=limit;
