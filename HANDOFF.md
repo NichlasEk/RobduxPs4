@@ -1,9 +1,27 @@
+## 2026-11-02: First physical-PS4 package prepared, console test pending
+
+User switched priority from emulator optimization to a hardware boot test and
+said the console is off; prepare only, test this evening. Local self-contained
+candidate `build/ps4-boot-candidate-0.01/Robdux-PS4-Boot-Test-0.01.pkg`, title
+`RBDX00001`, version00.01, SHA256
+`dcf9df91730cf262a3820cde13e3ec2d6a589674b3abb9b4dab03b82b217d0bd`.
+522,518,528 bytes; extracted and verified618files. Includes generated icon,
+local APK/library/assets, pad input and600-second observation; no desktop session.
+Client now provisions CA bundle and session directory itself. Empty-profile
+extracted-package emulator test reaches sign-in; no physical boot/install claim.
+Build,87host tests,release and1885Rust tests pass (38ignored). No emulator changes.
+Exact ELF/OELF/manifest/extraction proof stay beside PKG; preserve this artifact.
+See `ports/orbis/package/README.md` for debugger/log collection and limitations.
+This supersedes the earlier claim that no installable package has been built;
+installation, physical compatibility and playability are still unverified.
+
 # Cordial / RobduxPs4 — 2026-10-28
 
 ## Current state
 
 Native Orbis bring-up lives in `ports/orbis/`. The real client ELF now loads in
-shadPS4, but this is **not a playable Roblox app or an installable game PKG**. The port has multiple standalone PS4 probes,
+shadPS4. A local diagnostic PKG is now prepared (see above), but physical boot,
+installation and playability are unverified. The port has multiple standalone PS4 probes,
 including an Android ELF loaded by Cordial's real Bionic loader in shadPS4.
 
 Checkout: `/run/media/nichlas/Kingston1TB/RobduxPs4/cordial`.

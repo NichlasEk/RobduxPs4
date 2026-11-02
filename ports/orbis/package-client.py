@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Build a private, self-contained hardware boot candidate. Never include sessions."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from stage_assets import stage_assets
+
+ROOT = Path(__file__).resolve().parents[2]
+TITLE = 'RBDX00001'
+CONTENT = 'IV0000-RBDX00001_00-ROBDUXBOOT000001'
+ALLOWED = {'libkernel.so', 'libSceAudioOut.so', 'libScePad.so', 'libSceUserService.so',
+           'libSceImeDialog.so', 'libSceSysmodule.so', 'libSceRandom.so', 'libSceNet.so',
+           'libSceGnmDriver.so', 'libSceVideoOut.so', 'libSceSystemService.so'}
+
+
+def sha(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--build-dir', type=Path, default=ROOT/'build/orbis-loader-opt')
+    p.add_argument('--inputs', type=Path, default=ROOT/'build/roblox-input')
+    p.add_argument('--output', type=Path, required=True, help='New directory; never overwrite a candidate')
+    p.add_argument('--sdk', type=Path, default=Path('/opt/openorbis/OpenOrbis/PS4Toolchain'))
+    p.add_argument('--pkgtool', type=Path, default=Path('/opt/pacbrew/ps4/openorbis/bin/linux/PkgTool.Core'))
+    a = p.parse_args()
+    os.umask(0o077)
+    output = a.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    stage = output/'stage'
+    stage.mkdir()
+    elf = a.build_dir.resolve()/'linker/client_probe.elf'
+    dynamic = subprocess.check_output(['readelf', '-d', elf], text=True)
+    needed = re.findall(r'\(NEEDED\).*?\[(.*?)\]', dynamic)
+    if not needed or set(needed)-ALLOWED:
+        raise ValueError('Unexpected executable dependencies: '+str(needed))
+    (output/'imports.txt').write_text(subprocess.check_output(['readelf', '-Ws', elf], text=True))
+    shutil.copy2(elf, output/'client_probe.elf')  # exact symbols retained with package
+    env = dict(os.environ, OO_PS4_TOOLCHAIN=str(a.sdk))
+    def run(*args):
+        subprocess.run([str(x) for x in args], check=True, cwd=stage, env=env)
+    run(a.sdk/'bin/linux/create-fself', '-in='+str(elf),
+        '-out='+str(output/'client_probe.oelf'), '--eboot', stage/'eboot.bin', '--paid', '0x3800000000000011')
+    for directory in ('sce_sys/about', 'sce_module', 'licenses'):
+        (stage/directory).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT/'ports/orbis/package/icon0.png', stage/'sce_sys/icon0.png')
+    shutil.copy2(a.sdk/'samples/piglet/sce_sys/about/right.sprx', stage/'sce_sys/about/right.sprx')
+    for name in ('libc.prx', 'libSceFios2.prx'):
+        shutil.copy2(a.sdk/'samples/SDL2/sce_module'/name, stage/'sce_module'/name)
+    shutil.copy2(a.inputs/'libroblox.so', stage/'libroblox.so')
+    shutil.copy2(a.inputs/'candidate-0.apk', stage/'assets.apk')
+    stage_assets(stage/'assets.apk', stage/'assets')
+    if not (stage/'assets/ssl/cacert.pem').stat().st_size:
+        raise ValueError('Missing APK CA roots')
+    settings = (a.inputs/'client-settings.json').read_bytes()
+    if len(settings)>8*1024*1024 or not isinstance(json.loads(settings).get('applicationSettings'), dict):
+        raise ValueError('Invalid client settings')
+    (stage/'client-settings.json').write_bytes(settings)
+    shutil.copy2(ROOT/'docs/traces/native-flag-names.txt', stage/'native-flag-names.txt')
+    # Hardware RAM identity, never the workstation RAM advertised by the runner.
+    markers = {'client-jni-onload':'1', 'client-activity':'1', 'client-pad':'1',
+               'client-direct-memory':'1', 'client-session':'1', 'client-frame-profile':'1',
+               'client-observation-seconds':'600', 'client-gl-diagnostic':'2',
+               'client-android-api-diagnostic':'33',
+               'client-cordial-identity-diagnostic':'2.742.0.1059 8192'}
+    for name, value in markers.items():
+        (stage/name).write_text(value+'\n')
+    shutil.copy2(ROOT/'LICENSE', stage/'licenses/Cordial-LICENSE')
+    shutil.copy2(a.sdk/'LICENSE', stage/'licenses/OpenOrbis-LICENSE')
+    sfo = stage/'sce_sys/param.sfo'
+    run(a.pkgtool, 'sfo_new', sfo)
+    for key, value in {'APP_TYPE':1, 'ATTRIBUTE':0, 'DOWNLOAD_DATA_SIZE':0, 'SYSTEM_VER':0}.items():
+        run(a.pkgtool, 'sfo_setentry', sfo, key, '--type', 'Integer', '--maxsize', 4, '--value', value)
+    for key, size, value in [('APP_VER',8,'00.01'), ('VERSION',8,'00.01'), ('CATEGORY',4,'gd'),
+                              ('CONTENT_ID',48,CONTENT), ('TITLE_ID',12,TITLE),
+                              ('TITLE',128,'Robdux PS4 - Boot Test')]:
+        run(a.pkgtool, 'sfo_setentry', sfo, key, '--type', 'Utf8', '--maxsize', size, '--value', value)
+    files = {x.relative_to(stage).as_posix():sha(x) for x in sorted(stage.rglob('*')) if x.is_file()}
+    # Do not pass asset names through a shell or create-gp4's space-separated parser.
+    run(a.sdk/'bin/linux/create-gp4', '-out='+str(output/'package.gp4'), '--content-id='+CONTENT,
+        '--files', 'eboot.bin sce_sys/param.sfo sce_sys/icon0.png')
+    tree = ET.parse(output/'package.gp4')
+    entries = tree.getroot().find('files'); entries.clear()
+    directories = tree.getroot().find('rootdir'); directories.clear()
+    for name in files:
+        ET.SubElement(entries, 'file', targ_path=name, orig_path=str(stage/name))
+        node = directories
+        for part in Path(name).parts[:-1]:
+            child = next((d for d in node if d.attrib.get('targ_name')==part), None)
+            if child is None:
+                child = ET.SubElement(node, 'dir', targ_name=part)
+            node = child
+    ET.indent(tree)
+    tree.write(output/'package.gp4', encoding='utf-8', xml_declaration=True)
+    run(a.pkgtool, 'pkg_build', output/'package.gp4', output)
+    package = output/'Robdux-PS4-Boot-Test-0.01.pkg'
+    (output/(CONTENT+'.pkg')).rename(package)
+    digest = sha(package)
+    (output/(package.name+'.sha256')).write_text(digest+'  '+package.name+'\n')
+    manifest = dict(title_id=TITLE, content_id=CONTENT, version='00.01', package=str(package),
+                    sha256=digest, bytes=package.stat().st_size, stage=str(stage), files=files,
+                    elf_sha256=sha(elf), needed=needed, markers=markers,
+                    source_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
+                    source_changes=subprocess.check_output(['git','status','--short'],cwd=ROOT,text=True),
+                    local_proprietary_inputs=True, bundled_session=False, physical_boot_verified=False)
+    (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    print(json.dumps({k:manifest[k] for k in ('package','sha256','bytes','title_id')}, indent=2))
+
+
+if __name__ == '__main__':
+    main()

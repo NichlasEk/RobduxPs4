@@ -272,7 +272,9 @@ int main(int argc, char** argv) {
                 cordial::register_fmod_audio(vm->GetEnv().get(),cordial::orbis_audio_output_api());
                 cordial::SessionBoundary* session=nullptr;
                 if(FILE* marker=std::fopen("/app0/client-session","r")){
-                    std::fclose(marker);session=new cordial::SessionBoundary(vm->GetEnv().get(),[&](const char* name){return linker::dlsym(guest,name);},"/data/cordial-session",out);
+                    std::fclose(marker);
+                    if(mkdir("/data/cordial-session",0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL session directory\n");return 1;}
+                    session=new cordial::SessionBoundary(vm->GetEnv().get(),[&](const char* name){return linker::dlsym(guest,name);},"/data/cordial-session",out);
                 }
                 auto onload=reinterpret_cast<jint(*)(JavaVM*,void*)>(entry);
                 JavaVM* exposed=invocation_vm(vm);
@@ -294,6 +296,20 @@ int main(int argc, char** argv) {
                     if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk("/app0/assets.apk")){cordial::diagnostic_report(out,"FAIL Activity APK install\n");return 1;}
                     for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external","/data/cordial-activity/cache"})
                         if(mkdir(path,0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL Activity directory\n");return 1;}
+                    // A console package has no host runner to provision TLS roots.
+                    // Replace atomically from the APK's immutable CA bundle.
+                    if(mkdir("/data/cordial-activity/exe",0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL certificate directory\n");return 1;}
+                    {
+                        std::ifstream source("/app0/assets/ssl/cacert.pem",std::ios::binary);
+                        std::ofstream target("/data/cordial-activity/exe/cacert.pem.tmp",std::ios::binary|std::ios::trunc);
+                        if(!source||!target){cordial::diagnostic_report(out,"FAIL opening CA bundle\n");return 1;}
+                        target<<source.rdbuf();target.flush();
+                        const bool copied=source.good()&&target.good();target.close();
+                        if(!copied||target.fail()||std::rename("/data/cordial-activity/exe/cacert.pem.tmp","/data/cordial-activity/exe/cacert.pem")){
+                            cordial::diagnostic_report(out,"FAIL installing CA bundle\n");return 1;
+                        }
+                        cordial::diagnostic_report(out,"PASS installed APK CA bundle\n");
+                    }
                     // Process lifetime: initializeNativeCode may retain references
                     // and start workers even when it never returns a handle.
                     cordial::ClientBootstrap* bootstrap=nullptr;
