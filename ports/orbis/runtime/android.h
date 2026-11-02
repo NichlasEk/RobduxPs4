@@ -12,9 +12,11 @@ Symbols android_symbols();
 Symbols looper_symbols();
 // Metadata only: no descriptors, callback addresses, or application payloads.
 struct LooperSnapshot {
-    uint64_t id, polls, callbacks, timeouts, errors, wakes;
+    uint64_t id, polls, callbacks, timeouts, errors, wakes, idle_sleeps;
     unsigned registrations, pending;
     int last_timeout;
 };
 std::vector<LooperSnapshot> looper_snapshots();
+// Startup gate belongs to the client; disabled until it has presented 120 frames.
+void set_looper_idle_backoff(bool enabled);
 }

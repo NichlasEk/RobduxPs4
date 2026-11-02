@@ -546,12 +546,14 @@ int main(int argc, char** argv) {
                         if(web&&web->deliveries()!=web_deliveries){web_deliveries=web->deliveries();cordial::diagnostic_report(out,"WEB inbound callbacks returned=%u; authentication unverified\n",web_deliveries);}
                         if(cordial::MonotonicClock::now()>=looper_report){
                             for(const auto& l:cordial::looper_snapshots())
-                                cordial::diagnostic_report(out,"LOOPER id=%llu polls=%llu callbacks=%llu timeouts=%llu errors=%llu wakes=%llu registered=%u pending=%u timeout_ms=%d\n",
-                                    (unsigned long long)l.id,(unsigned long long)l.polls,(unsigned long long)l.callbacks,(unsigned long long)l.timeouts,(unsigned long long)l.errors,(unsigned long long)l.wakes,l.registrations,l.pending,l.last_timeout);
+                                cordial::diagnostic_report(out,"LOOPER id=%llu polls=%llu callbacks=%llu timeouts=%llu errors=%llu wakes=%llu registered=%u pending=%u timeout_ms=%d idle_sleeps=%llu\n",
+                                    (unsigned long long)l.id,(unsigned long long)l.polls,(unsigned long long)l.callbacks,(unsigned long long)l.timeouts,(unsigned long long)l.errors,(unsigned long long)l.wakes,l.registrations,l.pending,l.last_timeout,(unsigned long long)l.idle_sleeps);
                             looper_report=cordial::MonotonicClock::now()+std::chrono::seconds(10);
                         }
                         ++polls;
                         if(cordial::MonotonicClock::now()>=heartbeat){
+                            cordial::set_looper_idle_backoff(cordial_egl_presentations()>=120 &&
+                                access("/data/cordial-looper-spin",F_OK)!=0);
                             cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);
 #ifdef CORDIAL_ORBIS
                             cordial::diagnostic_report(out,"NATIVE heap_direct_backing=%zu\n",cordial_native_heap_backed_bytes());
@@ -559,6 +561,7 @@ int main(int argc, char** argv) {
                             heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                         }
                     }
+                    cordial::set_looper_idle_backoff(false);
                     if(!release_diagnostic_key()){cordial::diagnostic_report(out,"FAIL final key release\n");return 1;}
                     if(pad_enabled||scripted_click){
                         auto release=pointer.update(false,0,128,128,0);

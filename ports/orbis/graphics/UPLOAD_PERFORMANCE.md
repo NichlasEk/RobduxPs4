@@ -712,3 +712,11 @@ emulator teardown validation issue remains a separate unresolved finding.
 Final-default native run-cvyp_z_r passes the full suite and cleanup, including
 the explicit transient-default assertion and opt-in pressure/pixel tests.
 All 87 host tests pass again after the default change.
+
+## Follow-up: write-watch sampling and idle CPU polling
+
+The no-copy emulator investigation continued with page-fault/CPU sampling.
+Reuse still loses to transient pages. A separate background looper was found
+spinning on empty zero-timeout polls; it now uses desktop Cordial's startup-gated
+idle relief. See [measurements and limits](../runtime/IDLE_LOOPER.md). Memory
+protection and GPU writeback have not been relaxed.

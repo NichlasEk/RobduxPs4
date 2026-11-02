@@ -12,6 +12,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <time.h>
 #ifdef CORDIAL_ORBIS
 #include <orbis/libkernel.h>
 #endif
@@ -24,10 +25,13 @@ struct Looper;
 std::mutex registry_mutex;
 std::vector<Looper*> registry;
 uint64_t next_id=0;
+std::atomic<bool> idle_backoff{false};
 struct Looper {
     uint64_t id=0;
     std::atomic<uint64_t> polls{0},callbacks{0},timeouts{0},errors{0},wakes{0};
     std::atomic<int> last_timeout{0};
+    std::atomic<uint64_t> idle_sleeps{0};
+    unsigned empty_zero_streak=0; // Accessed only by the owning poll thread.
     std::atomic<unsigned> refs{1}; // The preparing thread owns one reference.
     std::mutex mutex;
     std::vector<Registration> registrations;
@@ -195,22 +199,37 @@ int poll_once_impl(int timeout,int* out_fd,int* out_events,void** out_data){
     }catch(const std::bad_alloc&){fail(12);return -4;}
 }
 int poll_once(int timeout,int* fd,int* events,void** data){
+    NativeError saved;
     auto* looper=for_thread();
+    const bool coalesce=idle_backoff.load(std::memory_order_relaxed);
+    // Match desktop Cordial's bounded idle-spin relief. Always poll the real
+    // descriptors after sleeping: no cached readiness and no skipped callbacks.
+    if(looper && coalesce && timeout==0 && looper->empty_zero_streak>=64){
+        timespec delay{0,250000};
+        nanosleep(&delay,nullptr);
+        looper->idle_sleeps.fetch_add(1,std::memory_order_relaxed);
+    }
     if(looper){looper->polls.fetch_add(1,std::memory_order_relaxed);looper->last_timeout.store(timeout,std::memory_order_relaxed);}
     int result=poll_once_impl(timeout,fd,events,data);
+    if(looper){
+        if(coalesce && timeout==0 && result==-3){
+            if(looper->empty_zero_streak<64)++looper->empty_zero_streak;
+        }else looper->empty_zero_streak=0;
+    }
     if(looper&&result==-3)looper->timeouts.fetch_add(1,std::memory_order_relaxed);
     if(looper&&result==-4)looper->errors.fetch_add(1,std::memory_order_relaxed);
     return result;
 }
 }
 namespace cordial {
+void set_looper_idle_backoff(bool enabled){idle_backoff.store(enabled,std::memory_order_relaxed);}
 std::vector<LooperSnapshot> looper_snapshots(){
     NativeError saved;
     std::vector<LooperSnapshot> result;
     std::lock_guard<std::mutex> registry_lock(registry_mutex);
     for(auto* l:registry){
         std::lock_guard<std::mutex> lock(l->mutex);
-        result.push_back({l->id,l->polls.load(),l->callbacks.load(),l->timeouts.load(),l->errors.load(),l->wakes.load(),static_cast<unsigned>(l->registrations.size()),static_cast<unsigned>(l->pending.size()),l->last_timeout.load()});
+        result.push_back({l->id,l->polls.load(),l->callbacks.load(),l->timeouts.load(),l->errors.load(),l->wakes.load(),l->idle_sleeps.load(),static_cast<unsigned>(l->registrations.size()),static_cast<unsigned>(l->pending.size()),l->last_timeout.load()});
     }
     return result;
 }

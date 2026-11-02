@@ -13,6 +13,37 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-11-02: idle looper spin isolated during write-watch investigation
+
+The Orbis looper now ports desktop Cordial's gated idle backoff: after 120
+presentations and 64 empty zero-timeout polls, sleep 250 us before a real poll.
+Wake/events/nonzero timeouts reset the streak. Default provider gate is off;
+client heartbeat enables it after startup and disables it at teardown.
+Private marker `/data/cordial-looper-spin` is the reversible old-policy control.
+Details and measurement limits: `ports/orbis/runtime/IDLE_LOOPER.md`.
+
+Memory run-pwn20v0o confirms reuse still costs 80–89 ms packing vs 22–23 ms
+transient; raw page-fault counts do not isolate write-watch faults. A separate
+stack profile and looper counters instead expose roughly one million empty
+polls/s. GPU memory protection/readback and upload-reuse default are unchanged.
+
+87 host tests and native looper run-erbzvoqb pass, including idle threshold,
+wake reset, runtime disable and errno preservation. Release and 1,885 Rust
+tests pass (38 ignored). Client run-8riw_mkf completes observation/finalizers
+and cleanup; its late FPS observer expired and is excluded from timing claims.
+Enabled loop intervals were about 3,030–3,050 polls/s. No physical PS4 test.
+
+Run-ftxal961 completed its 600-second observation/finalizers, exit 0 and cleanup.
+It completed six input-driven 45-second phases, on/off/on/off/off/on:
+4.398/4.647/4.596/4.697/4.716/4.800 presentations/s. CPU cores:
+1.377/2.309/1.334/2.280/2.300/1.342. Roughly 40–42% process CPU saved, but no
+stable FPS gain. Control marker removed. World/UI render in fresh capture;
+local avatar absent (also seen in earlier runs; causality unresolved). Do not
+claim full visual correctness or physical performance. Next: profile the
+remaining render/packing costs with this idle loop no longer consuming a core;
+separately discriminate missing-avatar startup using the old-policy marker.
+
+
 ## 2026-11-02: emulator mapping intersection optimization
 
 The verifier now visits overlapping mapped intervals directly rather than

@@ -16077,5 +16077,83 @@
     "fork_branch": "perf/mapped-interval-visit",
     "fork_commit": "3e83fb44",
     "fork_full_build_verified": false
+  },
+  "idle_looper_backoff": {
+    "enabled_after_presentations": 120,
+    "empty_zero_poll_threshold": 64,
+    "sleep_us": 250,
+    "control_marker": "/data/cordial-looper-spin",
+    "native_run": "run-erbzvoqb",
+    "client_runs": [
+      "run-8riw_mkf",
+      "run-ftxal961"
+    ],
+    "host_tests_passed": 87,
+    "rust_tests_passed": 1885,
+    "rust_tests_ignored": 38,
+    "live_phases": [
+      {
+        "phase": "on1",
+        "frames": 180,
+        "input_hz": 9.999974948106384,
+        "fps": 4.397722497700174,
+        "cpu_cores": 1.3774281064077902,
+        "draws": 340.0444444444444,
+        "pack_ms": 25.55078333333333
+      },
+      {
+        "phase": "off1",
+        "frames": 180,
+        "input_hz": 9.999980900938779,
+        "fps": 4.647316685818775,
+        "cpu_cores": 2.3090699555032272,
+        "draws": 340.52777777777777,
+        "pack_ms": 25.68122222222222
+      },
+      {
+        "phase": "on2",
+        "frames": 180,
+        "input_hz": 9.99997661428614,
+        "fps": 4.59580859192544,
+        "cpu_cores": 1.3344951897580555,
+        "draws": 339.1388888888889,
+        "pack_ms": 25.891916666666667
+      },
+      {
+        "phase": "off2",
+        "frames": 150,
+        "input_hz": 9.99998218377915,
+        "fps": 4.696845842568115,
+        "cpu_cores": 2.280058209890364,
+        "draws": 338.98,
+        "pack_ms": 25.515766666666668
+      },
+      {
+        "phase": "off3",
+        "frames": 180,
+        "input_hz": 9.999975909174818,
+        "fps": 4.715828991779603,
+        "cpu_cores": 2.3003775987121644,
+        "draws": 347.4166666666667,
+        "pack_ms": 22.858055555555556
+      },
+      {
+        "phase": "on3",
+        "frames": 180,
+        "input_hz": 9.999971690978281,
+        "fps": 4.799581988406023,
+        "cpu_cores": 1.3419626660038229,
+        "draws": 342.10555555555555,
+        "pack_ms": 23.199805555555553
+      }
+    ],
+    "client_observation_completed": true,
+    "client_finalizers_completed": true,
+    "client_cleanup_complete": true,
+    "client_emulator_exit": 0,
+    "fps_gain_established": false,
+    "local_avatar_visible_in_repeat": false,
+    "physical_ps4_tested": false,
+    "client_elf_sha256": "d0241507bb531a70e464e8fef866d8e3f199ced984c2225ca86b73ad90c8b9bb"
   }
 }
