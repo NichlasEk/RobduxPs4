@@ -13,6 +13,40 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-11-02: upload-page reuse investigated, default unchanged
+
+An experimental pool retains up to 32 MiB of standard 1 MiB upload pages after GPU
+completion, within the existing 256 MiB total cap. Unused retained pages yield to
+larger allocations; active pages are protected and teardown frees everything.
+**Do not enable by default:** two same-process comparisons showed a regression.
+The profiling-only `cordial-upload-pages-retain` marker opts in; absence keeps
+the previous release-all behavior. Native tests explicitly assert this default.
+
+Run-ijz3o1d_: transient/reuse/transient/reuse gave 4.638/2.569/4.502/2.498
+presentations/s. Page retirement fell from 10.87–11.87 ms to 2.19–2.36 ms/frame,
+but vertex packing rose from 24–26 ms to 206–210 ms. Similar draw counts.
+600-second observation and finalizers completed, exit 0, cleanup complete.
+Fresh before/after captures show avatar and world correctly; local files
+`build/upload-pages-before.png`, `build/upload-pages-after.png`.
+
+Native run-bu65hfn_ and pressure run-45dyw1ea passed with no VUID/threading
+messages found. Pixel tests prove reuse preserves snapshots; pressure test
+retains 32 MiB then reclaims it for 256 MiB, rejects another byte, and frees the
+large allocation at retirement. Host 87 and Rust 1,885 tests passed (38 ignored),
+release build passed. Final-default run-cvyp_z_r also passes, with cleanup complete;
+87 host tests pass again after restoring the default.
+
+Next: emulator CPU write tracking, not a larger upload pool. A separate perf
+sample (2,379 user-space samples, no lost samples) contains memory invalidation,
+page protection and mprotect, but does not prove full causality. Inspect
+`build/emulator-fd-source/src/video_core/renderer_vulkan/vk_rasterizer.h`:
+ForEachMappedRangeInRange constructs `(mapped_ranges & range)` on each query.
+Consider a no-copy intersecting traversal, retaining the lock and exact mapping
+bounds; validate CPU-only read-only remapping and GPU writeback before delivery.
+Emulator checkout has pre-existing changes; this turn inspected it read-only.
+Details: `ports/orbis/graphics/UPLOAD_PERFORMANCE.md` and ignored
+`build/upload-pages-*` logs/profiles. No physical PS4 performance claim.
+
 ## 2026-11-02: resumed, unused vertex prefix packing
 
 Enabled per-vertex attribute rows below the minimum referenced index no longer

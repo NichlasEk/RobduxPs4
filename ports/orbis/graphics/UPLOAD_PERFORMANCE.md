@@ -108,7 +108,7 @@ Host tests pass 86/86. No end-to-end speedup or physical PS4 result is claimed.
 Final sequential native run-4jhhexu8: guest_pass=true, cleanup_complete=true;
 runner terminates after PASS (exit -15). All pixel fixtures and new timing
 assertions pass, with no VUID/validation-error matches. Final host86/86 passes.
-Baseline run-ppqkg0lf completed its 600-second observation, exit0, cleanup true.
+Baseline run-ppqkg0lf completed its 600-second observation, exit 0, cleanup true.
 
 Candidate run-lhoqc9up reached the authenticated home/details/3D scene; fresh
 capture build/uniform-prefix-game.png shows avatar/world and existing striped
@@ -120,7 +120,7 @@ code-work reduction only; end-to-end acceptance still needs matched active
 workloads/repeats. Further localization should split descriptor allocation,
 texture lookup/upload and texture-internal fence waits inside uniforms.
 
-Candidate240-second observation completed normally: exit0, cleanup true,
+Candidate240-second observation completed normally: exit 0, cleanup true,
 activity_observation_completed=true; no RBXCRASH/VUID/Validation Error matches.
 No temporary emulator remains from these runs.
 
@@ -132,7 +132,7 @@ and uniform upload copying. These remain inclusive wall times, not additive CPU
 samples. Existing native runner/control is used because standalone Orbis has no
 MCP endpoint. Private sessions/assets remain ignored and local.
 
-Instrumented baseline run-baddkq10 completed240s, exit0/cleanup true. It reached
+Instrumented baseline run-baddkq10 completed240s, exit 0/cleanup true. It reached
 Steal a Wild Horse's3D scene. Game windows60/90: texture work13.60/13.83s,
 lookup0.183/0.170s, texture fence wait0.146/0.151s, descriptor allocation
 1.50/1.39s, uniform upload0.033/0.032s. Those windows include1320/1364 texture
@@ -163,7 +163,7 @@ input-driven FPS benchmark (different live world/server, captures in window60).
 Existing striped textures remain. Next costs include vertex packing, descriptor
 allocation and frame retirement; retain safe GPU lifetime boundaries.
 
-Candidate completed 240 seconds with exit0, cleanup true and no
+Candidate completed 240 seconds with exit 0, cleanup true and no
 RBXCRASH/VUID/Validation Error matches. Later capture-free windows150/180:
 texture2.009/1.878s, packing3.851/3.754s, descriptor allocation1.461/1.408s,
 retirement2.659/2.593s. Reduced texture cost persists within this run. This is
@@ -200,7 +200,7 @@ selection and validation-before-write remain unchanged. No persistent state is
 cached, so buffer/VAO/program changes are picked up on each draw. Performance of
 this separate change is not established by the earlier texture A/B/A run.
 
-The 420-second A/B/A observation completed with exit0/cleanup true and no
+The 420-second A/B/A observation completed with exit 0/cleanup true and no
 RBXCRASH/VUID/Validation Error matches. Final vertex-layout host86/86 and native
 run-tigv2ab1 pass, including typed/default/gapped inputs, normalization,
 instancing, invalid-range guards and both texture upload lifetimes. Candidate
@@ -211,7 +211,7 @@ on world signs persists; this is not general rendering or physical-PS4 proof.
 
 Final candidate completed its240-second observation and Activity teardown plus
 all guest finalizers. Runner cleanup then sent SIGTERM (emulator exit-15,
-cleanup_forced=false, cleanup_complete=true); do not describe this as exit0.
+cleanup_forced=false, cleanup_complete=true); do not describe this as exit 0.
 No RBXCRASH/VUID/Validation Error matches. All owned emulator sessions ended.
 
 ## Descriptor retirement and bounded reuse (2026-10-31)
@@ -222,7 +222,7 @@ Descriptor retirement call counts include vertex-only snapshot records; they
 are not a count of actual Vulkan descriptor pools. Inclusive timings remain
 non-additive. Standalone Orbis has no MCP; existing runner/control is used.
 
-Instrumented baseline run-hf9k7w4f completed 240 seconds, exit0/cleanup true.
+Instrumented baseline run-hf9k7w4f completed 240 seconds, exit 0/cleanup true.
 Post-join window180: total retirement1.345s, descriptor retirement0.905s,
 textures0.296s, upload pages0.129s. This selects descriptor lifetime, not vertex
 page retention, as the next target. Native driver allocation gives each set its
@@ -251,7 +251,7 @@ retained entries when disabled, and reuse when reenabled. A further test
 strengthening changes gain per draw and per frame to detect stale uniform
 bindings; its shader also scales alpha, which must be reflected in expectations.
 
-Candidate run-v3n2drnx completed300 seconds, exit0/cleanup true, guest finalizers
+Candidate run-v3n2drnx completed300 seconds, exit 0/cleanup true, guest finalizers
 complete and no crash/validation-error matches. A fresh capture shows world and
 local avatar with existing striped signs. Window240 reports descriptor allocation
 0.650s and retirement0.774s for8810 draws. This differs from the baseline scene;
@@ -303,7 +303,7 @@ world/avatar still rendered; existing striped signs persist. Private raw numeric
 results are build/descriptor-aba-results.json; all12 accepted windows have zero
 readback calls. The observer completed all three phases and restored cache on.
 
-Full600-second observation completed: exit0, cleanup complete, guest finalizers
+Full600-second observation completed: exit 0, cleanup complete, guest finalizers
 complete, no RBXCRASH/VUID/Validation Error matches. The temporary emulator
 ended. This turn changed documentation only; no rebuild was needed.
 
@@ -318,7 +318,7 @@ before upload-page retirement; CPU temporary uploads and disabled profiling
 are excluded. Report counters reset with timing windows and mode switches.
 `upload_probe_us` is inclusive diagnostic overhead, not an optimization.
 
-Real client run-29ls1ysx completed600seconds with exit0, cleanup, activity
+Real client run-29ls1ysx completed600seconds with exit 0, cleanup, activity
 observation and guest finalizers complete. No RBXCRASH/VUID/Validation Error
 markers were found. Existing standalone runner/controller were used because
 the Orbis client has no MCP endpoint. The earlier run-ibhywmze was interrupted
@@ -365,7 +365,7 @@ interpolation cases without resolving world signs.
 ## Descriptor capacity experiment (2026-10-31)
 
 After the WQM graphics fix, run-u4ndpib4 shows the original horse-scene signs
-correctly. With600 pointer events over60seconds, two full windows without
+correctly. With600 pointer events over 60 seconds, two full windows without
 readbacks contain60 presentations in26.105852seconds (2.298/s). Descriptor
 allocation/retirement consumes about19percent of those windows. This is the
 input-driven baseline; startup presentation totals are not used.
@@ -640,3 +640,75 @@ signs (`build/vertex-prefix-default.png`); the leaderboard is still open in that
 capture. A later capture request after shutdown was refused and did not replace
 that image. This 180-second run completed observation/finalizers; the runner then
 cleaned up successfully with emulator exit -15 (SIGTERM), not a natural exit 0. No RBXCRASH marker found in either client log. No console test.
+
+
+## 2026-11-02: bounded reuse of completed upload pages
+
+Completed submissions previously freed all mapped upload pages. The native
+experimental allocator can retain only standard 1 MiB pages up to 32 MiB after GPU completion,
+resetting their reservation offsets for reuse. Larger pages are still freed.
+This increases retained memory between frames; it does not increase the existing
+256 MiB total reservation/payload limits or 256-page limit. When a new allocation
+needs room, only pages unused by the current submission can be reclaimed.
+Every reservation marks its page used; active snapshots keep their own handles
+and offsets, and all pages are destroyed on context teardown/reset.
+
+Default behavior remains release-all retirement because reuse regressed in
+shadPS4. The profiling-only marker `cordial-upload-pages-retain` opts into
+retention; removing it restores the default. Policy changes reset timing windows. Cumulative page creates/reuses
+and current reserved bytes/count are reported without pointer or payload data.
+A reuse counts the first reservation into a previously retained page, not a
+cache hit on vertex contents. Upload data is still packed/written each draw.
+
+Native direct-upload tests alternate transient/retained/transient phases and
+check immutable red/green pixels. A retained repeat creates zero new pages;
+transient repeats allocate again and leave zero reserved bytes. An additional
+allocator test retains 32 MiB, then reclaims it for a 256 MiB allocation, refuses
+another byte while that allocation is active, and frees the oversized page at
+retirement. Existing continuation and retired-address read-only remapping tests
+also remain required. All 87 host tests and 1,885 Rust tests pass (38 ignored),
+and the Linux release build passes.
+
+The standalone Orbis path has no MCP endpoint, so the existing native runner
+and control client are used. SDK/donor/compiler/emulator sources are unchanged.
+Captures, client inputs and session state remain private/local; no console claim.
+
+
+Same-scene experiment run-ijz3o1d_ used transient/reuse/transient/reuse, with
+600 pointer events over 60 seconds per phase. First partial windows and reported
+readback windows are excluded. The experimental build used the inverse marker
+`cordial-upload-pages-transient`; the final build instead makes reuse opt-in.
+
+| Phase | Frames | Presents/s | Pack ms/frame | Page retirement ms/frame | Draws/frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Transient 1 | 270 | 4.638 | 24.43 | 10.87 | 296.46 |
+| Reuse 1 | 90 | 2.569 | 205.70 | 2.19 | 295.67 |
+| Transient 2 | 210 | 4.502 | 25.84 | 11.87 | 298.79 |
+| Reuse 2 | 120 | 2.498 | 210.09 | 2.36 | 296.01 |
+
+Reuse is a repeatable regression here despite less allocation/free work. It
+retained 32 MiB and reduced new pages from about 39–41 to 7–12 per frame, but CPU
+packing into reused mappings became much slower. A fresh capture after all
+four phases shows avatar/world/signs correctly. The 600-second observation and
+guest finalizers completed; emulator exit 0, cleanup complete.
+
+A separate 15-second cpu-clock:u perf sample after the timing phases captured
+2,379 samples, none lost. Its user-space aggregate includes BufferCache/
+Rasterizer InvalidateMemory (~1.43%), PageManager::Impl::Protect (~0.88%) and
+__mprotect (~0.59%). This supports inspecting write tracking but does NOT
+establish those operations explain the full wall-time increase: kernel fault
+handling is excluded and guest stacks are incomplete. Local artifacts:
+`build/upload-pages-perf.data`, `build/upload-pages-perf-report.txt`.
+
+Read-only inspection found PageManager's write fault invalidates an 8-byte
+range; mapped-range protection iterates `(mapped_ranges & range)`, constructing
+a temporary interval set under a read lock. Next investigation: quantify fault
+frequency/cost and test an allocation-free intersection traversal while
+preserving live-mapping boundaries and GPU writeback semantics. No emulator
+change was made; no protection was disabled. Retention remains opt-in until a
+controlled comparison actually demonstrates a benefit. The earlier intermittent
+emulator teardown validation issue remains a separate unresolved finding.
+
+Final-default native run-cvyp_z_r passes the full suite and cleanup, including
+the explicit transient-default assertion and opt-in pressure/pixel tests.
+All 87 host tests pass again after the default change.

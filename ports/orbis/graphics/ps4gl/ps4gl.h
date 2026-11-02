@@ -343,6 +343,7 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_VERTEX_ARRAY_BINDING 0x85B5
 #define PS4GL_MAX_SNAPSHOTS 4096
 #define PS4GL_UPLOAD_PAGE_BYTES (1024u*1024u)
+#define PS4GL_UPLOAD_RETAIN_BUDGET (32u*1024u*1024u)
 #define PS4GL_UPLOAD_BUDGET (256u*1024u*1024u)
 #define PS4GL_MAX_UPLOAD_PAGES 256
 #define PS4GL_MAX_BUFFER_BYTES (16u*1024u*1024u)
@@ -718,7 +719,8 @@ typedef struct PS4GLContext {
   PS4GLSnapshot *snapshots;
   unsigned snapshot_count,snapshot_capacity;
   PS4GLUploadPage upload_pages[PS4GL_MAX_UPLOAD_PAGES];
-  unsigned upload_page_count;
+  unsigned upload_page_count,upload_pages_transient;
+  uint64_t upload_page_creates,upload_page_reuses;
   size_t upload_memory_bytes;
   const char *allocation_failure;
   size_t snapshot_bytes;

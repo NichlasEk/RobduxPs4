@@ -251,6 +251,33 @@ fail:
   if(!ctx->error) ctx->error=err;
   return 0;
 }
+/* Only destroy pages with completed GPU work. Retained unused pages have
+ * used==0; every reservation marks its page before any further allocation. */
+static void destroy_upload_page(PS4GLContext *ctx, unsigned i) {
+  PS4GLUploadPage *p=&ctx->upload_pages[i];
+  if(p->mapped)vkUnmapMemory(ctx->program_device,p->memory);
+  vkDestroyBuffer(ctx->program_device,p->buffer,NULL);
+  vkFreeMemory(ctx->program_device,p->memory,NULL);
+  ctx->upload_memory_bytes-=p->allocation_bytes;
+  ctx->upload_pages[i]=ctx->upload_pages[--ctx->upload_page_count];
+  ctx->upload_pages[ctx->upload_page_count]=(PS4GLUploadPage){0};
+}
+static void retire_upload_pages(PS4GLContext *ctx, int all) {
+  size_t retained=0;
+  for(unsigned i=0;i<ctx->upload_page_count;){
+    PS4GLUploadPage *p=&ctx->upload_pages[i];
+    if(!all && p->size==PS4GL_UPLOAD_PAGE_BYTES &&
+       p->allocation_bytes<=PS4GL_UPLOAD_RETAIN_BUDGET-retained){
+      retained+=p->allocation_bytes;p->used=0;++i;
+    }else destroy_upload_page(ctx,i);
+  }
+}
+static void reclaim_unused_upload_pages(PS4GLContext *ctx,size_t required) {
+  for(unsigned i=0;i<ctx->upload_page_count &&
+      (ctx->upload_page_count==PS4GL_MAX_UPLOAD_PAGES || required>PS4GL_UPLOAD_BUDGET-ctx->upload_memory_bytes);){
+    if(!ctx->upload_pages[i].used)destroy_upload_page(ctx,i);else ++i;
+  }
+}
 void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   if(!ctx || !device) return;
   if(ctx->command || (ctx->program_device && ctx->program_device!=device)) {
@@ -273,6 +300,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   }
   free(ctx->programs);ctx->programs=NULL;ctx->program_capacity=0;
   ps4glReleaseVertexSnapshots(ctx);
+  retire_upload_pages(ctx,1);
   clear_descriptor_cache(ctx);
   retire_texture_cache(ctx,1);
   ps4glReleaseTextureUploader(ctx);
@@ -309,7 +337,7 @@ static int reserve_snapshot(PS4GLContext *ctx) {
   return 1;
 }
 static PS4GLUploadPage *create_upload_page(PS4GLContext *ctx, size_t bytes) {
-  if(ctx->upload_page_count==PS4GL_MAX_UPLOAD_PAGES || bytes>PS4GL_UPLOAD_BUDGET) {
+  if(bytes>PS4GL_UPLOAD_BUDGET) {
     allocation_failure(ctx,"upload page limit"); return NULL;
   }
   size_t size=bytes<PS4GL_UPLOAD_PAGE_BYTES ? PS4GL_UPLOAD_PAGE_BYTES : (bytes+65535u)&~(size_t)65535u;
@@ -318,7 +346,8 @@ static PS4GLUploadPage *create_upload_page(PS4GLContext *ctx, size_t bytes) {
     .usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT};
   if(vkCreateBuffer(device,&ci,NULL,&page.buffer)!=VK_SUCCESS) goto fail;
   VkMemoryRequirements req; vkGetBufferMemoryRequirements(device,page.buffer,&req);
-  if(req.size>PS4GL_UPLOAD_BUDGET-ctx->upload_memory_bytes) {
+  reclaim_unused_upload_pages(ctx,(size_t)req.size);
+  if(ctx->upload_page_count==PS4GL_MAX_UPLOAD_PAGES || req.size>PS4GL_UPLOAD_BUDGET-ctx->upload_memory_bytes) {
     allocation_failure(ctx,"upload reserved-byte budget"); goto fail;
   }
   VkPhysicalDeviceMemoryProperties properties; vkGetPhysicalDeviceMemoryProperties(ctx->physical,&properties);
@@ -333,6 +362,7 @@ static PS4GLUploadPage *create_upload_page(PS4GLContext *ctx, size_t bytes) {
      vkMapMemory(device,page.memory,0,VK_WHOLE_SIZE,0,&page.mapped)!=VK_SUCCESS) goto fail;
   page.allocation_bytes=(size_t)req.size;
   ctx->upload_memory_bytes+=page.allocation_bytes;
+  if(ctx->timing.enabled)++ctx->upload_page_creates;
   ctx->upload_pages[ctx->upload_page_count++]=page;
   return &ctx->upload_pages[ctx->upload_page_count-1];
 fail:
@@ -354,6 +384,7 @@ static void *map_vertices(PS4GLContext *ctx, size_t bytes, size_t vertex_bytes, 
       page=&ctx->upload_pages[i]; offset=aligned; break;
     }
   }
+  if(page && !page->used && ctx->timing.enabled)++ctx->upload_page_reuses;
   if(!page) { page=create_upload_page(ctx,bytes); if(!page) return 0; }
   page->used=offset+bytes;
   PS4GLSnapshot snap={.buffer=page->buffer,.offset=offset};
@@ -582,15 +613,9 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_RECORDS);
    ps4glBufferFree(ctx->snapshots); ctx->snapshots=NULL; ctx->snapshot_capacity=0;}
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_PAGES);
-  for(unsigned i=0;i<ctx->upload_page_count;++i) {
-    PS4GLUploadPage *p=&ctx->upload_pages[i];
-    if(p->mapped) vkUnmapMemory(ctx->program_device,p->memory);
-    vkDestroyBuffer(ctx->program_device,p->buffer,NULL);
-    vkFreeMemory(ctx->program_device,p->memory,NULL);
-    *p=(PS4GLUploadPage){0};
+   retire_upload_pages(ctx,ctx->upload_pages_transient);
   }
-  }
-  ctx->upload_page_count=0; ctx->upload_memory_bytes=0; ctx->allocation_failure=NULL;
+  ctx->allocation_failure=NULL;
   ctx->snapshot_count=0; ctx->snapshot_bytes=0;
   if(ctx->timing.enabled){
     ctx->texture_profile_builds+=ctx->texture_snapshot_uploads;
