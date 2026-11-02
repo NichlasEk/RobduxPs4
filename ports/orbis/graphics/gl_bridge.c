@@ -118,6 +118,7 @@ static void report_frame_times(void){
     reset_upload_profile();
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
+    fprintf(frame_profile," pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
     unsigned texture_entries=0,texture_unused=0;size_t texture_unused_bytes=0;
     for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)if(context->texture_cache[i].sampler){
         ++texture_entries;
@@ -221,6 +222,14 @@ int cordial_gl_present(void) {
     int result=ps4glFramePresent(&frames);report_frame_times();
     diagnostic_draw_isolation();
     if(frame_profile && context){
+        unsigned full_prefix=access("/data/cordial-pack-full-prefix",F_OK)==0;
+        if(full_prefix!=context->pack_full_prefix){
+            context->pack_full_prefix=full_prefix;
+            fprintf(frame_profile,"VERTEX_PREFIX_POLICY full=%u\n",full_prefix);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
         unsigned scalar=access("/data/cordial-pack-scalar",F_OK)==0;
         if(scalar!=context->pack_scalar){
             context->pack_scalar=scalar;

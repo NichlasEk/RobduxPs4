@@ -578,3 +578,65 @@ This was discovered in the final log audit; cause remains unresolved. It is
 not a clean Vulkan validation result. The real-client 480-second run completed
 observation/finalizers, exited 0 and cleaned up; no RBXCRASH marker was found.
 Work paused at the user's request after documenting this remaining issue.
+
+
+## 2026-11-02: skip conversion of unused leading vertices
+
+Indexed draws already scan the element list for the largest index. They now
+also find the smallest index. Array draws use their existing first vertex.
+Packing skips enabled non-divisor attribute rows before that minimum. The
+original dense upload size, indices, vertex IDs and GPU binding offsets stay
+unchanged. Unused leading bytes are zeroed for deterministic captures/hashing;
+instance attributes and constants are then filled normally, including rows
+below the smallest vertex index. This saves CPU conversion work, not upload
+allocation size. Gaps between referenced indices are not optimized here.
+Generic fallback packing traverses one attribute at a time so skipped rows
+need not execute its component/type loop. All sources still validate first.
+
+The private profiling marker `cordial-pack-full-prefix` restores full prefix
+packing for same-process controls. `pack_prefix_bytes` is a cumulative count
+of enabled per-vertex output bytes whose conversion was skipped; it does not
+claim avoided GPU transfers or allocations. Both policies use the new loop
+ordering. Existing exact-format copies remain enabled in the comparison.
+
+Native run-dwhmpjbv passes the complete GPU suite. Added GPU cases compare
+full/skipped prefix with scalar/exact packing, float/short conversion, indexed
+and nonzero-first arrays, divisors 1/2, and instance counts both below and above
+the vertex count. Pixels verify instance rows and original vertex IDs.
+All 87 host tests and 1,885 Rust tests pass (38 ignored); release build passes.
+
+The unchanged-build restart run-lnazlocf and candidate run-dwhmpjbv both pass
+with no VUID or threading validation messages found. The earlier teardown
+validation race in run-5atds8gi remains unresolved/intermittent; these clean
+runs do not establish that it is fixed. Emulator sources were inspected only,
+and existing emulator checkout modifications were preserved.
+
+
+Live comparison run-ldja_x8f used full/skipped/full/skipped prefix phases,
+600 pointer moves over 60 seconds each, with no requested captures during timing.
+First partial windows and reported readback windows are excluded; both policies
+use the same attribute-major fallback loop. Vulkan validation was disabled.
+
+| Phase | Frames | Presents/s | Pack ms/frame | Draws/frame | Upload MB/frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full 1 | 270 | 4.835 | 37.87 | 295.71 | 23.94 |
+| Skip 1 | 240 | 5.147 | 17.57 | 299.71 | 24.99 |
+| Full 2 | 240 | 4.752 | 38.54 | 296.17 | 23.94 |
+| Skip 2 | 240 | 4.743 | 21.63 | 320.79 | 32.47 |
+
+Pack time falls 43.9–53.6% against the preceding full-prefix phase, even with
+more geometry in the last phase. Whole-frame speedup is not consistently
+established: first pair improves 6.5%, second is roughly unchanged. This is a
+live scene, not a deterministic replay. Textures cost 35–37 ms/frame and fence
+wait 31–34 ms in these windows; upload allocation size remains unchanged.
+The 480-second run completed observation/finalizers, exited 0 and cleaned up.
+The post-measurement capture request arrived after shutdown and was refused;
+its stale pre-measurement image is not used as after-state evidence.
+
+
+Default-policy run-25pcaofo started with frame profiling disabled and reached
+the horse scene. A successful fresh capture shows the avatar, world and readable
+signs (`build/vertex-prefix-default.png`); the leaderboard is still open in that
+capture. A later capture request after shutdown was refused and did not replace
+that image. This 180-second run completed observation/finalizers; the runner then
+cleaned up successfully with emulator exit -15 (SIGTERM), not a natural exit 0. No RBXCRASH marker found in either client log. No console test.

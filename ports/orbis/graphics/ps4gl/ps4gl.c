@@ -600,7 +600,7 @@ static void pack_exact_attribute(unsigned char *out, size_t out_stride,
     case 12:COPY_ROWS(12);break;case 16:COPY_ROWS(16);break; }
 #undef COPY_ROWS
 }
-static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
+static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, GLint first_used, void *dest) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
   /* Decode active source layouts once per draw, not once per vertex/component.
    * Validation has already checked all source ranges; output order is unchanged. */
@@ -613,6 +613,11 @@ static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, G
     size_t output_offset;
     double maximum;
   } sources[PS4GL_MAX_ATTRIBS];
+  if(ctx->pack_full_prefix)first_used=0;
+  /* Keep the original vertex addressing. Only CPU packing of an unused prefix
+   * is skipped; zero it for deterministic diagnostics, then overwrite any
+   * instance attributes that occupy those same rows. */
+  if(first_used)memset(dest,0,(size_t)first_used*p->vertex_stride);
   unsigned active=0;size_t output_offset=0;
   GLsizei rows=count>instances?count:instances;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i]) {
@@ -620,6 +625,7 @@ static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, G
     struct PackSource *source=&sources[active++];
     source->attrib=a;source->components=p->components[i];
     source->output_offset=output_offset;output_offset+=source->components*4;
+    if(ctx->timing.enabled && a->enabled && !a->divisor)ctx->pack_prefix_bytes+=(uint64_t)first_used*source->components*4;
     source->integer=p->input_types[i]==GL_INT||p->input_types[i]==GL_UNSIGNED_INT;
     unsigned component=a->type==GL_FLOAT?4:integer_width(a->type);
     source->component=component;
@@ -628,9 +634,9 @@ static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, G
     if(!ctx->pack_scalar && a->enabled && !a->divisor && rows==count &&
        a->size==(GLint)source->components &&
        ((!source->integer && a->type==GL_FLOAT) || (source->integer && component==4))) {
-      pack_exact_attribute((unsigned char *)dest+source->output_offset,p->vertex_stride,
-        source->base,source->stride,rows,source->components*4);
-      if(ctx->timing.enabled)ctx->pack_exact_bytes+=(uint64_t)rows*source->components*4;
+      pack_exact_attribute((unsigned char *)dest+source->output_offset+(size_t)first_used*p->vertex_stride,p->vertex_stride,
+        source->base+(size_t)first_used*source->stride,source->stride,rows-first_used,source->components*4);
+      if(ctx->timing.enabled)ctx->pack_exact_bytes+=(uint64_t)(rows-first_used)*source->components*4;
       --active;continue;
     }
     source->sign=a->type==GL_BYTE||a->type==GL_SHORT||a->type==GL_INT;
@@ -638,11 +644,11 @@ static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, G
       (component==1?255.0:component==2?65535.0:4294967295.0);
   }
   if(!active)return;
-  for(GLsizei v=0;v<rows;++v) {
-    for(unsigned i=0;i<active;++i) {
-      const struct PackSource *source=&sources[i];
+  for(unsigned i=0;i<active;++i) {
+    const struct PackSource *source=&sources[i];
+    const PS4GLAttrib *a=source->attrib;
+    for(GLsizei v=(a->enabled&&!a->divisor?first_used:0);v<rows;++v) {
       unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride+source->output_offset;
-      const PS4GLAttrib *a=source->attrib;
       int integer=source->integer;
       uint32_t bits[4]={0,0,0,integer?1u:0x3f800000u};
       if(a->enabled) {
@@ -669,7 +675,7 @@ static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, G
 }
 static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
   if((count && !dest) || !validate_instances(ctx,p,count,instances))return 0;
-  if(count && instances)pack_validated_instances(ctx,p,count,instances,dest);
+  if(count && instances)pack_validated_instances(ctx,p,count,instances,0,dest);
   return 1;
 }
 int ps4glPackVertices(PS4GLContext* ctx,const PS4GLProgram* p,GLsizei count,void* dest){return pack_instances(ctx,p,count,1,dest);}
@@ -906,6 +912,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   size_t index_bytes=0;
   const unsigned char *index_data=NULL;
   if(!type && (uint64_t)(unsigned)first+(unsigned)count>INT32_MAX) {error(GL_INVALID_VALUE);return;}
+  uint32_t first_used=(uint32_t)first;
   uint32_t vertices=(uint32_t)count+(type ? 0u : (uint32_t)first);
   if(type) {
     PS4GLBuffer *ibo=bound_buffer(GL_ELEMENT_ARRAY_BUFFER);
@@ -917,10 +924,11 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
       error(GL_INVALID_OPERATION); return;
     }
     index_bytes=(size_t)count*width; index_data=ibo->data+offset;
-    uint32_t max_index=0;
+    uint32_t max_index=0;first_used=UINT32_MAX;
     for(GLsizei i=0;i<count;++i) {
       uint32_t value=element_index(index_data,type,(uint32_t)i);
       if(value>max_index) max_index=value;
+      if(value<first_used)first_used=value;
     }
     /* Pack a dense prefix, keeping the original gl_VertexIndex semantics. */
     if(p->vertex_stride && max_index>=INT32_MAX) { error(GL_INVALID_OPERATION); return; }
@@ -955,7 +963,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
     if(p->vertex_stride && !validate_instances(current,p,(GLsizei)vertices,instances))return;
     void *packed=current->map_vertices ? current->map_vertices(current,bytes,vertex_bytes,draw_type) : ps4glBufferAlloc(bytes);
     if(!packed) { error(GL_OUT_OF_MEMORY); return; }
-    if(p->vertex_stride)pack_validated_instances(current,p,(GLsizei)vertices,instances,packed);
+    if(p->vertex_stride)pack_validated_instances(current,p,(GLsizei)vertices,instances,(GLint)first_used,packed);
     int ok=1;
     if(ok && strip) {
       uint32_t *out=(uint32_t *)((unsigned char *)packed+vertex_bytes);

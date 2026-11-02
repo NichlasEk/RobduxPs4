@@ -13,9 +13,44 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
-## Paused 2026-11-01 at user request
+## 2026-11-02: resumed, unused vertex prefix packing
 
-Work is paused after the exact-format packing commit/push. Resume from this
+Enabled per-vertex attribute rows below the minimum referenced index no longer
+run through conversion/packing. The upload keeps its original size and index
+addressing; unused leading bytes are zeroed, and instance/constant attributes
+are filled normally. Array draws use their original first vertex. Generic
+fallback now iterates attributes before rows to avoid traversing skipped rows.
+No index rebasing, cache growth, or smaller upload allocation is claimed.
+Profiling control: `cordial-pack-full-prefix` restores full prefix work.
+
+Native run-dwhmpjbv passes all GPU tests, including both policies with indexed
+and nonzero-first draws, short conversion, scalar/exact paths, instance rows
+and original vertex IDs. 87 host tests, release build and 1,885 Rust tests pass
+(38 ignored). No Vulkan VUID/threading messages found in this run or the
+unchanged-build control run-lnazlocf. The older teardown race remains unresolved;
+clean repeats do not establish a fix. Emulator/donor sources are unchanged.
+
+Same-process run-ldja_x8f (full/skip/full/skip, 600 input events per 60 seconds):
+pack 37.87/17.57/38.54/21.63 ms; presentations 4.835/5.147/4.752/4.743 per second.
+Skipped-prefix pack time is lower in both comparisons; whole-frame FPS benefit
+is not consistently established because the last phase draws more geometry.
+The 480-second observation and finalizers completed, exit 0, cleanup complete.
+Post-run capture arrived too late and is not after-state proof.
+Detailed results: `ports/orbis/graphics/UPLOAD_PERFORMANCE.md`;
+local logs `build/vertex-prefix-*`, native run-dwhmpjbv and client run-ldja_x8f.
+Remaining larger phases include texture work (~35–37 ms/frame), upload lifetime
+and fence waiting (~31–34 ms/frame); timings are nested and cannot be summed.
+
+Default-policy visual check: run-25pcaofo, frame profiling disabled, shows the
+avatar, world and readable signs in `build/vertex-prefix-default.png` (leaderboard
+still open in that successful capture). The 180-second observation/finalizers
+completed; runner cleanup ended the emulator with -15 (SIGTERM), cleanup complete.
+Later capture after exit was refused.
+All temporary test sessions have ended. No console package/deployment this turn.
+
+## Historical pause 2026-11-01 (resumed 2026-11-02)
+
+At this checkpoint work paused after the exact-format packing commit/push. Resume from this
 checkout and the latest commit, not the unrelated enclosing Git repository.
 The latest change is a measured packing substep, not a demonstrated FPS fix.
 
