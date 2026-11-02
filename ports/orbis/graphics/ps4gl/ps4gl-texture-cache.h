@@ -22,6 +22,23 @@ static int texture_snapshot_current(const PS4GLContext *ctx, const PS4GLTextureS
     if(ctx->textures[i].pixels && texture_snapshot_matches(t,&ctx->textures[i])) return 1;
   return 0;
 }
+static size_t texture_cache_budget(const PS4GLContext *ctx) {
+  return PS4GL_TEXTURE_CACHE_BUDGET*(ctx->texture_cache_large?2u:1u);
+}
+/* Only called after GPU completion. Shrinking the diagnostic budget must also
+ * release current-frame owners whose borrowed descriptors are no longer in GPU use. */
+static void trim_texture_cache_budget(PS4GLContext *ctx) {
+  while(ctx->texture_cache_bytes>texture_cache_budget(ctx)){
+    unsigned oldest=PS4GL_TEXTURE_CACHE_SLOTS;
+    for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)
+      if(ctx->texture_cache[i].sampler && (oldest==PS4GL_TEXTURE_CACHE_SLOTS ||
+         ctx->texture_cache_used[i]<ctx->texture_cache_used[oldest]))oldest=i;
+    if(oldest==PS4GL_TEXTURE_CACHE_SLOTS)break;
+    ctx->texture_cache_bytes-=ctx->texture_cache[oldest].allocation_bytes;
+    destroy_texture_snapshot(ctx->program_device,&ctx->texture_cache[oldest]);
+    if(ctx->timing.enabled)++ctx->texture_profile_evictions;
+  }
+}
 static void retire_texture_cache(PS4GLContext *ctx, int all) {
   for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i) {
     PS4GLTextureSnapshot *t=&ctx->texture_cache[i];
@@ -35,7 +52,9 @@ static void retire_texture_cache(PS4GLContext *ctx, int all) {
  * entry used in this submission merely to admit another member of that set.
  * Preflight capacity before discarding anything if the working set cannot fit. */
 static int texture_cache_room(PS4GLContext *ctx,size_t bytes) {
-  size_t available=PS4GL_TEXTURE_CACHE_BUDGET-ctx->texture_cache_bytes;
+  const size_t budget=texture_cache_budget(ctx);
+  if(ctx->texture_cache_bytes>budget)return 0;
+  size_t available=budget-ctx->texture_cache_bytes;
   unsigned free_slots=0,eligible=0;
   size_t reclaimable=0;
   for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i){

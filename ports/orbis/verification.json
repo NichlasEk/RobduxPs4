@@ -16155,5 +16155,79 @@
     "local_avatar_visible_in_repeat": false,
     "physical_ps4_tested": false,
     "client_elf_sha256": "d0241507bb531a70e464e8fef866d8e3f199ced984c2225ca86b73ad90c8b9bb"
+  },
+  "texture_cache_64m": {
+    "default_budget_bytes": 67108864,
+    "compact_budget_bytes": 33554432,
+    "compact_marker": "/data/cordial-texture-cache-compact",
+    "slots": 128,
+    "shrink_after_gpu_completion": true,
+    "baseline_run": "run-u98etinu",
+    "comparison_run": "run-mbzvebkb",
+    "initial_native_run": "run-384anr03",
+    "final_native_run": "run-0uyijxtm",
+    "final_default_client_run": "run-pw0kfof9",
+    "final_default_frames": 240,
+    "final_default_presentations_per_second": 5.755121452606083,
+    "final_default_texture_ms": 15.674525,
+    "final_default_cache_bytes": 63584768,
+    "final_default_avatar_visible": true,
+    "client_runs_completed_finalizers_and_cleanup": true,
+    "host_tests_passed": 87,
+    "rust_tests_passed": 1885,
+    "rust_tests_ignored": 38,
+    "native_validation_diagnostics_found": false,
+    "live_phases": [
+      {
+        "phase": "small1",
+        "frames": 210,
+        "input_hz": 9.999980667177711,
+        "fps": 4.696530547643641,
+        "cpu_cores": 1.4052239235550852,
+        "texture_ms": 35.55806666666667,
+        "builds_per_frame": 7.405555555555556,
+        "rejects_per_frame": 3.077777777777778,
+        "cache_bytes": 32288512,
+        "draws": 325.06666666666666
+      },
+      {
+        "phase": "large1",
+        "frames": 210,
+        "input_hz": 9.999976016276399,
+        "fps": 5.861488832119284,
+        "cpu_cores": 1.3633213927156689,
+        "texture_ms": 16.91834761904762,
+        "builds_per_frame": 4.2444444444444445,
+        "rejects_per_frame": 1.0,
+        "cache_bytes": 56080128,
+        "draws": 320.1904761904762
+      },
+      {
+        "phase": "small2",
+        "frames": 180,
+        "input_hz": 9.999975590043164,
+        "fps": 4.972317176598971,
+        "cpu_cores": 1.340846945183249,
+        "texture_ms": 37.629955555555554,
+        "builds_per_frame": 8.78,
+        "rejects_per_frame": 6.38,
+        "cache_bytes": 31938560,
+        "draws": 318.77222222222224
+      },
+      {
+        "phase": "large2",
+        "frames": 210,
+        "input_hz": 9.999974349631184,
+        "fps": 5.8395636611294535,
+        "cpu_cores": 1.3626009564054453,
+        "texture_ms": 17.093957142857143,
+        "builds_per_frame": 4.211111111111111,
+        "rejects_per_frame": 1.0,
+        "cache_bytes": 56060672,
+        "draws": 324.34761904761905
+      }
+    ],
+    "physical_ps4_tested": false,
+    "client_elf_sha256": "c28a3c250e08c8a94a766e2d818fa12d52943b6276507c9b8d226e18df496a7d"
   }
 }

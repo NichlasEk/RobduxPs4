@@ -1525,7 +1525,7 @@ static int exact_vertex_pack_test(FILE* out){
 // Fill the byte budget with valid but subsequently unused images. Retention
 // must recover space for the new working set without changing sampled pixels.
 static int texture_cache_pressure_test(FILE* out){
- auto* ctx=ps4glCurrentContext();CHECK(ctx);const auto timing=ctx->timing;ctx->timing.enabled=1;ctx->texture_cache_keep_first=1;
+ auto* ctx=ps4glCurrentContext();CHECK(ctx);const unsigned original_budget=ctx->texture_cache_large;ctx->texture_cache_large=0;const auto timing=ctx->timing;ctx->timing.enabled=1;ctx->texture_cache_keep_first=1;
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
  const char* fs="#version 300 es\nprecision highp float;uniform sampler2D image;out vec4 result;void main(){result=texture(image,vec2(0.5));}";
  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);
@@ -1537,7 +1537,7 @@ static int texture_cache_pressure_test(FILE* out){
  glGenTextures(33,images);
  for(unsigned i=0;i<32;++i){glBindTexture(GL_TEXTURE_2D,images[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,512,512,0,GL_RGBA,GL_UNSIGNED_BYTE,red.data());glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);glDrawArrays(GL_TRIANGLES,0,3);}
  CHECK(!cordial_gl_present());CHECK(ctx->texture_cache_bytes==PS4GL_TEXTURE_CACHE_BUDGET);
- unsigned char green[]={0,255,0,255};glBindTexture(GL_TEXTURE_2D,images[32]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,green);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ unsigned char green[]={0,255,0,255};std::vector<unsigned char> green_image(red.size());for(size_t i=0;i<green_image.size();i+=4)std::memcpy(green_image.data()+i,green,4);glBindTexture(GL_TEXTURE_2D,images[32]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,512,512,0,GL_RGBA,GL_UNSIGNED_BYTE,green_image.data());glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  uint64_t builds=ctx->texture_profile_builds;
  for(unsigned round=0;round<4;++round){
   ctx->texture_cache_keep_first=round<2;
@@ -1547,17 +1547,32 @@ static int texture_cache_pressure_test(FILE* out){
   std::fprintf(out,"PASS texture pressure round=%u keep_first=%u builds=%llu evictions=%llu bytes=%zu green pixel\n",round,ctx->texture_cache_keep_first,(unsigned long long)delta,(unsigned long long)ctx->texture_profile_evictions,ctx->texture_cache_bytes);
  }
  CHECK(ctx->texture_profile_budget_rejects>=2&&ctx->texture_profile_evictions>=1);
+ // All 33 MiB fit only with the larger policy. Keep identical green pixels,
+ // then shrink while the completed frame still has borrowed snapshot records.
+ ctx->texture_cache_large=1;
+ for(unsigned round=0;round<3;++round){
+  if(round==2)ctx->texture_cache_large=0;
+  const auto before=ctx->texture_profile_builds;
+  for(unsigned i=0;i<33;++i){glBindTexture(GL_TEXTURE_2D,images[i]);glDrawArrays(GL_TRIANGLES,0,3);}
+  glFinish();unsigned char sample[4]={};glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);
+  CHECK(!std::memcmp(sample,green,4));CHECK(!cordial_gl_present());CHECK(glGetError()==GL_NO_ERROR);
+  if(round<2)CHECK(ctx->texture_cache_bytes>PS4GL_TEXTURE_CACHE_BUDGET&&ctx->texture_cache_bytes<=2*PS4GL_TEXTURE_CACHE_BUDGET);
+  else CHECK(ctx->texture_cache_bytes<=PS4GL_TEXTURE_CACHE_BUDGET);
+  if(round==1)CHECK(ctx->texture_profile_builds==before);
+ }
+ std::fprintf(out,"PASS texture 33 MiB working set retained at 64 MiB and safely trimmed to 32 MiB; green pixels unchanged\n");
  // An evicted source is still a valid GL texture and must upload correctly.
  glBindTexture(GL_TEXTURE_2D,images[0]);glDrawArrays(GL_TRIANGLES,0,3);glFinish();unsigned char pixel[4];glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==255&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
  glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);glDeleteTextures(33,images);glDeleteProgram(program);CHECK(!cordial_gl_present());
  // An empty present does not submit work or retire deleted cache owners.
- CHECK(!ctx->command);ps4glReleaseVertexSnapshots(ctx);CHECK(ctx->texture_cache_bytes==0);ctx->timing=timing;
+ CHECK(!ctx->command);ps4glReleaseVertexSnapshots(ctx);CHECK(ctx->texture_cache_bytes==0);ctx->texture_cache_large=original_budget;ctx->timing=timing;
  std::fprintf(out,"PASS bounded texture eviction, stale working set recovery and live source reload\n");return 0;
 }
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
  CHECK(ctx->descriptor_cache_limit==PS4GL_DESCRIPTOR_CACHE_SLOTS);
+ CHECK(ctx->texture_cache_large==1);
  CHECK(ctx->upload_pages_transient==1);
  CHECK(!exact_vertex_pack_test(out));
  CHECK(!texture_cache_pressure_test(out));

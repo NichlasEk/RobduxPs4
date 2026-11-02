@@ -34,5 +34,15 @@ int main(void) {
   full(unit);for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)ctx.texture_cache_used[i]=0;
   CHECK(!texture_cache_room(&ctx,PS4GL_TEXTURE_CACHE_BUDGET+1));CHECK(!destroyed); /* Oversized item must not flush cache. */
   memset(&ctx,0,sizeof(ctx));destroyed=0;CHECK(texture_cache_room(&ctx,PS4GL_TEXTURE_CACHE_BUDGET));CHECK(!destroyed);
+  full(unit);ctx.texture_cache_large=1;ctx.texture_cache_used[7]=9;
+  CHECK(texture_cache_room(&ctx,unit));CHECK(destroyed==1); /* Larger byte limit still respects slots. */
+  full(unit*2);ctx.texture_cache_large=1;CHECK(!texture_cache_room(&ctx,1));CHECK(!destroyed);
+  ctx.texture_cache_large=0;CHECK(!texture_cache_room(&ctx,1));CHECK(!destroyed); /* No unsigned underflow before retirement. */
+  trim_texture_cache_budget(&ctx);CHECK(ctx.texture_cache_bytes==PS4GL_TEXTURE_CACHE_BUDGET);CHECK(destroyed==PS4GL_TEXTURE_CACHE_SLOTS/2);
+  full(unit*2);ctx.texture_cache_large=1;ctx.texture_cache_used[7]=9;
+  CHECK(!texture_cache_room(&ctx,unit*2+1));CHECK(!destroyed); /* Atomic admission at the larger limit. */
+  memset(&ctx,0,sizeof(ctx));ctx.texture_cache_large=1;
+  CHECK(texture_cache_room(&ctx,2*PS4GL_TEXTURE_CACHE_BUDGET));
+  CHECK(!texture_cache_room(&ctx,2*PS4GL_TEXTURE_CACHE_BUDGET+1));
   puts("PASS texture cache current-submission protection, atomic admission, oldest selection, byte/slot limits and policy control");return 0;
 }

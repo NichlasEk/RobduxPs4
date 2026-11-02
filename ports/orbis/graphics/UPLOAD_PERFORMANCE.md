@@ -720,3 +720,86 @@ Reuse still loses to transient pages. A separate background looper was found
 spinning on empty zero-timeout polls; it now uses desktop Cordial's startup-gated
 idle relief. See [measurements and limits](../runtime/IDLE_LOOPER.md). Memory
 protection and GPU writeback have not been relaxed.
+
+## 2026-11-02: fresh post-idle profile and bounded texture-cache experiment
+
+Baseline run-u98etinu used the idle-loop fix and transient upload pages. Two
+45-second, 10 Hz pointer-driven periods gave 4.376 and 4.624 presentations/s,
+1.386 and 1.407 measured process CPU cores, pack 23.75/22.71 ms, texture
+41.67/39.21 ms, fence wait 33.15/33.16 ms and inclusive present 69.84/69.99 ms.
+Timings are nested, not additive. The final capture shows avatar, sky and UI;
+the initial incomplete sky resolved. This does not resolve the prior intermittent
+missing-avatar startup. The 600-second run completed finalizers, exit 0 and cleanup.
+
+A separate 20-second user-space CPU stack sample captured 3,710 samples with
+no losses. Host presenter work was 12.70% inclusive; individual memcpy/memset
+stores, allocation/map traversal and texture upload/lookup also remain visible.
+It does not measure kernel time or establish a single cause for the whole frame.
+Private perf data and screenshots remain under ignored build/post-idle-*.
+
+The immutable texture cache held 60–61 entries and 33,472,512–33,474,560 bytes
+against its 32 MiB ceiling. Differences of cumulative counters over full
+windows show 8.55–9.08 texture builds/frame and 5.20–5.47 budget rejections/frame.
+These are counter deltas, not sums of cumulative totals.
+
+The verified default is now a bounded 64 MiB cache. With frame profiling on,
+`/data/cordial-texture-cache-compact` selects the previous 32 MiB policy; remove
+it to restore 64 MiB. Slot count remains 128, upload-page reuse remains off,
+and current-submission owners still cannot be evicted to admit another texture.
+Shrinking takes effect at the next completed frame, releasing oldest cache
+owners only after GPU completion.
+Admission explicitly rejects an over-budget cache before subtraction, avoiding
+unsigned underflow while a shrink is pending. The peak remains bounded to
+64 MiB, including the transition back to 32 MiB.
+
+87 host tests pass, including larger-budget slot/byte pressure, atomic admission
+and shrinking. Native run-384anr03 passes the full GPU suite with Vulkan
+validation enabled, no VUID/threading diagnostics found, cleanup complete.
+Its pixel fixture fills a 33 MiB texture set, checks a second 64 MiB-cache pass
+builds no new textures, then shrinks to 32 MiB while preserving sampled green
+pixels and re-uploading an evicted red source correctly. Cordial release and
+1,885 Rust tests pass (38 ignored). No physical PS4 performance result.
+
+Same-process run-mbzvebkb used 450 pointer moves per 45-second phase, with idle
+backoff enabled and transient uploads throughout. The comparison binary used
+32 MiB by default and `cordial-texture-cache-large` for 64 MiB; the final default
+and compact rollback marker above were selected after this comparison.
+
+| Cache | Frames | Presentations/s | Texture ms/frame | Builds/frame | Cached MiB |
+|---|---:|---:|---:|---:|---:|
+| 32 MiB A1 | 210 | 4.697 | 35.56 | 7.41 | 30.79 |
+| 64 MiB B1 | 210 | 5.861 | 16.92 | 4.24 | 53.48 |
+| 32 MiB A2 | 180 | 4.972 | 37.63 | 8.78 | 30.46 |
+| 64 MiB B2 | 210 | 5.840 | 17.09 | 4.21 | 53.46 |
+
+Readback/first partial windows are excluded. Draw counts were 319–325/frame.
+The paired improvement is about 17–25%; it is a repeated live workload result,
+not a universal FPS promise. Process CPU remained 1.34–1.41 cores; the benefit
+is more completed frames and less repeated texture work. Budget rejections fell
+to one/frame at 64 MiB. The final fresh capture shows avatar, sky and readable
+UI, but this is still about 6 FPS, not accepted playability. Runtime shrink
+restored cache usage below 32 MiB after the final comparison. Both caps pass
+ownership/pixel tests; the larger policy trades up to 32 MiB extra retained
+GPU memory for fewer allocations/uploads.
+
+Next: distinguish the remaining texture uploads (roughly four/frame) from
+unavoidable changing content before increasing retention again; also separate
+host-present wait and GPU fence wait from CPU render work. Do not relax GPU
+completion or memory protections to remove those waits. Local evidence is
+build/texture-budget-summary.json and the phase/capture/log files beside it.
+
+Final-default native run-0uyijxtm passes the full GPU suite with validation and
+cleanup; no VUID/threading diagnostics found. The fixture explicitly asserts
+the 64 MiB default before testing both policies and restores it afterwards.
+All 87 host tests pass again after promotion.
+
+Final-default client run-pw0kfof9 starts without texture-budget markers and
+records policy large=1 throughout the measured period: 450 pointer events in
+45 seconds, 240 accepted frames, 5.755 presentations/s and 15.67 ms/frame
+texture work. Last cache gauge is 63,584,768 bytes (60.64 MiB), below the cap.
+Its fresh capture shows avatar, sky and UI. This is a separate live workload,
+so use the same-process comparison above for the improvement estimate.
+
+Comparison run-mbzvebkb completed 600 seconds, guest finalizers, emulator exit 0
+and cleanup. Final-default run-pw0kfof9 completed 240 seconds, guest finalizers
+and cleanup; the runner then terminated its emulator with -15.

@@ -13,6 +13,36 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-11-02: fresh profile and 64 MiB immutable texture cache
+
+A fresh input-driven baseline (run-u98etinu) gave 4.376/4.624 presentations/s,
+texture work 39–42 ms/frame. Avatar and sky visible after startup settled.
+Idle backoff remains enabled; the run completed finalizers, exit 0 and cleanup.
+
+The texture cache was hitting 32 MiB with 5.2–5.5 budget rejects/frame. A
+same-process 32/64/32/64 MiB comparison (run-mbzvebkb) gave
+4.697/5.861/4.972/5.840 presentations/s and 35.56/16.92/37.63/17.09 ms texture
+work. Each period had 45 seconds of 10 Hz pointer input. Draw counts similar;
+this supports a live 17–25% gain, not a universal or physical performance claim.
+
+Final default is 64 MiB; profiling marker `/data/cordial-texture-cache-compact`
+restores 32 MiB. Shrink releases oldest owners only at completed-frame retirement.
+128 slots, immutable snapshots, source/revision checks and GPU fences remain.
+Upload-page retention is still off by default. The comparison binary used the
+opposite `cordial-texture-cache-large` marker before promotion; do not use that
+old marker with the final build. Details: `ports/orbis/graphics/UPLOAD_PERFORMANCE.md`.
+
+87 host tests pass; native run-384anr03 passes full GPU tests with validation,
+including a 33 MiB working set, zero rebuilds on repeat and safe shrink/pixels.
+Release and 1,885 Rust tests pass (38 ignored). Final-default native run-0uyijxtm
+also passes full GPU tests/validation with cleanup and no VUID/threading reports;
+87 host tests pass again. Final-default client run-pw0kfof9 verifies large=1
+without markers: 240 frames at 5.755 presentations/s, texture 15.67 ms/frame,
+cache 60.64 MiB. Both client runs completed observation/finalizers and cleanup
+(comparison exit 0, final-default emulator terminated by runner with -15).
+Fresh captures show avatar, sky and UI. Roughly 6 FPS is still not playable acceptance. The earlier
+intermittent avatar and command-pool teardown issues are not claimed fixed.
+
 ## 2026-11-02: idle looper spin isolated during write-watch investigation
 
 The Orbis looper now ports desktop Cordial's gated idle backoff: after 120

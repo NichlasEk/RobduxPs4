@@ -598,7 +598,7 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   ctx->upload_sample_count=0;ctx->upload_sample_frame_bytes=0;
   release_queries(ctx);
   trim_descriptor_cache(ctx,ctx->descriptor_cache_disabled?0:ctx->descriptor_cache_limit);
-  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_CACHE);retire_texture_cache(ctx,0);}
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_CACHE);retire_texture_cache(ctx,0);trim_texture_cache_budget(ctx);}
   for(unsigned i=0;i<ctx->snapshot_count;++i) {
     {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_DESCRIPTORS);
      retire_descriptor_snapshot(ctx,&ctx->snapshots[i]);}
