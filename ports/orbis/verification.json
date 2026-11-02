@@ -16060,5 +16060,22 @@
     "human_retest_pending": true,
     "visible_window_deferred_at_user_request": true,
     "client_probe_sha256": "da6dd25c7f69d2fbd829d667b64e2dc2b3b06a126ec00b0b6ff3c3c9033886da"
+  },
+  "mapped_interval_visit": {
+    "date": "2026-11-02",
+    "patch": "emulator/interval-visit-e3ce810.patch",
+    "patch_sha256": "086908752069ce9473b3e5dd62cbf9a5f272d15327d8daaaf65c171b986ad5b7",
+    "emulator_sha256": "37cd3551e5d0b0d4ea44d943d70b0104ac9efd64d35de58b6c1ce11482eb2c6b",
+    "baseline_emulator_sha256": "63cd409b93772b2305781bdaab43b3643a5a79021b5da2c45355eefd053e4911",
+    "equivalence_queries": 25604,
+    "page_watch_test": "pass",
+    "native_run": "run-c4f_8paq",
+    "client_run": "run-rlddhz01",
+    "client_cleanup_complete": true,
+    "upload_retention_default": false,
+    "physical_ps4_tested": false,
+    "fork_branch": "perf/mapped-interval-visit",
+    "fork_commit": "3e83fb44",
+    "fork_full_build_verified": false
   }
 }

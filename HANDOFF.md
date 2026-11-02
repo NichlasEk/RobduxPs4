@@ -13,6 +13,42 @@ The complete recursive clone is present. The port is published separately to
 `NichlasEk/RobduxPs4`; upstream Cordial history and submodules are retained. The enclosing Kingston1TB Git repo is unrelated
 (`EutherScryer`), so run Git in **this** checkout, not its parent.
 
+## 2026-11-02: emulator mapping intersection optimization
+
+The verifier now visits overlapping mapped intervals directly rather than
+constructing a copied interval set on every page-protection query. Existing
+shared lock, clipping boundaries, permissions and GPU writeback are unchanged.
+Patch/test/details: `ports/orbis/emulator/INTERVAL_VISIT.md`.
+
+Candidate: `build/emulator-fd-build/shadps4-interval-visit` (also the current
+`shadps4` build), SHA256 37cd3551e5d0b0d4ea44d943d70b0104ac9efd64d35de58b6c1ce11482eb2c6b.
+Rollback: `build/emulator-fd-build/shadps4-before-interval-visit`,
+SHA256 63cd409b93772b2305781bdaab43b3643a5a79021b5da2c45355eefd053e4911.
+Use explicit executable paths; previous run hashes remain authoritative.
+
+25,604 helper cases match the old algorithm, with no temporary allocations.
+Real PageManager nested-watch/readonly-hole test passes. Native run-c4f_8paq
+passes full GPU tests and cleanup with no VUID/threading diagnostics found.
+Cordial release and 1,885 Rust tests pass (38 ignored).
+
+Candidate client run-rlddhz01: transient/reuse/transient/reuse gives
+5.022/4.179/5.138/3.872 presentations/s, pack 24.83/84.80/23.69/86.79 ms/frame.
+Earlier reuse was 206–210 ms, but that was a separate live session/workload;
+no fixed overall FPS gain is established. Reuse remains slower than transient
+within the new run, so `cordial-upload-pages-retain` remains opt-in. Avatar,
+world and signs visible in fresh before/after captures. The 540-second run
+completed observation/finalizers, exit 0 and cleanup complete.
+
+Same fix published separately in NichlasEk/shadPS4 on branch
+`perf/mapped-interval-visit`, commit 3e83fb44. Worktree:
+`build/shad-interval-review`. That fork branch's standalone test passes; its
+full build is unverified. The running verifier is the legacy e3ce810 checkout
+with existing runtime patches plus this isolated change. Do not conflate them.
+
+Next: quantify the remaining CPU write-watch faults/mprotect cost with the
+no-copy traversal in place. Preserve GPU-modified readback and live-map bounds.
+The intermittent command-pool teardown race remains unresolved. No console test.
+
 ## 2026-11-02: upload-page reuse investigated, default unchanged
 
 An experimental pool retains up to 32 MiB of standard 1 MiB upload pages after GPU

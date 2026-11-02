@@ -35,3 +35,7 @@ assertion. An unexpectedly passing old-code control fails the test.
 This is component evidence for clipping protections, not a complete guest/GPU
 reproduction of the scheduling that produced that assertion. It does not test
 the userfaultfd backend or solve the separate Roblox worker null-pointer fault.
+
+When the source includes `common/interval_visit.h`, the registry test double
+uses that actual helper. Older sources retain the reference set-intersection
+traversal so existing negative controls still compile.

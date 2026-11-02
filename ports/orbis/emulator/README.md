@@ -1,5 +1,9 @@
 # Native runtime verification emulator
 
+The mapping intersection candidate and its preserved rollback are documented
+in [INTERVAL_VISIT.md](INTERVAL_VISIT.md). Its game-performance evidence must
+be kept separate from the interval microbenchmark.
+
 The latest verifier also includes the split-image DMA source-space fix documented
 in [PARTIAL_IMAGE_DMA.md](PARTIAL_IMAGE_DMA.md), with identical-guest before/after
 pixel evidence. Use its current hash and explicit local executable path.
