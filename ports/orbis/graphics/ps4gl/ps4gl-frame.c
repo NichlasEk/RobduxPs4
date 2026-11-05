@@ -50,8 +50,10 @@ int ps4glFrameBegin(void *data) {
     ps4glReleaseVertexSnapshots(c);
   } else {
     FRAME_TRY(vkResetFences(f->device,1,&f->fence));
-    FRAME_TRY(vkAcquireNextImageKHR(f->device,f->swap,1000000000ULL,VK_NULL_HANDLE,f->fence,&f->image));
-    FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,1000000000ULL));
+    {PS4GL_PROFILE(&c->timing,PS4GL_TIME_ACQUIRE);
+     FRAME_TRY(vkAcquireNextImageKHR(f->device,f->swap,1000000000ULL,VK_NULL_HANDLE,f->fence,&f->image));}
+    {PS4GL_PROFILE(&c->timing,PS4GL_TIME_ACQUIRE_WAIT);
+     FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,1000000000ULL));}
   }
   if(f->image>=2) { f->failed=1; return -1; }
   VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -81,15 +83,20 @@ int ps4glFrameSubmit(PS4GLFrameOwner *f) {
   if(!f || f->failed || !f->state || !f->context) return -1;
   PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_SUBMIT);
   if(f->state==1) {
+    PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_COMMAND_END);
     end_managed(f); frame_barrier(f,1,0);
     FRAME_TRY(vkEndCommandBuffer(f->command)); f->state=2;
   }
   FRAME_TRY(vkResetFences(f->device,1,&f->fence));
   VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&f->command};
-  FRAME_TRY(vkQueueSubmit(f->queue,1,&submit,f->fence));
+  {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_SUBMIT);
+   FRAME_TRY(vkQueueSubmit(f->queue,1,&submit,f->fence));}
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_WAIT);
    FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,5000000000ULL));}
-  if(f->context->complete_queries) f->context->complete_queries(f->context);
+  if(f->context->complete_queries) {
+    PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUERY_COMPLETE);
+    f->context->complete_queries(f->context);
+  }
   return 0;
 }
 static int frame_discard(PS4GLFrameOwner *f) {
@@ -104,9 +111,13 @@ int ps4glFramePresent(void *data) {
   /* Empty swaps preserve the last displayed image, without acquiring a new one. */
   if(!f->state) return 0;
   PS4GL_PROFILE(f->context?&f->context->timing:NULL,PS4GL_TIME_PRESENT);
-  if(f->state==1 && ps4glFrameSubmit(f)) return -1;
+  if(f->state==1) {
+    PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_PRESENT_SUBMIT);
+    if(ps4glFrameSubmit(f)) return -1;
+  }
   VkPresentInfoKHR present={.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,.swapchainCount=1,.pSwapchains=&f->swap,.pImageIndices=&f->image};
-  FRAME_TRY(vkQueuePresentKHR(f->queue,&present));
+  {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_PRESENT);
+   FRAME_TRY(vkQueuePresentKHR(f->queue,&present));}
   static double last_time; static unsigned last_uploads,last_reuses;
   if(f->frames%120==0) {
     struct timeval now;gettimeofday(&now,NULL);double t=now.tv_sec+now.tv_usec/1000000.;

@@ -1,3 +1,89 @@
+## 2026-11-05: frame-cost attribution and descriptor replacement
+
+Implemented the planning step below and fixed a measured cache problem.
+Frame timing now separates actual queue-present from submission/fence waits
+and retirement. In run-zjwlvliw, GPU-enabled queue-present costs 47.29 ms/frame,
+frame fence wait 30.06 ms, textures 41.08 ms and retirement 18.06 ms. No submit
+occurs inside present: the frame was already submitted. Do not add nested
+phases or interpret wall-time fence waits as GPU execution time.
+
+The full 512-entry descriptor cache retained inactive menu layouts and dropped
+new completed game layouts: 66.73 misses/evictions per frame and 20.08 ms of
+allocation/retirement. A diagnostic clear at unchanged capacity reduced that
+to 0.151/0.153 ms in consecutive windows. The actual fix now replaces the
+oldest completed cached entry at capacity; queued snapshots are never eligible.
+Capacity and GPU lifetime rules are unchanged. Default is replacement;
+`/data/cordial-descriptor-cache-keep-first` restores old policy during profiling.
+
+Native run-zoi866o8 passes the complete Vulkan-validation fixture, including a
+new three-layout/two-entry regression with changed-uniform pixel readbacks.
+88 host tests and Rust release pass. Parallel Rust tests hit an existing PATH
+mutation/Deno-spawn race; full serial workspace tests pass 1,885 with 38 ignored.
+The earlier measurement-only native fixture run-4dab0nef also passes.
+
+Game candidate run-035lx3_9, GPU cache ON throughout the first three periods:
+old policy 4.571 presentations/s and 15.532 ms descriptor work; new policy
+4.947 and 0.189 ms; repeat 5.098 and 0.213 ms. Old-to-new switch does not clear
+the cache. Misses/frame fall 50.02 -> 0.00/0.10 at about 421 draws/frame.
+Each window uses 45 seconds and 450 pointer moves; no captures/builds overlap
+measurement. This is a one-way transition/repeat, not A/B/A/B. Final default
+GPU-OFF period gives 3.955/s and 0.209 ms descriptor work; fresh W input shows
+movement. GPU mirror remains opt-in, and the earlier null-call crash is open.
+
+Detailed evidence and limitations: `ports/orbis/graphics/UPLOAD_PERFORMANCE.md`.
+Exact candidates/measurements: `build/frame-split-client.elf`,
+`build/descriptor-replace-client.elf`, `build/descriptor-replace-summary.json`,
+raw `build/frame-split-descriptor-*.json`, and the matching input harness.
+Both game runs complete their observations (540/420 seconds), guest finalizers,
+emulator exit 0 and cleanup. No diagnostic processes from this work remain.
+Original 0.01 package unchanged; no physical PS4 performance claim.
+
+## Performance work plan (2026-11-05, active)
+
+Goal: improve visible game responsiveness while preserving immutable GPU input
+lifetimes and a reproducible rollback. Current profiled world rate remains below
+five presentations/s; this is not a physical PS4 result.
+
+1. Split inclusive frame timings into acquire, acquire fence, command ending,
+   queue submission, completion queries, present-time submission, actual queue
+   presentation and existing resource retirement. Validate counts for normal
+   presentation versus prior glFinish/readback. Measure in the same scene with
+   10 Hz input, no captures/builds during windows, GPU mirror off/on controls.
+2. Keep the initial null-call crash open. Preserve its core/stack and exact old
+   binary control; inspect evidence before another repeated failed launch.
+   No default promotion of the GPU mirror until stability is better bounded.
+3. Choose a substantive change from exclusive costs: texture upload/reuse,
+   retirement/allocation churn, or unnecessary synchronization. Frame waits are
+   wall time, not GPU execution measurements. Do not remove fences or retire
+   referenced memory based on a large counter alone. One behavioral experiment
+   per comparison; reject gains that fail pixel/lifetime or movement checks.
+4. Validate native Vulkan pixels/lifetimes, host tests and required Rust checks.
+   Repeat same-process input-driven controls; capture movement afterward and
+   complete normal shutdown. Record both failed and successful candidates.
+5. Preserve original 0.01 PKG and prepare a separate stable PS4 candidate after
+   these gates. Physical-console validation remains a separate step. External
+   client data groundwork exists, but network updates still need authenticated
+   manifests, content verification, atomic activation and rollback; native core
+   updates require an explicit runtime/loader compatibility boundary.
+
+Implemented: frame timing decomposition and oldest-completed descriptor
+replacement. Native pixels/lifetimes and old-policy controls pass; live
+before/after measurement is recorded above. No frame/flip
+synchronization or resource-lifetime rules were changed.
+
+Next optimization priorities from the measured costs:
+- Blocking queue-present is about 47–60 ms/frame. Attribute emulator processing
+  versus VSYNC/event waiting before designing asynchronous presentation. Any
+  future overlap needs per-image completion/event tracking; do not simply
+  remove the wait or reuse a displayed image.
+- Textures remain about 40–49 ms/frame with roughly five builds and two budget
+  rejections/frame in the observed scene. Measure active allocation sizes and
+  admission/eviction behavior before changing the 64 MiB cache budget.
+- GPU vertex caching reduces upload-page retirement to about 2.5 ms/frame;
+  defer upload-page retention as a major optimization target.
+- Keep the earlier menu/world null-call crash open. Subsequent successful
+  transitions improve coverage but are not a root-cause fix.
+
 ## 2026-11-05: optional persistent GPU vertex copies
 
 The next optimization is implemented and measured, but remains OFF by default.

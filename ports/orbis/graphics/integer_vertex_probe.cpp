@@ -1425,6 +1425,8 @@ static int direct_vertex_upload_test(FILE* out){
  auto* ctx=ps4glCurrentContext();auto direct=ctx->map_vertices;CHECK(direct);
  const unsigned original_descriptor_limit=ctx->descriptor_cache_limit;
  const unsigned original_upload_policy=ctx->upload_pages_transient;
+ // End any frame inherited from the preceding fixture before counting acquires.
+ CHECK(!cordial_gl_present());
  ctx->timing.enabled=1;const auto timing_before=ctx->timing;
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(location=1) in vec4 value;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=value;}";
  const char* fs="#version 300 es\nprecision highp float;in vec4 color;uniform float gain;out vec4 result;void main(){result=color*gain;}";
@@ -1473,6 +1475,19 @@ static int direct_vertex_upload_test(FILE* out){
  CHECK(ctx->timing.calls[PS4GL_TIME_PACK]-timing_before.calls[PS4GL_TIME_PACK]==3078);
  CHECK(ctx->timing.calls[PS4GL_TIME_PRESENT]-timing_before.calls[PS4GL_TIME_PRESENT]==6);
  CHECK(ctx->timing.us[PS4GL_TIME_WAIT]>timing_before.us[PS4GL_TIME_WAIT]);
+ auto phase_calls=[&](unsigned phase){return ctx->timing.calls[phase]-timing_before.calls[phase];};
+ CHECK(phase_calls(PS4GL_TIME_QUEUE_PRESENT)==6);
+ CHECK(phase_calls(PS4GL_TIME_ACQUIRE)==6&&phase_calls(PS4GL_TIME_ACQUIRE_WAIT)==6);
+ CHECK(phase_calls(PS4GL_TIME_QUEUE_SUBMIT)==phase_calls(PS4GL_TIME_WAIT));
+ CHECK(phase_calls(PS4GL_TIME_COMMAND_END)<=phase_calls(PS4GL_TIME_QUEUE_SUBMIT));
+ CHECK(phase_calls(PS4GL_TIME_QUERY_COMPLETE)==phase_calls(PS4GL_TIME_QUEUE_SUBMIT));
+ // Each frame was already submitted for readback; present must not resubmit it.
+ CHECK(phase_calls(PS4GL_TIME_PRESENT_SUBMIT)==0);
+ const auto present_before=ctx->timing;
+ glDrawArrays(GL_TRIANGLES,0,3);CHECK(!cordial_gl_present());
+ CHECK(ctx->timing.calls[PS4GL_TIME_PRESENT_SUBMIT]==present_before.calls[PS4GL_TIME_PRESENT_SUBMIT]+1);
+ CHECK(ctx->timing.calls[PS4GL_TIME_QUEUE_PRESENT]==present_before.calls[PS4GL_TIME_QUEUE_PRESENT]+1);
+
  ctx->timing.enabled=0;const auto disabled=ctx->timing;const auto probe_disabled=ctx->upload_probe_draws;
  glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==0 && !cordial_gl_present());
  CHECK(!std::memcmp(&disabled,&ctx->timing,sizeof(disabled)));
@@ -1483,6 +1498,39 @@ static int direct_vertex_upload_test(FILE* out){
  ctx->descriptor_cache_limit=original_descriptor_limit;
  ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  return 0;
+}
+// Reproduce menu-layout pollution at a tiny capacity, with real native pixels.
+static int descriptor_replacement_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();CHECK(ctx);CHECK(!cordial_gl_present());
+ const auto old_limit=ctx->descriptor_cache_limit,old_disabled=ctx->descriptor_cache_disabled;
+ const auto old_policy=ctx->descriptor_cache_keep_first;
+ ctx->descriptor_cache_disabled=1;glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
+ CHECK(ctx->descriptor_cache_count==0);ctx->descriptor_cache_disabled=0;
+ ctx->descriptor_cache_limit=2;ctx->descriptor_cache_keep_first=1;
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform float gain;out vec4 color;void main(){color=vec4(gain,0,0,1);}";
+ GLuint programs[3];for(auto& p:programs){p=compile_program(out,vs,fs);CHECK(p);}
+ GLuint vao,vbo,tex,fb;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);
+ const float positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);
+ glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);glViewport(0,0,16,16);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ auto draw=[&](unsigned i,float gain)->int{
+  glUseProgram(programs[i]);glUniform1f(glGetUniformLocation(programs[i],"gain"),gain);glDrawArrays(GL_TRIANGLES,0,3);
+  unsigned char pixel[4];read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+  unsigned expected=(unsigned)(gain*255.f+0.5f);CHECK(pixel[0]+1>=expected&&pixel[0]<=expected+1&&pixel[1]==0&&pixel[3]==255);
+  CHECK(glGetError()==GL_NO_ERROR);CHECK(!cordial_gl_present());CHECK(ctx->descriptor_cache_count<=2);return 0;
+ };
+ CHECK(!draw(0,.25f));CHECK(!draw(1,.75f));CHECK(ctx->descriptor_cache_count==2);
+ auto misses=ctx->descriptor_cache_misses;CHECK(!draw(2,.25f));CHECK(!draw(2,.75f));CHECK(ctx->descriptor_cache_misses==misses+2);
+ ctx->descriptor_cache_keep_first=0;misses=ctx->descriptor_cache_misses;auto hits=ctx->descriptor_cache_reuses;
+ CHECK(!draw(2,.25f));CHECK(!draw(2,.75f));CHECK(!draw(1,.25f));
+ CHECK(ctx->descriptor_cache_misses==misses+1&&ctx->descriptor_cache_reuses==hits+2);
+ CHECK(!draw(0,.75f));CHECK(ctx->descriptor_cache_misses==misses+2);
+ ctx->descriptor_cache_limit=old_limit;ctx->descriptor_cache_disabled=old_disabled;ctx->descriptor_cache_keep_first=old_policy;
+ glDeleteBuffers(1,&vbo);glDeleteVertexArrays(1,&vao);glUseProgram(0);for(auto p:programs)glDeleteProgram(p);
+ glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&tex);
+ std::fprintf(out,"PASS descriptor oldest-completed replacement, stale-layout control, retained live layout and uniform pixels\n");return 0;
 }
 static int upload_page_budget_test(FILE* out){
  auto* ctx=ps4glCurrentContext();CHECK(ctx&&ctx->map_vertices&&ctx->begin_frame);
@@ -1679,7 +1727,7 @@ int main(){
  CHECK(!texture_cache_pressure_test(out));
  CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));
- CHECK(!direct_vertex_upload_test(out));
+ CHECK(!direct_vertex_upload_test(out));CHECK(!descriptor_replacement_test(out));
  CHECK(!upload_page_budget_test(out));
  CHECK(!thin_upload_test(out));
  CHECK(!cpu_texture_budget_test(out));

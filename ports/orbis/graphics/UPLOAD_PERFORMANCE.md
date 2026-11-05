@@ -963,3 +963,133 @@ but it does not explain the first transition crash. Keep the mirror opt-in.
 Repeat run-s5lr53fo completes its 420-second observation, guest finalizers,
 emulator exit 0 and cleanup, with GPU caching enabled at shutdown. No temporary
 processes from these tests remain; the unrelated emulator instance is untouched.
+
+## Frame presentation decomposition (2026-11-05)
+
+Frame profiling now separates `acquire`, `acquire_wait`, `command_end`,
+`queue_submit`, `query_complete`, `present_submit` and `queue_present`.
+These are host monotonic wall times around the existing operations. There are
+no new submissions, fence changes or resource-lifetime changes.
+
+Interpret the nesting explicitly:
+
+- `present` contains `present_submit` (only if still recording), actual
+  `queue_present`, and the existing frame-discard `retire` scope.
+- `submit` contains command ending when needed, queue submission, the existing
+  frame fence `wait`, and query completion. It also includes submissions made
+  for glFinish/readback/continuation outside presentation.
+- `begin` includes acquisition and its fence wait for a new image, or resource
+  retirement when resuming a completed submission on the same acquired image.
+- Texture upload waits remain separate inside the texture/uniform path. Frame
+  queue submission counters do not count texture-internal queue submissions.
+
+Do not sum parents and children. A long fence wait is not a measurement of GPU
+execution time; scheduling and emulation can contribute. Likewise, elapsed
+interval minus inclusive GL time is not automatically engine CPU time.
+The name table has a compile-time enum-size check. Native fixture assertions
+cover acquire/present counts, matched submissions/waits/query completion,
+readback presentation without resubmission, normal presentation with submission,
+and unchanged timing when disabled. The fixture explicitly completes any frame
+inherited from its preceding test before counting acquisitions.
+
+The first fixture run (run-h4l38ftp) failed its new exact acquire-count assertion
+because that inherited frame had not been completed before starting counters.
+Pixel checks remained successful. The corrected test establishes an idle frame
+boundary; no runtime synchronization fix was needed.
+
+Native run-4dab0nef passes the complete fixture with Vulkan validation and
+cleanup. No VUID/threading diagnostics were found. The measurement-only build
+also passes 88 host tests, Rust release and 1,885 tests (38 ignored).
+
+Game run-zjwlvliw uses 45-second/450-pointer-event windows in Horse Trials:
+Eventing. With CPU caching on and the GPU mirror off, 120 accepted frames give
+3.546 presentations/s: queue-present 59.93 ms/frame, retirement 27.55 ms,
+submission fence 40.08 ms and textures 48.76 ms. `present_submit` is zero:
+the frame was already submitted before presentation. Queue submit itself takes
+0.134 ms and acquisition/wait are below 0.001 ms. Inclusive present is 87.48 ms;
+queue-present plus retirement explain it within 0.001 ms/frame.
+
+Enabling the GPU mirror gives 150 frames at 4.582 presentations/s: queue-present
+47.29 ms, retirement 18.06 ms, frame fence 30.06 ms, textures 41.08 ms. Upload-page
+retirement falls to 2.55 ms; that is no longer the main target. Descriptor
+allocation plus retirement remains 20.08 ms, with the 512-entry cache full:
+66.73 misses AND evictions/frame in the counter-difference window.
+
+A diagnostic disable/re-enable clears only the descriptor cache, retaining the
+same capacity and GPU policy. The next 180-frame window gives 5.118/s and
+0.151 ms descriptor work; a further 150-frame window gives 4.987/s and 0.153 ms.
+Draw counts remain 425–426/frame. This is a one-way cache-clear diagnostic, not
+an A/B/A/B performance acceptance test. It supports stale-layout retention as
+the cause of persistent allocation churn. Fresh W-input capture shows movement.
+The run completes all 540 seconds, finalizers, emulator exit 0 and cleanup.
+Artifacts are `build/frame-split-client.elf`, `build/frame-split-*-summary.json`
+and corresponding raw timing JSONs; the standalone Orbis file-control harness
+is used because it has no Cordial MCP endpoint.
+
+Read-only inspection of the pinned donor implementation confirms that
+`vk_ps4_QueuePresentKHR` calls blocking `sceGnmVideoOutSubmitFlipAndWait`, which
+submits a VSYNC flip then waits on its event queue. The measurement does not
+separate emulator flip processing, VSYNC and host scheduling. No flip waits or
+image-ownership rules are changed here. A future asynchronous presentation
+experiment needs explicit per-image lifetime/event handling and physical tests.
+
+## Replace stale completed descriptors (2026-11-05)
+
+At capacity, the old policy kept every earlier cached descriptor and destroyed
+newly completed ones. Inactive menu layouts could therefore pin slots while
+active game layouts repeatedly allocated and destroyed pools.
+
+The cache now timestamps returned entries and replaces the oldest completed
+entry when full. Taken entries are removed from the cache before reuse; queued
+snapshots never become replacement candidates. Layout identity and rewriting
+all shader-visible bindings remain required. Capacity remains 512 with no
+increase in retained native table memory. Profiling marker
+`/data/cordial-descriptor-cache-keep-first` restores the old policy without
+clearing the cache. Removing it lets active layouts displace stale ones.
+
+The native regression uses three distinct layouts and a two-entry cache. The
+old policy repeatedly misses on the third layout; replacement admits it,
+preserves the newer retained layout, and evicts the oldest. Readback checks
+changed uniform values throughout. Existing multi-draw snapshot tests continue
+to cover immutable queued descriptors and disabled-cache behavior.
+
+Native run-zoi866o8 passes the full fixture with validation and cleanup; no
+VUID/threading diagnostics were found. All 88 host tests and Rust release pass.
+One parallel Rust run fails the Deno writer test with `deno is not on PATH`,
+although `/usr/bin/deno` exists. Existing sandbox tests temporarily overwrite
+the process PATH while the writer test checks/spawns Deno, providing a concrete
+race mechanism. The complete serial workspace rerun passes 1,885 tests with
+38 ignored. No unrelated plugin-test code is changed.
+
+Candidate run-035lx3_9 starts with the keep-first rollback marker before menu
+rendering, preserving natural menu-layout pollution. The world is captured
+before timing. GPU caching stays on for the first three 45-second/450-move
+periods; the last checks default CPU-cache-only operation.
+
+| Descriptor policy | GPU mirror | Frames | Presentations/s | Descriptor allocation + retirement ms/frame | Misses/frame |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Keep first | On | 180 | 4.571 | 15.532 | 50.02 |
+| Replace oldest completed | On | 180 | 4.947 | 0.189 | 0.00 |
+| Replacement repeat | On | 210 | 5.098 | 0.213 | 0.10 |
+| Replacement default | Off | 120 | 3.955 | 0.209 | 0.00 |
+
+Removing only the keep-first marker activates replacement without a manual
+clear. Draw counts for the first three periods are 420.67/420.92/420.98 per
+frame. Descriptor work drops about 98.6–98.8%; observed throughput increases
+8.2–11.5% against the first period, with other costs still varying. This is an
+old-to-new transition plus repeat, not reversible A/B/A/B: once stale layouts
+are displaced, restoring keep-first cannot recreate that pollution. The native
+regression provides the reproducible old-policy/new-policy correctness control.
+The final GPU-off period verifies the default policy; it is not an isolated
+comparison against the first period. Fresh default-mode W input changes the
+character/view. GPU caching remains opt-in; the original transition crash has
+not been explained or marked fixed.
+
+Artifacts: `build/descriptor-replace-client.elf`,
+`build/descriptor-replace-summary.json`, raw `build/frame-split-descriptor-*.json`,
+`build/measure-descriptor-replacement.py`, and
+`build/frame-split-replacement-{world,after-move}.png`.
+
+Candidate run-035lx3_9 completes all 420 seconds, guest finalizers, emulator
+exit 0 and cleanup in default policy. No diagnostic processes from these
+runs remain. The unrelated emulator and original PS4 package are untouched.
