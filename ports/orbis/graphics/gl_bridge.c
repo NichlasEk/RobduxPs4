@@ -119,6 +119,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
     fprintf(frame_profile," pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
+    fprintf(frame_profile," pack_cache=%u pack_cache_bytes=%zu pack_cache_hits=%llu pack_cache_misses=%llu pack_cache_hit_bytes=%llu pack_cache_invalidations=%llu",context->pack_cache_enabled,context->pack_cache_bytes,(unsigned long long)context->pack_cache_hits,(unsigned long long)context->pack_cache_misses,(unsigned long long)context->pack_cache_hit_bytes,(unsigned long long)context->pack_cache_invalidations);
     fprintf(frame_profile," upload_pages_transient=%u upload_pages=%u upload_reserved_bytes=%zu upload_page_creates=%llu upload_page_reuses=%llu",context->upload_pages_transient,context->upload_page_count,context->upload_memory_bytes,(unsigned long long)context->upload_page_creates,(unsigned long long)context->upload_page_reuses);
     unsigned texture_entries=0,texture_unused=0;size_t texture_unused_bytes=0;
     for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)if(context->texture_cache[i].sampler){
@@ -223,6 +224,14 @@ int cordial_gl_present(void) {
     int result=ps4glFramePresent(&frames);report_frame_times();
     diagnostic_draw_isolation();
     if(frame_profile && context){
+        unsigned packed_cache=access("/data/cordial-packed-cache-disable",F_OK)!=0;
+        if(packed_cache!=context->pack_cache_enabled){
+            ps4glClearPackedCache(context);context->pack_cache_enabled=packed_cache;
+            fprintf(frame_profile,"PACKED_CACHE_POLICY enabled=%u\n",packed_cache);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
         unsigned transient_pages=access("/data/cordial-upload-pages-retain",F_OK)!=0;
         if(transient_pages!=context->upload_pages_transient){
             context->upload_pages_transient=transient_pages;

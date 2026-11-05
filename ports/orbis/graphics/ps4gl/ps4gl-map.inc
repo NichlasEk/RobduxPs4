@@ -26,7 +26,7 @@ void glFlushMappedBufferRange(GLenum target,GLintptr offset,GLsizeiptr length){
   if(!current)return;PS4GLBuffer *b=bound_buffer(target);if(!b)return;
   if(!b->map_data || !(b->map_access&GL_MAP_FLUSH_EXPLICIT_BIT)){error(GL_INVALID_OPERATION);return;}
   if(offset<0 || length<0 || (size_t)offset>b->map_length || (size_t)length>b->map_length-(size_t)offset){error(GL_INVALID_VALUE);return;}
-  if(length)memcpy(b->data+b->map_offset+(size_t)offset,b->map_data+(size_t)offset,(size_t)length);
+  if(length){invalidate_packed_buffer(current,b);memcpy(b->data+b->map_offset+(size_t)offset,b->map_data+(size_t)offset,(size_t)length);}
 }
 void glGetBufferPointerv(GLenum target,GLenum pname,void **value){
   if(!current)return;PS4GLBuffer *b=bound_buffer(target);if(!b)return;

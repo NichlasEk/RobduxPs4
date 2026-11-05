@@ -714,6 +714,10 @@ typedef struct PS4GLContext {
   void (*diagnostic_upload)(struct PS4GLContext*,const PS4GLProgram*,const void*,size_t,size_t,GLenum,GLsizei,GLint);
   size_t upload_sample_frame_bytes;
   unsigned pack_scalar,pack_full_prefix;
+  unsigned pack_cache_enabled;
+  struct PS4GLPackedCache *packed_cache;
+  size_t pack_cache_bytes;
+  uint64_t pack_cache_hits,pack_cache_misses,pack_cache_hit_bytes,pack_cache_invalidations;
   uint64_t pack_exact_bytes,pack_prefix_bytes;
   uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
   PS4GLSnapshot *snapshots;
@@ -831,6 +835,7 @@ void glEnableVertexAttribArray(GLuint);
 void glDisableVertexAttribArray(GLuint);
 /* Pack active inputs into the imported program's canonical float layout. */
 int ps4glPackVertices(PS4GLContext *, const PS4GLProgram *, GLsizei, void *);
+void ps4glClearPackedCache(PS4GLContext *);
 void ps4glDestroyBuffers(PS4GLContext *);
 void ps4glConfigureVertexDevice(VkPhysicalDevice, VkDevice);
 /* Only after fences complete AND all referencing command buffers are reset. */

@@ -265,6 +265,7 @@ static int facing_depth_test(FILE* out){
  CHECK(glGetError()==GL_NO_ERROR);CHECK(!cordial_gl_present());std::fprintf(out,"PASS front-facing winding and fragment depth pixel readback\n");return 0;
 }
 static int flat_varying_test(FILE* out){
+ const unsigned packed_policy=ps4glCurrentContext()->pack_cache_enabled;
  GLint previous_framebuffer=0;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&previous_framebuffer);
  const char* vs="#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;layout(location=1) in uint value;flat out uint tag;void main(){gl_Position=vec4(position,0,1);tag=value;}";
  const char* fs="#version 300 es\nprecision highp float;precision highp int;flat in uint tag;out vec4 color;void main(){color=vec4(float(tag & 255u)/255.0,0,0,1);}";
@@ -291,13 +292,28 @@ static int flat_varying_test(FILE* out){
  glClear(GL_COLOR_BUFFER_BIT);glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
  CHECK(!cordial_gl_present());
- CHECK(ps4glBufferDirectBytes()==backing_before); // scratch and completed frame records released
+ ps4glClearPackedCache(ps4glCurrentContext());
+ CHECK(ps4glBufferDirectBytes()==backing_before); // completed GPU records and explicitly cleared CPU cache
  std::fprintf(out,"PASS bulk indexed draw staging/readback/release\n");
  auto* ctx=ps4glCurrentContext();unsigned old_capacity=ctx->snapshot_capacity>128?ctx->snapshot_capacity:128;
  CHECK(old_capacity<PS4GL_MAX_SNAPSHOTS/2);
  for(unsigned i=0;ctx->snapshot_count<=old_capacity && i<=old_capacity+1;++i){glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_NO_ERROR);}
  CHECK(ctx->snapshot_count>old_capacity&&ctx->snapshot_capacity>old_capacity);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
+ // Reuse across completed frames, then mutate after queuing a cached draw.
+ ctx->pack_cache_enabled=1;const auto hits_before=ctx->pack_cache_hits;
+ for(unsigned round=0;round<2;++round){
+  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
+  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
+ }
+ CHECK(ctx->pack_cache_hits>hits_before);
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
+ const unsigned changed=41;glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferSubData(GL_ARRAY_BUFFER,(base+2)*sizeof(unsigned),sizeof(changed),&changed);
+ read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203);
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
+ read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==41);CHECK(!cordial_gl_present());
+ ctx->pack_cache_enabled=packed_policy;ps4glClearPackedCache(ctx);CHECK(ctx->pack_cache_bytes==0);
+ std::fprintf(out,"PASS packed cache cross-frame GPU reuse and mutation preserve queued pixels\n");
  glDeleteBuffers(1,&ibo);
  std::fprintf(out,"PASS snapshot growth old_capacity=%u preserved queued draws/pixels\n",old_capacity);
  glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);glBindFramebuffer(GL_FRAMEBUFFER,previous_framebuffer);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
@@ -1496,6 +1512,56 @@ static int divergent_texture_coordinate_test(FILE* out){
 }
 // Compare exact-copy and scalar packing byte for byte, including mixed
 // fallback attributes, unaligned offsets, padding and all component widths.
+static int packed_cache_test(FILE* out){
+ auto* previous=ps4glCurrentContext();auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
+ auto* p=(PS4GLProgram*)std::calloc(1,sizeof(PS4GLProgram));CHECK(ctx&&p&&ps4glInit(ctx,16,16));ps4glMakeCurrent(ctx);
+ unsigned count=8192;std::vector<float> source(count*4+4,0.25f),reference(count*8),cached(count*8);
+ GLuint buffer;glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);
+ glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
+ p->components[0]=p->components[1]=4;p->input_types[0]=p->input_types[1]=GL_FLOAT;p->vertex_stride=32;
+ auto compare=[&]{
+  ctx->pack_cache_enabled=0;if(!ps4glPackVertices(ctx,p,count,reference.data()))return false;
+  ctx->pack_cache_enabled=1;if(!ps4glPackVertices(ctx,p,count,cached.data())||cached!=reference)return false;
+  auto hits=ctx->pack_cache_hits;
+  return ps4glPackVertices(ctx,p,count,cached.data())&&cached==reference&&ctx->pack_cache_hits==hits+1;
+ };
+ CHECK(compare());float value=0.75f;glBufferSubData(GL_ARRAY_BUFFER,0,sizeof(value),&value);CHECK(compare());
+ auto* mapped=(float*)glMapBufferRange(GL_ARRAY_BUFFER,0,16,GL_MAP_WRITE_BIT);CHECK(mapped);mapped[0]=0.5f;CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));CHECK(compare());
+ mapped=(float*)glMapBufferRange(GL_ARRAY_BUFFER,0,16,GL_MAP_WRITE_BIT|GL_MAP_FLUSH_EXPLICIT_BIT);CHECK(mapped);mapped[0]=0.125f;glFlushMappedBufferRange(GL_ARRAY_BUFFER,0,4);mapped[0]=0.875f;CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));CHECK(compare());CHECK(cached[0]==0.125f);
+ GLuint other;glGenBuffers(1,&other);glBindBuffer(GL_COPY_READ_BUFFER,other);value=0.625f;glBufferData(GL_COPY_READ_BUFFER,4,&value,GL_STATIC_DRAW);glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_ARRAY_BUFFER,0,0,4);CHECK(compare());CHECK(cached[0]==value);
+ glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);CHECK(compare());
+ glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,16,(void*)16);CHECK(compare());
+ glVertexAttrib4f(1,9,8,7,6);CHECK(compare());CHECK(cached[4]==9);
+ glVertexAttribDivisor(0,2);CHECK(compare());glVertexAttribDivisor(0,0);
+ p->input_types[0]=GL_UNSIGNED_INT;glVertexAttribIPointer(0,4,GL_UNSIGNED_INT,16,nullptr);CHECK(compare());
+ p->input_types[0]=GL_FLOAT;glVertexAttribPointer(0,4,GL_UNSIGNED_BYTE,GL_TRUE,16,nullptr);CHECK(compare());
+ CHECK(glMapBufferRange(GL_ARRAY_BUFFER,0,16,GL_MAP_READ_BIT));auto hits=ctx->pack_cache_hits;
+ CHECK(!ps4glPackVertices(ctx,p,count,cached.data()));CHECK(glGetError()==GL_INVALID_OPERATION&&ctx->pack_cache_hits==hits);CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));CHECK(compare());
+ glDeleteBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,0,nullptr);CHECK(compare());
+ GLuint retained;glGenVertexArrays(1,&retained);glBindVertexArray(retained);
+ glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);CHECK(compare());
+ auto* old_object=ctx->attribs[0].object;glBindVertexArray(0);glDeleteBuffers(1,&buffer);
+ glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);
+ glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,0,nullptr);value=0.875f;glBufferSubData(GL_ARRAY_BUFFER,0,4,&value);
+ CHECK(ctx->attribs[0].object!=old_object);CHECK(compare());CHECK(cached[0]==value);
+ glBindVertexArray(retained);CHECK(compare());CHECK(cached[0]==0.25f);
+ glDeleteVertexArrays(1,&retained);CHECK(compare());CHECK(cached[0]==value);
+ ps4glClearPackedCache(ctx);count=2048;reference.resize(count*8);cached.resize(count*8);
+ for(unsigned i=0;i<520;++i){glVertexAttrib4f(1,(float)i,0,0,1);CHECK(compare());CHECK(ctx->pack_cache_bytes<=64u*1024u*1024u);}
+ CHECK(ctx->pack_cache_bytes==512u*65536u);
+ ps4glClearPackedCache(ctx);
+ constexpr unsigned large_count=262144;source.resize(large_count*4,0.25f);cached.resize(large_count*8);
+ glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);
+ for(unsigned i=0;i<10;++i){
+  glVertexAttrib4f(1,(float)i,0,0,1);CHECK(ps4glPackVertices(ctx,p,large_count,cached.data()));
+  CHECK(cached[4]==(float)i&&cached[cached.size()-4]==(float)i);
+  CHECK(ctx->pack_cache_bytes<=64u*1024u*1024u);
+ }
+ CHECK(ctx->pack_cache_bytes==64u*1024u*1024u);
+ CHECK(ctx->pack_cache_invalidations>=6);ps4glClearPackedCache(ctx);CHECK(!ctx->pack_cache_bytes&&!ctx->packed_cache);
+ glDeleteBuffers(1,&other);glDeleteBuffers(1,&buffer);ps4glDestroyBuffers(ctx);ps4glMakeCurrent(previous);std::free(p);std::free(ctx);
+ std::fprintf(out,"PASS packed cache byte controls, data/subdata/copy/map/flush/reused names/layout/constants/instance/mapped-source rejection/slot bound/cleanup\n");return 0;
+}
 static int exact_vertex_pack_test(FILE* out){
  auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
  auto* p=(PS4GLProgram*)std::calloc(1,sizeof(PS4GLProgram));CHECK(ctx&&p);
@@ -1574,7 +1640,9 @@ int main(){
  CHECK(ctx->descriptor_cache_limit==PS4GL_DESCRIPTOR_CACHE_SLOTS);
  CHECK(ctx->texture_cache_large==1);
  CHECK(ctx->upload_pages_transient==1);
+ CHECK(ctx->pack_cache_enabled==1);
  CHECK(!exact_vertex_pack_test(out));
+ CHECK(!packed_cache_test(out));
  CHECK(!texture_cache_pressure_test(out));
  CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));

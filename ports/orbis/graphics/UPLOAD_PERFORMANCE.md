@@ -803,3 +803,71 @@ so use the same-process comparison above for the improvement estimate.
 Comparison run-mbzvebkb completed 600 seconds, guest finalizers, emulator exit 0
 and cleanup. Final-default run-pw0kfof9 completed 240 seconds, guest finalizers
 and cleanup; the runner then terminated its emulator with -15.
+
+## 2026-11-05: bounded CPU cache for packed vertices
+
+The default policy enables a CPU-only cache of packed vertex payloads.
+The profiling marker `cordial-packed-cache-disable` restores uncached packing. It admits 64 KiB–8 MiB payloads, up to 512 entries and
+64 MiB of payload storage plus bounded key metadata. The existing per-draw GPU
+snapshot, upload budget, index generation and fence retirement are unchanged.
+There is no persistent GPU buffer reuse in this change.
+
+Keys include the active attribute objects/layouts/constants, shader input
+components/types, vertex and instance counts, first used vertex and diagnostic
+packing policy. BufferData/SubData/CopyBufferSubData, committed mapping writes,
+explicit flushes and final object collection invalidate matching entries.
+Deleted buffers retained by inactive VAOs keep their identity; reuse of a name
+cannot alias the old object. Cache allocation failure falls back to direct
+packing. Disabling caching frees the CPU cache after the completed frame.
+
+The native fixture compares cached bytes with uncached packing, changes each
+source through the write APIs, checks mapping rejection before cache lookup,
+and exercises constants, layouts, instance divisors, reused names and inactive
+VAOs. Separate slot and byte pressure checks fill 512 entries and 64 MiB, then
+force replacement. GPU pixels check cross-frame reuse and a source mutation
+after queuing an earlier draw; the queued old draw remains unchanged and the
+next draw sees the new value. run-xxngspqz passes the full native fixture with
+Vulkan validation and cleanup. No VUID/threading errors were found.
+
+An initial 64-entry cache was rejected: run-77hiwmkj measured off/on/off/on at
+3.750/3.204/3.398/2.741 presentations/s and 59.87/128.24/63.81/131.47 ms packing
+per frame. All phases used 45 seconds of 10 Hz pointer input in Horse Trials:
+Eventing. Enabled phases had zero hits, despite retaining only 13–14 MiB;
+entry pressure caused repeated allocation/packing. The complete 600-second
+observation finished, finalizers ran, emulator exit 0 and cleanup completed.
+This is evidence against the small cache, not an accepted optimization.
+Exact binary: `build/packed-cache-64-client.elf`; measurements:
+`build/packed-cache-64-summary.json` and `build/packed-cache-{off1,on1,off2,on2}.json`.
+
+The 512-entry variant retains the same payload budget. Its runtime comparison
+is recorded separately under `build/packed-cache-512-*` so the rejected build
+and its measurements are not overwritten. Physical PS4 remains untested.
+
+The 512-entry comparison run-2t1nqd3j gives off/on/off/on:
+3.677/4.047/3.609/3.752 presentations/s, with packing
+60.03/26.68/64.73/27.86 ms/frame. Each phase has 450 pointer moves over
+45 seconds (10 Hz). Accepted complete, non-readback windows contain
+150/150/120/90 frames. The latter three periods have about 426 draws/frame;
+the first has 393. Enabled cache occupancy is 34,290,680 bytes. The two enabled
+periods have 22,311/11,156 hits and 755/420 misses in the counter-difference
+windows. Vertex packing falls 55.6–57.0%; the observed overall gain is only
+4.0–10.0%, with varying texture/present costs. This is a live same-process
+comparison, not a universal frame-rate claim. Fresh captures show the world
+and avatar; a subsequent W input with caching enabled changes the view.
+
+The comparison executable is `build/packed-cache-512-client.elf` and used the
+opt-in marker `cordial-packed-cache`. The final default reverses the marker
+policy: only `cordial-packed-cache-disable` disables caching. Do not use the
+comparison marker as a control with the final build. The 0.01 PKG remains the
+original hardware-test candidate; it was not rebuilt with this change.
+
+Final-default run-gkpmn3i6 passes the full native GPU fixture with validation
+and cleanup; no VUID/threading diagnostics found. The fixture asserts that the
+cache is enabled by default. All 88 host tests pass; Rust release and 1,885
+workspace tests pass (38 ignored). Comparison run-2t1nqd3j completes 480 seconds,
+finalizers, exit 0 and cleanup. Final-default client run-71minayz confirms
+cache=1 without markers, retained bytes 45,407,296 and 33,467 cumulative hits
+in its last timing window. Home and the game's avatar/menu are freshly captured.
+The 240-second observation/finalizers and cleanup finish (runner -15).
+A late extra input observer times out at shutdown and supplies no accepted
+performance sample; the four-period comparison remains the timing evidence.

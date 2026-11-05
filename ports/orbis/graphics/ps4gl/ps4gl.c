@@ -16,6 +16,7 @@ int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
   memset(ctx, 0, sizeof(*ctx));
   ctx->descriptor_cache_limit=PS4GL_DESCRIPTOR_CACHE_SLOTS;
   ctx->texture_cache_large=1; /* 64 MiB reduces measured repeated in-game uploads. */
+  ctx->pack_cache_enabled=1; /* Reuse bounded CPU packing; GPU snapshots stay per draw. */
   ctx->blend=(PS4GLBlend){.src_rgb=GL_ONE,.src_alpha=GL_ONE,.equation_rgb=GL_FUNC_ADD,.equation_alpha=GL_FUNC_ADD};
   ctx->depth_write_mask=GL_TRUE; ctx->raster=(PS4GLRaster)PS4GL_RASTER_DEFAULT; ctx->clear_depth=1.f;
   ctx->fixed.color[0]=ctx->fixed.color[1]=ctx->fixed.color[2]=ctx->fixed.color[3]=1.f;
@@ -367,9 +368,12 @@ static PS4GLBuffer *find_buffer(PS4GLContext *ctx, GLuint name) {
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) if(ctx->buffers[i].name==name && !ctx->buffers[i].deleted) return &ctx->buffers[i];
   return NULL;
 }
+static void invalidate_packed_buffer(PS4GLContext *,const PS4GLBuffer *);
 static void end_buffer_mapping(PS4GLBuffer *b,int commit){
-  if(b->map_data && commit && (b->map_access&GL_MAP_WRITE_BIT) && !(b->map_access&GL_MAP_FLUSH_EXPLICIT_BIT))
+  if(b->map_data && commit && (b->map_access&GL_MAP_WRITE_BIT) && !(b->map_access&GL_MAP_FLUSH_EXPLICIT_BIT)) {
+    invalidate_packed_buffer(current,b);
     memcpy(b->data+b->map_offset,b->map_data,b->map_length);
+  }
   ps4glBufferFree(b->map_data);b->map_data=NULL;b->map_offset=b->map_length=0;b->map_access=0;
 }
 #include "ps4gl-vao.inc"
@@ -446,6 +450,7 @@ void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage
   if(size && !copy) { error(GL_OUT_OF_MEMORY); return; }
   if(size) { if(data) memcpy(copy,data,(size_t)size); else memset(copy,0,(size_t)size); }
   end_buffer_mapping(b,0);
+  invalidate_packed_buffer(current,b);
   ps4glBufferFree(b->data); b->data=copy; b->size=(size_t)size; b->usage=usage;
 }
 void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void *data) {
@@ -454,7 +459,7 @@ void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void
   if(b->map_data){error(GL_INVALID_OPERATION);return;}
   if(offset<0 || size<0 || (size && !data) || (size_t)offset>b->size ||
      (size_t)size>b->size-(size_t)offset) { error(GL_INVALID_VALUE); return; }
-  if(size) memcpy(b->data+(size_t)offset,data,(size_t)size);
+  if(size) { invalidate_packed_buffer(current,b); memcpy(b->data+(size_t)offset,data,(size_t)size); }
 }
 void glCopyBufferSubData(GLenum read_target,GLenum write_target,GLintptr read_offset,GLintptr write_offset,GLsizeiptr size){
   if(!current)return;
@@ -467,7 +472,7 @@ void glCopyBufferSubData(GLenum read_target,GLenum write_target,GLintptr read_of
   // Check half-open intervals only after validating both bounds without addition overflow.
   if(source==destination && size && (size_t)read_offset<(size_t)write_offset+(size_t)size &&
      (size_t)write_offset<(size_t)read_offset+(size_t)size){error(GL_INVALID_VALUE);return;}
-  if(size)memcpy(destination->data+(size_t)write_offset,source->data+(size_t)read_offset,(size_t)size);
+  if(size){invalidate_packed_buffer(current,destination);memcpy(destination->data+(size_t)write_offset,source->data+(size_t)read_offset,(size_t)size);}
 }
 static int buffer_parameter(PS4GLBuffer *b,GLenum pname,int64_t *value){
   switch(pname){
@@ -603,8 +608,7 @@ static void pack_exact_attribute(unsigned char *out, size_t out_stride,
     case 12:COPY_ROWS(12);break;case 16:COPY_ROWS(16);break; }
 #undef COPY_ROWS
 }
-static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, GLint first_used, void *dest) {
-  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
+static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, GLint first_used, void *dest) {
   /* Decode active source layouts once per draw, not once per vertex/component.
    * Validation has already checked all source ranges; output order is unchanged. */
   struct PackSource {
@@ -676,6 +680,7 @@ static void pack_validated_instances(PS4GLContext *ctx, const PS4GLProgram *p, G
     }
   }
 }
+#include "ps4gl-pack-cache.inc"
 static int pack_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, void *dest) {
   if((count && !dest) || !validate_instances(ctx,p,count,instances))return 0;
   if(count && instances)pack_validated_instances(ctx,p,count,instances,0,dest);
@@ -685,6 +690,7 @@ int ps4glPackVertices(PS4GLContext* ctx,const PS4GLProgram* p,GLsizei count,void
 void glVertexAttribDivisor(GLuint index,GLuint divisor){if(!current)return;if(index>=PS4GL_MAX_ATTRIBS){error(GL_INVALID_VALUE);return;}current->attribs[index].divisor=divisor;}
 void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
+  ps4glClearPackedCache(ctx);
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { end_buffer_mapping(&ctx->buffers[i],0); ps4glBufferFree(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
   ctx->copy_read_buffer=ctx->copy_write_buffer=0;
   ctx->uniform_buffer=0;memset(ctx->uniform_ranges,0,sizeof(ctx->uniform_ranges));

@@ -1,3 +1,39 @@
+## 2026-11-05: cached vertex packing enabled after repeated controls
+
+External-client foundation was committed and pushed as `9cfb99b`.
+The next change caches immutable CPU-packed vertex data: 512 entries, at most
+64 MiB payloads, per-draw GPU copies/fences unchanged. The default is on;
+`/data/cordial-packed-cache-disable` is the profiling rollback. Complete keys,
+write invalidation, retained VAO object identity and allocation fallback are
+covered by native byte/pixel fixtures. See `ports/orbis/graphics/UPLOAD_PERFORMANCE.md`.
+
+In Horse Trials: Eventing, same-process off/on/off/on (45 seconds, 10 Hz input)
+gives 3.677/4.047/3.609/3.752 presentations/s; vertex packing
+60.03/26.68/64.73/27.86 ms/frame. That is 55.6–57.0% less packing work and
+an observed 4.0–10.0% overall gain, with varying texture/present costs.
+Cache occupancy was 34,290,680 bytes. World/avatar captures and a W-key
+movement check are retained. This is still roughly four FPS, not playability.
+
+Comparison run-2t1nqd3j completed all 480 seconds, finalizers, exit 0 and cleanup.
+Its executable used the opposite opt-in marker `cordial-packed-cache`; do not
+use that old marker with the final build. The initial 64-entry candidate
+(run-77hiwmkj) thrashed with zero hits and was rejected; artifacts are retained.
+
+Final-default native run-gkpmn3i6 passes the full GPU fixture and Vulkan
+validation, with cleanup and no VUID/threading errors found. Host 88 tests,
+Rust release and 1,885 tests pass (38 ignored). Final-default client
+run-71minayz restores Home, shows the game's avatar/menu, records cache=1 with
+no cache markers, 33,467 hits and 45,407,296 retained bytes in the last window.
+It completes 240 seconds and finalizers; runner termination -15 and cleanup.
+An extra late 45-second input observer reached the shutdown boundary and is
+excluded from timing claims. Use the completed four-period comparison above.
+
+Exact candidates and logs are `build/packed-cache-*`; the source change does
+not rebuild/replace the original 0.01 PS4 PKG. Physical PS4 remains untested.
+Next substantial candidates: eliminate repeated GPU vertex uploads with correct
+snapshot ownership, and separate present/fence waits from actual rendering.
+No diagnostic emulator processes from these runs remain.
+
 ## 2026-11-05: external Roblox bundle foundation and fresh profile
 
 Development client now selects one complete local client root before dlopen.
