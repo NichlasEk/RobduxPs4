@@ -1,3 +1,37 @@
+## 2026-11-05: external Roblox bundle foundation and fresh profile
+
+Development client now selects one complete local client root before dlopen.
+`/data/robdux-active-client` selects `/data/robdux/clients/<identifier>`;
+absence keeps `/app0`. Invalid/partial selections fail explicitly. Library,
+APK, extracted content/CA, bootstrap settings and engine identity share that
+root. This is not a downloader, signature verifier or separate Cordial core.
+See `ports/orbis/package/EXTERNAL_CLIENT.md` for the boundary and planned work.
+The existing 0.01 physical-test PKG was not rebuilt or replaced.
+
+Native and host builds pass, 88 host tests pass, Rust release and 1,885 tests
+pass (38 ignored). Initial sandbox-only socket/ptrace failures disappear in
+unrestricted runs; logs are `build/external-client-*`.
+
+Empty-session external run-xyziomcb renders sign-in, completes its 120-second
+observation and cleanup (runner terminates emulator with -15). Input SHA256
+matches and absence from app0 verified in `build/external-client-data-proof.json`.
+Packaged-path control run-h8fkoosg selects `/app0` with the same executable,
+completes 20 seconds and cleanup (runner -15). The original 0.01 PKG SHA256
+was checked again and is unchanged.
+Saved-session external run-n5nqm2f6 reaches Home and Equisstride; a fresh frame
+shows avatar, horse and world (`build/external-client-world.png`). It completes
+300 seconds, finalizers and cleanup (runner -15), with 601 external file hashes
+in its report. Bootstrap observation still reports flags_failed=1; rendering
+is not full client correctness. No physical PS4 result. Session contents stay private and separate from bundles.
+
+The input-driven 45-second sample has 450 moves, 150 accepted frames at 4.128
+presentations/s; pack 56.45 ms/frame, textures 32.79, GPU wait 29.88 and present
+66.09. Phases overlap. Another unrelated shadPS4 instance was running; workload
+and concurrency differ from November 2, so this is neither a speedup nor a
+regression comparison. Evidence: `build/external-client-performance.json` and
+`build/external-client-phase.json`. Next optimization needs a matched workload
+and an uncontended measurement, particularly for packing and presentation waits.
+
 ## 2026-11-02: First physical-PS4 package prepared, console test pending
 
 User switched priority from emulator optimization to a hardware boot test and

@@ -1,5 +1,8 @@
 # Physical PS4 boot candidate 0.01
 
+The newer development client also supports [locally staged external Roblox
+data](EXTERNAL_CLIENT.md). This prepared package does not contain that change.
+
 This is a private diagnostic package, not a hardware-qualified release.
 Title `RBDX00001`, content `IV0000-RBDX00001_00-ROBDUXBOOT000001`, version `00.01`.
 The console was off while this candidate was prepared. No transfer, install,

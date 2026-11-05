@@ -148,6 +148,7 @@ def main():
     parser.add_argument("--client-gl-diagnostic", choices=["trace","gles3","gles3-integer-conversions"], help="explicit trace/version/integer-dialect experiment; never GLES3 acceptance")
     parser.add_argument("--client-activity", action="store_true", help="explicit Activity/Surface diagnostic after JNI; requires client APK")
     parser.add_argument("--client-apk", type=Path, help="local APK for explicit asset_audit or client Activity diagnostic")
+    parser.add_argument("--client-external-data", action="store_true", help="stage the complete local client under /data instead of /app0; no downloader")
     parser.add_argument("--gl-guest", type=Path, help="own GLES guest override for explicit gl_probe controls")
     parser.add_argument("--integer-uniform-varying-control", action="store_true", help="exercise integer-uniform vector-select varying regression")
     parser.add_argument("--stack-corrupt", action="store_true", help="negative stack_probe run; never counted as normal PASS")
@@ -187,6 +188,8 @@ def main():
         parser.error("--fd-readonly requires --probe descriptors_probe")
     if args.stack_corrupt and args.probe != "stack_probe":
         parser.error("--stack-corrupt requires --probe stack_probe")
+    if args.client_external_data and not (args.probe == "client_probe" and args.client_activity and args.client_settings and args.client_cordial_identity_diagnostic):
+        parser.error("external data requires client_probe, Activity, settings and engine identity")
     if (args.probe == "client_probe") != bool(args.client_library):
         parser.error("client_probe requires --client-library; client inputs are never staged by default")
     if args.client_jni_onload and args.probe != "client_probe":
@@ -467,7 +470,7 @@ def main():
     requested = [case[0] for case in cases if not args.probe or case[0] == args.probe]
     emulator_hash = hashlib.sha256(emulator.read_bytes()).hexdigest()
     def checkpoint():
-        report = dict(loader_fixture=args.loader_fixture, emulator=str(emulator),
+        report = dict(loader_fixture=args.loader_fixture, emulator=str(emulator), client_external_data=args.client_external_data,
                       emulator_sha256=emulator_hash, physical_ps4_tested=False, client_gl_diagnostic=args.client_gl_diagnostic, client_android_api_diagnostic=args.client_android_api_diagnostic, client_cordial_identity_diagnostic=args.client_cordial_identity_diagnostic,
                       integer_uniform_varying_control=args.integer_uniform_varying_control, requested_probes=requested, stack_corruption_requested=args.stack_corrupt, fd_readonly_requested=args.fd_readonly,
                       completed=len(results) == len(requested),
@@ -684,6 +687,15 @@ def main():
             cert_target.parent.mkdir(parents=True)
             shutil.copy2(cert, cert_target)
 
+        if name == "client_probe" and args.client_external_data:
+            data = profile / "shadPS4/data"
+            bundle = data / "robdux/clients/staged-test"
+            bundle.mkdir(parents=True)
+            for entry in ("libroblox.so", "assets.apk", "assets", "client-settings.json",
+                          "native-flag-names.txt", "client-cordial-identity-diagnostic"):
+                shutil.move(str(stage / entry), bundle / entry)
+            (data / "robdux-active-client").write_text("staged-test\n")
+
         if name == "realpath_probe":
             fixture=profile/"shadPS4/data/realpath-fixture"
             (fixture/"d/sub").mkdir(parents=True)
@@ -896,6 +908,9 @@ def main():
                             cleanup_forced=cleanup_forced, cleanup_complete=cleanup_complete,
                             observed_before_cleanup=observed,
                             eboot_sha256=hashlib.sha256((stage / "eboot.bin").read_bytes()).hexdigest(),
+                            external_client_data={path.relative_to(bundle).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                                                  for path in sorted(bundle.rglob("*")) if path.is_file()}
+                                                 if name == "client_probe" and args.client_external_data else None,
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
                             webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, vulkan_validation_requested=args.vulkan_validation, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, client_tls_trace_requested=args.client_tls_trace, client_jni_call_trace_requested=args.client_jni_call_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,

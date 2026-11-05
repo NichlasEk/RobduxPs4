@@ -3,6 +3,7 @@
 #include "../runtime/jni_call_trace.h"
 #include "../runtime/file_trace.h"
 #include "../runtime/session.h"
+#include "../runtime/client_bundle.h"
 #include "../runtime/diagnostic_report.h"
 #include "../runtime/finalizer_trace.h"
 #include "../runtime/monotonic_clock.h"
@@ -131,6 +132,17 @@ int main(int argc, char** argv) {
     cordial::set_finalizer_trace(out);
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
+    std::string client_root;
+    try { client_root = cordial::client_bundle_root(); }
+    catch (const std::exception& error) {
+        cordial::diagnostic_report(out,"FAIL client bundle: %s\n",error.what());return 1;
+    }
+    if (client_root != "/app0" && argc > 1) {
+        cordial::diagnostic_report(out,"FAIL external client bundle conflicts with library argument\n");return 1;
+    }
+    cordial::diagnostic_report(out,"CLIENT bundle root=%s\n",client_root.c_str());
+    const auto client_library = client_root + "/libroblox.so";
+    const auto client_content = client_root + "/assets/content";
     cordial::trace_large_mappings(stderr);
     if(FILE* marker=std::fopen("/app0/client-file-trace","r")){
         std::fclose(marker);cordial::file_trace_enabled.store(true);
@@ -140,7 +152,7 @@ int main(int argc, char** argv) {
         std::fclose(marker);cordial::tls_trace_enabled.store(true);
         cordial::diagnostic_report(out,"DIAGNOSTIC TLS metadata trace enabled\n");
     }
-    if(FILE* profile=std::fopen("/app0/client-cordial-identity-diagnostic","r")){
+    if(FILE* profile=std::fopen((client_root+"/client-cordial-identity-diagnostic").c_str(),"r")){
         char version[49]={};unsigned ram=0;char extra=0;
         int count=std::fscanf(profile,"%48s %u %c",version,&ram,&extra);std::fclose(profile);
         try{if(count!=2)throw std::invalid_argument("identity profile");cordial::cordial_identity_diagnostic.configure(version,ram);}
@@ -176,7 +188,7 @@ int main(int argc, char** argv) {
         cordial::diagnostic_report(out,"PASS private writable guest working directory\n");
     }
 #endif
-    const char* path = argc > 1 ? argv[1] : "/app0/libroblox.so";
+    const char* path = argc > 1 ? argv[1] : client_library.c_str();
     linker::init();
     std::map<std::string,std::set<std::string>> providers;
     void* libdl=linker::dlopen("libdl.so",2);
@@ -293,14 +305,14 @@ int main(int argc, char** argv) {
 #ifndef CORDIAL_NATIVE_GL
                     cordial::diagnostic_report(out,"FAIL Activity requires native graphics backend\n");return 1;
 #else
-                    if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk("/app0/assets.apk")){cordial::diagnostic_report(out,"FAIL Activity APK install\n");return 1;}
+                    if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk((client_root+"/assets.apk").c_str())){cordial::diagnostic_report(out,"FAIL Activity APK install\n");return 1;}
                     for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external","/data/cordial-activity/cache"})
                         if(mkdir(path,0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL Activity directory\n");return 1;}
                     // A console package has no host runner to provision TLS roots.
                     // Replace atomically from the APK's immutable CA bundle.
                     if(mkdir("/data/cordial-activity/exe",0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL certificate directory\n");return 1;}
                     {
-                        std::ifstream source("/app0/assets/ssl/cacert.pem",std::ios::binary);
+                        std::ifstream source(client_root+"/assets/ssl/cacert.pem",std::ios::binary);
                         std::ofstream target("/data/cordial-activity/exe/cacert.pem.tmp",std::ios::binary|std::ios::trunc);
                         if(!source||!target){cordial::diagnostic_report(out,"FAIL opening CA bundle\n");return 1;}
                         target<<source.rdbuf();target.flush();
@@ -313,10 +325,10 @@ int main(int argc, char** argv) {
                     // Process lifetime: initializeNativeCode may retain references
                     // and start workers even when it never returns a handle.
                     cordial::ClientBootstrap* bootstrap=nullptr;
-                    std::ifstream settings_file("/app0/client-settings.json");
+                    std::ifstream settings_file(client_root+"/client-settings.json");
                     if(settings_file){
                         auto read=[](std::istream& file){std::ostringstream buffer;buffer<<file.rdbuf();return buffer.str();};
-                        auto settings=read(settings_file);std::ifstream names_file("/app0/native-flag-names.txt");auto names=read(names_file);
+                        auto settings=read(settings_file);std::ifstream names_file(client_root+"/native-flag-names.txt");auto names=read(names_file);
                         void* settings_fn=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeInitClientSettings");
                         void* flags_fn=linker::dlsym(guest,"Java_com_roblox_client_flags_FlagJniInterface_nativeInitializeNativeFlags");
                         bootstrap=new cordial::ClientBootstrap(vm,settings_fn,flags_fn,std::move(settings),std::move(names),out);
@@ -351,7 +363,7 @@ int main(int argc, char** argv) {
                     if(!activity->configure_storage(storage_exports,"/data/cordial-activity","/data/cordial-activity/cache","/data/cordial-activity/external")){cordial::diagnostic_report(out,"FAIL client storage: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"BEGIN client engine InitParams\n");
                     auto set_params=linker::dlsym(guest,"Java_com_roblox_client_startup_MainGameActivity_nativeAppBridgeSetInitParams");
-                    if(!activity->set_app_params(set_params,"/app0/assets/content")){cordial::diagnostic_report(out,"FAIL client InitParams: %s\n",activity->error());return 1;}
+                    if(!activity->set_app_params(set_params,client_content.c_str())){cordial::diagnostic_report(out,"FAIL client InitParams: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"END client engine InitParams\n");
                     if(!activity->start()){cordial::diagnostic_report(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");

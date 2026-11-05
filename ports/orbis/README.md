@@ -1,8 +1,9 @@
 # Orbis bring-up
 
 This directory starts a native PS4 port of Cordial. It builds standalone memory,
-JNI, Android ELF-loader, TLS and guest mutex probes with OpenOrbis. It does **not** build a playable
-Roblox client, initialise the Android framework, render a game, or sign in.
+JNI, Android ELF-loader, TLS and guest mutex probes with OpenOrbis. The standalone
+client also reaches sign-in and renders some experiences in the patched shadPS4
+verifier; performance and correctness are not yet playable acceptance.
 No Roblox binary, APK or account data is included.
 
 The fork starts at Cordial `cf8aa92fe0055e652ff0aa8dc01d146979d20d6b`
