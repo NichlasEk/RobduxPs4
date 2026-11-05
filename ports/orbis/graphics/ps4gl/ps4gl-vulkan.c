@@ -6,6 +6,7 @@
 #include "ps4gl-reflect.h"
 #include "ps4gl-texture-vulkan.h"
 #include "ps4gl-descriptor-cache.h"
+#include "ps4gl-packed-vulkan.h"
 static void collect_targets(PS4GLContext *, int);
 /* Explicit bootstrap import. The caller supplies a compatible color render pass.
  * Program code is compiled to GCN by the native Vulkan driver, not by the host. */
@@ -300,6 +301,8 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   }
   free(ctx->programs);ctx->programs=NULL;ctx->program_capacity=0;
   ps4glReleaseVertexSnapshots(ctx);
+  retire_packed_vertices(ctx,1);free(ctx->gpu_packed_cache);ctx->gpu_packed_cache=NULL;
+  ctx->bind_packed_vertices=NULL;ctx->discard_packed_vertices=NULL;ctx->retire_packed_vertices=NULL;
   retire_upload_pages(ctx,1);
   clear_descriptor_cache(ctx);
   retire_texture_cache(ctx,1);
@@ -590,11 +593,13 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
     return;
   }
   ctx->prepare_target=prepare_render_target; ctx->end_target=end_render_target;
+  ctx->bind_packed_vertices=bind_packed_vertices;ctx->discard_packed_vertices=discard_packed_vertices;ctx->retire_packed_vertices=retire_packed_vertices;
   ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->blit_color=blit_color; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->map_vertices=map_vertices; ctx->upload_uniforms=upload_uniforms; ctx->draw_uniform_bytes=draw_uniform_bytes; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
 }
 void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
+  complete_packed_vertices(ctx);
   ctx->upload_sample_count=0;ctx->upload_sample_frame_bytes=0;
   release_queries(ctx);
   trim_descriptor_cache(ctx,ctx->descriptor_cache_disabled?0:ctx->descriptor_cache_limit);

@@ -871,3 +871,95 @@ in its last timing window. Home and the game's avatar/menu are freshly captured.
 The 240-second observation/finalizers and cleanup finish (runner -15).
 A late extra input observer times out at shutdown and supplies no accepted
 performance sample; the four-period comparison remains the timing evidence.
+
+## Optional persistent GPU copies of packed vertices (2026-11-05)
+
+The CPU cache now assigns monotonically increasing tokens to immutable entries.
+An optional Vulkan mirror binds those entries directly across completed frames,
+without another CPU memcpy into a per-draw upload page. Index and uniform data
+still use the existing snapshot allocator. The mirror has 512 slots and an
+independent 64 MiB limit charged by actual Vulkan memory requirements, including
+alignment. Only completed, unused entries can be evicted. Unsupported memory
+or optional allocation pressure falls back without changing the GL error.
+
+Source writes and CPU-cache replacement invalidate the corresponding GPU token.
+Invalidation never destroys memory referenced by recorded draws. The existing
+completed-command snapshot retirement gate clears the used flags, then retires
+invalid entries. Shader layout, source objects and packing policy remain part
+of the CPU key. Source validation precedes lookup, and diagnostic draw capture
+uses the original upload path. Preflight remains conservative: it budgets the
+uncached payload before any new binding. Token exhaustion falls back rather
+than reusing an identity. Cached non-indexed draws may allocate no transient
+vertex/index snapshot at all; uniform/texture snapshots retain their own path.
+
+Default remains off. With frame profiling, `/data/cordial-gpu-packed-cache`
+enables the experiment; removing it restores ordinary per-draw GPU uploads.
+CPU packed caching remains independently enabled. Timing rows report GPU cache
+policy, reserved bytes, cumulative hits/uploads/bytes/fallbacks. Upload sampling
+only sees transient copies, so use the new counters for retained vertex traffic.
+A fallback after a GPU-cache lookup may add a second CPU lookup/hit.
+
+Native validation runs run-gjmpdjp6 and run-trgxu7w8 pass the complete integer
+vertex fixture with cleanup; neither emits Vulkan VUID/threading diagnostics.
+The latter includes cached non-indexed draws. Tests check exact pixel values
+across frames, source mutation and CPU-cache clear after a queued draw. Eight
+live 8 MiB bindings fill the GPU budget; the ninth safely falls back. Explicit
+retirement cannot reclaim live bindings; completed entries permit replacement,
+and final retirement returns reserved bytes to zero. All 88 host tests, Rust
+release and 1,885 workspace tests pass (38 ignored).
+
+The standalone Orbis process has no Cordial MCP endpoint. The existing file
+control runner and 10 Hz pointer measurement harness are used to compare
+same-process off/on/off/on windows, without compositor input or engine injection.
+The original 0.01 PS4 package is untouched; no physical PS4 result is implied.
+
+Initial client run-ktbkg0he crashes during the game-menu to world transition,
+with GPU caching still disabled and zero GPU entries/uploads/hits. The emulator
+reports PC 0 reading address 0; its core backtrace has caller return address
+0x203d099e2 in the client. No cache performance sample was taken. The local
+private stack capture is `build/gpu-packed-crash-stacks.log`; the exact candidate
+and control hashes are in `build/gpu-packed-crash-evidence.json`. Do not infer a
+missing API or declare the new code exonerated from this single stack.
+
+Control run-ibjfwf6s uses the exact earlier final-default eboot from run-71minayz,
+in an isolated staging directory. It reaches the world/avatar/tutorial, completes
+240 seconds, finalizers and cleanup (runner -15). The initial candidate crash
+therefore remains an unresolved stability finding; native fixture success does
+not erase it. The original candidate is retried only after inspecting its core
+and completing this old-binary control.
+
+Repeat candidate run-s5lr53fo reaches the world successfully with caching off,
+then completes four 45-second periods with 450 pointer moves each. No builds or
+captures run during the timing windows. CPU caching stays on throughout.
+
+| GPU mirror | Accepted frames | Presentations/s | Pack ms/frame | Texture ms/frame | Present ms/frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off 1 | 150 | 4.305 | 25.50 | 23.80 | 78.44 |
+| On 1 | 180 | 4.814 | 12.49 | 39.49 | 59.43 |
+| Off 2 | 120 | 3.916 | 25.70 | 39.37 | 80.28 |
+| On 2 | 150 | 4.687 | 12.77 | 40.28 | 62.76 |
+
+Packing falls 50.3–51.0%, with observed profiled presentation-rate gains of
+11.8% and 19.7% against the immediately preceding off periods. Draw counts are
+432–437/frame. Enabled GPU reserved bytes are 31,984,584 and 33,419,472; no
+allocation fallbacks occur. Counter-difference windows contain 27,270/27,672
+hits and 1,491/1,444 uploads. The cumulative-counter windows exclude the first
+accepted timing row; retain their frame counts from the JSON when comparing.
+
+These are profiled results: upload-probe overhead also falls from 4.12/4.23 to
+1.12/1.14 ms/frame. The existing sampler reports about 37.9 MB/frame off and
+5.0 MB/frame on, but does not include the cached draws' separate index uploads
+or the initial persistent GPU copies. Those numbers are not total GPU traffic.
+The large texture-cost change in the first pair and varying present cost limit
+any universal FPS claim. This remains below five presentations/s.
+
+Fresh before/after captures with the GPU cache enabled show the world/avatar,
+and a one-second W press with keepalive visibly moves the character/view.
+Artifacts: `build/gpu-packed-client.elf`, `build/gpu-packed-summary.json`,
+`build/gpu-packed-{off1,on1,off2,on2}.json`, `build/measure-gpu-packed.py` and
+`build/gpu-packed-enabled-{before,after}-move.png`. The unchanged retry succeeds,
+but it does not explain the first transition crash. Keep the mirror opt-in.
+
+Repeat run-s5lr53fo completes its 420-second observation, guest finalizers,
+emulator exit 0 and cleanup, with GPU caching enabled at shutdown. No temporary
+processes from these tests remain; the unrelated emulator instance is untouched.

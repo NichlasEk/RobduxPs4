@@ -970,25 +970,30 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
     if(!current->map_vertices && !current->upload_vertices) { error(GL_INVALID_OPERATION); return; }
     /* Reject invalid sources before reserving immutable GPU storage. */
     if(p->vertex_stride && !validate_instances(current,p,(GLsizei)vertices,instances))return;
-    void *packed=current->map_vertices ? current->map_vertices(current,bytes,vertex_bytes,draw_type) : ps4glBufferAlloc(bytes);
-    if(!packed) { error(GL_OUT_OF_MEMORY); return; }
-    if(p->vertex_stride)pack_validated_instances(current,p,(GLsizei)vertices,instances,(GLint)first_used,packed);
+    int reused=0;
+    if(vertex_bytes && current->gpu_packed_cache_enabled && current->map_vertices && current->bind_packed_vertices && !current->diagnostic_omit_program)
+      reused=bind_validated_vertices(current,p,(GLsizei)vertices,instances,(GLint)first_used);
+    size_t packed_vertex_bytes=reused?0:vertex_bytes;
+    size_t packed_bytes=packed_vertex_bytes+index_bytes;
+    void *packed=packed_bytes?(current->map_vertices ? current->map_vertices(current,packed_bytes,packed_vertex_bytes,draw_type) : ps4glBufferAlloc(packed_bytes)):NULL;
+    if(packed_bytes && !packed) { error(GL_OUT_OF_MEMORY); return; }
+    if(p->vertex_stride && !reused)pack_validated_instances(current,p,(GLsizei)vertices,instances,(GLint)first_used,packed);
     int ok=1;
     if(ok && strip) {
-      uint32_t *out=(uint32_t *)((unsigned char *)packed+vertex_bytes);
+      uint32_t *out=(uint32_t *)((unsigned char *)packed+packed_vertex_bytes);
       for(uint32_t i=0;i<(uint32_t)count-2;++i) {
         out[i*3]=element_index(index_data,type,i+(i&1))+(type ? 0u : (uint32_t)first);
         out[i*3+1]=element_index(index_data,type,i+1-(i&1))+(type ? 0u : (uint32_t)first);
         out[i*3+2]=element_index(index_data,type,i+2)+(type ? 0u : (uint32_t)first);
       }
     } else if(ok && indexed_arrays) {
-      uint32_t *out=(uint32_t *)((unsigned char *)packed+vertex_bytes);
+      uint32_t *out=(uint32_t *)((unsigned char *)packed+packed_vertex_bytes);
       for(uint32_t i=0;i<draw_count;++i) out[i]=(uint32_t)first+i;
     } else if(ok && type==GL_UNSIGNED_BYTE){
-      uint32_t* out=(uint32_t*)((unsigned char*)packed+vertex_bytes);
+      uint32_t* out=(uint32_t*)((unsigned char*)packed+packed_vertex_bytes);
       for(uint32_t i=0;i<draw_count;++i)out[i]=index_data[i];
-    } else if(ok && index_bytes) memcpy((unsigned char *)packed+vertex_bytes,index_data,index_bytes);
-    if(ok)observe_upload(current,packed,bytes,vertex_bytes,draw_type);
+    } else if(ok && index_bytes) memcpy((unsigned char *)packed+packed_vertex_bytes,index_data,index_bytes);
+    if(ok && !reused)observe_upload(current,packed,bytes,vertex_bytes,draw_type);
     if(ok && current->timing.enabled && current->diagnostic_omit_program==current->program && current->diagnostic_omitted_draws==current->diagnostic_sample_ordinal && current->diagnostic_upload)
       current->diagnostic_upload(current,p,packed,bytes,vertex_bytes,draw_type,draw_count,first);
     if(!current->map_vertices) {

@@ -1,3 +1,45 @@
+## 2026-11-05: optional persistent GPU vertex copies
+
+The next optimization is implemented and measured, but remains OFF by default.
+With frame profiling, create `/data/cordial-gpu-packed-cache` to enable it;
+remove that marker to restore per-draw GPU uploads. CPU caching stays on.
+Immutable CPU entries have unique GPU identities, with a separate 512-slot,
+64 MiB Vulkan allocation budget. Writes invalidate identities; queued GPU
+storage survives until the existing completed-command retirement gate. Optional
+allocation pressure falls back. Index/uniform snapshots retain their old path.
+
+Native runs run-gjmpdjp6 and run-trgxu7w8 pass the full fixture with Vulkan
+validation, cleanup and no VUID/threading findings. Tests cover cross-frame
+reuse, mutation and CPU-cache clear after queuing draws, indexed/non-indexed
+pixels, 64 MiB pressure/fallback, completed-entry eviction and final cleanup.
+All 88 host tests, Rust release and 1,885 workspace tests pass (38 ignored).
+
+Candidate repeat run-s5lr53fo, Horse Trials: Eventing, GPU off/on/off/on:
+4.305/4.814/3.916/4.687 presentations/s, packing 25.50/12.49/25.70/12.77 ms/frame.
+Each period is 45 seconds with 450 pointer moves; accepted non-readback windows
+contain 150/180/120/150 frames. This is 50.3–51.0% less packing and observed
+11.8–19.7% more profiled presentations against preceding off periods. Still
+below five FPS. Fresh enabled captures and W input show movement. Full timing,
+sampling-overhead caveats and counters are in `ports/orbis/graphics/UPLOAD_PERFORMANCE.md`.
+
+Stability limitation: initial run-ktbkg0he crashed on the menu/world transition
+while GPU caching was OFF (PC 0, client caller return address 0x203d099e2,
+emulator exit 133). Its private core backtrace is retained locally. Old-binary
+control run-ibjfwf6s uses the exact run-71minayz eboot and reaches the world,
+then completes 240 seconds/finalizers/cleanup. The unchanged candidate retry
+reaches the world and completes the comparisons, but does not explain that
+first crash. Do not promote this experiment to a default/hardware candidate yet.
+
+Artifacts: `build/gpu-packed-client.elf`, `build/gpu-packed-summary.json`,
+`build/gpu-packed-{off1,on1,off2,on2}.json`, `build/measure-gpu-packed.py`,
+`build/gpu-packed-crash-evidence.json`, and fresh before/after movement captures.
+Repeat run-s5lr53fo completes all 420 seconds, guest finalizers, emulator exit 0
+and cleanup with the GPU cache enabled at shutdown. All diagnostic runs from
+this change are stopped; the unrelated emulator instance is untouched.
+The original 0.01 PS4 PKG remains untouched. Physical PS4 remains untested.
+Next: isolate the transition crash and separate present/fence waits from
+rendering; retain the same-process input controls when considering promotion.
+
 ## 2026-11-05: cached vertex packing enabled after repeated controls
 
 External-client foundation was committed and pushed as `9cfb99b`.

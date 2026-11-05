@@ -284,7 +284,7 @@ static int flat_varying_test(FILE* out){
  CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
  CHECK(!cordial_gl_present());
  // Sparse high indices force >64KiB draw packing while only three vertices draw.
- const unsigned base=8192;const uint32_t indices[]={base,base+1,base+2};
+ const unsigned base=8190;const uint32_t indices[]={base,base+1,base+2};
  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,(base+3)*sizeof(float)*2,nullptr,GL_STATIC_DRAW);glBufferSubData(GL_ARRAY_BUFFER,base*sizeof(float)*2,sizeof(positions),positions);
  glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,(base+3)*sizeof(unsigned),nullptr,GL_STATIC_DRAW);glBufferSubData(GL_ARRAY_BUFFER,base*sizeof(unsigned),sizeof(values),values);
  GLuint ibo;glGenBuffers(1,&ibo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ibo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
@@ -301,19 +301,52 @@ static int flat_varying_test(FILE* out){
  CHECK(ctx->snapshot_count>old_capacity&&ctx->snapshot_capacity>old_capacity);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
  // Reuse across completed frames, then mutate after queuing a cached draw.
- ctx->pack_cache_enabled=1;const auto hits_before=ctx->pack_cache_hits;
+ ctx->pack_cache_enabled=1;ctx->gpu_packed_cache_enabled=1;const auto hits_before=ctx->pack_cache_hits;
+ const auto gpu_hits_before=ctx->gpu_packed_hits,gpu_uploads_before=ctx->gpu_packed_uploads;
  for(unsigned round=0;round<2;++round){
   glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
   read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
  }
  CHECK(ctx->pack_cache_hits>hits_before);
+ CHECK(ctx->gpu_packed_hits>gpu_hits_before&&ctx->gpu_packed_uploads==gpu_uploads_before+1);
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  const unsigned changed=41;glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferSubData(GL_ARRAY_BUFFER,(base+2)*sizeof(unsigned),sizeof(changed),&changed);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203);
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==41);CHECK(!cordial_gl_present());
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
+ ps4glClearPackedCache(ctx);CHECK(ctx->pack_cache_bytes==0&&ctx->gpu_packed_bytes>0);
+ read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==41);CHECK(!cordial_gl_present());
+ // A cached non-indexed draw needs no transient vertex/index allocation.
+ const auto arrays_uploads=ctx->gpu_packed_uploads,arrays_hits=ctx->gpu_packed_hits;
+ for(unsigned round=0;round<2;++round){
+  glDrawArrays(GL_TRIANGLES,0,base+3);
+  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==41&&glGetError()==GL_NO_ERROR);
+  CHECK(!cordial_gl_present());
+ }
+ CHECK(ctx->gpu_packed_uploads==arrays_uploads+1&&ctx->gpu_packed_hits==arrays_hits+1);
+ ctx->gpu_packed_cache_enabled=0;ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==0);
  ctx->pack_cache_enabled=packed_policy;ps4glClearPackedCache(ctx);CHECK(ctx->pack_cache_bytes==0);
  std::fprintf(out,"PASS packed cache cross-frame GPU reuse and mutation preserve queued pixels\n");
+ // Exhaust the independent GPU budget with live bindings. Optional exhaustion
+ // must preserve GL error and queued storage; completed entries may be evicted.
+ ctx->gpu_packed_cache_enabled=1;glClear(GL_COLOR_BUFFER_BIT);
+ std::vector<unsigned char> payload(8u*1024u*1024u,0);
+ unsigned admitted=0;
+ for(unsigned i=0;i<9;++i){
+  if(!ctx->bind_packed_vertices(ctx,UINT64_MAX-i,payload.data(),payload.size()))break;
+  ++admitted;CHECK(ctx->gpu_packed_bytes<=64u*1024u*1024u);
+ }
+ CHECK(admitted>0&&admitted<=8&&ctx->gpu_packed_fallbacks>0&&glGetError()==GL_NO_ERROR);
+ const size_t retained=ctx->gpu_packed_bytes;
+ ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==retained);
+ CHECK(!cordial_gl_present());glClear(GL_COLOR_BUFFER_BIT);
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-9,payload.data(),payload.size()));
+ CHECK(ctx->gpu_packed_bytes<=64u*1024u*1024u&&glGetError()==GL_NO_ERROR);
+ CHECK(!cordial_gl_present());ctx->gpu_packed_cache_enabled=0;
+ ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==0);
+ std::fprintf(out,"PASS packed GPU budget fallback and completed-entry eviction admitted=%u\n",admitted);
+
  glDeleteBuffers(1,&ibo);
  std::fprintf(out,"PASS snapshot growth old_capacity=%u preserved queued draws/pixels\n",old_capacity);
  glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);glBindFramebuffer(GL_FRAMEBUFFER,previous_framebuffer);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);

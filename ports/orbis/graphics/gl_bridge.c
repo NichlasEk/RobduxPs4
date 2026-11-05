@@ -119,6 +119,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
     fprintf(frame_profile," pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
+    fprintf(frame_profile," gpu_packed=%u gpu_packed_bytes=%zu gpu_packed_hits=%llu gpu_packed_uploads=%llu gpu_packed_hit_bytes=%llu gpu_packed_upload_bytes=%llu gpu_packed_fallbacks=%llu",context->gpu_packed_cache_enabled,context->gpu_packed_bytes,(unsigned long long)context->gpu_packed_hits,(unsigned long long)context->gpu_packed_uploads,(unsigned long long)context->gpu_packed_hit_bytes,(unsigned long long)context->gpu_packed_upload_bytes,(unsigned long long)context->gpu_packed_fallbacks);
     fprintf(frame_profile," pack_cache=%u pack_cache_bytes=%zu pack_cache_hits=%llu pack_cache_misses=%llu pack_cache_hit_bytes=%llu pack_cache_invalidations=%llu",context->pack_cache_enabled,context->pack_cache_bytes,(unsigned long long)context->pack_cache_hits,(unsigned long long)context->pack_cache_misses,(unsigned long long)context->pack_cache_hit_bytes,(unsigned long long)context->pack_cache_invalidations);
     fprintf(frame_profile," upload_pages_transient=%u upload_pages=%u upload_reserved_bytes=%zu upload_page_creates=%llu upload_page_reuses=%llu",context->upload_pages_transient,context->upload_page_count,context->upload_memory_bytes,(unsigned long long)context->upload_page_creates,(unsigned long long)context->upload_page_reuses);
     unsigned texture_entries=0,texture_unused=0;size_t texture_unused_bytes=0;
@@ -224,6 +225,15 @@ int cordial_gl_present(void) {
     int result=ps4glFramePresent(&frames);report_frame_times();
     diagnostic_draw_isolation();
     if(frame_profile && context){
+        unsigned gpu_packed=access("/data/cordial-gpu-packed-cache",F_OK)==0;
+        if(gpu_packed!=context->gpu_packed_cache_enabled){
+            context->gpu_packed_cache_enabled=gpu_packed;
+            if(context->retire_packed_vertices)context->retire_packed_vertices(context,!gpu_packed);
+            fprintf(frame_profile,"GPU_PACKED_CACHE_POLICY enabled=%u\n",gpu_packed);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
         unsigned packed_cache=access("/data/cordial-packed-cache-disable",F_OK)!=0;
         if(packed_cache!=context->pack_cache_enabled){
             ps4glClearPackedCache(context);context->pack_cache_enabled=packed_cache;

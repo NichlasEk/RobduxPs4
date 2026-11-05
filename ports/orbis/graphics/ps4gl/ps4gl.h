@@ -716,6 +716,14 @@ typedef struct PS4GLContext {
   unsigned pack_scalar,pack_full_prefix;
   unsigned pack_cache_enabled;
   struct PS4GLPackedCache *packed_cache;
+  uint64_t next_packed_token;
+  unsigned gpu_packed_cache_enabled;
+  struct PS4GLGpuPackedCache *gpu_packed_cache;
+  size_t gpu_packed_bytes;
+  uint64_t gpu_packed_hits,gpu_packed_uploads,gpu_packed_hit_bytes,gpu_packed_upload_bytes,gpu_packed_fallbacks;
+  int (*bind_packed_vertices)(struct PS4GLContext *,uint64_t,const void *,size_t);
+  void (*discard_packed_vertices)(struct PS4GLContext *,uint64_t);
+  void (*retire_packed_vertices)(struct PS4GLContext *,int);
   size_t pack_cache_bytes;
   uint64_t pack_cache_hits,pack_cache_misses,pack_cache_hit_bytes,pack_cache_invalidations;
   uint64_t pack_exact_bytes,pack_prefix_bytes;
