@@ -1,3 +1,34 @@
+## 2026-11-06: submit-mutex ruled out in measured presentation waits
+
+The optional shad patch now separates submit-mutex acquisition, swapchain
+presentation, the Vulkan present call itself, recreation and unlock. Original
+calls, locking and guest synchronization are unchanged. Final binary:
+build/emulator-fd-build/shadps4-videoout-split; hashes in
+ports/orbis/emulator-videoout-timing.json. Patch forward/reverse checks pass
+against the five hashed base files. Previous binaries remain available.
+
+Repeat run-ig8xf27_: two 45-second windows with 10 Hz input, both optional
+caches enabled and lookup hints off, yield 6.681/6.559 FPS. All 540 accepted
+flips correlate. Vulkan present costs 38.941/39.141 ms/frame, while mutex
+acquisition is 0.274/0.241 microseconds (maximum 1 microsecond). Host queue
+waiting adds 8.530/8.487 ms. No FPS improvement is claimed. The older 8.1 FPS
+run is not an A/B control. Slow-connection warning observed; cause not tested.
+
+Initial run-uf0cuu3i has one valid 45-second window with the same conclusion;
+its shorter observation ended during the second window, which is discarded.
+Native run-9a1jdq2v passes Vulkan validation and the full graphics suite. All
+88 host tests, Rust release and 1,885 serial Rust tests pass (38 ignored).
+Fresh repeat-run captures confirm W movement and key release. The repeat
+completes Activity teardown and guest finalizers; the harness observes completion
+and cleans up the remaining emulator (host exit -15, cleanup_complete=true).
+No diagnostic emulator remains; the unrelated emulator is untouched. Cache markers
+removed. No production Cordial code, PKG or physical-console result changed.
+
+Next: compare the isolated host display routes with guest pacing/workload held
+fixed. The measured cost is inside Vulkan present, but Xvfb alone is not yet
+proven responsible. Keep guest fences and queue synchronization intact.
+[Full timing evidence](ports/orbis/graphics/PRESENTATION_TIMING.md).
+
 ## 2026-11-06: presentation boundaries correlated; no synchronization change
 
 Added profile-only native flip/event timing, fence readiness counters and an

@@ -3,8 +3,11 @@
   "base_files_sha256": {
     "src/core/libraries/videoout/driver.h": "66b2689558d40013104a81281d3ca7047855aeb1c1932aa80be9c1d91578609f",
     "src/core/libraries/videoout/driver.cpp": "82957fdde544e26e92b148b756eba8b27cac57d9446ebb5ae36483416f31bfcd",
-    "src/video_core/renderer_vulkan/vk_presenter.cpp": "9b1657b4591a711bb3e7951c2ab390288ca88f011fc8bb3e35bc77f6aa353d19"
+    "src/video_core/renderer_vulkan/vk_presenter.cpp": "9b1657b4591a711bb3e7951c2ab390288ca88f011fc8bb3e35bc77f6aa353d19",
+    "src/video_core/renderer_vulkan/vk_swapchain.cpp": "cbc4580efdc8475563ced1db3d1cf399cae81fd5329059ff0a99159cda568c0d",
+    "src/video_core/renderer_vulkan/vk_swapchain.h": "cabb0538a9c618daa3b9317976cd5b88f1a657514d0b3b5e3c21f775a35b7980"
   },
   "baseline_binary_sha256": "37cd3551e5d0b0d4ea44d943d70b0104ac9efd64d35de58b6c1ce11482eb2c6b",
-  "instrumented_binary_sha256": "c0f6aef4dc6bf8aa2cccdad73fbcb9aee6d37f61c67e415028f90398b52331b7"
+  "instrumented_binary_sha256": "7cd8aa888238515f9adbdf3cff0b6f274a6a36da05a866116f530a050c707ccc",
+  "previous_instrumented_binary_sha256": "c0f6aef4dc6bf8aa2cccdad73fbcb9aee6d37f61c67e415028f90398b52331b7"
 }
