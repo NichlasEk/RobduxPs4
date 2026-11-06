@@ -1637,3 +1637,69 @@ No package rebuild or physical PS4 performance claim.
 
 Game teardown and guest finalizers complete. Emulator and owned compositor exit
 0 with cleanup verified. No unrelated emulator was stopped by this work.
+
+
+### Reuse completed GPU vertex allocations (opt-in), 2026-11-06
+
+`/data/cordial-gpu-packed-recycle` enables exact-size allocation reuse during
+frame profiling. It is off by default and useful only with the optional GPU
+packed-vertex cache. Invalid entries retain their buffer/memory allocation;
+only entries with `used == 0` may be refilled after the existing completion
+gate. Reuse maps/coherently copies/unmaps the same allocation and gives it the
+new immutable token. Live entries, mismatched sizes and failed mappings take
+the original path. The existing 512-slot/64 MiB budget includes the retained
+pool; eviction still selects only completed entries. Disabling reuse drops
+completed invalid entries, while full cleanup releases the pool as before.
+
+`gpu_packed_recycle` reports policy and `gpu_packed_reuses` counts successful
+refills. `gpu_packed_uploads` still counts all payload uploads, including refills;
+subtract reuse deltas to derive fresh-allocation upload counts over matching
+intervals. No persistent mappings, fence removal or queued-buffer overwrite.
+
+Native run-cao257xo passes full Vulkan validation, including queued pixel values,
+recycling after completion, rejection of still-used and different-size entries,
+disabled-pool cleanup and live-entry budget exhaustion. All 88 host tests,
+Rust release and 1,885 serial tests pass (38 ignored). Logs:
+build/gpu-recycle-{native,host-tests,rust-build,rust-tests}.log.
+
+Horse Trials: Eventing run-cyprhwon uses isolated GPU display, FIFO, guest
+vblank 60 Hz, both optional caches on, lookup hints off, detailed pack clocks
+on throughout. First four windows use one fixed view, off/on/off/on; each is
+45 seconds with 450 pointer events (10 Hz). Because FPS results disagree, an
+additional off/on pair follows the movement check in a new fixed view. Compare
+pair 3 internally; do not aggregate it with the earlier view. No builds or
+requested captures overlap accepted windows. Partial, wrong-policy, readback
+and timing-error records are excluded. The standalone Orbis probe has no
+Cordial MCP endpoint; existing private file-control input/captures are used.
+
+| Policy | Frames | Presentations/s | Pack ms/frame | GPU-cache ms/frame | Draws/frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off 1 | 480 | 11.603 | 8.576 | 1.821 | 428.04 |
+| On 1 | 450 | 10.735 | 9.153 | 1.566 | 429.48 |
+| Off 2 | 480 | 11.460 | 8.498 | 1.732 | 429.36 |
+| On 2 | 450 | 11.647 | 7.671 | 1.005 | 430.20 |
+| Off 3, after movement | 510 | 11.860 | 8.602 | 1.806 | 413.29 |
+| On 3, after movement | 480 | 11.866 | 7.931 | 1.102 | 410.17 |
+
+Reuse counters increase in all enabled windows (2,325/1,800/1,885 between
+accepted endpoints) and remain fixed in disabled windows. No new GPU-cache
+fallbacks occur; peak retained GPU cache across accepted records is 57.322 MiB,
+below the unchanged 64 MiB cap. Native assertions independently verify that
+refill actually uses the completion gate and preserves pixels.
+
+GPU-cache wall time decreases in each pair, by 0.26/0.73/0.70 ms/frame, but FPS
+changes -7.48%/+1.63%/+0.05%. Other measured phases also vary, especially in
+pair 1. This establishes a repeated component-cost reduction in this run,
+not a repeated FPS improvement or a causal explanation of the first slowdown.
+Retain as opt-in for further platform tests; do not enable by default. Actual
+packing/conversion remains about 5.5-6.1 ms/frame and is the next larger target.
+
+Raw windows: build/gpu-recycle-{off1,on1,off2,on2,off3,on3,summary}.json.
+Measured ELF: build/orbis-loader-opt/linker/client_probe.elf, SHA256
+ad08b5958a7d1333b87c8303b8ba04749167c7978ec9fca9d2e833a142a674fc.
+Fresh captures: build/frame-split-gpu-recycle-{world,movement}.png; W movement
+and automatic release verified. Diagnostic/cache markers removed. No PKG
+rebuild or physical PS4 performance claim.
+
+Activity teardown and guest finalizers complete; emulator and owned compositor
+exit 0 with cleanup verified. Unrelated emulator sessions were not stopped.

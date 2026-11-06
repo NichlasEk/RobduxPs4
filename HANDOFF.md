@@ -1,3 +1,23 @@
+## 2026-11-06: completed GPU vertex allocations can be reused, opt-in only
+
+Added `/data/cordial-gpu-packed-recycle`, default off. Exact-size invalid GPU
+entries may be refilled only after the existing completion gate clears `used`.
+The retained pool shares the existing 64 MiB/512-slot cap; disable/full cleanup
+and optional-allocation fallback remain intact. Native run-cao257xo verifies
+queued pixels, no early/different-size reuse, completion reuse, cleanup and
+budget exhaustion. All 88 host tests, Rust release and 1,885 serial tests pass.
+
+Game run-cyprhwon measures three same-process off/on pairs, 45 seconds each
+with 10 Hz input (third pair after movement, separate fixed view). GPU-cache
+cost drops 1.821->1.566, 1.732->1.005 and 1.806->1.102 ms/frame. FPS changes
+-7.48%/+1.63%/+0.05%; no repeated FPS win. Retain opt-in, not default.
+No fallback increases; accepted cache peak 57.322 MiB. [Full results and artifact](ports/orbis/graphics/UPLOAD_PERFORMANCE.md).
+
+Next larger target: actual packing/conversion, still about 5.5-6.1 ms/frame.
+Keep completion gates and measure repeated same-process controls. Fresh movement
+and release verified; diagnostic/cache markers removed. No new PKG/physical test.
+Teardown/finalizers complete, emulator/compositor exit 0, cleanup verified.
+
 ## 2026-11-06: pack time split identifies actual packing and GPU cache costs
 
 Added opt-in `/data/cordial-profile-pack-detail` with frame policy and five

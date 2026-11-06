@@ -20,7 +20,7 @@ static void retire_packed_vertices(PS4GLContext *ctx,int all) {
   if(!ctx->gpu_packed_cache)return;
   for(unsigned i=0;i<GPU_PACKED_SLOTS;++i) {
     PS4GLGpuPackedEntry *entry=&ctx->gpu_packed_cache->entries[i];
-    if(!entry->used && (all || entry->invalid))drop_gpu_packed(ctx,entry);
+    if(!entry->used && (all || (entry->invalid && !ctx->gpu_packed_recycle)))drop_gpu_packed(ctx,entry);
   }
 }
 static void discard_packed_vertices(PS4GLContext *ctx,uint64_t token) {
@@ -41,6 +41,21 @@ static int bind_packed_vertices(PS4GLContext *ctx,uint64_t token,const void *dat
   PS4GLGpuPackedEntry *entry=NULL;
   for(unsigned i=0;i<GPU_PACKED_SLOTS;++i)if(cache->entries[i].token==token && !cache->entries[i].invalid && cache->entries[i].bytes==bytes) {
     entry=&cache->entries[i];++ctx->gpu_packed_hits;ctx->gpu_packed_hit_bytes+=bytes;break;
+  }
+  /* Refill only invalid, completed entries of exactly the requested size.
+   * The existing used gate protects recorded commands and the same 64 MiB
+   * budget includes retained allocations. Never overwrite a live cache hit. */
+  if(!entry && ctx->gpu_packed_recycle) {
+    for(unsigned i=0;i<GPU_PACKED_SLOTS;++i) {
+      PS4GLGpuPackedEntry *candidate=&cache->entries[i];
+      if(candidate->used || !candidate->invalid || candidate->bytes!=bytes)continue;
+      void *mapped=NULL;
+      if(vkMapMemory(ctx->program_device,candidate->memory,0,VK_WHOLE_SIZE,0,&mapped)!=VK_SUCCESS)continue;
+      memcpy(mapped,data,bytes);vkUnmapMemory(ctx->program_device,candidate->memory);
+      candidate->token=token;candidate->invalid=0;entry=candidate;
+      ++ctx->gpu_packed_reuses;++ctx->gpu_packed_uploads;ctx->gpu_packed_upload_bytes+=bytes;
+      break;
+    }
   }
   if(!entry) {
     PS4GLGpuPackedEntry fresh={.token=token,.bytes=bytes};

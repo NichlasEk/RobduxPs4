@@ -302,6 +302,7 @@ static int flat_varying_test(FILE* out){
  CHECK(ctx->snapshot_count>old_capacity&&ctx->snapshot_capacity>old_capacity);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
  // Reuse across completed frames, then mutate after queuing a cached draw.
+ const auto old_recycle=ctx->gpu_packed_recycle;ctx->gpu_packed_recycle=1;
  ctx->pack_cache_enabled=1;ctx->gpu_packed_cache_enabled=1;const auto hits_before=ctx->pack_cache_hits;
  const auto gpu_hits_before=ctx->gpu_packed_hits,gpu_uploads_before=ctx->gpu_packed_uploads;
  for(unsigned round=0;round<2;++round){
@@ -311,9 +312,12 @@ static int flat_varying_test(FILE* out){
  CHECK(ctx->pack_cache_hits>hits_before);
  CHECK(ctx->gpu_packed_hits>gpu_hits_before&&ctx->gpu_packed_uploads==gpu_uploads_before+1);
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
+ const auto reused_before=ctx->gpu_packed_reuses;
  const unsigned changed=41;glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferSubData(GL_ARRAY_BUFFER,(base+2)*sizeof(unsigned),sizeof(changed),&changed);
+ CHECK(ctx->gpu_packed_reuses==reused_before);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203);
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
+ CHECK(ctx->gpu_packed_reuses==reused_before+1);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==41);CHECK(!cordial_gl_present());
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  ps4glClearPackedCache(ctx);CHECK(ctx->pack_cache_bytes==0&&ctx->gpu_packed_bytes>0);
@@ -329,6 +333,27 @@ static int flat_varying_test(FILE* out){
  ctx->gpu_packed_cache_enabled=0;ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==0);
  ctx->pack_cache_enabled=packed_policy;ps4glClearPackedCache(ctx);CHECK(ctx->pack_cache_bytes==0);
  std::fprintf(out,"PASS packed cache cross-frame GPU reuse and mutation preserve queued pixels\n");
+ // Invalid storage is not reusable while any recorded command owns it.
+ ctx->gpu_packed_cache_enabled=1;glClear(GL_COLOR_BUFFER_BIT);
+ std::vector<unsigned char> recycle_payload(4096,0x5a);
+ auto recycled=ctx->gpu_packed_reuses;
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-20,recycle_payload.data(),4096));
+ ctx->discard_packed_vertices(ctx,UINT64_MAX-20);
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-21,recycle_payload.data(),4096));
+ CHECK(ctx->gpu_packed_reuses==recycled);
+ CHECK(!cordial_gl_present());glClear(GL_COLOR_BUFFER_BIT);
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-22,recycle_payload.data(),4096));
+ CHECK(ctx->gpu_packed_reuses==recycled+1);
+ ctx->discard_packed_vertices(ctx,UINT64_MAX-22);
+ CHECK(!cordial_gl_present());glClear(GL_COLOR_BUFFER_BIT);
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-23,recycle_payload.data(),2048));
+ CHECK(ctx->gpu_packed_reuses==recycled+1); // different-size storage must not match
+ CHECK(!cordial_gl_present());
+ auto before_disable=ctx->gpu_packed_bytes;ctx->gpu_packed_recycle=0;
+ ctx->retire_packed_vertices(ctx,0);CHECK(ctx->gpu_packed_bytes<before_disable);
+ ctx->retire_packed_vertices(ctx,1);CHECK(!ctx->gpu_packed_bytes);
+ ctx->gpu_packed_recycle=1;
+ std::fprintf(out,"PASS packed GPU recycle rejects queued/different-size entries and cleans disabled pool\n");
  // Exhaust the independent GPU budget with live bindings. Optional exhaustion
  // must preserve GL error and queued storage; completed entries may be evicted.
  ctx->gpu_packed_cache_enabled=1;glClear(GL_COLOR_BUFFER_BIT);
@@ -347,6 +372,7 @@ static int flat_varying_test(FILE* out){
  CHECK(!cordial_gl_present());ctx->gpu_packed_cache_enabled=0;
  ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==0);
  std::fprintf(out,"PASS packed GPU budget fallback and completed-entry eviction admitted=%u\n",admitted);
+ ctx->gpu_packed_recycle=old_recycle;
 
  glDeleteBuffers(1,&ibo);
  std::fprintf(out,"PASS snapshot growth old_capacity=%u preserved queued draws/pixels\n",old_capacity);
