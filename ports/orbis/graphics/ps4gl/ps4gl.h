@@ -339,6 +339,10 @@ typedef struct PS4GLTextureSnapshot {
 #define GL_STREAM_DRAW 0x88e0
 #define GL_FLOAT 0x1406
 #define PS4GL_MAX_BUFFERS 4096
+#define PS4GL_MAP_STAGING_SLOTS 8
+#define PS4GL_MAP_STAGING_LIMIT (1024u*1024u)
+#define PS4GL_MAP_STAGING_BUDGET (4u*1024u*1024u)
+typedef struct { unsigned char* data; size_t capacity; } PS4GLMapStaging;
 #define PS4GL_MAX_VERTEX_ARRAYS 128
 #define GL_VERTEX_ARRAY_BINDING 0x85B5
 #define PS4GL_MAX_SNAPSHOTS 4096
@@ -353,7 +357,7 @@ typedef struct PS4GLBuffer {
   size_t size;
   GLenum usage;
   unsigned char *map_data;
-  size_t map_offset,map_length;
+  size_t map_offset,map_length,map_capacity;
   GLbitfield map_access;
   GLboolean created, deleted;
 } PS4GLBuffer;
@@ -657,6 +661,10 @@ typedef struct PS4GLContext {
   PS4GLCompileSource compile_source;
   PS4GLLinkSources link_sources;
   GLuint (*import_program)(VkDevice, VkRenderPass, const uint32_t *, size_t, const uint32_t *, size_t);
+  PS4GLMapStaging map_staging[PS4GL_MAP_STAGING_SLOTS];
+  size_t map_staging_bytes;
+  unsigned map_staging_transient;
+  uint64_t map_staging_allocations,map_staging_reuses;
   PS4GLBuffer buffers[PS4GL_MAX_BUFFERS];
   PS4GLAttrib attribs[PS4GL_MAX_ATTRIBS];
   GLuint array_buffer, element_buffer, next_buffer, uniform_buffer, copy_read_buffer, copy_write_buffer;
@@ -848,6 +856,7 @@ void glDisableVertexAttribArray(GLuint);
 /* Pack active inputs into the imported program's canonical float layout. */
 int ps4glPackVertices(PS4GLContext *, const PS4GLProgram *, GLsizei, void *);
 void ps4glClearPackedCache(PS4GLContext *);
+void ps4glClearMapStaging(struct PS4GLContext *);
 void ps4glDestroyBuffers(PS4GLContext *);
 void ps4glConfigureVertexDevice(VkPhysicalDevice, VkDevice);
 /* Only after fences complete AND all referencing command buffers are reset. */

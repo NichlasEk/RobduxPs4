@@ -18,7 +18,7 @@ static void collect_buffer(PS4GLContext *ctx, PS4GLBuffer *b) {
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a) if(v->attribs[a].object==b) return;
   }
   invalidate_packed_buffer(ctx,b);
-  end_buffer_mapping(b,0);ps4glBufferFree(b->data); *b=(PS4GLBuffer){0};
+  end_buffer_mapping(ctx,b,0);ps4glBufferFree(b->data); *b=(PS4GLBuffer){0};
 }
 static void collect_vertex_buffers(PS4GLContext *ctx) {
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) collect_buffer(ctx,&ctx->buffers[i]);

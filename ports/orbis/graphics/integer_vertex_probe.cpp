@@ -745,7 +745,38 @@ static int buffer_copy_test(FILE* out){
  glDeleteBuffers(4,buffers);glBindVertexArray(0);glDeleteVertexArrays(2,vaos);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS buffer copies vertices/indices/UBO/alias/ranges/guards/snapshot/deletion\n");return 0;
 }
-static int buffer_mapping_test(FILE* out){
+static int map_staging_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();const auto timing=ctx->timing;const unsigned original=ctx->map_staging_transient;ctx->timing.enabled=1;
+ ps4glClearMapStaging(ctx);const size_t direct=ps4glBufferDirectBytes();
+ for(unsigned transient=0;transient<2;++transient){
+  ctx->map_staging_transient=transient;ps4glClearMapStaging(ctx);
+  GLuint buffers[10];glGenBuffers(10,buffers);std::vector<unsigned char> data(512*1024,0x11);
+  for(unsigned i=0;i<10;++i){glBindBuffer(GL_ARRAY_BUFFER,buffers[i]);glBufferData(GL_ARRAY_BUFFER,data.size(),data.data(),GL_DYNAMIC_DRAW);}
+  const auto allocations=ctx->map_staging_allocations,reuses=ctx->map_staging_reuses;
+  for(unsigned round=0;round<3;++round){
+   unsigned char* mapped[2];
+   for(unsigned i=0;i<2;++i){glBindBuffer(GL_ARRAY_BUFFER,buffers[i]);mapped[i]=(unsigned char*)glMapBufferRange(GL_ARRAY_BUFFER,0,data.size(),GL_MAP_READ_BIT|GL_MAP_WRITE_BIT);CHECK(mapped[i]);CHECK(mapped[i][0]==(round?0x33+i:0x11)&&mapped[i][data.size()-1]==0x11);mapped[i][0]=0x33+i;}
+   CHECK(mapped[0]!=mapped[1]);
+   for(unsigned i=0;i<2;++i){glBindBuffer(GL_ARRAY_BUFFER,buffers[i]);CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));}
+  }
+  CHECK(ctx->map_staging_allocations-allocations==(transient?6u:2u));CHECK(ctx->map_staging_reuses-reuses==(transient?0u:4u));
+  // Reusing larger storage must not widen explicit flush bounds or leak edits.
+  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);auto* partial=(unsigned char*)glMapBufferRange(GL_ARRAY_BUFFER,64,128,GL_MAP_WRITE_BIT|GL_MAP_FLUSH_EXPLICIT_BIT);CHECK(partial);std::memset(partial,0x55,128);
+  glFlushMappedBufferRange(GL_ARRAY_BUFFER,128,1);CHECK(glGetError()==GL_INVALID_VALUE);glFlushMappedBufferRange(GL_ARRAY_BUFFER,16,16);CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));
+  auto* check=(unsigned char*)glMapBufferRange(GL_ARRAY_BUFFER,0,data.size(),GL_MAP_READ_BIT);CHECK(check&&check[0]==0x33&&check[79]==0x11&&check[80]==0x55&&check[95]==0x55&&check[96]==0x11&&check[191]==0x11);CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));
+  // Ten active maps exceed the idle retention budget; none may alias.
+  void* active[10];for(unsigned i=0;i<10;++i){glBindBuffer(GL_ARRAY_BUFFER,buffers[i]);active[i]=glMapBufferRange(GL_ARRAY_BUFFER,0,data.size(),GL_MAP_READ_BIT);CHECK(active[i]);for(unsigned j=0;j<i;++j)CHECK(active[i]!=active[j]);}
+  for(unsigned i=0;i<10;++i){glBindBuffer(GL_ARRAY_BUFFER,buffers[i]);CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));}
+  CHECK(ctx->map_staging_bytes==(transient?0:PS4GL_MAP_STAGING_BUDGET));
+  ps4glClearMapStaging(ctx);glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,PS4GL_MAP_STAGING_LIMIT+1,nullptr,GL_STATIC_DRAW);
+  CHECK(glMapBufferRange(GL_ARRAY_BUFFER,0,PS4GL_MAP_STAGING_LIMIT+1,GL_MAP_READ_BIT));CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));CHECK(!ctx->map_staging_bytes);
+  glBindBuffer(GL_ARRAY_BUFFER,0);glDeleteBuffers(10,buffers);ps4glClearMapStaging(ctx);CHECK(!ctx->map_staging_bytes&&ps4glBufferDirectBytes()==direct);CHECK(glGetError()==0);
+ }
+ ctx->map_staging_transient=original;ctx->timing=timing;
+ std::fprintf(out,"PASS map staging on/off large-map reuse, concurrent isolation, flush bounds, retention budget and direct-memory cleanup\n");return 0;
+}
+static int buffer_mapping_test(FILE* out,unsigned transient){
+ auto* ctx=ps4glCurrentContext();const unsigned original=ctx->map_staging_transient;ctx->map_staging_transient=transient;ps4glClearMapStaging(ctx);
  auto map=reinterpret_cast<void*(*)(GLenum,GLintptr,GLsizeiptr,GLbitfield)>(cordial_gl_proc("glMapBufferRange"));
  auto unmap=reinterpret_cast<GLboolean(*)(GLenum)>(cordial_gl_proc("glUnmapBuffer"));
  auto flush=reinterpret_cast<void(*)(GLenum,GLintptr,GLsizeiptr)>(cordial_gl_proc("glFlushMappedBufferRange"));
@@ -804,7 +835,8 @@ static int buffer_mapping_test(FILE* out){
  draw();CHECK(glGetError()==GL_NO_ERROR);mapped=map(GL_UNIFORM_BUFFER,256,16,GL_MAP_WRITE_BIT);CHECK(mapped);std::memcpy(mapped,green,16);glDeleteBuffers(1,&buffers[2]);CHECK(sample(255,0));
  CHECK(!map(GL_COPY_WRITE_BUFFER,0,1,GL_MAP_READ_BIT));CHECK(glGetError()==GL_INVALID_OPERATION);
  glDeleteBuffers(4,buffers);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
- std::fprintf(out,"PASS buffer mapping read/write/flush/aliases/ranges/snapshots/reinit/deletion\n");return 0;
+ ps4glClearMapStaging(ctx);ctx->map_staging_transient=original;
+ std::fprintf(out,"PASS buffer mapping read/write/flush/aliases/ranges/snapshots/reinit/deletion transient=%u\n",transient);return 0;
 }
 static int texture_storage_test(FILE* out){
  auto* upload_ctx=ps4glCurrentContext();
@@ -1908,7 +1940,8 @@ int main(){
  CHECK(!integer_uniform_test(out));
  CHECK(!integer_abs_test(out));
  CHECK(!buffer_copy_test(out));
- CHECK(!buffer_mapping_test(out));
+ CHECK(!map_staging_test(out));
+ CHECK(!buffer_mapping_test(out,0));CHECK(!buffer_mapping_test(out,1));
  CHECK(!texture_storage_test(out));
  ps4glCurrentContext()->texture_upload_transient=1;CHECK(!texture_storage_test(out));ps4glCurrentContext()->texture_upload_transient=0;
  CHECK(!vertex_gap_test(out));

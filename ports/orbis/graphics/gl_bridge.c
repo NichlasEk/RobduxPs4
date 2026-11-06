@@ -109,7 +109,7 @@ static void report_frame_times(void){
     if(!frame_profile || !context || frames.frames-profile_frames<30 || profile_records>=4096)return;
     uint64_t now=ps4glProfileClock();
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",frames.frames,frames.frames-profile_frames,(unsigned long long)(now-profile_start));
-    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present"};
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap"};
     _Static_assert(sizeof(names)/sizeof(names[0])==PS4GL_TIME_COUNT,"frame timing names match phases");
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
         fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
@@ -117,6 +117,8 @@ static void report_frame_times(void){
     }
     fprintf(frame_profile," upload_draws=%llu upload_bytes=%llu upload_checked=%llu upload_checked_bytes=%llu upload_matches=%llu upload_match_bytes=%llu",(unsigned long long)context->upload_probe_draws,(unsigned long long)context->upload_probe_bytes,(unsigned long long)context->upload_probe_checked,(unsigned long long)context->upload_probe_checked_bytes,(unsigned long long)context->upload_probe_matches,(unsigned long long)context->upload_probe_match_bytes);
     reset_upload_profile();
+    fprintf(frame_profile," api_timing=%u",!context->timing.suppress_api_time);
+    fprintf(frame_profile," map_staging_transient=%u map_staging_bytes=%zu map_staging_allocations=%llu map_staging_reuses=%llu",context->map_staging_transient,context->map_staging_bytes,(unsigned long long)context->map_staging_allocations,(unsigned long long)context->map_staging_reuses);
     fprintf(frame_profile," descriptor_keep_first=%u",context->descriptor_cache_keep_first);
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
@@ -257,6 +259,23 @@ int cordial_gl_present(void) {
         if(full_prefix!=context->pack_full_prefix){
             context->pack_full_prefix=full_prefix;
             fprintf(frame_profile,"VERTEX_PREFIX_POLICY full=%u\n",full_prefix);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned transient_maps=access("/data/cordial-map-staging-transient",F_OK)==0;
+        if(transient_maps!=context->map_staging_transient){
+            context->map_staging_transient=transient_maps;
+            if(transient_maps)ps4glClearMapStaging(context);
+            fprintf(frame_profile,"MAP_STAGING_TRANSIENT enabled=%u\n",transient_maps);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned no_api_time=access("/data/cordial-profile-no-api-time",F_OK)==0;
+        if(no_api_time!=context->timing.suppress_api_time){
+            context->timing.suppress_api_time=no_api_time;
+            fprintf(frame_profile,"API_TIMING enabled=%u\n",!no_api_time);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;

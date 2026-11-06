@@ -1176,3 +1176,125 @@ The retry completes its 480-second observation, activity teardown and guest
 finalizers. Runner cleanup terminates the remaining emulator (-15), with
 cleanup_complete=true and cleanup_forced=false. No diagnostic emulator from
 these runs remains active; the unrelated emulator is untouched.
+
+
+## Object-name lookup cache (2026-11-06)
+
+The local candidate tested replacing the linear scan of up to 4,096 or
+1,024 object records on every lookup. Two 1,024-entry uint16 hint tables
+stored slot+1, using 4 KiB total per context. A hint is accepted only when the
+current slot still has the requested name and is not deleted. Collisions,
+retained deleted objects and reused slots fall back to the authoritative scan.
+No object lifetime, GL binding or GPU ownership rules change. Name zero remains
+unbound. The profiling marker `/data/cordial-object-lookup-linear` selects the
+original scan without reading/updating hints. Cumulative counters report hint
+hits and linear object-record probes, separately for buffers and textures.
+
+Native run-ugatn3t9 passes the full Vulkan-validation fixture, including both
+policies with colliding names and deleted names retained by VAOs/FBOs. Reusing
+a buffer name preserves the old VAO's 16-byte object while resolving the new
+48-byte object; red/blue/green readbacks distinguish retained and replacement
+textures. Repeated live lookups hit hints only in the enabled policy. No
+VUID/threading diagnostics were found. All 88 host tests, Rust release and
+1,885 serial workspace tests pass (38 ignored).
+
+
+Game run-l5_qfixg completes 540 seconds, guest finalizers and emulator exit 0.
+Four 45-second/450-event windows with 128 MiB textures and GPU vertex caching
+held on give linear/cached/linear/cached rates 7.714/8.014/8.057/7.772 per second.
+Draw counts stay about 422-424/frame. Buffer probes fall about 473,000 -> 798,
+texture probes about 226,000 -> 1-9, but the FPS result does not repeat. The
+candidate is therefore not retained in the shipping source. Its exact ELF,
+patch, raw windows and summary remain under build/object-lookup-* for reference.
+No new performance improvement is claimed. This also exposes approximately
+19,100 timed GL API calls/frame: instrumentation overhead needs its own control
+before using the inclusive GL cost as a CPU bottleneck estimate.
+
+
+## API timer overhead control (2026-11-06)
+
+Profiling can retain GL API call counts while suppressing the per-call start/end
+clocks with `/data/cordial-profile-no-api-time`. Records identify `api_timing=0`;
+`gl_us=0` then means unmeasured, not zero execution cost. Other scoped phases
+remain enabled. Default remains full timing. Native run-egshhidt and all host/
+Rust checks pass. Game run-7gi9hky4 completes 540 seconds and normal teardown.
+Four timed/counted/timed/counted 45-second, 10 Hz windows give
+8.049/7.819/7.837/8.211 presentations/s, with about 19,400-19,600 GL calls/frame.
+There is no repeatable large FPS improvement. Keep this control available for
+future measurements, but do not call it a rendering optimisation or interpret
+its zero GL time as removed work. Raw results are build/api-timing-*.json.
+
+Both controls use the private Orbis file-control runner because the standalone
+probe has no Cordial MCP endpoint. No captures/builds overlap accepted windows;
+128 MiB textures and GPU vertex caching are held on. Background world actors
+and the unrelated emulator remain sources of timing variation.
+
+
+## Bounded buffer-map staging reuse (2026-11-06)
+
+The old map/unmap path allocated and freed CPU staging for every mapping.
+Requests of at least 64 KiB also allocate/map and unmap/release direct memory.
+A bounded context-local pool now reuses only idle staging: eight slots, at
+most 1 MiB per block and 4 MiB total requested capacity. Allocator headers
+and direct-memory page rounding are additional. Active mappings and immutable
+GPU snapshots never enter the pool. Best-fit reuse still copies the requested
+old bytes; map length, explicit flush bounds and writeback remain unchanged.
+Oversized blocks are freed, allocation failure drains the idle pool before one
+retry, and context cleanup frees all retained blocks. Profiling can select the
+old allocation policy with `/data/cordial-map-staging-transient`. Switching
+to it drains only idle blocks. `buffer_map` and `buffer_unmap` timings are
+nested inside GL timing, not additive; cumulative allocation/reuse counters
+count staging operations, not GPU uploads.
+
+Native run-m65a9f1c passes the full graphics fixture with Vulkan validation.
+Both policies cover concurrent non-aliasing maps, retained larger blocks with
+short explicit flush ranges, unflushed edit isolation, the idle byte budget,
+oversized maps, reinitialization/deletion, immutable GPU snapshots and coloured
+readbacks. Direct-memory usage returns to the pre-test baseline after cleanup.
+All 88 host CTests, Rust release and 1,885 serial workspace tests pass (38 ignored).
+Exact candidate: build/map-staging-client.elf.
+
+Preliminary game run-6cgpu18g completes 600 seconds, activity teardown, guest
+finalizers and emulator exit 0 with cleanup. Its first 25-second window overlaps
+world loading and is not a valid steady-state baseline. The subsequent short
+windows suggest about 259 allocations/frame disappear, and map+unmap falls
+from roughly 12.1 to 6.7 ms/frame, but 7.94 versus 8.00 presentations/s does
+not establish a substantial FPS gain. Preserve these as preliminary results
+under build/map-staging-preliminary-*.json, not the final comparison. Fresh
+world and W-input captures show rendering and movement; key release is
+acknowledged. Both optional cache markers are removed before teardown.
+
+Steady-state repeat run-2p2jd1rg waits through loading and a 45-second input
+warmup, then confirms the world with a fresh capture. Four 45-second windows
+with 450 pointer moves each (10 Hz) select transient/retained/transient/retained.
+Full API timing, 128 MiB texture cache and GPU packed-vertex cache stay enabled.
+The first partial record is excluded, as are mismatched modes and readbacks.
+No builds or captures overlap the measured windows.
+
+| Policy | Presentations/s | Map + unmap ms/frame | Allocations/frame | Reuses/frame |
+| --- | ---: | ---: | ---: | ---: |
+| transient 1 | 8.348 | 11.958 | 256.57 | 0 |
+| retained 1 | 8.534 | 7.736 | 1.00 | 255.02 |
+| transient 2 | 8.204 | 12.855 | 259.56 | 0 |
+| retained 2 | 8.434 | 6.933 | 0.45 | 255.40 |
+
+There are 426-429 draws/frame. Accepted presentations total 630 transient and
+660 retained; aggregate rates are 8.279 and 8.484/s, about +2.5%. Weighted map
+plus unmap cost falls 12.385 -> 7.335 ms/frame. This is a repeatable reduction
+in allocation work and a small scene-specific throughput gain, not a major
+FPS breakthrough. Retained requested capacity is 896,000 bytes. Allocation/
+reuse rates use differences between cumulative counters and their matching
+inter-record frame counts, excluding the first accepted record's frames.
+
+Keep bounded staging reuse enabled by default. The fresh final capture shows
+world, avatar and readable UI. The 480-second observation, activity teardown,
+guest finalizers and emulator exit 0 complete normally, with cleanup_complete.
+Markers are removed, restoring 64 MiB textures/GPU cache off while retaining
+the new staging policy. Raw windows and summary: build/map-staging-*.json;
+measurement log: build/map-staging-repeat-measure.log. The unrelated emulator
+remains untouched. No PKG is rebuilt and physical PS4 performance is untested.
+
+Next profiling candidates are uniform preparation (~13 ms/frame) and the
+remaining unmap cost (~5.6 ms/frame), including packed-cache invalidation.
+Queue-present costs ~33 ms/frame on this emulator run, but that includes
+host presentation scheduling; it is not established as physical PS4 GPU time.

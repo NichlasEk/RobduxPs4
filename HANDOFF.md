@@ -1,3 +1,38 @@
+## 2026-11-06: buffer-map allocation cost and negative controls
+
+Next performance candidate retains idle CPU mapping staging, with eight slots,
+a 1 MiB block limit and 4 MiB requested-capacity budget (allocator rounding is
+additional). Active maps and GPU snapshots never share pooled storage. Default
+retention is on; `/data/cordial-map-staging-transient` restores the old policy
+during profiling and drains idle blocks. Bounds, copy-in, explicit flush and
+writeback semantics are unchanged. Native run-m65a9f1c passes full graphics/
+Vulkan validation including both policies, concurrent maps, GPU readbacks,
+reinitialization/deletion and direct-memory cleanup. 88 host tests and Rust
+release/1,885 serial tests pass (38 ignored).
+
+Object-name hint caching was tested and reverted: lookup probes disappeared,
+but 7.714/8.014/8.057/7.772 FPS did not repeat a benefit. Its local patch and
+ELF remain under build/object-lookup-*. The API clock-overhead control likewise
+showed no large repeatable improvement (8.049/7.819/7.837/8.211). Keep its
+profiling marker for future diagnosis; api_timing=0 makes gl_us unmeasured,
+not free. Full API timing remains the default. See UPLOAD_PERFORMANCE.md for
+the protocols and raw artifact paths.
+
+Steady-state run-2p2jd1rg: transient/retained/transient/retained, four 45-second
+10 Hz input windows, give 8.348/8.534/8.204/8.434 presentations/s with both
+optional caches enabled and full API timing. Aggregate 8.279 -> 8.484 (+2.5%);
+map+unmap 12.385 -> 7.335 ms/frame. Roughly 257-260 allocations/frame become
+0.45-1; retained capacity is 896,000 bytes. This is a small measured gain, not
+a large FPS breakthrough. The 480-second run completes normal finalizers and
+exit 0, and the earlier 600-second run confirms W movement and cleanup.
+No intermittent crash occurred in either run. Default texture/GPU cache settings
+remain 64 MiB/off. Exact ELF is build/map-staging-client.elf; raw windows and
+summary are build/map-staging-*.json. All diagnostic processes have exited.
+Next investigate uniform preparation (~13 ms/frame) and remaining unmap/cache
+invalidation (~5.6 ms/frame). Host presentation scheduling contributes to
+~33 ms queue-present cost; do not equate that with PS4 GPU time. Original PKG
+and physical-console status are unchanged.
+
 ## 2026-11-06: 3D framebuffer layer compatibility
 
 Implemented the supported glFramebufferTextureLayer path for existing immutable

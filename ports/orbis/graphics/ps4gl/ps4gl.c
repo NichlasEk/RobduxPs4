@@ -369,12 +369,14 @@ static PS4GLBuffer *find_buffer(PS4GLContext *ctx, GLuint name) {
   return NULL;
 }
 static void invalidate_packed_buffer(PS4GLContext *,const PS4GLBuffer *);
-static void end_buffer_mapping(PS4GLBuffer *b,int commit){
+#include "ps4gl-map-staging.inc"
+static void end_buffer_mapping(PS4GLContext *ctx,PS4GLBuffer *b,int commit){
+  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_BUFFER_UNMAP);
   if(b->map_data && commit && (b->map_access&GL_MAP_WRITE_BIT) && !(b->map_access&GL_MAP_FLUSH_EXPLICIT_BIT)) {
-    invalidate_packed_buffer(current,b);
+    invalidate_packed_buffer(ctx,b);
     memcpy(b->data+b->map_offset,b->map_data,b->map_length);
   }
-  ps4glBufferFree(b->map_data);b->map_data=NULL;b->map_offset=b->map_length=0;b->map_access=0;
+  return_map_staging(ctx,b->map_data,b->map_capacity);b->map_data=NULL;b->map_offset=b->map_length=b->map_capacity=0;b->map_access=0;
 }
 #include "ps4gl-vao.inc"
 void glGenBuffers(GLsizei n, GLuint *names) {
@@ -428,7 +430,7 @@ void glDeleteBuffers(GLsizei n, const GLuint *names) {
     if(current->element_object==b) {current->element_buffer=0;current->element_object=NULL;}
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a)
       if(current->attribs[a].object==b) {current->attribs[a].buffer=0;current->attribs[a].object=NULL;}
-    end_buffer_mapping(b,1);
+    end_buffer_mapping(current,b,1);
     b->deleted=GL_TRUE;
     collect_buffer(current,b);
   }
@@ -449,7 +451,7 @@ void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage
   unsigned char *copy=size ? ps4glBufferAlloc((size_t)size) : NULL;
   if(size && !copy) { error(GL_OUT_OF_MEMORY); return; }
   if(size) { if(data) memcpy(copy,data,(size_t)size); else memset(copy,0,(size_t)size); }
-  end_buffer_mapping(b,0);
+  end_buffer_mapping(current,b,0);
   invalidate_packed_buffer(current,b);
   ps4glBufferFree(b->data); b->data=copy; b->size=(size_t)size; b->usage=usage;
 }
@@ -691,7 +693,8 @@ void glVertexAttribDivisor(GLuint index,GLuint divisor){if(!current)return;if(in
 void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   ps4glClearPackedCache(ctx);
-  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { end_buffer_mapping(&ctx->buffers[i],0); ps4glBufferFree(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
+  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { end_buffer_mapping(ctx,&ctx->buffers[i],0); ps4glBufferFree(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
+  ps4glClearMapStaging(ctx);
   ctx->copy_read_buffer=ctx->copy_write_buffer=0;
   ctx->uniform_buffer=0;memset(ctx->uniform_ranges,0,sizeof(ctx->uniform_ranges));
   ctx->array_buffer=ctx->element_buffer=0;ctx->element_object=NULL;

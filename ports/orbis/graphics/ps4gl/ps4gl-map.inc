@@ -2,6 +2,7 @@
  * writer. Staging isolates unflushed edits and bounds every explicit flush. */
 void *glMapBufferRange(GLenum target,GLintptr offset,GLsizeiptr length,GLbitfield access){
   if(!current)return NULL;
+  PS4GL_PROFILE(&current->timing,PS4GL_TIME_BUFFER_MAP);
   PS4GLBuffer *b=bound_buffer(target);if(!b)return NULL;
   const GLbitfield allowed=GL_MAP_READ_BIT|GL_MAP_WRITE_BIT|GL_MAP_INVALIDATE_RANGE_BIT|
     GL_MAP_INVALIDATE_BUFFER_BIT|GL_MAP_FLUSH_EXPLICIT_BIT|GL_MAP_UNSYNCHRONIZED_BIT;
@@ -11,16 +12,16 @@ void *glMapBufferRange(GLenum target,GLintptr offset,GLsizeiptr length,GLbitfiel
   if(!length || b->map_data || !(access&(GL_MAP_READ_BIT|GL_MAP_WRITE_BIT)) ||
      ((access&GL_MAP_READ_BIT)&&(access&(GL_MAP_INVALIDATE_RANGE_BIT|GL_MAP_INVALIDATE_BUFFER_BIT|GL_MAP_UNSYNCHRONIZED_BIT))) ||
      ((access&GL_MAP_FLUSH_EXPLICIT_BIT)&&!(access&GL_MAP_WRITE_BIT))){error(GL_INVALID_OPERATION);return NULL;}
-  unsigned char *data=ps4glBufferAlloc((size_t)length);if(!data){error(GL_OUT_OF_MEMORY);return NULL;}
+  size_t capacity=0;unsigned char *data=take_map_staging(current,(size_t)length,&capacity);if(!data){error(GL_OUT_OF_MEMORY);return NULL;}
   // Invalidation permits discarding old bytes; preserving them is also valid.
   memcpy(data,b->data+(size_t)offset,(size_t)length);
-  b->map_data=data;b->map_offset=(size_t)offset;b->map_length=(size_t)length;b->map_access=access;
+  b->map_data=data;b->map_capacity=capacity;b->map_offset=(size_t)offset;b->map_length=(size_t)length;b->map_access=access;
   return data;
 }
 GLboolean glUnmapBuffer(GLenum target){
   if(!current)return GL_FALSE;PS4GLBuffer *b=bound_buffer(target);if(!b)return GL_FALSE;
   if(!b->map_data){error(GL_INVALID_OPERATION);return GL_FALSE;}
-  end_buffer_mapping(b,1);return GL_TRUE;
+  end_buffer_mapping(current,b,1);return GL_TRUE;
 }
 void glFlushMappedBufferRange(GLenum target,GLintptr offset,GLsizeiptr length){
   if(!current)return;PS4GLBuffer *b=bound_buffer(target);if(!b)return;

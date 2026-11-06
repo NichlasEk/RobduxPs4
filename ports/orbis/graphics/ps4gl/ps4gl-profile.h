@@ -15,8 +15,8 @@ enum { PS4GL_TIME_DRAW, PS4GL_TIME_PACK, PS4GL_TIME_UNIFORMS,
        PS4GL_TIME_RETIRE_RECORDS, PS4GL_TIME_RETIRE_PAGES, PS4GL_TIME_RETIRE_TARGETS, PS4GL_TIME_UPLOAD_PROBE,
        PS4GL_TIME_ACQUIRE, PS4GL_TIME_ACQUIRE_WAIT, PS4GL_TIME_COMMAND_END,
        PS4GL_TIME_QUEUE_SUBMIT, PS4GL_TIME_QUERY_COMPLETE,
-       PS4GL_TIME_PRESENT_SUBMIT, PS4GL_TIME_QUEUE_PRESENT, PS4GL_TIME_COUNT };
-typedef struct { unsigned enabled; uint64_t us[PS4GL_TIME_COUNT],calls[PS4GL_TIME_COUNT]; } PS4GLTiming;
+       PS4GL_TIME_PRESENT_SUBMIT, PS4GL_TIME_QUEUE_PRESENT, PS4GL_TIME_BUFFER_MAP, PS4GL_TIME_BUFFER_UNMAP, PS4GL_TIME_COUNT };
+typedef struct { unsigned enabled,suppress_api_time; uint64_t us[PS4GL_TIME_COUNT],calls[PS4GL_TIME_COUNT]; } PS4GLTiming;
 static inline uint64_t ps4glProfileClock(void){
 #if defined(__ORBIS__) || defined(CORDIAL_ORBIS)
   return sceKernelGetProcessTime();
@@ -28,6 +28,9 @@ static inline uint64_t ps4glProfileClock(void){
 typedef struct { PS4GLTiming* timing; unsigned phase; uint64_t start; } PS4GLTimingScope;
 static inline PS4GLTimingScope ps4glProfileStart(PS4GLTiming* t,unsigned phase){
   PS4GLTimingScope s={t&&t->enabled?t:0,phase,0};
+  /* API wrappers may dominate a syscall-heavy diagnostic run. Keep call
+   * counts while allowing the two per-call clock reads to be measured away. */
+  if(s.timing && phase==PS4GL_TIME_GL && t->suppress_api_time){++t->calls[phase];s.timing=0;}
   if(s.timing)s.start=ps4glProfileClock();return s;
 }
 static inline void ps4glProfileEnd(PS4GLTimingScope* s){
