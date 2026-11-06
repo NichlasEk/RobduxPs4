@@ -777,6 +777,7 @@ void glBlitFramebuffer(GLint,GLint,GLint,GLint,GLint,GLint,GLint,GLint,GLbitfiel
 void glDeleteFramebuffers(GLsizei, const GLuint *);
 GLboolean glIsFramebuffer(GLuint);
 void glFramebufferTexture2D(GLenum, GLenum, GLenum, GLuint, GLint);
+void glFramebufferTextureLayer(GLenum, GLenum, GLuint, GLint, GLint);
 GLenum glCheckFramebufferStatus(GLenum);
 GLuint ps4glFramebufferTexture(const PS4GLContext *);
 PS4GLTexture *ps4glFramebufferTextureObject(PS4GLContext *);

@@ -1125,6 +1125,14 @@ static void diagnostic_glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, 
   call(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
   diagnostic_log("END glBlitFramebuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
+static void diagnostic_glFramebufferTextureLayer(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer){
+  PS4GLContext* profile_context=ps4glCurrentContext();
+  PS4GL_PROFILE(profile_context?&profile_context->timing:NULL,PS4GL_TIME_GL);
+  diagnostic_log("BEGIN glFramebufferTextureLayer target=0x%llx attachment=0x%llx texture=0x%llx level=0x%llx layer=0x%llx\n", (unsigned long long)target, (unsigned long long)attachment, (unsigned long long)texture, (unsigned long long)level, (unsigned long long)layer);
+  void (*call)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer)=(void(*)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer))cordial_gl_raw_proc("glFramebufferTextureLayer");
+  call(target, attachment, texture, level, layer);
+  diagnostic_log("END glFramebufferTextureLayer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
 static void * diagnostic_glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access){
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE(profile_context?&profile_context->timing:NULL,PS4GL_TIME_GL);
@@ -1719,6 +1727,7 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glGetBufferPointerv"))return (void*)diagnostic_glGetBufferPointerv;
   if(!strcmp(name,"glDrawBuffers"))return (void*)diagnostic_glDrawBuffers;
   if(!strcmp(name,"glBlitFramebuffer"))return (void*)diagnostic_glBlitFramebuffer;
+  if(!strcmp(name,"glFramebufferTextureLayer"))return (void*)diagnostic_glFramebufferTextureLayer;
   if(!strcmp(name,"glMapBufferRange"))return (void*)diagnostic_glMapBufferRange;
   if(!strcmp(name,"glFlushMappedBufferRange"))return (void*)diagnostic_glFlushMappedBufferRange;
   if(!strcmp(name,"glBindVertexArray"))return (void*)diagnostic_glBindVertexArray;

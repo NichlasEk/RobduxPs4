@@ -860,9 +860,9 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   if (count<0 || first<0 || instances<0) { error(GL_INVALID_VALUE); return; }
   if(!instances)return;
   PS4GLProgram *p=program(current->program);
-  if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if(p->cube_sampler_mask&(1u<<i)){
+  if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->cube_sampler_mask|p->volume_sampler_mask)&(1u<<i)){
     unsigned unit=(unsigned)p->sampler_units[i];
-    if(current->framebuffer && unit<PS4GL_TEXTURE_UNITS && current->cube_bindings[unit]==ps4glFramebufferTexture(current)){error(GL_INVALID_OPERATION);return;}
+    if(current->framebuffer && unit<PS4GL_TEXTURE_UNITS && ((p->volume_sampler_mask&(1u<<i))?current->volume_bindings[unit]:current->cube_bindings[unit])==ps4glFramebufferTexture(current)){error(GL_INVALID_OPERATION);return;}
   }
   // Capture before beginning this draw's render pass: readback may submit the previous frame.
   if(p)for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)if((p->sampler_mask&(1u<<i)) && !((p->volume_sampler_mask|p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i))){
@@ -1092,7 +1092,7 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
   PROC(glDeleteFramebuffers); PROC(glIsFramebuffer);
   PROC(glGenerateMipmap);
   PROC(glGenRenderbuffers); PROC(glBindRenderbuffer); PROC(glDeleteRenderbuffers); PROC(glIsRenderbuffer); PROC(glRenderbufferStorage); PROC(glGetRenderbufferParameteriv); PROC(glFramebufferRenderbuffer); PROC(glGetFramebufferAttachmentParameteriv);
-  PROC(glFramebufferTexture2D); PROC(glCheckFramebufferStatus);
+  PROC(glFramebufferTexture2D); PROC(glFramebufferTextureLayer); PROC(glCheckFramebufferStatus);
   PROC(glGenSamplers); PROC(glDeleteSamplers); PROC(glBindSampler); PROC(glSamplerParameteri); PROC(glSamplerParameteriv); PROC(glSamplerParameterf); PROC(glSamplerParameterfv); PROC(glGetSamplerParameteriv); PROC(glGetSamplerParameterfv); PROC(glIsSampler);
   PROC(glTexStorage3D); PROC(glTexSubImage3D); PROC(glTexStorage2D); PROC(glGetTexParameteriv); PROC(glGetTexParameterfv); PROC(glTexParameteriv);
   PROC(glGenTextures); PROC(glBindTexture); PROC(glDeleteTextures); PROC(glIsTexture);
@@ -1316,6 +1316,7 @@ void glPixelStorei(GLenum pname, GLint value) {
 }
 void glReadPixels(GLint x,GLint y,GLsizei width,GLsizei height,GLenum format,GLenum type,void* data){
   if(!current)return;GLuint draw=current->framebuffer;
+  if(draw!=current->read_framebuffer && !end_target())return;
   current->framebuffer=current->read_framebuffer;
   read_pixels_selected(x,y,width,height,format,type,data);
   current->framebuffer=draw;
@@ -1484,6 +1485,16 @@ static unsigned char* slice_pixels(PS4GLTexture* t,unsigned face,unsigned level,
   for(unsigned i=1;i<=level;++i){w=w>1?w/2:1;if(i<level)offset+=(size_t)w*w*6*4;}
   *width=w;return (level?t->mip_pixels+offset:t->pixels)+(size_t)face*w*w*4;
 }
+/* Keep rectangular volume slices separate from cube face packing. GPU writes
+ * are copied back before changing targets so later sampling sees the new mip. */
+static unsigned char* attachment_pixels(PS4GLTexture* t,unsigned layer,unsigned level,unsigned* width,unsigned* height){
+  if(t->target==GL_TEXTURE_CUBE_MAP){unsigned char* p=slice_pixels(t,layer,level,width);*height=*width;return p;}
+  if(t->target!=GL_TEXTURE_3D || !t->volume_depth || level>=t->mip_count)return NULL;
+  unsigned w=t->width,h=t->height/t->volume_depth,d=t->volume_depth;size_t offset=0;
+  for(unsigned i=1;i<=level;++i){w=w>1?w/2:1;h=h>1?h/2:1;d=d>1?d/2:1;if(i<level)offset+=(size_t)w*h*d*4;}
+  if(layer>=d || !(level?t->mip_pixels:t->pixels))return NULL;
+  *width=w;*height=h;return (level?t->mip_pixels+offset:t->pixels)+(size_t)layer*w*h*4;
+}
 static void destroy_framebuffer_slice(PS4GLFramebuffer* f){
   if(f->slice){ps4glBufferFree(f->slice->pixels);free(f->slice);f->slice=NULL;}f->slice_revision=0;
 }
@@ -1491,21 +1502,21 @@ static int sync_framebuffer_slice(PS4GLContext* ctx){
   PS4GLFramebuffer* f=framebuffer_name(ctx,ctx->framebuffer);
   if(!f || !f->slice || !f->slice->render_target || f->slice->cpu_contents_defined)return 1;
   if(!f->texture_slot || !ctx->sync_texture || !ctx->sync_texture(ctx,f->slice))return 0;
-  PS4GLTexture* parent=&ctx->textures[f->texture_slot-1];unsigned width=0;
-  unsigned char* destination=slice_pixels(parent,f->slice_face,f->slice_level,&width);
-  if(!destination || width!=(unsigned)f->slice->width || ctx->next_texture_revision==UINT64_MAX)return 0;
-  memcpy(destination,f->slice->pixels,(size_t)width*width*4);
+  PS4GLTexture* parent=&ctx->textures[f->texture_slot-1];unsigned width=0,height=0;
+  unsigned char* destination=attachment_pixels(parent,f->slice_face,f->slice_level,&width,&height);
+  if(!destination || width!=(unsigned)f->slice->width || height!=(unsigned)f->slice->height || ctx->next_texture_revision==UINT64_MAX)return 0;
+  memcpy(destination,f->slice->pixels,(size_t)width*height*4);
   parent->revision=++ctx->next_texture_revision;f->slice_revision=parent->revision;
   return 1;
 }
 static PS4GLTexture* framebuffer_slice(PS4GLContext* ctx,PS4GLFramebuffer* f,PS4GLTexture* parent){
-  if(parent->target!=GL_TEXTURE_CUBE_MAP)return parent;
-  unsigned width=0;unsigned char* source=slice_pixels(parent,f->slice_face,f->slice_level,&width);if(!source)return NULL;
+  if(parent->target!=GL_TEXTURE_CUBE_MAP && parent->target!=GL_TEXTURE_3D)return parent;
+  unsigned width=0,height=0;unsigned char* source=attachment_pixels(parent,f->slice_face,f->slice_level,&width,&height);if(!source)return NULL;
   if(!f->slice){f->slice=calloc(1,sizeof(*f->slice));if(!f->slice)return NULL;}
   if(f->slice_revision!=parent->revision){
-    unsigned char* data=ps4glBufferAlloc((size_t)width*width*4);if(!data)return NULL;
-    memcpy(data,source,(size_t)width*width*4);ps4glBufferFree(f->slice->pixels);
-    *f->slice=(PS4GLTexture){.pixels=data,.width=width,.height=width,.internal_format=parent->internal_format,.target=GL_TEXTURE_2D,
+    unsigned char* data=ps4glBufferAlloc((size_t)width*height*4);if(!data)return NULL;
+    memcpy(data,source,(size_t)width*height*4);ps4glBufferFree(f->slice->pixels);
+    *f->slice=(PS4GLTexture){.pixels=data,.width=width,.height=height,.internal_format=parent->internal_format,.target=GL_TEXTURE_2D,
       .cpu_contents_defined=GL_TRUE,.rgb_storage=parent->rgb_storage,.revision=parent->revision};
     f->slice_revision=parent->revision;
   }
@@ -1652,6 +1663,27 @@ void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, 
   f->renderbuffer_slot=0;f->texture=texture;f->texture_slot=slot;f->slice_face=face<0?0:face;f->slice_level=level;
   collect_deleted_renderbuffers(current);collect_deleted_textures(current);
 }
+void glFramebufferTextureLayer(GLenum target,GLenum attachment,GLuint texture,GLint level,GLint layer){
+  if(!current)return;
+  if(target!=GL_FRAMEBUFFER && target!=GL_READ_FRAMEBUFFER && target!=GL_DRAW_FRAMEBUFFER){error(GL_INVALID_ENUM);return;}
+  if(attachment!=GL_COLOR_ATTACHMENT0){error(GL_INVALID_ENUM);return;}
+  PS4GLFramebuffer* f=framebuffer_name(current,target==GL_READ_FRAMEBUFFER?current->read_framebuffer:current->framebuffer);
+  if(!f){error(GL_INVALID_OPERATION);return;}
+  PS4GLTexture* t=texture?texture_name(current,texture):NULL;
+  if(texture && (!t || !glIsTexture(texture))){error(GL_INVALID_VALUE);return;}
+  if(t){
+    if(t->target!=GL_TEXTURE_3D){error(GL_INVALID_OPERATION);return;}
+    unsigned max_level=0;for(unsigned n=PS4GL_VOLUME_LIMIT;n>1;n/=2)++max_level;
+    if(level<0 || (unsigned)level>max_level || layer<0 || (unsigned)layer>=PS4GL_VOLUME_LIMIT){error(GL_INVALID_VALUE);return;}
+  }
+  unsigned slot=t?(unsigned)(t-current->textures)+1:0;
+  unsigned selected_layer=t?(unsigned)layer:0,selected_level=t?(unsigned)level:0;
+  if(f->texture_slot!=slot || f->slice_face!=selected_layer || f->slice_level!=selected_level || f->renderbuffer_slot){
+    if(!end_target())return;destroy_framebuffer_slice(f);
+  }
+  f->renderbuffer_slot=0;f->texture=texture;f->texture_slot=slot;f->slice_face=selected_layer;f->slice_level=selected_level;
+  collect_deleted_renderbuffers(current);collect_deleted_textures(current);
+}
 GLenum glCheckFramebufferStatus(GLenum target) {
   if(!current) return 0;
   if(target==GL_READ_FRAMEBUFFER){GLuint saved=current->framebuffer;current->framebuffer=current->read_framebuffer;GLenum result=glCheckFramebufferStatus(GL_FRAMEBUFFER);current->framebuffer=saved;return result;}
@@ -1661,6 +1693,7 @@ GLenum glCheckFramebufferStatus(GLenum target) {
   if(!f || (!f->texture_slot && !f->renderbuffer_slot && !f->depth_slot && !f->stencil_slot))return GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT;
   if(f->renderbuffer_slot && ps4glRenderbufferAspects(&current->renderbuffers[f->renderbuffer_slot-1]))return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
   PS4GLTexture *t=ps4glFramebufferTextureObject(current);
+  if(f->texture_slot && !t)return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
   if(t && (!t->pixels || t->width<=0 || t->height<=0))return GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
   for(unsigned aspect=0;aspect<2;++aspect){
     unsigned slot=aspect?f->stencil_slot:f->depth_slot;if(!slot)continue;

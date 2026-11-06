@@ -98,3 +98,59 @@ is now 188/246 core entries (58 missing); this is not semantic conformance.
 The later [RGB10 target increment](RGB10_TARGETS.md) implements packed single-level
 2D colour targets and DEPTH_COMPONENT32F renderbuffers. The framebuffer rejection
 described above records this cube/volume increment, not the latest target support.
+
+
+## Volume framebuffer layers (2026-11-06)
+
+`glFramebufferTextureLayer` now attaches a layer of the existing normalized,
+immutable 3D texture storage to colour attachment zero. Read and draw framebuffer
+bindings are selected independently; attachment queries report the selected
+layer and mip. Rectangular dimensions and shrinking mip depth are preserved.
+Out-of-storage mip/layer selections remain incomplete attachments, and invalid
+arguments preserve the previous attachment. Detaching ignores level/layer.
+
+The implementation shares the existing cube-slice ownership path: a slice has
+its own 2D render target and completed GPU writes are read back into the parent
+before target changes. Updating an active volume via TexSubImage3D also performs
+that synchronization. Readback from another framebuffer first preserves the
+current draw target, including when both attachments refer to the same parent.
+Parent revisions invalidate cached uploads; sampling the active attached parent
+is explicitly refused as feedback. No fence or resource-lifetime rule is relaxed.
+
+This adds the supported 3D colour subset, not texture arrays, depth/stencil
+layer attachments or full GLES3 conformance. Synchronous slice writeback remains
+a possible performance cost. Public API semantics were checked against the
+[Khronos ES3 reference](https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glFramebufferTextureLayer.xhtml).
+
+Motivation: two local client crashes had null PC and the same caller, with
+arguments matching this previously unavailable API. That observation is an
+inference about the callee, not a proven root cause. Pixel correctness and a
+successful launch alone do not establish that the intermittent crash is fixed.
+
+
+Native run-g056v2q6 passes the complete integer/graphics fixture with Vulkan
+validation and cleanup; no VUID/threading diagnostics were found. The new test
+checks four mip levels of an 8x4x4 volume, independent layers, read/draw bindings
+and queries, GPU clear followed by CPU subimage update, invalid/incomplete
+attachments and detach. The resulting volume is sampled through the real GPU
+upload path into another framebuffer; modified green and neighbouring blue
+remain distinct. Active-parent feedback is rejected. The earlier fixture
+run-k669mw0c passed the direct-read subset; intermediate extended tests exposed
+a missing finish in the test's raw readback path, corrected before the final run.
+All 88 host tests, Rust release build and 1,885 serial workspace tests pass
+(38 ignored). The standalone Orbis runner is used because this executable has
+no Cordial MCP endpoint.
+
+Game run-s7bm30rc reaches the world and completes the 360-second observation,
+activity teardown and guest finalizers with emulator exit 0 and cleanup. Core
+lookup is now available/traced; no actual layer call appears in the bounded
+trace, which reaches its cap after both explicit rearms. Therefore this run
+does not prove the earlier faulting path was exercised or the crash fixed.
+With both optional caches enabled, a 45-second/450-event window measures
+7.799 presentations/s at about 427 draws/frame (330 accepted frames, no capture
+windows). This is a continuity check, not an isolated before/after performance
+comparison for the layer change. A fresh W press/release moves the character;
+markers are removed afterward. No test emulator remains and the unrelated
+emulator is untouched. Original PKG and physical-console status are unchanged.
+Artifacts: build/volume-layer-client.elf, build/volume-layer-world-phase.json,
+build/volume-layer-world-summary.json and private frame-split-volume-layer-*.png.

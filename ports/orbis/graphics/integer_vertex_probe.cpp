@@ -1332,6 +1332,73 @@ static int etc2_texture_test(FILE* out){
  glUseProgram(0);glDisableVertexAttribArray(0);glDeleteBuffers(1,&buffer);glDeleteProgram(program);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);
  std::fprintf(out,"PASS ETC2 RGB/EAC-alpha odd-size mip uploads, cropped edge updates and error preservation GPU pixels\n");return 0;
 }
+static int volume_attachment_test(FILE* out){
+ CHECK(cordial_gl_proc("glFramebufferTextureLayer"));glActiveTexture(GL_TEXTURE0);
+ GLuint texture,fb[2];glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_3D,texture);
+ glTexStorage3D(GL_TEXTURE_3D,4,GL_RGBA8,8,4,4);glGenFramebuffers(2,fb);
+ unsigned char pixels[8*4*4*4];const unsigned char blue[4]={0,0,255,255},green[4]={0,255,0,255};
+ for(size_t i=0;i<sizeof(pixels);i+=4)std::memcpy(pixels+i,blue,4);
+ glTexSubImage3D(GL_TEXTURE_3D,0,0,0,0,8,4,4,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+ glTexSubImage3D(GL_TEXTURE_3D,1,0,0,0,4,2,2,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+ glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,0,0);
+ glBindFramebuffer(GL_READ_FRAMEBUFFER,fb[1]);glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,0,1);
+ CHECK(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);CHECK(glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ unsigned char sample[4];glReadPixels(7,3,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(!std::memcmp(sample,blue,4));
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,0,0);
+ glReadPixels(7,3,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(sample[0]==255&&sample[1]==0&&sample[2]==0&&sample[3]==255);
+ GLint binding=0;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&binding);CHECK(binding==(GLint)fb[0]);
+ // Updating the active parent must preserve its previous GPU writes.
+ glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ glTexSubImage3D(GL_TEXTURE_3D,0,0,0,0,1,1,1,GL_RGBA,GL_UNSIGNED_BYTE,green);
+ glReadPixels(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(!std::memcmp(sample,green,4));
+ glReadPixels(7,3,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(sample[0]==255&&sample[1]==0&&sample[2]==0&&sample[3]==255);
+ // Mip one is rectangular and its second layer must not alias the first.
+ glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,1,1);
+ glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,1,0);
+ glReadPixels(3,1,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(!std::memcmp(sample,blue,4));
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,1,1);
+ glReadPixels(3,1,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(!std::memcmp(sample,green,4));
+ GLint layer=-1,level=-1;
+ glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,0x8cd4,&layer);
+ glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,0x8cd2,&level);CHECK(layer==1&&level==1);
+ for(unsigned mip=2;mip<=3;++mip){
+  glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,mip,0);
+  glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+  glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,mip,0);
+  glReadPixels(mip==2?1:0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(sample[0]==255&&sample[1]==0&&sample[2]==0&&sample[3]==255);
+ }
+ glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,1,1);
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,1,1);
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,1,-1);CHECK(glGetError()==GL_INVALID_VALUE);
+ glReadPixels(3,1,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(!std::memcmp(sample,green,4));
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,1,2);CHECK(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT);
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,texture,4,0);CHECK(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT);
+ glFramebufferTextureLayer(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,0,-1,-1);CHECK(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT);
+ // Sample the modified volume through the real GPU upload/cache path.
+ GLuint program=compile_program(out,"#version 300 es\nlayout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}",
+   "#version 300 es\nprecision highp float;uniform highp sampler3D image;uniform vec3 coordinate;out vec4 result;void main(){result=textureLod(image,coordinate,1.0);}");CHECK(program);
+ glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);
+ glTexParameteri(GL_TEXTURE_3D,GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_NEAREST);glTexParameteri(GL_TEXTURE_3D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ const float positions[]={-1,-1,3,-1,-1,3};GLuint buffer,target,output;
+ glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);
+ glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);glViewport(0,0,4,2);
+ glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
+ glUniform3f(glGetUniformLocation(program,"coordinate"),.5f,.5f,.75f);
+ glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_INVALID_OPERATION); // Same parent feedback is refused.
+ glGenTextures(1,&target);glBindTexture(GL_TEXTURE_2D,target);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,4,2);
+ glGenFramebuffers(1,&output);glBindFramebuffer(GL_FRAMEBUFFER,output);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);
+ GLenum setup_error=glGetError();std::fprintf(out,"VOLUME SAMPLE setup error=%x\n",setup_error);CHECK(setup_error==0);
+ glDrawArrays(GL_TRIANGLES,0,3);GLenum draw_error=glGetError();std::fprintf(out,"VOLUME SAMPLE draw error=%x\n",draw_error);CHECK(draw_error==0);
+ glFinish();std::memset(sample,19,4);glReadPixels(2,1,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);GLenum read_error=glGetError();std::fprintf(out,"VOLUME SAMPLE green rgba=%u,%u,%u,%u error=%x\n",sample[0],sample[1],sample[2],sample[3],read_error);CHECK(read_error==0&&!std::memcmp(sample,green,4));
+ glUniform3f(glGetUniformLocation(program,"coordinate"),.5f,.5f,.25f);
+ glDrawArrays(GL_TRIANGLES,0,3);glFinish();glReadPixels(2,1,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);CHECK(glGetError()==0&&!std::memcmp(sample,blue,4));
+ glUseProgram(0);glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glDeleteBuffers(1,&buffer);glDeleteProgram(program);
+ glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&output);glDeleteTextures(1,&target);
+ glDeleteFramebuffers(2,fb);glDeleteTextures(1,&texture);CHECK(glGetError()==GL_NO_ERROR);CHECK(!cordial_gl_present());
+ std::fprintf(out,"PASS volume framebuffer layers: rectangular mips, read/draw separation, GPU writeback, CPU updates, bounds, detach and GPU sampling pixels\n");return 0;
+}
 static int cube_copy_test(FILE* out,bool packed){
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
  GLuint cube,source,fb[2];glGenTextures(1,&cube);glGenTextures(1,&source);glGenFramebuffers(2,fb);
@@ -1751,6 +1818,7 @@ int main(){
  CHECK(!upload_rollover_test(out));
  CHECK(!cull_test(out));
  CHECK(!etc2_texture_test(out));
+ CHECK(!volume_attachment_test(out));
  CHECK(!cube_copy_test(out,false));
  CHECK(!cube_copy_test(out,true));
  CHECK(!projective_target_test(out));CHECK(!projective_target_test(out,1));CHECK(!projective_target_test(out,2));CHECK(!projective_target_test(out,3));

@@ -36,6 +36,7 @@ void glTexSubImage3D(GLenum target,GLint level,GLint x,GLint y,GLint z,GLsizei w
   if(x<0||y<0||z<0||width<0||height<0||depth<0||(unsigned)x>w||(unsigned)y>h||(unsigned)z>d||(unsigned)width>w-(unsigned)x||(unsigned)height>h-(unsigned)y||(unsigned)depth>d-(unsigned)z){error(GL_INVALID_VALUE);return;}
   if(!width||!height||!depth)return;
   if(!pixels){error(GL_INVALID_OPERATION);return;}
+  if(ps4glFramebufferTexture(current)==t->name && !end_target())return;
   if(current->next_texture_revision==UINT64_MAX){error(GL_OUT_OF_MEMORY);return;}
   size_t stride=((size_t)width*bpp+current->unpack_alignment-1)&~(size_t)(current->unpack_alignment-1);
   unsigned char* dst=level?t->mip_pixels+offset:t->pixels;

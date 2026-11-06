@@ -1,3 +1,36 @@
+## 2026-11-06: 3D framebuffer layer compatibility
+
+Implemented the supported glFramebufferTextureLayer path for existing immutable
+normalized 3D colour textures. Read/draw bindings, mip/layer queries, rectangular
+slices, four mip levels, GPU-to-parent writeback, CPU updates and feedback refusal
+are covered. Unsupported arrays/depth layers stay unsupported. Native
+run-g056v2q6 passes the full graphics fixture with Vulkan validation and cleanup;
+88 host tests and Rust release/1,885 serial workspace tests pass (38 ignored).
+Details and public spec reference: ports/orbis/graphics/CUBE_VOLUME_TEXTURES.md.
+
+The earlier null-call arguments motivated this work, but the callee identity
+remains inferred. Do not call the intermittent crash fixed solely because a new
+launch succeeds. Candidate is build/volume-layer-client.elf. Current cache
+defaults remain 64 MiB/GPU mirror off. The practical first performance target is
+30 FPS (33.3 ms/frame); 60 FPS would require 16.7 ms/frame. These are development
+targets, not physical-console predictions. Last controlled cache result was
+about 8 FPS with both opt-in caches, roughly 125 ms/frame.
+
+
+Game run-s7bm30rc reaches the world and completes the 360-second observation,
+activity teardown and guest finalizers with emulator exit 0 and cleanup. Core
+lookup is now available/traced; no actual layer call appears in the bounded
+trace, which reaches its cap after both explicit rearms. Therefore this run
+does not prove the earlier faulting path was exercised or the crash fixed.
+With both optional caches enabled, a 45-second/450-event window measures
+7.799 presentations/s at about 427 draws/frame (330 accepted frames, no capture
+windows). This is a continuity check, not an isolated before/after performance
+comparison for the layer change. A fresh W press/release moves the character;
+markers are removed afterward. No test emulator remains and the unrelated
+emulator is untouched. Original PKG and physical-console status are unchanged.
+Artifacts: build/volume-layer-client.elf, build/volume-layer-world-phase.json,
+build/volume-layer-world-summary.json and private frame-split-volume-layer-*.png.
+
 ## 2026-11-06: measured texture-cache capacity bottleneck
 
 Optional `/data/cordial-texture-cache-128` now selects 128 MiB during profiling;

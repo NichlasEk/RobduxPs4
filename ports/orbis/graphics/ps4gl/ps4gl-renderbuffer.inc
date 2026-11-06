@@ -125,8 +125,8 @@ PS4GLRenderbuffer* ps4glFramebufferDepthObject(PS4GLContext* ctx){
 }
 void glGetFramebufferAttachmentParameteriv(GLenum target,GLenum attachment,GLenum pname,GLint* value){
   if(!current)return;
-  if(target!=GL_FRAMEBUFFER || (attachment!=GL_COLOR_ATTACHMENT0 && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT)){error(GL_INVALID_ENUM);return;}
-  PS4GLFramebuffer* f=framebuffer_name(current,current->framebuffer);
+  if((target!=GL_FRAMEBUFFER && target!=GL_READ_FRAMEBUFFER && target!=GL_DRAW_FRAMEBUFFER) || (attachment!=GL_COLOR_ATTACHMENT0 && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT)){error(GL_INVALID_ENUM);return;}
+  PS4GLFramebuffer* f=framebuffer_name(current,target==GL_READ_FRAMEBUFFER?current->read_framebuffer:current->framebuffer);
   if(!f || !value){error(GL_INVALID_OPERATION);return;}
   unsigned slot=attachment==GL_DEPTH_ATTACHMENT?f->depth_slot:attachment==GL_STENCIL_ATTACHMENT?f->stencil_slot:f->renderbuffer_slot;
   GLenum type=slot?GL_RENDERBUFFER:attachment==GL_COLOR_ATTACHMENT0 && f->texture_slot?GL_TEXTURE:0;
@@ -135,5 +135,6 @@ void glGetFramebufferAttachmentParameteriv(GLenum target,GLenum attachment,GLenu
   if(pname==0x8cd1){*value=slot?current->renderbuffers[slot-1].name:f->texture;return;}
   if(type==GL_TEXTURE && pname==0x8cd2){*value=f->slice_level;return;}
   if(type==GL_TEXTURE && pname==0x8cd3){*value=current->textures[f->texture_slot-1].target==GL_TEXTURE_CUBE_MAP?GL_TEXTURE_CUBE_MAP_POSITIVE_X+f->slice_face:0;return;}
+  if(type==GL_TEXTURE && pname==0x8cd4){*value=current->textures[f->texture_slot-1].target==GL_TEXTURE_3D?f->slice_face:0;return;}
   error(GL_INVALID_ENUM);
 }
