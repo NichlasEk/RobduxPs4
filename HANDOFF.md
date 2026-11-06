@@ -1,3 +1,19 @@
+## 2026-11-06: contiguous vertex-copy candidate rejected
+
+A bulk copy for already-interleaved exact vertex layouts passes native graphics
+validation (run-12w699gt), 88 host tests, Rust release and 1,885 serial tests
+(38 ignored). Game run-jskea637 uses off/on/off/on, four 45-second windows with
+10 Hz input. FPS: 10.447/11.002/11.011/11.002. The fast-path byte counter is zero
+in every window, so this measured view cannot benefit. Candidate discarded;
+all five source/fixture files restored to a1cdef5 and baseline artifacts rebuilt.
+Game teardown/finalizers complete, emulator/compositor exit 0 and cleanup verified.
+Local patch and candidate ELF retained. [Method and hashes](ports/orbis/graphics/UPLOAD_PERFORMANCE.md).
+
+Next: split pack time into cache lookup, actual packing/conversion and cached
+copy costs before selecting another fast path. Preserve immutable snapshots,
+input controls and same-process GPU-display comparisons. Fresh world/movement
+capture and key release verified. No PKG or physical-console performance claim.
+
 ## 2026-11-06: full GPU-display lookup A/B has no repeated FPS gain
 
 Run-r4o7ki4d, Horse Trials: Eventing: four 45-second/450-event windows with

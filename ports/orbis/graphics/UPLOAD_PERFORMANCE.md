@@ -1509,3 +1509,60 @@ The measured run completes Activity teardown and guest finalizers; emulator and
 compositor both exit 0 with cleanup verified. The unrelated emulator remains
 running. Validation this turn is the live A/B, capture/input checks and
 `git diff --check`; existing code/tests are unchanged.
+
+
+### Contiguous vertex-row experiment, 2026-11-06
+
+Candidate against a1cdef5 adds an opt-in bulk copy only when every active
+attribute is enabled, non-instanced, exact-width float/32-bit integer, from one
+buffer with offsets in reflected shader order and a source stride identical to
+the complete output row. Other layouts retain attribute-wise packing. The
+unused vertex prefix remains zeroed; cache keys include the policy and toggles
+clear the packed cache. No synchronization or snapshot lifetime changes.
+
+Native run-12w699gt passes the full Vulkan-validation suite with the candidate
+enabled. Added byte comparisons cover unaligned float/integer rows and rejection
+of noncontiguous offsets, defaults, conversion and instance layouts. The first
+fixture run, run-97kbrr37, failed because the initial test edit accidentally
+extended the sampler loop; that edit was corrected before the complete passing
+rerun. All 88 host tests, Rust release and 1,885 serial tests pass (38 ignored).
+Logs: build/interleaved-{native2,host-tests,rust-build,rust-tests}.log.
+
+Horse Trials: Eventing run-jskea637 uses the isolated GPU display, FIFO, guest
+vblank 60 Hz, both optional caches on and texture lookup hints off. Four
+45-second windows each have 450 pointer events (10 Hz); no builds or requested
+captures overlap accepted windows. Partial, wrong-policy, readback and timing
+error records are excluded. The standalone Orbis probe has no Cordial MCP
+endpoint, so the existing private file-control harness supplies input/captures.
+
+| Policy | Frames | Presentations/s | Pack ms/frame | Draws/frame |
+| --- | ---: | ---: | ---: | ---: |
+| Off 1 | 420 | 10.447 | 13.400 | 430.93 |
+| On 1 | 450 | 11.002 | 12.419 | 422.98 |
+| Off 2 | 450 | 11.011 | 12.370 | 421.75 |
+| On 2 | 450 | 11.002 | 12.307 | 422.88 |
+
+The bulk-copy byte counter remains zero throughout all four windows. There
+is no eligible layout in this measured view; the apparent first-pair FPS change
+cannot be attributed to bulk copying. The last three windows converge around
+11.00/s. Reject the candidate rather than retain an unused path. Restore all
+five edited source/fixture files exactly to a1cdef5 and rebuild the baseline
+client/native fixture. No production code, default or PKG changes.
+
+Raw data: build/interleaved-{off1,on1,off2,on2,summary}.json.
+Local patch: build/interleaved-candidate.patch. Measured ELF:
+build/interleaved-candidate-client.elf, SHA256
+9a4e52fd7ddbea5faf86460d6dbbe77cc6f82847c32eed30b4d322ad6f51fd18.
+World and movement captures: build/frame-split-interleaved-{world,movement}.png;
+W and automatic release acknowledged. Diagnostic markers removed. Physical
+PS4 performance is untested.
+
+Next: split the existing inclusive pack timer into cache lookup, actual
+conversion/packing and cached-payload copying before another algorithm change.
+Bulk exact layouts are ruled out only for this view, not every Roblox game.
+
+Restored baseline client SHA256 is unchanged from the previous experiment:
+6aefe990324edf505ea864809292a11460c760338afb3753f959d871be7201b4.
+
+The game completes Activity teardown and guest finalizers. Emulator and owned
+compositor exit 0, cleanup verified. Other emulator sessions are untouched.
