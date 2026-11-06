@@ -1,3 +1,21 @@
+## 2026-11-06: direct uniform upload investigated and rejected
+
+Two candidate implementations pass native Vulkan validation, all 88 host tests
+and Rust release/1,885 serial tests (38 ignored), but same-process GPU-display
+A/B windows do not establish a repeated FPS gain. V1 is -0.7%; V2 pairs are
++0.36%/+4.93% with drifting draw counts. Upload-only timing hides moved work.
+All candidate source/fixture changes are restored to 6934b48 and baseline
+artifacts rebuilt. Local patches and measured ELFs preserve both experiments.
+[Measurements and exact artifacts](ports/orbis/graphics/UNIFORM_UPLOAD.md).
+
+Next: longer same-process texture lookup scan/hint/scan/hint test on the GPU
+display. A short single 15-second pair gives 12.145/12.482 FPS and lookup
+5.512/0.881 ms, but the observation ends before the repeat. This is a lead,
+not an accepted improvement. Keep lookup hints opt-in. Reserve enough runtime
+for all four 45-second windows plus setup; retain 10 Hz input and cache policy.
+Both game runs finish normally and owned displays are cleaned up. Unrelated
+emulator untouched; diagnostic markers removed. No new PKG or physical test.
+
 ## 2026-11-06: GPU-backed isolated display removes host presentation bottleneck
 
 Added ports/orbis/run-gpu-display.py: owned headless sway/Xwayland on the GPU,

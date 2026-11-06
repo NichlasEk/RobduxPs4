@@ -1451,3 +1451,12 @@ presentations/s with 10 Hz input and identical emulator/guest binaries. Host
 Vulkan present falls 24.377 -> 0.188 ms/frame. Use the new optional display
 wrapper for subsequent performance A/B checks; older Xvfb timings are not its
 control. This is a shad test-environment improvement, not a PS4 code change.
+
+
+### Direct uniform upload follow-up, 2026-11-06
+
+[Two direct-packing experiments](UNIFORM_UPLOAD.md) pass correctness checks but
+do not establish a repeated FPS benefit. Candidate source changes are discarded
+and baseline artifacts rebuilt. Upload-subphase savings partly move work into
+packing. A short GPU-display texture lookup pilot is promising but incomplete;
+repeat full same-process windows before changing the opt-in policy.
