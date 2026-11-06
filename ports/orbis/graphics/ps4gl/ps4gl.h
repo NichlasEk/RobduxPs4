@@ -358,6 +358,7 @@ typedef struct PS4GLBuffer {
   GLenum usage;
   unsigned char *map_data;
   size_t map_offset,map_length,map_capacity;
+  unsigned packed_references; /* Attribute references in live CPU cache entries. */
   GLbitfield map_access;
   GLboolean created, deleted;
 } PS4GLBuffer;
@@ -725,7 +726,8 @@ typedef struct PS4GLContext {
   void (*diagnostic_upload)(struct PS4GLContext*,const PS4GLProgram*,const void*,size_t,size_t,GLenum,GLsizei,GLint);
   size_t upload_sample_frame_bytes;
   unsigned pack_scalar,pack_full_prefix;
-  unsigned pack_cache_enabled;
+  unsigned pack_cache_enabled,pack_invalidation_scan;
+  uint64_t pack_invalidation_scans,pack_invalidation_skips;
   struct PS4GLPackedCache *packed_cache;
   uint64_t next_packed_token;
   unsigned gpu_packed_cache_enabled;

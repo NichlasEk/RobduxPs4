@@ -20,6 +20,10 @@ static void drop_packed_entry(PS4GLContext *ctx,unsigned i) {
   struct PS4GLPackedCache *cache=ctx->packed_cache;
   if(cache->entries[i].token && ctx->discard_packed_vertices)
     ctx->discard_packed_vertices(ctx,cache->entries[i].token);
+  if(cache->entries[i].data)for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a) {
+    const PS4GLAttrib *attrib=&cache->entries[i].key.attribs[a];
+    if(attrib->enabled && attrib->object)--attrib->object->packed_references;
+  }
   ctx->pack_cache_bytes-=cache->entries[i].bytes;
   ps4glBufferFree(cache->entries[i].data);
   memset(&cache->entries[i],0,sizeof(cache->entries[i]));
@@ -31,6 +35,13 @@ void ps4glClearPackedCache(PS4GLContext *ctx) {
 }
 static void invalidate_packed_buffer(PS4GLContext *ctx,const PS4GLBuffer *buffer) {
   if(!ctx || !ctx->packed_cache)return;
+  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_INVALIDATION);
+  /* Uniform-only writes cannot invalidate vertices. Counts belong to the
+   * object, not its reusable GL name, and include every cached attribute. */
+  if(!ctx->pack_invalidation_scan && !buffer->packed_references) {
+    if(ctx->timing.enabled)++ctx->pack_invalidation_skips;return;
+  }
+  if(ctx->timing.enabled)++ctx->pack_invalidation_scans;
   for(unsigned i=0;i<PACK_CACHE_SLOTS;++i)if(ctx->packed_cache->entries[i].data)
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a) {
       const PS4GLAttrib *attrib=&ctx->packed_cache->entries[i].key.attribs[a];
@@ -82,6 +93,8 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
   }
   pack_uncached_instances(ctx,p,count,instances,first,copy);
   cache->entries[slot].key=key;cache->entries[slot].data=copy;
+  for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a)
+    if(key.attribs[a].enabled && key.attribs[a].object)++key.attribs[a].object->packed_references;
   cache->entries[slot].bytes=bytes;cache->entries[slot].age=++cache->clock;
   cache->entries[slot].token=ctx->next_packed_token==UINT64_MAX?0:++ctx->next_packed_token;
   ctx->pack_cache_bytes+=bytes;

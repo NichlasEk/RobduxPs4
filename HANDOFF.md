@@ -1,3 +1,35 @@
+## 2026-11-06: avoid unrelated packed-vertex cache scans
+
+Buffer objects now count their enabled attribute references in live packed
+CPU cache entries. Zero-reference writes skip invalidation scans; referenced
+objects keep the original scan and GPU retirement. Counts follow stable
+objects across deletion/name reuse, duplicate attributes and cache eviction.
+The profile-only marker `/data/cordial-pack-invalidation-scan` restores the
+full scan without changing bookkeeping. Default is skip-unrelated.
+
+Native run-51gqvbt0 passes full Vulkan-validation graphics tests, including
+both policies with byte comparisons, unrelated uniform writes, duplicate
+attributes, mutation, VAO-retained deleted objects, eviction and zero-reference
+cleanup. Existing queued GPU-pixel tests also pass. 88 host CTests and Rust
+release/1,885 serial workspace tests pass (38 ignored). Exact candidate is
+build/invalidation-client.elf.
+
+Game run-egbfd18n compares scan/skip/scan/skip in four 45-second windows
+with 10 Hz input, both optional caches on, full API timing and retained map
+staging. Rates: 8.067/8.217/8.127/8.153 presentations/s. Aggregate 8.096 ->
+8.183 (+1.1%) is a small difference, not a substantial FPS result. Invalidation
+cost clearly repeats at 5.682 -> 1.537 ms/frame; unmap 6.196 -> 2.049 ms
+(overlapping timings). Full scans fall from 256 to about 1/frame. Fresh
+W-input capture confirms movement after optional cache markers are removed.
+Raw/summary files are build/invalidation-*.json. The 600-second observation,
+activity teardown and guest finalizers complete with emulator exit 0 and cleanup.
+No diagnostic emulator remains. No new PKG or physical test.
+
+Next target: texture snapshot lookup, 7.5-7.8 ms/frame in this run. The
+18-19 ms uniform scope includes texture work; actual uniform upload is
+2.9-3.0 ms/frame. Check persistent-cache and current-frame search costs
+separately, keeping revision/sampler keys and GPU ownership authoritative.
+
 ## 2026-11-06: buffer-map allocation cost and negative controls
 
 Next performance candidate retains idle CPU mapping staging, with eight slots,

@@ -1298,3 +1298,70 @@ Next profiling candidates are uniform preparation (~13 ms/frame) and the
 remaining unmap cost (~5.6 ms/frame), including packed-cache invalidation.
 Queue-present costs ~33 ms/frame on this emulator run, but that includes
 host presentation scheduling; it is not established as physical PS4 GPU time.
+
+
+## Skip unrelated packed-vertex invalidations (2026-11-06)
+
+Every buffer write previously scanned up to 512 packed-vertex entries and their
+attributes, including uniform-only buffers absent from the cache. Each buffer
+object now counts its enabled attribute references in live CPU cache entries.
+Insertion increments each referenced attribute, and eviction, invalidation and
+clear decrement them. A zero count permits skipping the scan; nonzero counts
+still use the original full invalidation, including GPU-token retirement.
+The count belongs to the stable object, not its reusable GL name. Multiple
+attributes referencing the same object are counted and removed separately.
+This adds one unsigned count per buffer and does not retain additional data.
+
+Profiling marker `/data/cordial-pack-invalidation-scan` forces the original
+scan while maintaining the same counts. The `pack_invalidation` phase is nested
+inside the calling buffer operation; its time must not be added to unmap/GL
+time. Cumulative scans/skips distinguish work avoided from cache entries
+actually invalidated. Full API timing and retained map staging stay enabled.
+The standalone Orbis probe has no Cordial MCP endpoint, so the existing private
+file controls supply input and same-process mode changes for measurement.
+
+Native run-51gqvbt0 passes the full Vulkan-validation graphics fixture. Byte
+comparisons run with both scan policies and cover subdata/copy/map/explicit
+flush, unrelated uniform writes, duplicate attributes, reused names retained
+by inactive VAOs, slot/byte eviction and cleanup. All reference counts return
+to zero when the cache is cleared. Existing cross-frame GPU tests preserve
+queued pixels after mutation. No Vulkan validation/threading errors were found.
+All 88 host CTests, Rust release and 1,885 serial workspace tests pass (38 ignored).
+The exact candidate is build/invalidation-client.elf.
+
+Game run-egbfd18n reaches the world, then warms both optional caches for
+45 seconds before the comparison. Same-process scan/skip/scan/skip windows
+last 45 seconds with 450 pointer moves each (10 Hz). 128 MiB textures, GPU
+packed caching, retained map staging and full API timing stay enabled.
+Partial/mismatched/readback records are excluded; no builds or captures
+overlap accepted windows. Draw counts stay at about 424/frame.
+
+| Policy | Presentations/s | Invalidation ms/frame | Unmap ms/frame |
+| --- | ---: | ---: | ---: |
+| full scan 1 | 8.067 | 5.682 | 6.195 |
+| skip unrelated 1 | 8.217 | 1.525 | 2.035 |
+| full scan 2 | 8.127 | 5.683 | 6.197 |
+| skip unrelated 2 | 8.153 | 1.548 | 2.062 |
+
+Weighted invalidation cost falls 5.682 -> 1.537 ms/frame, with 256 full scans
+per frame reduced to about 1-1.1. Weighted unmap cost falls 6.196 -> 2.049 ms.
+These timings overlap. Accepted rates aggregate 690 frames at 8.096/s versus
+630 at 8.183/s, only +1.1%. The CPU cost reduction repeats clearly; the FPS
+difference is small enough that scene/host variation remains material. Keep
+the bounded bookkeeping optimisation, but do not advertise a substantial FPS
+gain. Cumulative counter differences use inter-record frame counts, excluding
+the first accepted record's frames. Raw windows: build/invalidation-{scan1,
+skip1,scan2,skip2}.json; aggregate: build/invalidation-summary.json.
+
+Fresh captures show the world/avatar/UI before and after measurement, then W
+movement with acknowledged key release after restoring 64 MiB textures/GPU
+cache off. Skip-unrelated and retained map staging remain enabled by default.
+No new PKG or physical-console result is implied. The unrelated emulator is
+untouched. Next investigate texture snapshot lookup: 7.5-7.8 ms/frame here,
+with linear persistent-cache and current-frame searches. Uniform timing is
+inclusive of texture work; direct uniform upload is only about 2.9-3.0 ms,
+not the full 18-19 ms reported by the enclosing uniform phase. Lookup time
+partly overlaps texture time, so neither should be summed indiscriminately.
+
+The 600-second observation completes with activity teardown, guest finalizers,
+emulator exit 0 and cleanup_complete=true. No diagnostic emulator remains.

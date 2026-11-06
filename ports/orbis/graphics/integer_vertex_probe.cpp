@@ -1692,9 +1692,10 @@ static int divergent_texture_coordinate_test(FILE* out){
 }
 // Compare exact-copy and scalar packing byte for byte, including mixed
 // fallback attributes, unaligned offsets, padding and all component widths.
-static int packed_cache_test(FILE* out){
+static int packed_cache_test(FILE* out,unsigned scan){
  auto* previous=ps4glCurrentContext();auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
  auto* p=(PS4GLProgram*)std::calloc(1,sizeof(PS4GLProgram));CHECK(ctx&&p&&ps4glInit(ctx,16,16));ps4glMakeCurrent(ctx);
+ ctx->pack_invalidation_scan=scan;ctx->timing.enabled=1;
  unsigned count=8192;std::vector<float> source(count*4+4,0.25f),reference(count*8),cached(count*8);
  GLuint buffer;glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);
  glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
@@ -1705,7 +1706,19 @@ static int packed_cache_test(FILE* out){
   auto hits=ctx->pack_cache_hits;
   return ps4glPackVertices(ctx,p,count,cached.data())&&cached==reference&&ctx->pack_cache_hits==hits+1;
  };
- CHECK(compare());float value=0.75f;glBufferSubData(GL_ARRAY_BUFFER,0,sizeof(value),&value);CHECK(compare());
+ CHECK(compare());CHECK(ctx->attribs[0].object->packed_references==1);
+ // An unrelated uniform write must preserve the cached vertex data and hit.
+ GLuint unrelated;glGenBuffers(1,&unrelated);glBindBuffer(GL_UNIFORM_BUFFER,unrelated);
+ glBufferData(GL_UNIFORM_BUFFER,16,nullptr,GL_DYNAMIC_DRAW);
+ auto scans=ctx->pack_invalidation_scans,skips=ctx->pack_invalidation_skips;
+ float uniform_value=3;glBufferSubData(GL_UNIFORM_BUFFER,0,4,&uniform_value);
+ CHECK(ctx->pack_invalidation_scans==scans+scan && ctx->pack_invalidation_skips==skips+!scan);CHECK(compare());
+ glDeleteBuffers(1,&unrelated);
+ // One object referenced by two attributes must survive eviction bookkeeping.
+ glVertexAttribPointer(1,4,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(1);CHECK(compare());
+ CHECK(ctx->attribs[0].object->packed_references==3);ps4glClearPackedCache(ctx);
+ CHECK(!ctx->attribs[0].object->packed_references);glDisableVertexAttribArray(1);CHECK(compare());
+ float value=0.75f;glBufferSubData(GL_ARRAY_BUFFER,0,sizeof(value),&value);CHECK(compare());
  auto* mapped=(float*)glMapBufferRange(GL_ARRAY_BUFFER,0,16,GL_MAP_WRITE_BIT);CHECK(mapped);mapped[0]=0.5f;CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));CHECK(compare());
  mapped=(float*)glMapBufferRange(GL_ARRAY_BUFFER,0,16,GL_MAP_WRITE_BIT|GL_MAP_FLUSH_EXPLICIT_BIT);CHECK(mapped);mapped[0]=0.125f;glFlushMappedBufferRange(GL_ARRAY_BUFFER,0,4);mapped[0]=0.875f;CHECK(glUnmapBuffer(GL_ARRAY_BUFFER));CHECK(compare());CHECK(cached[0]==0.125f);
  GLuint other;glGenBuffers(1,&other);glBindBuffer(GL_COPY_READ_BUFFER,other);value=0.625f;glBufferData(GL_COPY_READ_BUFFER,4,&value,GL_STATIC_DRAW);glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_ARRAY_BUFFER,0,0,4);CHECK(compare());CHECK(cached[0]==value);
@@ -1728,7 +1741,7 @@ static int packed_cache_test(FILE* out){
  glDeleteVertexArrays(1,&retained);CHECK(compare());CHECK(cached[0]==value);
  ps4glClearPackedCache(ctx);count=2048;reference.resize(count*8);cached.resize(count*8);
  for(unsigned i=0;i<520;++i){glVertexAttrib4f(1,(float)i,0,0,1);CHECK(compare());CHECK(ctx->pack_cache_bytes<=64u*1024u*1024u);}
- CHECK(ctx->pack_cache_bytes==512u*65536u);
+ CHECK(ctx->pack_cache_bytes==512u*65536u);CHECK(ctx->attribs[0].object->packed_references==512);
  ps4glClearPackedCache(ctx);
  constexpr unsigned large_count=262144;source.resize(large_count*4,0.25f);cached.resize(large_count*8);
  glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);
@@ -1739,8 +1752,9 @@ static int packed_cache_test(FILE* out){
  }
  CHECK(ctx->pack_cache_bytes==64u*1024u*1024u);
  CHECK(ctx->pack_cache_invalidations>=6);ps4glClearPackedCache(ctx);CHECK(!ctx->pack_cache_bytes&&!ctx->packed_cache);
+ for(const auto& b:ctx->buffers)CHECK(!b.packed_references);
  glDeleteBuffers(1,&other);glDeleteBuffers(1,&buffer);ps4glDestroyBuffers(ctx);ps4glMakeCurrent(previous);std::free(p);std::free(ctx);
- std::fprintf(out,"PASS packed cache byte controls, data/subdata/copy/map/flush/reused names/layout/constants/instance/mapped-source rejection/slot bound/cleanup\n");return 0;
+ std::fprintf(out,"PASS packed cache byte controls, data/subdata/copy/map/flush/reused names/layout/constants/instance/mapped-source rejection/slot bound/cleanup scan=%u\n",scan);return 0;
 }
 static int exact_vertex_pack_test(FILE* out){
  auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
@@ -1839,7 +1853,7 @@ int main(){
  CHECK(ctx->upload_pages_transient==1);
  CHECK(ctx->pack_cache_enabled==1);
  CHECK(!exact_vertex_pack_test(out));
- CHECK(!packed_cache_test(out));
+ CHECK(!packed_cache_test(out,0));CHECK(!packed_cache_test(out,1));
  CHECK(!texture_cache_pressure_test(out));
  CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));
