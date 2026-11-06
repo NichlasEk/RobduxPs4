@@ -1722,7 +1722,7 @@ static int divergent_texture_coordinate_test(FILE* out){
 static int packed_cache_test(FILE* out,unsigned scan){
  auto* previous=ps4glCurrentContext();auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
  auto* p=(PS4GLProgram*)std::calloc(1,sizeof(PS4GLProgram));CHECK(ctx&&p&&ps4glInit(ctx,16,16));ps4glMakeCurrent(ctx);
- ctx->pack_invalidation_scan=scan;ctx->timing.enabled=1;
+ ctx->pack_invalidation_scan=scan;ctx->timing.enabled=1;ctx->timing.detail_pack=scan;
  unsigned count=8192;std::vector<float> source(count*4+4,0.25f),reference(count*8),cached(count*8);
  GLuint buffer;glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);
  glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
@@ -1778,6 +1778,8 @@ static int packed_cache_test(FILE* out,unsigned scan){
   CHECK(ctx->pack_cache_bytes<=64u*1024u*1024u);
  }
  CHECK(ctx->pack_cache_bytes==64u*1024u*1024u);
+ for(unsigned phase=PS4GL_TIME_PACK_LOOKUP;phase<=PS4GL_TIME_PACK_COPY;++phase)
+  CHECK((ctx->timing.calls[phase]>0)==!!scan);
  CHECK(ctx->pack_cache_invalidations>=6);ps4glClearPackedCache(ctx);CHECK(!ctx->pack_cache_bytes&&!ctx->packed_cache);
  for(const auto& b:ctx->buffers)CHECK(!b.packed_references);
  glDeleteBuffers(1,&other);glDeleteBuffers(1,&buffer);ps4glDestroyBuffers(ctx);ps4glMakeCurrent(previous);std::free(p);std::free(ctx);
@@ -1912,6 +1914,7 @@ int main(){
  CHECK(ctx->texture_cache_large==1);
  CHECK(ctx->upload_pages_transient==1);
  CHECK(ctx->pack_cache_enabled==1);
+ CHECK(ctx->timing.detail_pack==0);ctx->timing.detail_pack=1;
  CHECK(ctx->texture_lookup_scan==1);ctx->texture_lookup_scan=0; /* Exercise the optional path throughout the graphics fixture. */
  CHECK(!exact_vertex_pack_test(out));
  CHECK(!packed_cache_test(out,0));CHECK(!packed_cache_test(out,1));

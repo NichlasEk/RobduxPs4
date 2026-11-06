@@ -613,6 +613,7 @@ static void pack_exact_attribute(unsigned char *out, size_t out_stride,
 #undef COPY_ROWS
 }
 static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, GLint first_used, void *dest) {
+  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_EXECUTE);
   /* Decode active source layouts once per draw, not once per vertex/component.
    * Validation has already checked all source ranges; output order is unchanged. */
   struct PackSource {

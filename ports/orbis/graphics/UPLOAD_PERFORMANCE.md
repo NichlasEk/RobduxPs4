@@ -1566,3 +1566,74 @@ Restored baseline client SHA256 is unchanged from the previous experiment:
 
 The game completes Activity teardown and guest finalizers. Emulator and owned
 compositor exit 0, cleanup verified. Other emulator sessions are untouched.
+
+
+### Detailed packing phases, 2026-11-06
+
+Frame profiling now accepts `/data/cordial-profile-pack-detail` to enable five
+additional clock scopes. It is off by default, with no extra clock reads when
+disabled. `pack_detail` records the active policy; toggling it resets the interval
+and phase counters. Cache contents, ownership and render behavior are unchanged.
+
+- `pack_lookup`: eligibility, initial cache allocation, key construction and CPU
+  cache scan/hit bookkeeping. Includes calls rejected as too small to cache.
+- `pack_allocate`: miss victim selection/eviction and CPU payload allocation.
+- `pack_execute`: actual uncached packing, including prefix clearing, exact
+  attribute copies, conversions, constants and instance handling.
+- `pack_copy`: copying a cached CPU payload to a new upload slice.
+- `pack_bind`: the GPU-cache callback, including lookup, allocation/upload on a
+  miss and vertex-buffer binding. It is not a GPU execution-time measurement.
+
+These scopes subdivide inclusive `pack` time. Small bookkeeping and timing
+scope overhead remain outside the children; do not add parent and child times.
+The native cache fixture checks that lookup/allocate/execute/copy calls appear
+only with detailed clocks enabled. Full native Vulkan validation passes in
+run-whnr0gha; 88 host tests, Rust release and 1,885 serial tests pass (38 ignored).
+Logs: build/pack-detail-{native,host-tests,rust-build,rust-tests}.log.
+
+Game run-wz928jvl, Horse Trials: Eventing, isolated GPU display, FIFO, guest
+vblank 60 Hz, both optional caches enabled and texture lookup hints disabled.
+Four 45-second windows each deliver 450 pointer events (10 Hz), detail clocks
+off/on/off/on in the same process. No builds or requested captures overlap
+accepted windows. Partial/wrong-policy/readback/error rows are excluded. A slow
+connection warning appeared during loading; its cause was not investigated.
+The live world and other host activity limit precision. The standalone Orbis
+probe has no Cordial MCP endpoint; its existing private control harness supplies
+input and captures.
+
+| Detail clocks | Frames | Presentations/s | Pack ms/frame | Draws/frame |
+| --- | ---: | ---: | ---: | ---: |
+| Off 1 | 510 | 11.434 | 12.290 | 428.26 |
+| On 1 | 480 | 11.456 | 12.070 | 429.12 |
+| Off 2 | 480 | 11.414 | 12.253 | 426.70 |
+| On 2 | 420 | 11.280 | 11.699 | 428.36 |
+
+| Child phase | On 1 ms/frame | On 2 ms/frame |
+| --- | ---: | ---: |
+| CPU lookup | 0.392 | 0.389 |
+| Allocate/evict | 1.689 | 1.404 |
+| Execute packing | 6.100 | 6.125 |
+| Cached CPU copy | 0.000 | 0.000 |
+| GPU-cache callback | 3.825 | 3.717 |
+
+Both repeats identify actual packing as about half the inclusive cost and the
+GPU-cache callback as the next largest component. Cached CPU copying has zero
+calls in these accepted windows because reusable data is bound through the GPU
+cache. Clock toggles do not show a consistent FPS direction (+0.19%/-1.18%);
+this is diagnostic evidence, not a speedup or proof of zero measurement cost.
+
+Next: target actual conversion work or safely reuse retired GPU-cache allocations.
+CPU cache lookup is only about 0.39 ms and is a lower priority. The callback
+still combines hit lookup with miss allocation/upload; separate those costs if
+choosing the GPU allocation route. Never reuse a buffer marked `used` until the
+existing completed-command retirement gate releases it.
+
+Raw records: build/pack-detail-{off1,on1,off2,on2,summary}.json. Measured ELF:
+build/orbis-loader-opt/linker/client_probe.elf, SHA256
+2f516642533a67c0fd67d0cb18b8800eabf4858c81943d6a89db8e80d7c92720.
+Fresh world/movement captures: build/frame-split-pack-detail-{world,movement}.png.
+W movement and automatic release verified. Temporary detail/cache markers removed.
+No package rebuild or physical PS4 performance claim.
+
+Game teardown and guest finalizers complete. Emulator and owned compositor exit
+0 with cleanup verified. No unrelated emulator was stopped by this work.

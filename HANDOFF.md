@@ -1,3 +1,23 @@
+## 2026-11-06: pack time split identifies actual packing and GPU cache costs
+
+Added opt-in `/data/cordial-profile-pack-detail` with frame policy and five
+child phases. Native Vulkan validation run-whnr0gha passes, plus 88 host tests,
+Rust release and 1,885 serial Rust tests (38 ignored). Rendering/cache policy
+unchanged; no new clocks by default. [Definitions and evidence](ports/orbis/graphics/UPLOAD_PERFORMANCE.md).
+
+Horse Trials run-wz928jvl, same-process off/on/off/on, four 45-second windows at
+10 Hz input: 11.434/11.456/11.414/11.280 presentations/s. Detail repeats show
+6.100/6.125 ms actual packing, 3.825/3.717 ms GPU-cache callback,
+1.689/1.404 ms allocation/eviction, 0.392/0.389 ms CPU lookup, zero cached CPU
+copy calls. Do not present diagnostic clocks as an FPS improvement.
+
+Next: actual conversion work or retired GPU-cache allocation reuse, preserving
+immutable queued buffers. CPU lookup is lower priority. GPU callback combines
+hits with miss allocation/upload; split further before attributing its cost.
+Fresh world/movement and release verified; loading showed a slow-connection
+warning. Diagnostic/cache markers removed; no new PKG or physical PS4 result.
+Teardown/finalizers complete, emulator/compositor exit 0, cleanup verified.
+
 ## 2026-11-06: contiguous vertex-copy candidate rejected
 
 A bulk copy for already-interleaved exact vertex layouts passes native graphics
