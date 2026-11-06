@@ -1708,6 +1708,23 @@ static int texture_cache_pressure_test(FILE* out){
   if(round==1)CHECK(ctx->texture_profile_builds==before);
  }
  std::fprintf(out,"PASS texture 33 MiB working set retained at 64 MiB and safely trimmed to 32 MiB; green pixels unchanged\n");
+ // A 66 MiB live working set exceeds the default but fits the optional budget.
+ ctx->texture_cache_large=ctx->texture_cache_extended=1;
+ red.resize(512*1024*4);green_image.resize(red.size());
+ for(size_t i=0;i<red.size();i+=4){red[i]=red[i+3]=255;std::memcpy(green_image.data()+i,green,4);}
+ for(unsigned i=0;i<33;++i){glBindTexture(GL_TEXTURE_2D,images[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,512,1024,0,GL_RGBA,GL_UNSIGNED_BYTE,i==32?green_image.data():red.data());}
+ for(unsigned round=0;round<3;++round){
+  if(round==2)ctx->texture_cache_extended=0;
+  const auto before=ctx->texture_profile_builds;
+  for(unsigned i=0;i<33;++i){glBindTexture(GL_TEXTURE_2D,images[i]);glDrawArrays(GL_TRIANGLES,0,3);}
+  glFinish();unsigned char sample[4]={};glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);
+  CHECK(!std::memcmp(sample,green,4));CHECK(!cordial_gl_present());CHECK(glGetError()==GL_NO_ERROR);
+  if(round<2)CHECK(ctx->texture_cache_bytes>2*PS4GL_TEXTURE_CACHE_BUDGET&&ctx->texture_cache_bytes<=4*PS4GL_TEXTURE_CACHE_BUDGET);
+  else CHECK(ctx->texture_cache_bytes<=2*PS4GL_TEXTURE_CACHE_BUDGET);
+  if(round==1)CHECK(ctx->texture_profile_builds==before);
+ }
+ std::fprintf(out,"PASS texture 66 MiB working set retained at 128 MiB and safely trimmed to 64 MiB; green pixels unchanged\n");
+
  // An evicted source is still a valid GL texture and must upload correctly.
  glBindTexture(GL_TEXTURE_2D,images[0]);glDrawArrays(GL_TRIANGLES,0,3);glFinish();unsigned char pixel[4];glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==255&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
  glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);glDeleteTextures(33,images);glDeleteProgram(program);CHECK(!cordial_gl_present());

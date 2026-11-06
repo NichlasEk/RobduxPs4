@@ -44,5 +44,15 @@ int main(void) {
   memset(&ctx,0,sizeof(ctx));ctx.texture_cache_large=1;
   CHECK(texture_cache_room(&ctx,2*PS4GL_TEXTURE_CACHE_BUDGET));
   CHECK(!texture_cache_room(&ctx,2*PS4GL_TEXTURE_CACHE_BUDGET+1));
+  full(unit*4);ctx.texture_cache_large=ctx.texture_cache_extended=1;
+  CHECK(!texture_cache_room(&ctx,17));CHECK(!destroyed);
+  CHECK(ctx.texture_profile_budget_rejects==1&&ctx.texture_profile_rejected_bytes==17&&ctx.texture_profile_largest_reject==17);
+  ctx.timing.enabled=0;CHECK(!texture_cache_room(&ctx,23));CHECK(ctx.texture_profile_rejected_bytes==17);
+  ctx.texture_cache_extended=0;trim_texture_cache_budget(&ctx);
+  CHECK(ctx.texture_cache_bytes==2*PS4GL_TEXTURE_CACHE_BUDGET&&destroyed==PS4GL_TEXTURE_CACHE_SLOTS/2);
+  memset(&ctx,0,sizeof(ctx));ctx.texture_cache_large=ctx.texture_cache_extended=1;
+  CHECK(texture_cache_room(&ctx,4*PS4GL_TEXTURE_CACHE_BUDGET));
+  CHECK(!texture_cache_room(&ctx,4*PS4GL_TEXTURE_CACHE_BUDGET+1));
+  ctx.texture_cache_large=0;CHECK(texture_cache_budget(&ctx)==PS4GL_TEXTURE_CACHE_BUDGET); /* Compact wins. */
   puts("PASS texture cache current-submission protection, atomic admission, oldest selection, byte/slot limits and policy control");return 0;
 }

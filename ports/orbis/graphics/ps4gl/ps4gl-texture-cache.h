@@ -23,7 +23,7 @@ static int texture_snapshot_current(const PS4GLContext *ctx, const PS4GLTextureS
   return 0;
 }
 static size_t texture_cache_budget(const PS4GLContext *ctx) {
-  return PS4GL_TEXTURE_CACHE_BUDGET*(ctx->texture_cache_large?2u:1u);
+  return PS4GL_TEXTURE_CACHE_BUDGET*(ctx->texture_cache_large?(ctx->texture_cache_extended?4u:2u):1u);
 }
 /* Only called after GPU completion. Shrinking the diagnostic budget must also
  * release current-frame owners whose borrowed descriptors are no longer in GPU use. */
@@ -63,7 +63,13 @@ static int texture_cache_room(PS4GLContext *ctx,size_t bytes) {
       ++eligible;reclaimable+=ctx->texture_cache[i].allocation_bytes;
     }
   }
-  if(bytes>available+reclaimable){if(ctx->timing.enabled)++ctx->texture_profile_budget_rejects;return 0;}
+  if(bytes>available+reclaimable){
+    if(ctx->timing.enabled){
+      ++ctx->texture_profile_budget_rejects;ctx->texture_profile_rejected_bytes+=bytes;
+      if(bytes>ctx->texture_profile_largest_reject)ctx->texture_profile_largest_reject=bytes;
+    }
+    return 0;
+  }
   if(!free_slots&&!eligible){if(ctx->timing.enabled)++ctx->texture_profile_slot_rejects;return 0;}
   while(bytes>available || !free_slots){
     unsigned oldest=PS4GL_TEXTURE_CACHE_SLOTS;

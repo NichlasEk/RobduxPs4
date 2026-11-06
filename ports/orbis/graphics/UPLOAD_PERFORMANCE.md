@@ -1093,3 +1093,86 @@ Artifacts: `build/descriptor-replace-client.elf`,
 Candidate run-035lx3_9 completes all 420 seconds, guest finalizers, emulator
 exit 0 and cleanup in default policy. No diagnostic processes from these
 runs remain. The unrelated emulator and original PS4 package are untouched.
+
+## Optional 128 MiB texture-cache control (2026-11-06)
+
+Default capacity remains 64 MiB. With frame profiling, marker
+`/data/cordial-texture-cache-128` permits 128 MiB of retained native texture
+allocations. Removing it restores 64 MiB; the existing compact marker takes
+precedence and still selects 32 MiB. Shrinking happens only at completed GPU
+retirement, including owners borrowed by completed snapshot records. Slot
+capacity, revision/sampler keys and admission/eviction rules are unchanged.
+
+Timing records add cumulative `texture_rejected_bytes` and
+`texture_largest_reject`. These count byte-budget admission attempts and their
+largest allocation, not unique textures or total GPU upload traffic. Counters
+remain unchanged when profiling is disabled. Slot rejection stays separate.
+
+Host policy tests cover 128 MiB admission/overflow, compact precedence,
+128-to-64 MiB trimming and reject-byte counter behavior. Native run-9pom3wyy
+passes the full fixture with Vulkan validation and cleanup, with no
+VUID/threading diagnostics found. A real 66 MiB working set is retained across
+frames at 128 MiB with no repeated builds, then trimmed to 64 MiB while
+completed records still borrow owners. Green readbacks and reload of an evicted
+red source remain correct. All 88 host tests, Rust release and 1,885 serial
+workspace tests pass (38 ignored).
+
+The standalone Orbis probe has no Cordial MCP endpoint. The existing private
+file-control runner supplies 10 Hz pointer input; the diagnostic harness
+compares 64/128/64/128 within one process and excludes partial/readback
+windows. GPU vertex caching and descriptor replacement remain enabled
+throughout the comparison. No game/library contents or session data enter Git.
+
+
+The first game run, run-qodpktwy, crashes entering the world before either
+optional cache is enabled, so it supplies no 64/128 comparison. Null PC and
+caller 0x203d099e2 match the earlier run-ktbkg0he failure. Core argument registers
+are rdi=0x8ca8 (GL_READ_FRAMEBUFFER), rsi=0x8ce0 (GL_COLOR_ATTACHMENT0),
+rdx=344, rcx=0, r8=0. These match the public glFramebufferTextureLayer argument
+shape; both core and EXT lookups are unavailable in the startup diagnostic.
+This is a concrete hypothesis, not proof of the indirect callee. The existing
+3D texture allocator works, but framebuffer slicing only implements cube faces.
+A correct layer implementation must cover read/draw bindings, rectangular mip
+slices, parent synchronization, invalidation and pixel/lifetime tests. Returning
+success without those semantics would conceal the missing implementation.
+Public API reference: https://wikis.khronos.org/opengl/GLAPI/glFramebufferTextureLayer
+Private core stack/register logs remain under build/. No client instructions,
+texture contents, credentials or account data are included here. A successful
+unchanged retry would not establish that this crash is fixed.
+
+
+Unchanged retry run-bt15f951 reaches the same world and completes four 45-second
+windows, each with 450 pointer events (10 Hz), without readbacks in the accepted
+windows. Table values are per-frame wall time; presentation rate uses complete
+windows only. The world is live, so background actors and cache contents can
+change; draws remain approximately 425-430/frame.
+
+| Capacity/window | Presentations/s | Texture ms | Budget rejects/frame | Rejected MiB/frame | Cached MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 64 A | 5.329 | 36.318 | 2 | 37.250 | 62.696 |
+| 128 A | 7.989 | 6.755 | 0 | 0 | 99.946 |
+| 64 B | 5.450 | 38.883 | 6 | 37.335 | 62.611 |
+| 128 B | 8.038 | 6.768 | 0 | 0 | 115.947 |
+
+The paired improvement is 49.9% and 47.5%. Larger capacity removes about 37 MiB
+of rejected admission attempts per frame and two or more repeated builds.
+Uniform work also drops from 46.6 to 13.7 ms/frame, queue-present from 43.9-45.8
+to 33.5-33.7 ms, and fence wait from 28.2-28.9 to 16.5-16.7 ms. These secondary
+wall-time changes are correlated effects, not separately isolated optimizations.
+Cache membership after shrinking differs (2 versus 6 rejected attempts), but
+similar rejected bytes and both reversible presentation-rate changes support
+the capacity bottleneck. Defaults remain 64 MiB and GPU vertex caching off;
+this is not a measurement of either policy in isolation with GPU caching off.
+
+Fresh screenshots after measurement show the same scene, then W movement with
+128 MiB enabled and again after restoring 64 MiB/GPU-cache-off. Key release is
+acknowledged each time. Exact candidate is build/texture128-client.elf; raw
+windows are build/texture128-{64a,128a,64b,128b}.json, aggregate is
+build/texture128-summary.json, and private captures are
+build/frame-split-texture128-{enabled,enabled-move,restored-move}.png.
+No physical PS4 result or new PKG is implied by this emulator comparison.
+
+The retry completes its 480-second observation, activity teardown and guest
+finalizers. Runner cleanup terminates the remaining emulator (-15), with
+cleanup_complete=true and cleanup_forced=false. No diagnostic emulator from
+these runs remains active; the unrelated emulator is untouched.

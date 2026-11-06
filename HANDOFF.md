@@ -1,3 +1,38 @@
+## 2026-11-06: measured texture-cache capacity bottleneck
+
+Optional `/data/cordial-texture-cache-128` now selects 128 MiB during profiling;
+default remains 64 MiB and the compact marker still wins at 32 MiB. Admission
+and GPU lifetime rules are unchanged. New cumulative rejected-byte counters
+separate byte-budget pressure from slot pressure. They count attempts, not
+unique texture bytes or total upload traffic.
+
+Native run-9pom3wyy passes Vulkan-validation fixtures, including retention of a
+66 MiB working set and safe 128-to-64 MiB trimming with pixel/reload checks.
+88 host tests, Rust release, and 1,885 serial workspace tests pass (38 ignored).
+
+First game run-qodpktwy crashes before either optional cache is enabled.
+Null PC/caller 0x203d099e2 match the earlier transition failure. Registers match
+the glFramebufferTextureLayer argument shape and startup lookup reports that
+API unavailable. This is a hypothesis, not proven callee identity or a fix.
+The next compatibility task is real 3D framebuffer layer support, including
+read/draw binding, rectangular mip offsets, synchronization and pixel/lifetime
+tests. Do not paper over the gap with a success stub. Local private core stack
+and register evidence is in build/texture128-crash-{stack,registers}.log.
+
+Unchanged retry run-bt15f951 reaches the world. Same-process 64/128/64/128 MiB
+windows with 10 Hz input yield 5.329/7.989/5.450/8.038 presentations/s: paired
+improvements of 49.9% and 47.5%. Texture cost drops 36.3-38.9 -> 6.8 ms/frame;
+about 37 MiB/frame of rejected admission attempts drops to zero. GPU vertex
+cache stays ON throughout these comparisons; no isolated GPU-off claim.
+Fresh W input moves the character with 128 MiB enabled and after restoring
+64 MiB/GPU-off. The earlier crash remains open, so no default promotion yet.
+See ports/orbis/graphics/UPLOAD_PERFORMANCE.md for full controls/limitations.
+Raw measurements and exact candidate remain under build/texture128-*.
+The retry completes all 480 seconds, activity teardown and guest finalizers;
+runner cleanup then terminates the emulator (-15), without forced cleanup.
+No diagnostic emulator from these runs remains active.
+Original 0.01 PKG is unchanged; physical PS4 tests remain outstanding.
+
 ## 2026-11-05: frame-cost attribution and descriptor replacement
 
 Implemented the planning step below and fixed a measured cache problem.

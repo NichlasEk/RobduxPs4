@@ -695,7 +695,8 @@ typedef struct PS4GLContext {
   uint64_t texture_cache_epoch,texture_cache_used[PS4GL_TEXTURE_CACHE_SLOTS];
   uint64_t texture_profile_hits,texture_profile_builds,texture_profile_reuses;
   uint64_t texture_profile_budget_rejects,texture_profile_slot_rejects,texture_profile_evictions;
-  unsigned texture_cache_keep_first,texture_cache_large;
+  uint64_t texture_profile_rejected_bytes,texture_profile_largest_reject;
+  unsigned texture_cache_keep_first,texture_cache_large,texture_cache_extended;
   unsigned texture_snapshot_uploads, texture_snapshot_reuses;
   VkPhysicalDevice physical;
 #define PS4GL_DESCRIPTOR_CACHE_SLOTS 512
