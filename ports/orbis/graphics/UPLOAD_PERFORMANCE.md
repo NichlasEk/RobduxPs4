@@ -1703,3 +1703,12 @@ rebuild or physical PS4 performance claim.
 
 Activity teardown and guest finalizers complete; emulator and owned compositor
 exit 0 with cleanup verified. Unrelated emulator sessions were not stopped.
+
+
+### Vertex conversion follow-up, 2026-11-06
+
+[Detailed execute phases and normalized-byte table](VERTEX_CONVERSION.md) identify
+generic conversion as the largest execute component. The narrow UNORM8 path
+saves 0.18-0.20 ms per frame with bit-identical output; two same-process pairs
+improve FPS, weighted +1.45% observed. Enabled by default with a diagnostic
+disable marker. The remaining conversion work and prefix zeroing dominate.

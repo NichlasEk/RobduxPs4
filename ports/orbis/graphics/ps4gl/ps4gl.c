@@ -36,6 +36,7 @@ int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
   ctx->upload_pages_transient=1;
   /* Lookup hints reduce CPU scans but have not improved measured frame rate. */
   ctx->texture_lookup_scan=1;
+  ctx->pack_unorm8=1;
   ctx->next_vertex_array=1; ctx->next_buffer=1; ctx->next_texture=1; ctx->unpack_alignment=ctx->pack_alignment=4;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) {
     ctx->attribs[i].size=4; ctx->attribs[i].type=GL_FLOAT; ctx->attribs[i].iconstant[3]=1; ctx->attribs[i].constant[3]=1;
@@ -612,6 +613,41 @@ static void pack_exact_attribute(unsigned char *out, size_t out_stride,
     case 12:COPY_ROWS(12);break;case 16:COPY_ROWS(16);break; }
 #undef COPY_ROWS
 }
+/* Same double division and final float rounding as the generic GL path. */
+static const GLfloat unorm8_values[256]={
+  (GLfloat)(0.0/255.0),(GLfloat)(1.0/255.0),(GLfloat)(2.0/255.0),(GLfloat)(3.0/255.0),(GLfloat)(4.0/255.0),(GLfloat)(5.0/255.0),(GLfloat)(6.0/255.0),(GLfloat)(7.0/255.0),
+  (GLfloat)(8.0/255.0),(GLfloat)(9.0/255.0),(GLfloat)(10.0/255.0),(GLfloat)(11.0/255.0),(GLfloat)(12.0/255.0),(GLfloat)(13.0/255.0),(GLfloat)(14.0/255.0),(GLfloat)(15.0/255.0),
+  (GLfloat)(16.0/255.0),(GLfloat)(17.0/255.0),(GLfloat)(18.0/255.0),(GLfloat)(19.0/255.0),(GLfloat)(20.0/255.0),(GLfloat)(21.0/255.0),(GLfloat)(22.0/255.0),(GLfloat)(23.0/255.0),
+  (GLfloat)(24.0/255.0),(GLfloat)(25.0/255.0),(GLfloat)(26.0/255.0),(GLfloat)(27.0/255.0),(GLfloat)(28.0/255.0),(GLfloat)(29.0/255.0),(GLfloat)(30.0/255.0),(GLfloat)(31.0/255.0),
+  (GLfloat)(32.0/255.0),(GLfloat)(33.0/255.0),(GLfloat)(34.0/255.0),(GLfloat)(35.0/255.0),(GLfloat)(36.0/255.0),(GLfloat)(37.0/255.0),(GLfloat)(38.0/255.0),(GLfloat)(39.0/255.0),
+  (GLfloat)(40.0/255.0),(GLfloat)(41.0/255.0),(GLfloat)(42.0/255.0),(GLfloat)(43.0/255.0),(GLfloat)(44.0/255.0),(GLfloat)(45.0/255.0),(GLfloat)(46.0/255.0),(GLfloat)(47.0/255.0),
+  (GLfloat)(48.0/255.0),(GLfloat)(49.0/255.0),(GLfloat)(50.0/255.0),(GLfloat)(51.0/255.0),(GLfloat)(52.0/255.0),(GLfloat)(53.0/255.0),(GLfloat)(54.0/255.0),(GLfloat)(55.0/255.0),
+  (GLfloat)(56.0/255.0),(GLfloat)(57.0/255.0),(GLfloat)(58.0/255.0),(GLfloat)(59.0/255.0),(GLfloat)(60.0/255.0),(GLfloat)(61.0/255.0),(GLfloat)(62.0/255.0),(GLfloat)(63.0/255.0),
+  (GLfloat)(64.0/255.0),(GLfloat)(65.0/255.0),(GLfloat)(66.0/255.0),(GLfloat)(67.0/255.0),(GLfloat)(68.0/255.0),(GLfloat)(69.0/255.0),(GLfloat)(70.0/255.0),(GLfloat)(71.0/255.0),
+  (GLfloat)(72.0/255.0),(GLfloat)(73.0/255.0),(GLfloat)(74.0/255.0),(GLfloat)(75.0/255.0),(GLfloat)(76.0/255.0),(GLfloat)(77.0/255.0),(GLfloat)(78.0/255.0),(GLfloat)(79.0/255.0),
+  (GLfloat)(80.0/255.0),(GLfloat)(81.0/255.0),(GLfloat)(82.0/255.0),(GLfloat)(83.0/255.0),(GLfloat)(84.0/255.0),(GLfloat)(85.0/255.0),(GLfloat)(86.0/255.0),(GLfloat)(87.0/255.0),
+  (GLfloat)(88.0/255.0),(GLfloat)(89.0/255.0),(GLfloat)(90.0/255.0),(GLfloat)(91.0/255.0),(GLfloat)(92.0/255.0),(GLfloat)(93.0/255.0),(GLfloat)(94.0/255.0),(GLfloat)(95.0/255.0),
+  (GLfloat)(96.0/255.0),(GLfloat)(97.0/255.0),(GLfloat)(98.0/255.0),(GLfloat)(99.0/255.0),(GLfloat)(100.0/255.0),(GLfloat)(101.0/255.0),(GLfloat)(102.0/255.0),(GLfloat)(103.0/255.0),
+  (GLfloat)(104.0/255.0),(GLfloat)(105.0/255.0),(GLfloat)(106.0/255.0),(GLfloat)(107.0/255.0),(GLfloat)(108.0/255.0),(GLfloat)(109.0/255.0),(GLfloat)(110.0/255.0),(GLfloat)(111.0/255.0),
+  (GLfloat)(112.0/255.0),(GLfloat)(113.0/255.0),(GLfloat)(114.0/255.0),(GLfloat)(115.0/255.0),(GLfloat)(116.0/255.0),(GLfloat)(117.0/255.0),(GLfloat)(118.0/255.0),(GLfloat)(119.0/255.0),
+  (GLfloat)(120.0/255.0),(GLfloat)(121.0/255.0),(GLfloat)(122.0/255.0),(GLfloat)(123.0/255.0),(GLfloat)(124.0/255.0),(GLfloat)(125.0/255.0),(GLfloat)(126.0/255.0),(GLfloat)(127.0/255.0),
+  (GLfloat)(128.0/255.0),(GLfloat)(129.0/255.0),(GLfloat)(130.0/255.0),(GLfloat)(131.0/255.0),(GLfloat)(132.0/255.0),(GLfloat)(133.0/255.0),(GLfloat)(134.0/255.0),(GLfloat)(135.0/255.0),
+  (GLfloat)(136.0/255.0),(GLfloat)(137.0/255.0),(GLfloat)(138.0/255.0),(GLfloat)(139.0/255.0),(GLfloat)(140.0/255.0),(GLfloat)(141.0/255.0),(GLfloat)(142.0/255.0),(GLfloat)(143.0/255.0),
+  (GLfloat)(144.0/255.0),(GLfloat)(145.0/255.0),(GLfloat)(146.0/255.0),(GLfloat)(147.0/255.0),(GLfloat)(148.0/255.0),(GLfloat)(149.0/255.0),(GLfloat)(150.0/255.0),(GLfloat)(151.0/255.0),
+  (GLfloat)(152.0/255.0),(GLfloat)(153.0/255.0),(GLfloat)(154.0/255.0),(GLfloat)(155.0/255.0),(GLfloat)(156.0/255.0),(GLfloat)(157.0/255.0),(GLfloat)(158.0/255.0),(GLfloat)(159.0/255.0),
+  (GLfloat)(160.0/255.0),(GLfloat)(161.0/255.0),(GLfloat)(162.0/255.0),(GLfloat)(163.0/255.0),(GLfloat)(164.0/255.0),(GLfloat)(165.0/255.0),(GLfloat)(166.0/255.0),(GLfloat)(167.0/255.0),
+  (GLfloat)(168.0/255.0),(GLfloat)(169.0/255.0),(GLfloat)(170.0/255.0),(GLfloat)(171.0/255.0),(GLfloat)(172.0/255.0),(GLfloat)(173.0/255.0),(GLfloat)(174.0/255.0),(GLfloat)(175.0/255.0),
+  (GLfloat)(176.0/255.0),(GLfloat)(177.0/255.0),(GLfloat)(178.0/255.0),(GLfloat)(179.0/255.0),(GLfloat)(180.0/255.0),(GLfloat)(181.0/255.0),(GLfloat)(182.0/255.0),(GLfloat)(183.0/255.0),
+  (GLfloat)(184.0/255.0),(GLfloat)(185.0/255.0),(GLfloat)(186.0/255.0),(GLfloat)(187.0/255.0),(GLfloat)(188.0/255.0),(GLfloat)(189.0/255.0),(GLfloat)(190.0/255.0),(GLfloat)(191.0/255.0),
+  (GLfloat)(192.0/255.0),(GLfloat)(193.0/255.0),(GLfloat)(194.0/255.0),(GLfloat)(195.0/255.0),(GLfloat)(196.0/255.0),(GLfloat)(197.0/255.0),(GLfloat)(198.0/255.0),(GLfloat)(199.0/255.0),
+  (GLfloat)(200.0/255.0),(GLfloat)(201.0/255.0),(GLfloat)(202.0/255.0),(GLfloat)(203.0/255.0),(GLfloat)(204.0/255.0),(GLfloat)(205.0/255.0),(GLfloat)(206.0/255.0),(GLfloat)(207.0/255.0),
+  (GLfloat)(208.0/255.0),(GLfloat)(209.0/255.0),(GLfloat)(210.0/255.0),(GLfloat)(211.0/255.0),(GLfloat)(212.0/255.0),(GLfloat)(213.0/255.0),(GLfloat)(214.0/255.0),(GLfloat)(215.0/255.0),
+  (GLfloat)(216.0/255.0),(GLfloat)(217.0/255.0),(GLfloat)(218.0/255.0),(GLfloat)(219.0/255.0),(GLfloat)(220.0/255.0),(GLfloat)(221.0/255.0),(GLfloat)(222.0/255.0),(GLfloat)(223.0/255.0),
+  (GLfloat)(224.0/255.0),(GLfloat)(225.0/255.0),(GLfloat)(226.0/255.0),(GLfloat)(227.0/255.0),(GLfloat)(228.0/255.0),(GLfloat)(229.0/255.0),(GLfloat)(230.0/255.0),(GLfloat)(231.0/255.0),
+  (GLfloat)(232.0/255.0),(GLfloat)(233.0/255.0),(GLfloat)(234.0/255.0),(GLfloat)(235.0/255.0),(GLfloat)(236.0/255.0),(GLfloat)(237.0/255.0),(GLfloat)(238.0/255.0),(GLfloat)(239.0/255.0),
+  (GLfloat)(240.0/255.0),(GLfloat)(241.0/255.0),(GLfloat)(242.0/255.0),(GLfloat)(243.0/255.0),(GLfloat)(244.0/255.0),(GLfloat)(245.0/255.0),(GLfloat)(246.0/255.0),(GLfloat)(247.0/255.0),
+  (GLfloat)(248.0/255.0),(GLfloat)(249.0/255.0),(GLfloat)(250.0/255.0),(GLfloat)(251.0/255.0),(GLfloat)(252.0/255.0),(GLfloat)(253.0/255.0),(GLfloat)(254.0/255.0),(GLfloat)(255.0/255.0),
+};
 static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, GLint first_used, void *dest) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_EXECUTE);
   /* Decode active source layouts once per draw, not once per vertex/component.
@@ -629,7 +665,10 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
   /* Keep the original vertex addressing. Only CPU packing of an unused prefix
    * is skipped; zero it for deterministic diagnostics, then overwrite any
    * instance attributes that occupy those same rows. */
-  if(first_used)memset(dest,0,(size_t)first_used*p->vertex_stride);
+  if(first_used){
+    PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_PREFIX);
+    memset(dest,0,(size_t)first_used*p->vertex_stride);
+  }
   unsigned active=0;size_t output_offset=0;
   GLsizei rows=count>instances?count:instances;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(p->components[i]) {
@@ -646,6 +685,7 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
     if(!ctx->pack_scalar && a->enabled && !a->divisor && rows==count &&
        a->size==(GLint)source->components &&
        ((!source->integer && a->type==GL_FLOAT) || (source->integer && component==4))) {
+      PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_EXACT);
       pack_exact_attribute((unsigned char *)dest+source->output_offset+(size_t)first_used*p->vertex_stride,p->vertex_stride,
         source->base+(size_t)first_used*source->stride,source->stride,rows-first_used,source->components*4);
       if(ctx->timing.enabled)ctx->pack_exact_bytes+=(uint64_t)(rows-first_used)*source->components*4;
@@ -659,6 +699,18 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
   for(unsigned i=0;i<active;++i) {
     const struct PackSource *source=&sources[i];
     const PS4GLAttrib *a=source->attrib;
+    PS4GL_PROFILE(&ctx->timing,a->enabled?PS4GL_TIME_PACK_CONVERT:PS4GL_TIME_PACK_CONSTANT);
+    if(ctx->pack_unorm8 && !ctx->pack_scalar && a->enabled && !a->divisor &&
+       !source->integer && a->type==GL_UNSIGNED_BYTE && a->normalized &&
+       a->size==(GLint)source->components && rows==count) {
+      for(GLsizei v=first_used;v<rows;++v) {
+        const unsigned char *input=source->base+(size_t)v*source->stride;
+        unsigned char *output=(unsigned char *)dest+(size_t)v*p->vertex_stride+source->output_offset;
+        for(unsigned j=0;j<source->components;++j)memcpy(output+j*4,&unorm8_values[input[j]],4);
+      }
+      if(ctx->timing.enabled)ctx->pack_unorm8_bytes+=(uint64_t)(rows-first_used)*source->components*4;
+      continue;
+    }
     for(GLsizei v=(a->enabled&&!a->divisor?first_used:0);v<rows;++v) {
       unsigned char *out=(unsigned char *)dest+(size_t)v*p->vertex_stride+source->output_offset;
       int integer=source->integer;

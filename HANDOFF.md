@@ -1,3 +1,25 @@
+## 2026-11-06: normalized byte vertex conversion enabled after repeated small gain
+
+Added detailed execute phases. Two windows identify generic conversion
+3.634/3.680 ms, prefix zeroing 1.579/1.583 ms, exact copying 1.192/1.198 ms,
+and no constant attributes. Then implemented a bit-identical 1 KiB UNORM8
+lookup table for eligible non-instanced float inputs. Final default is on;
+`/data/cordial-pack-unorm8-disable` restores scalar division during profiling.
+[Method, exact artifacts and limitations](ports/orbis/graphics/VERTEX_CONVERSION.md).
+
+Game run-3vq1lx2z, off/on/off/on at 45 seconds and 10 Hz input:
+11.568/11.721/11.501/11.683 presentations/s; weighted +1.45% observed.
+Conversion saves 0.202/0.180 ms. This is a small repeated gain in this scene,
+not a general or physical PS4 FPS guarantee. All 256 input values and widths
+1-4 compare bit-for-bit; candidate and final-default native Vulkan validation
+pass, plus 88 host tests, Rust release and 1,885 serial tests (38 ignored).
+
+Next larger targets: remaining generic conversions (~3.4 ms) and prefix zeroing
+(~1.2-1.6 ms). Keep instance rows, original vertex IDs and immutable GPU data
+correct. Fresh movement/release verified. No new PKG or physical test.
+Both measured runs complete teardown/finalizers; emulator/compositor exit 0
+and cleanup verified, including final-default native validation.
+
 ## 2026-11-06: completed GPU vertex allocations can be reused, opt-in only
 
 Added `/data/cordial-gpu-packed-recycle`, default off. Exact-size invalid GPU

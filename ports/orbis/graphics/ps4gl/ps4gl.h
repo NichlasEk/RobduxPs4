@@ -731,7 +731,7 @@ typedef struct PS4GLContext {
   unsigned diagnostic_sample_ordinal;
   void (*diagnostic_upload)(struct PS4GLContext*,const PS4GLProgram*,const void*,size_t,size_t,GLenum,GLsizei,GLint);
   size_t upload_sample_frame_bytes;
-  unsigned pack_scalar,pack_full_prefix;
+  unsigned pack_scalar,pack_full_prefix,pack_unorm8;
   unsigned pack_cache_enabled,pack_invalidation_scan;
   uint64_t pack_invalidation_scans,pack_invalidation_skips;
   struct PS4GLPackedCache *packed_cache;
@@ -745,7 +745,7 @@ typedef struct PS4GLContext {
   void (*retire_packed_vertices)(struct PS4GLContext *,int);
   size_t pack_cache_bytes;
   uint64_t pack_cache_hits,pack_cache_misses,pack_cache_hit_bytes,pack_cache_invalidations;
-  uint64_t pack_exact_bytes,pack_prefix_bytes;
+  uint64_t pack_exact_bytes,pack_prefix_bytes,pack_unorm8_bytes;
   uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
   PS4GLSnapshot *snapshots;
   unsigned snapshot_count,snapshot_capacity;

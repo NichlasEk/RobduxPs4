@@ -1806,10 +1806,37 @@ static int packed_cache_test(FILE* out,unsigned scan){
  CHECK(ctx->pack_cache_bytes==64u*1024u*1024u);
  for(unsigned phase=PS4GL_TIME_PACK_LOOKUP;phase<=PS4GL_TIME_PACK_COPY;++phase)
   CHECK((ctx->timing.calls[phase]>0)==!!scan);
+ for(unsigned phase=PS4GL_TIME_PACK_EXACT;phase<=PS4GL_TIME_PACK_CONVERT;++phase)
+  CHECK((ctx->timing.calls[phase]>0)==!!scan);
  CHECK(ctx->pack_cache_invalidations>=6);ps4glClearPackedCache(ctx);CHECK(!ctx->pack_cache_bytes&&!ctx->packed_cache);
  for(const auto& b:ctx->buffers)CHECK(!b.packed_references);
  glDeleteBuffers(1,&other);glDeleteBuffers(1,&buffer);ps4glDestroyBuffers(ctx);ps4glMakeCurrent(previous);std::free(p);std::free(ctx);
  std::fprintf(out,"PASS packed cache byte controls, data/subdata/copy/map/flush/reused names/layout/constants/instance/mapped-source rejection/slot bound/cleanup scan=%u\n",scan);return 0;
+}
+static int unorm8_pack_test(FILE* out){
+ auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
+ auto* p=(PS4GLProgram*)std::calloc(1,sizeof(PS4GLProgram));CHECK(ctx&&p);
+ unsigned char source[4097];for(unsigned i=0;i<sizeof(source);++i)source[i]=(unsigned char)i;
+ PS4GLBuffer buffer={};buffer.created=1;buffer.data=source;buffer.size=sizeof(source);
+ std::vector<unsigned char> reference(256*16),fast(reference.size());
+ ctx->timing.enabled=1;auto& a=ctx->attribs[0];a.enabled=1;a.object=&buffer;a.offset=1;
+ a.type=GL_UNSIGNED_BYTE;a.normalized=1;p->input_types[0]=GL_FLOAT;
+ for(unsigned width=1;width<=4;++width){
+  a.size=width;a.stride=5;p->components[0]=width;p->vertex_stride=width*4;
+  ctx->pack_unorm8=0;CHECK(ps4glPackVertices(ctx,p,256,reference.data()));
+  auto before=ctx->pack_unorm8_bytes;ctx->pack_unorm8=1;
+  CHECK(ps4glPackVertices(ctx,p,256,fast.data()));
+  CHECK(!std::memcmp(reference.data(),fast.data(),256*width*4));
+  CHECK(ctx->pack_unorm8_bytes==before+256*width*4);
+ }
+ // Mismatched reflected width and instanced sources retain the generic path.
+ for(unsigned mode=0;mode<2;++mode){
+  a.size=mode?4:3;a.divisor=mode?2:0;
+  ctx->pack_unorm8=0;CHECK(ps4glPackVertices(ctx,p,256,reference.data()));
+  auto before=ctx->pack_unorm8_bytes;ctx->pack_unorm8=1;CHECK(ps4glPackVertices(ctx,p,256,fast.data()));
+  CHECK(reference==fast&&ctx->pack_unorm8_bytes==before);
+ }
+ std::free(p);std::free(ctx);std::fprintf(out,"PASS UNORM8 all 256 values, 1-4 widths, unaligned strides, defaults and instance fallback\n");return 0;
 }
 static int exact_vertex_pack_test(FILE* out){
  auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
@@ -1942,6 +1969,7 @@ int main(){
  CHECK(ctx->pack_cache_enabled==1);
  CHECK(ctx->timing.detail_pack==0);ctx->timing.detail_pack=1;
  CHECK(ctx->texture_lookup_scan==1);ctx->texture_lookup_scan=0; /* Exercise the optional path throughout the graphics fixture. */
+ CHECK(ctx->pack_unorm8==1);CHECK(!unorm8_pack_test(out));
  CHECK(!exact_vertex_pack_test(out));
  CHECK(!packed_cache_test(out,0));CHECK(!packed_cache_test(out,1));
  CHECK(!texture_lookup_hint_test(out));
