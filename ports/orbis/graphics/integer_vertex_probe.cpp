@@ -4,6 +4,7 @@ extern "C" {
 #include "ps4gl-buffer-memory.h"
 #include "ps4gl-glsl.h"
 #include "ps4gl-thin-upload.h"
+#include "ps4gl-texture-lookup.h"
 }
 #include <cstdio>
 #include <cstdlib>
@@ -1784,8 +1785,41 @@ static int exact_vertex_pack_test(FILE* out){
 }
 // Fill the byte budget with valid but subsequently unused images. Retention
 // must recover space for the new working set without changing sampled pixels.
-static int texture_cache_pressure_test(FILE* out){
- auto* ctx=ps4glCurrentContext();CHECK(ctx);const unsigned original_budget=ctx->texture_cache_large;ctx->texture_cache_large=0;const auto timing=ctx->timing;ctx->timing.enabled=1;ctx->texture_cache_keep_first=1;
+static int texture_lookup_hint_test(FILE* out){
+ auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));CHECK(ctx);
+ ctx->snapshots=(PS4GLSnapshot*)std::calloc(2,sizeof(PS4GLSnapshot));CHECK(ctx->snapshots);ctx->timing.enabled=1;
+ // Fake sampler identities are compared only; no GPU operation owns these records.
+ PS4GLTexture source={};source.name=1;source.revision=7;source.min_filter=GL_NEAREST;source.mag_filter=GL_LINEAR;
+ source.wrap_s=source.wrap_t=source.wrap_r=GL_CLAMP_TO_EDGE;
+ auto record=[](const PS4GLTexture& t){PS4GLTextureSnapshot r={};r.sampler=(VkSampler)(uintptr_t)1;r.source_name=t.name;r.source_revision=t.revision;r.source_target=t.render_target;r.min_filter=t.min_filter;r.mag_filter=t.mag_filter;r.wrap_s=t.wrap_s;r.wrap_t=t.wrap_t;r.wrap_r=t.wrap_r;return r;};
+ for(unsigned scan=0;scan<2;++scan){
+  ctx->texture_lookup_scan=scan;ctx->texture_cache_epoch=42;
+  std::memset(ctx->texture_cache,0,sizeof(ctx->texture_cache));std::memset(ctx->snapshots,0,2*sizeof(PS4GLSnapshot));ctx->snapshot_count=2;
+  auto& persistent=ctx->texture_cache[17];auto& frame=ctx->snapshots[1].textures[3];persistent=record(source);frame=record(source);
+  CHECK(find_texture_snapshot(ctx,&source)==&persistent);CHECK(find_texture_snapshot(ctx,&source)==&persistent);CHECK(ctx->texture_cache_used[17]==42);
+  // Colliding names must fall back, then still return the correct owner.
+  PS4GLTexture collision=source;collision.name+=PS4GL_TEXTURE_LOOKUP_HINTS;ctx->texture_cache[18]=record(collision);
+  CHECK(find_texture_snapshot(ctx,&collision)==&ctx->texture_cache[18]);CHECK(find_texture_snapshot(ctx,&source)==&persistent);
+  // Complete keys remain authoritative even if a stale hint points at the slot.
+  for(unsigned field=0;field<8;++field){PS4GLTexture changed=source;
+   switch(field){case 0:++changed.revision;break;case 1:changed.render_target=1;break;case 2:changed.min_filter=GL_LINEAR;break;case 3:changed.mag_filter=GL_NEAREST;break;case 4:changed.wrap_s=GL_REPEAT;break;case 5:changed.wrap_t=GL_REPEAT;break;case 6:changed.wrap_r=GL_REPEAT;break;case 7:changed.deleted=1;break;}
+   CHECK(!find_texture_snapshot(ctx,&changed));
+  }
+  persistent={};CHECK(find_texture_snapshot(ctx,&source)==&frame);CHECK(find_texture_snapshot(ctx,&source)==&frame);
+  // Persistent owners retain priority and get their current use epoch updated.
+  persistent=record(source);ctx->texture_cache_epoch=43;CHECK(find_texture_snapshot(ctx,&source)==&persistent);CHECK(ctx->texture_cache_used[17]==43);persistent={};
+  frame=record(collision);CHECK(!find_texture_snapshot(ctx,&source));frame=record(source);
+  ctx->texture_persistent_hints[1]=UINT32_MAX;ctx->texture_frame_hints[1]=UINT32_MAX;
+  CHECK(find_texture_snapshot(ctx,&source)==&frame);
+  ctx->snapshot_count=0;CHECK(!find_texture_snapshot(ctx,&source));ctx->snapshot_count=2;
+  frame.sampler=VK_NULL_HANDLE;CHECK(!find_texture_snapshot(ctx,&source));
+ }
+ CHECK(ctx->texture_persistent_hint_hits&&ctx->texture_frame_hint_hits);
+ std::free(ctx->snapshots);std::free(ctx);
+ std::fprintf(out,"PASS texture lookup scan/hints complete keys, collisions, retired/reused slots, bounds and persistent-owner priority\n");return 0;
+}
+static int texture_cache_pressure_test(FILE* out,unsigned scan){
+ auto* ctx=ps4glCurrentContext();CHECK(ctx);const unsigned original_scan=ctx->texture_lookup_scan;ctx->texture_lookup_scan=scan;const unsigned original_budget=ctx->texture_cache_large;ctx->texture_cache_large=0;const auto timing=ctx->timing;ctx->timing.enabled=1;ctx->texture_cache_keep_first=1;
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
  const char* fs="#version 300 es\nprecision highp float;uniform sampler2D image;out vec4 result;void main(){result=texture(image,vec2(0.5));}";
  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);glUniform1i(glGetUniformLocation(program,"image"),0);
@@ -1842,8 +1876,8 @@ static int texture_cache_pressure_test(FILE* out){
  glBindTexture(GL_TEXTURE_2D,images[0]);glDrawArrays(GL_TRIANGLES,0,3);glFinish();unsigned char pixel[4];glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==255&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
  glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteBuffers(1,&buffer);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&target);glDeleteTextures(33,images);glDeleteProgram(program);CHECK(!cordial_gl_present());
  // An empty present does not submit work or retire deleted cache owners.
- CHECK(!ctx->command);ps4glReleaseVertexSnapshots(ctx);CHECK(ctx->texture_cache_bytes==0);ctx->texture_cache_large=original_budget;ctx->timing=timing;
- std::fprintf(out,"PASS bounded texture eviction, stale working set recovery and live source reload\n");return 0;
+ CHECK(!ctx->command);ps4glReleaseVertexSnapshots(ctx);CHECK(ctx->texture_cache_bytes==0);ctx->texture_cache_large=original_budget;ctx->timing=timing;ctx->texture_lookup_scan=original_scan;
+ std::fprintf(out,"PASS bounded texture eviction, stale working set recovery and live source reload scan=%u\n",scan);return 0;
 }
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
@@ -1852,9 +1886,11 @@ int main(){
  CHECK(ctx->texture_cache_large==1);
  CHECK(ctx->upload_pages_transient==1);
  CHECK(ctx->pack_cache_enabled==1);
+ CHECK(ctx->texture_lookup_scan==1);ctx->texture_lookup_scan=0; /* Exercise the optional path throughout the graphics fixture. */
  CHECK(!exact_vertex_pack_test(out));
  CHECK(!packed_cache_test(out,0));CHECK(!packed_cache_test(out,1));
- CHECK(!texture_cache_pressure_test(out));
+ CHECK(!texture_lookup_hint_test(out));
+ CHECK(!texture_cache_pressure_test(out,0));CHECK(!texture_cache_pressure_test(out,1));
  CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));
  CHECK(!direct_vertex_upload_test(out));CHECK(!descriptor_replacement_test(out));

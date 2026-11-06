@@ -1,3 +1,4 @@
+#include "ps4gl-texture-lookup.h"
 /* A sampler still needs a valid native descriptor when its shader branch is
  * inactive. Texture name zero is reserved for this opaque-black 2D fallback. */
 static const PS4GLTexture *unbound_texture_2d(void) {
@@ -9,12 +10,6 @@ static const PS4GLTexture *unbound_texture_2d(void) {
   return &texture;
 }
 /* Call retirement helpers only after the frame's GPU work has completed. */
-static int texture_snapshot_matches(const PS4GLTextureSnapshot *t, const PS4GLTexture *s) {
-  return t->sampler && !s->deleted && t->source_name==s->name &&
-    t->source_revision==s->revision && t->source_target==s->render_target &&
-    t->min_filter==s->min_filter && t->mag_filter==s->mag_filter &&
-    t->wrap_s==s->wrap_s && t->wrap_t==s->wrap_t && t->wrap_r==s->wrap_r;
-}
 static int texture_snapshot_current(const PS4GLContext *ctx, const PS4GLTextureSnapshot *t) {
   if(t->source_target || t->borrowed_view) return 0;
   if(!t->source_name) return texture_snapshot_matches(t,unbound_texture_2d());

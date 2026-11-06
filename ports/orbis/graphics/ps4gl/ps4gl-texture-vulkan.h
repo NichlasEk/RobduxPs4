@@ -12,22 +12,6 @@ static void destroy_texture_snapshot(VkDevice device, PS4GLTextureSnapshot *t) {
   *t=(PS4GLTextureSnapshot){0};
 }
 #include "ps4gl-texture-cache.h"
-/* Cache owners survive retired frames; current-frame snapshots borrow them.
- * Revisions and sampler state must both match, never only the GL name. */
-static const PS4GLTextureSnapshot *find_texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source) {
-  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_TEXTURE_LOOKUP);
-  for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)
-    if(texture_snapshot_matches(&ctx->texture_cache[i],source)) {
-      ctx->texture_cache_used[i]=ctx->texture_cache_epoch;
-      if(ctx->timing.enabled)++ctx->texture_profile_hits;
-      return &ctx->texture_cache[i];
-    }
-  for(unsigned i=0;i<ctx->snapshot_count;++i) for(unsigned j=0;j<PS4GL_MAX_SAMPLERS;++j) {
-    const PS4GLTextureSnapshot *t=&ctx->snapshots[i].textures[j];
-    if(texture_snapshot_matches(t,source)) return t;
-  }
-  return NULL;
-}
 static void texture_snapshot_key(PS4GLTextureSnapshot *t, const PS4GLTexture *source) {
   t->source_name=source->name; t->source_revision=source->revision; t->source_target=source->render_target;
   t->min_filter=source->min_filter; t->mag_filter=source->mag_filter;

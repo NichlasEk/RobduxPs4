@@ -699,6 +699,10 @@ typedef struct PS4GLContext {
   uint64_t next_texture_revision;
 #define PS4GL_TEXTURE_CACHE_SLOTS 128
 #define PS4GL_TEXTURE_CACHE_BUDGET (32u*1024u*1024u)
+#define PS4GL_TEXTURE_LOOKUP_HINTS 256
+  uint32_t texture_persistent_hints[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
+  unsigned texture_lookup_scan;
+  uint64_t texture_persistent_probes,texture_frame_probes,texture_persistent_hint_hits,texture_frame_hint_hits;
   PS4GLTextureSnapshot texture_cache[PS4GL_TEXTURE_CACHE_SLOTS];
   size_t texture_cache_bytes;
   uint64_t texture_cache_epoch,texture_cache_used[PS4GL_TEXTURE_CACHE_SLOTS];

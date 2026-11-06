@@ -1,3 +1,34 @@
+## 2026-11-06: texture lookup hints measured; keep opt-in
+
+Added separate persistent/frame lookup timings and a 2 KiB validated index
+hint table. Full existing keys, bounds, persistent-owner priority and use
+epochs remain authoritative. Collisions, retirement, key changes and reused
+slots fall back to the original search. No GPU resources are owned by hints.
+
+Game run-b8yahrvs: scan/hints/scan/hints, four 45-second windows with 10 Hz
+input and both optional caches on, gives 8.412/8.293/8.194/8.013 presentations/s.
+Lookup cost repeats at 3.65-3.68 -> 1.20-1.29 ms/frame; most savings are in
+current-frame searches (about 2.7 -> 0.3 ms). Frame fallback probes fall from
+936,000-978,000 to 55,000-62,000/frame. Aggregate FPS instead falls 8.307 ->
+8.144 (-2%); draws vary 428-435/frame and other phases vary. Do not advertise
+a frame-rate gain or compare against the older 7.5-7.8 ms baseline.
+
+Default remains full scan. During profiling, `/data/cordial-texture-lookup-hints`
+opts in; `/data/cordial-texture-lookup-scan` overrides it for A/B controls. The
+measured ELF build/texture-lookup-client.elf predates this opt-in default;
+lookup code is unchanged. Raw windows/summary are build/texture-lookup-*.json.
+The 600-second game run completes normal activity teardown, guest finalizers,
+exit 0 and cleanup. Fresh W input/capture confirms movement; key release is
+acknowledged. No PKG or physical-console result.
+
+Native run-jx3s38ny passes Vulkan validation, full-key/collision/stale-index
+fixtures, both cache pressure policies, pixel checks, eviction and reload.
+88 host tests and Rust release/1,885 serial tests pass (38 ignored).
+Final opt-in native run-4rzecquq also passes full Vulkan validation, asserts
+the initial scan default and exercises hints throughout the graphics suite.
+Final ELF: build/texture-lookup-opt-in-client.elf. All diagnostic processes
+have exited; the unrelated emulator remains untouched.
+
 ## 2026-11-06: avoid unrelated packed-vertex cache scans
 
 Buffer objects now count their enabled attribute references in live packed

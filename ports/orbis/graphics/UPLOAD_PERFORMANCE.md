@@ -1365,3 +1365,72 @@ partly overlaps texture time, so neither should be summed indiscriminately.
 
 The 600-second observation completes with activity teardown, guest finalizers,
 emulator exit 0 and cleanup_complete=true. No diagnostic emulator remains.
+
+
+## Validated texture snapshot lookup hints (2026-11-06)
+
+Lookup has two ordered searches: 128 persistent owners, followed by each
+current-frame snapshot's sampler records. Two 256-entry uint32 index tables
+(2 KiB/context) remember recent matches by texture-name bucket. A hint never
+owns memory. Bounds and the existing full key are checked before returning:
+name, revision, render-target status, min/mag filters and all wrap modes;
+deleted sources never match. Collisions, retirement, changed keys and reused
+slots fall back to the authoritative search. Persistent owners retain priority
+and every persistent hit updates its use epoch. A frame hint is considered
+only after the persistent search fails, preserving admission/lifetime rules.
+
+`/data/cordial-texture-lookup-hints` opts into validated hints during profiling.
+`/data/cordial-texture-lookup-scan` takes precedence and forces the old searches
+without updating hints. Default remains the original scan, because the live
+comparison did not improve frame rate. Separate persistent/frame lookup phases
+are nested in total texture lookup, which itself overlaps texture/uniform
+work. Probe counters count records examined by fallback scans; hint hits are
+reported separately. Counters are cumulative and not GPU traffic or uploads.
+
+Native run-jx3s38ny passes Vulkan-validation graphics tests. Lookup fixtures
+exercise both policies with colliding names, full-key changes, deleted sources,
+invalid indices, retired/reused frame slots and persistent-owner priority.
+Both policies also pass GPU pixel checks under cache pressure, 33/66 MiB
+working sets, budget shrinking and eviction/reload. The full fixture covers
+texture mutation and queued snapshots. All 88 host CTests, Rust release and
+1,885 serial workspace tests pass (38 ignored). Exact client candidate is
+build/texture-lookup-client.elf. The standalone Orbis probe has no Cordial MCP
+endpoint; the existing private file-control runner supplies measurement input
+and same-process controls.
+
+Game run-b8yahrvs reaches the world and warms both optional caches before
+four 45-second/450-event windows (10 Hz input): scan/hints/scan/hints. Both
+optional caches, retained map staging, skip-unrelated invalidation and full API
+timing stay enabled. Partial/mismatched/readback windows are excluded; no builds
+or captures overlap measurement.
+
+| Policy | Presentations/s | Total lookup ms/frame | Persistent ms | Frame ms |
+| --- | ---: | ---: | ---: | ---: |
+| scan 1 | 8.412 | 3.651 | 0.661 | 2.688 |
+| hints 1 | 8.293 | 1.197 | 0.600 | 0.303 |
+| scan 2 | 8.194 | 3.676 | 0.670 | 2.701 |
+| hints 2 | 8.013 | 1.287 | 0.652 | 0.310 |
+
+Frame fallback probes fall about 936,000-978,000 -> 55,000-62,000/frame.
+Persistent fallback probes stay about 182,000-213,000/frame: misses still
+check all 128 owners before using frame hints. Weighted total lookup falls
+3.663 -> 1.244 ms/frame, but aggregate presentation rate is 8.307 -> 8.144,
+about -2%. Draw counts vary 428-435/frame; other phases also vary. The lookup
+cost reduction repeats, but this is not a verified frame-rate improvement.
+Keep the candidate opt-in, not enabled by default. The prior run's 7.5-7.8 ms
+lookup baseline is not used as this run's control.
+
+Raw windows and summary: build/texture-lookup-{scan1,hint1,scan2,hint2,summary}.json.
+Counter rates use differences between cumulative samples and their matching
+inter-record frame counts, excluding the first accepted record's frames.
+Fresh captures show the world/avatar/UI and W movement with key-release
+acknowledgement. The 600-second observation completes activity teardown, guest
+finalizers and emulator exit 0 with cleanup_complete. Diagnostic cache markers
+are removed. This measured ELF predates the final opt-in default; its algorithm
+and both paths are unchanged. No PKG or physical PS4 result is implied.
+
+Final opt-in build passes native run-4rzecquq with Vulkan validation and all
+88 host tests. The native fixture asserts scan is the initial default, then
+exercises hints throughout the full graphics suite as well as both pressure
+policies. Final ELF: build/texture-lookup-opt-in-client.elf. No diagnostic
+emulator remains; the unrelated emulator is untouched.

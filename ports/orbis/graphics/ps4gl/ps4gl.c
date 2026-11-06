@@ -34,6 +34,8 @@ int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
   ctx->next_framebuffer=1; ctx->next_renderbuffer=1;
   /* Retention is opt-in until emulator CPU-write tracking costs are resolved. */
   ctx->upload_pages_transient=1;
+  /* Lookup hints reduce CPU scans but have not improved measured frame rate. */
+  ctx->texture_lookup_scan=1;
   ctx->next_vertex_array=1; ctx->next_buffer=1; ctx->next_texture=1; ctx->unpack_alignment=ctx->pack_alignment=4;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) {
     ctx->attribs[i].size=4; ctx->attribs[i].type=GL_FLOAT; ctx->attribs[i].iconstant[3]=1; ctx->attribs[i].constant[3]=1;
