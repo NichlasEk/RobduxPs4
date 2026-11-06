@@ -131,6 +131,9 @@ def main():
     parser.add_argument("--client-text-roundtrip-test", action="store_true", help="synthetic dummy text callback, password focus and username readback; not host typing")
     parser.add_argument("--client-text-dialog-test", action="store_true", help="synthetic Sign In then username focus; verifies dialog opening only")
     parser.add_argument("--renderdoc-library", type=Path, help="optional local librenderdoc.so; enables capture only in this isolated profile")
+    parser.add_argument("--emulator-videoout-timing", action="store_true", help="enable bounded tracing in the separately patched diagnostic emulator")
+    parser.add_argument("--emulator-vblank-hz", type=int, choices=(30,60,120), help="isolated synthetic pacing control; may change guest speed, never a PS4 performance result")
+    parser.add_argument("--emulator-present-mode", choices=("Mailbox","Fifo","Immediate"), help="isolated host swapchain timing control, not a PS4 presentation setting")
     parser.add_argument("--vulkan-validation", action="store_true", help="enable host Vulkan core validation in this isolated emulator profile")
     parser.add_argument("--client-jni-call-trace", action="store_true", help="bounded JNI invocation metadata; no argument values")
     parser.add_argument("--client-tls-trace", action="store_true", help="bounded thread-local storage metadata; no stored values")
@@ -725,11 +728,15 @@ def main():
                       "links":{entry:os.readlink(fixture/entry) for entry in links}}
             (stage/"lstat-fixture.manifest").write_text(json.dumps(manifest,sort_keys=True))
 
-        if (renderdoc or args.vulkan_validation or name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)):
+        if (renderdoc or args.vulkan_validation or args.emulator_present_mode or args.emulator_vblank_hz or name in ("integer_vertex_probe", "gl_probe", "egl_probe", "window_probe", "renderbuffer_probe") or (name=="client_probe" and args.client_gl_diagnostic)):
             # Match the existing ScummVM GPU readback runner for this pinned emulator.
             config_path = profile / "shadPS4/config.json"
             config_path.parent.mkdir(parents=True, exist_ok=True)
             config={"GPU": {"readbacks_mode": 2}}
+            if args.emulator_vblank_hz:
+                config["GPU"]["vblank_frequency"]=args.emulator_vblank_hz
+            if args.emulator_present_mode:
+                config["GPU"]["present_mode"]=args.emulator_present_mode
             if args.vulkan_validation:
                 config["Vulkan"]={"vkvalidation_enabled": True, "vkvalidation_core_enabled": True}
             if renderdoc:
@@ -743,6 +750,8 @@ def main():
         env = dict(os.environ, SDL_VIDEODRIVER="x11",
                    XDG_DATA_HOME=str(profile), XDG_CONFIG_HOME=str(stage / "config"),
                    XDG_CACHE_HOME=str(stage / "cache"))
+        if args.emulator_videoout_timing:
+            env["CORDIAL_VIDEOOUT_TIMING"]="1"
         if renderdoc:
             # No global layer registration or LD_PRELOAD. Load through shad's API,
             # then let Vulkan discover the same library in this private profile.
@@ -913,7 +922,7 @@ def main():
                                                  if name == "client_probe" and args.client_external_data else None,
                             guest_libraries={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                              for path in sorted(stage.glob("*.so"))},
-                            webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, vulkan_validation_requested=args.vulkan_validation, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, client_tls_trace_requested=args.client_tls_trace, client_jni_call_trace_requested=args.client_jni_call_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
+                            webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, vulkan_validation_requested=args.vulkan_validation, emulator_present_mode=args.emulator_present_mode, emulator_vblank_hz=args.emulator_vblank_hz, emulator_videoout_timing=args.emulator_videoout_timing, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, client_tls_trace_requested=args.client_tls_trace, client_jni_call_trace_requested=args.client_jni_call_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                          for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-native-allocation-profile"), *stage.glob("client-frame-profile"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-cordial-identity-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-tls-trace"), *stage.glob("client-jni-call-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))

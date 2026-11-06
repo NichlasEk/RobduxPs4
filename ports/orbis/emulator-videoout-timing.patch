@@ -1,0 +1,165 @@
+--- a/src/core/libraries/videoout/driver.h
++++ b/src/core/libraries/videoout/driver.h
+@@ -99,6 +99,7 @@
+         s64 flip_arg;
+         s32 index;
+         bool eop;
++        u64 timing_submit{}, timing_prepare{}, timing_ready{};
+
+         operator bool() const noexcept {
+             return frame != nullptr;
+@@ -108,7 +109,7 @@
+     void Flip(const Request& req);
+     void DrawBlankFrame(); // Video port out not open
+     void DrawLastFrame();  // Used when there is no flip request
+-    void SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop = false);
++    void SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop = false, u64 timing_submit = 0);
+     void PresentThread(std::stop_token token);
+
+     std::mutex mutex;
+--- a/src/core/libraries/videoout/driver.cpp
++++ b/src/core/libraries/videoout/driver.cpp
+@@ -1,6 +1,8 @@
+ // SPDX-FileCopyrightText: Copyright 2025-2026 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+
++#include <cstdio>
++#include <cstdlib>
+ #include "common/assert.h"
+ #include "common/debug.h"
+ #include "common/thread.h"
+@@ -238,7 +240,9 @@
+     presenter->SetHDR(req.port->is_hdr);
+
+     // Present the frame.
++    const u64 timing_present = req.timing_submit ? Kernel::sceKernelGetProcessTime() : 0;
+     presenter->Present(req.frame);
++    const u64 timing_done = req.timing_submit ? Kernel::sceKernelGetProcessTime() : 0;
+
+     // Update flip status.
+     auto* port = req.port;
+@@ -275,6 +279,16 @@
+     }
+     // save to prev buf index
+     port->prev_index = req.index;
++    static unsigned timing_records{};
++    if (req.timing_submit && timing_records++ < 4096) {
++        std::fprintf(stderr, "VIDEOOUT_TIMING arg=%lld dispatch_us=%llu prepare_us=%llu ready_wait_us=%llu present_us=%llu total_us=%llu\n",
++                     (long long)req.flip_arg,
++                     (unsigned long long)(req.timing_prepare - req.timing_submit),
++                     (unsigned long long)(req.timing_ready - req.timing_prepare),
++                     (unsigned long long)(timing_present - req.timing_ready),
++                     (unsigned long long)(timing_done - timing_present),
++                     (unsigned long long)(timing_done - req.timing_submit));
++    }
+ }
+
+ void VideoOutDriver::DrawBlankFrame() {
+@@ -291,6 +305,8 @@
+
+ bool VideoOutDriver::SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg,
+                                 bool is_eop /*= false*/) {
++    static const bool timing_enabled = std::getenv("CORDIAL_VIDEOOUT_TIMING") != nullptr;
++    const u64 timing_submit = timing_enabled ? Kernel::sceKernelGetProcessTime() : 0;
+     {
+         std::unique_lock lock{port->port_mutex};
+         if (index != -1 && port->flip_status.flip_pending_num > 16) {
+@@ -307,15 +323,16 @@
+
+     if (!is_eop) {
+         // Non EOP flips can arrive from any thread so ask GPU thread to perform them
+-        liverpool->SendCommand([=, this]() { SubmitFlipInternal(port, index, flip_arg, is_eop); });
++        liverpool->SendCommand([=, this]() { SubmitFlipInternal(port, index, flip_arg, is_eop, timing_submit); });
+     } else {
+-        SubmitFlipInternal(port, index, flip_arg, is_eop);
++        SubmitFlipInternal(port, index, flip_arg, is_eop, timing_submit);
+     }
+
+     return true;
+ }
+
+-void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop) {
++void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop, u64 timing_submit) {
++    const u64 timing_prepare = timing_submit ? Kernel::sceKernelGetProcessTime() : 0;
+     Vulkan::Frame* frame;
+     if (index == -1) {
+         frame = presenter->PrepareBlankFrame(false);
+@@ -333,6 +350,9 @@
+         .flip_arg = flip_arg,
+         .index = index,
+         .eop = is_eop,
++        .timing_submit = timing_submit,
++        .timing_prepare = timing_prepare,
++        .timing_ready = timing_submit ? Kernel::sceKernelGetProcessTime() : 0,
+     });
+ }
+
+--- a/src/video_core/renderer_vulkan/vk_presenter.cpp
++++ b/src/video_core/renderer_vulkan/vk_presenter.cpp
+@@ -21,6 +21,9 @@
+ #include "video_core/renderdoc.h"
+ #include "video_core/renderer_vulkan/vk_platform.h"
+ #include "video_core/renderer_vulkan/vk_presenter.h"
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
+ #include "video_core/renderer_vulkan/vk_rasterizer.h"
+ #include "video_core/texture_cache/image.h"
+
+@@ -858,6 +861,12 @@
+ }
+
+ void Presenter::Present(Frame* frame, bool is_reusing_frame) {
++    static const bool timing_enabled = std::getenv("CORDIAL_VIDEOOUT_TIMING") != nullptr;
++    const auto timing_now = [&]() -> u64 {
++        return timing_enabled ? std::chrono::duration_cast<std::chrono::microseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count() : 0;
++    };
++    const u64 timing_start = timing_now();
+     // Free the frame for reuse
+     const auto free_frame = [&] {
+         if (!is_reusing_frame) {
+@@ -883,6 +892,7 @@
+         }
+     }
+
++    const u64 timing_acquired = timing_now();
+     // Reset fence for queue submission. Do it here instead of GetRenderFrame() because we may
+     // skip frame because of slow swapchain recreation. If a frame skip occurs, we skip signal
+     // the frame's present fence and future GetRenderFrame() call will hang waiting for this frame.
+@@ -891,6 +901,7 @@
+                "Unexpected error resetting present done fence: {}", vk::to_string(reset_result));
+
+     ImGuiID dockId = ImGui::Core::NewFrame(is_reusing_frame);
++    const u64 timing_ui = timing_now();
+
+     const vk::Image swapchain_image = swapchain.Image();
+     const vk::ImageView swapchain_image_view = swapchain.ImageView();
+@@ -1093,7 +1104,9 @@
+     info.AddWait(frame->ready_semaphore, frame->ready_tick);
+     info.AddSignal(swapchain.GetPresentReadySemaphore());
+     info.AddSignal(frame->present_done);
++    const u64 timing_recorded = timing_now();
+     scheduler.Flush(info);
++    const u64 timing_flushed = timing_now();
+
+     // Present to swapchain.
+     {
+@@ -1103,6 +1116,17 @@
+         }
+     }
+
++    const u64 timing_presented = timing_now();
++    static unsigned timing_records{};
++    if (timing_enabled && !is_reusing_frame && timing_records++ < 4096) {
++        std::fprintf(stderr, "HOST_PRESENT_TIMING acquire_us=%llu ui_us=%llu record_us=%llu flush_us=%llu present_us=%llu total_us=%llu\n",
++                     (unsigned long long)(timing_acquired-timing_start),
++                     (unsigned long long)(timing_ui-timing_acquired),
++                     (unsigned long long)(timing_recorded-timing_ui),
++                     (unsigned long long)(timing_flushed-timing_recorded),
++                     (unsigned long long)(timing_presented-timing_flushed),
++                     (unsigned long long)(timing_presented-timing_start));
++    }
+     free_frame();
+     if (!is_reusing_frame) {
+         DebugState.IncFlipFrameNum();

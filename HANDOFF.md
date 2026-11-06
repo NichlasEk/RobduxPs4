@@ -1,3 +1,26 @@
+## 2026-11-06: presentation boundaries correlated; no synchronization change
+
+Added profile-only native flip/event timing, fence readiness counters and an
+optional separate shad timing patch. Two 45-second game windows at 10 Hz input
+in run-c_99rpz_ repeat at 8.104/8.084 FPS. QueuePresent costs 33.453/33.524 ms:
+8.46/8.29 ms waiting for host presentation and 24.80/25.04 ms in the presenter.
+The lock plus Vulkan-present section accounts for 24.57/24.81 ms. Flip call,
+PrepareFrame and guest wakeup are small. Fence wait is 16.78/16.32 ms; this is
+not a hardware GPU timer. All 630 accepted frames correlate by flip argument.
+No FPS improvement or physical-console result is claimed. Original waits and
+production defaults remain unchanged; no PKG rebuilt.
+
+Next: split the host submit-mutex wait from vkQueuePresentKHR before selecting
+a synchronization optimization. Raising synthetic vblank is not a game fix.
+Details, native controls, hashes and caveats:
+[Presentation timing](ports/orbis/graphics/PRESENTATION_TIMING.md).
+
+Native Vulkan-validation fixtures, all 88 host tests, Rust release and 1,885
+serial tests pass (38 ignored). Final game run exits 0 with cleanup_complete;
+fresh W captures confirm movement and release. Diagnostic markers removed;
+unrelated emulator untouched. Preserved baseline: shadps4-interval-visit;
+new isolated diagnostic binary: shadps4-videoout-stages (under build/emulator-fd-build).
+
 ## 2026-11-06: texture lookup hints measured; keep opt-in
 
 Added separate persistent/frame lookup timings and a 2 KiB validated index

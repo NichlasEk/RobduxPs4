@@ -1,4 +1,5 @@
 #include "ps4gl-frame.h"
+#include "ps4gl-present-trace.h"
 #include <string.h>
 #include <sys/time.h>
 #include <stdio.h>
@@ -91,6 +92,12 @@ int ps4glFrameSubmit(PS4GLFrameOwner *f) {
   VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&f->command};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_SUBMIT);
    FRAME_TRY(vkQueueSubmit(f->queue,1,&submit,f->fence));}
+  if(f->context->timing.enabled){
+    VkResult status=vkGetFenceStatus(f->device,f->fence);
+    if(status==VK_SUCCESS)++f->context->fence_ready_before_wait;
+    else if(status==VK_NOT_READY)++f->context->fence_pending_before_wait;
+    else ++f->context->fence_status_errors;
+  }
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_WAIT);
    FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,5000000000ULL));}
   if(f->context->complete_queries) {
@@ -117,7 +124,9 @@ int ps4glFramePresent(void *data) {
   }
   VkPresentInfoKHR present={.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,.swapchainCount=1,.pSwapchains=&f->swap,.pImageIndices=&f->image};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_PRESENT);
-   FRAME_TRY(vkQueuePresentKHR(f->queue,&present));}
+   PS4GLPresentTrace trace;ps4glPresentTraceBegin(&trace,f->context);
+   VkResult result=vkQueuePresentKHR(f->queue,&present);
+   ps4glPresentTraceEnd();FRAME_TRY(result);}
   static double last_time; static unsigned last_uploads,last_reuses;
   if(f->frames%120==0) {
     struct timeval now;gettimeofday(&now,NULL);double t=now.tv_sec+now.tv_usec/1000000.;

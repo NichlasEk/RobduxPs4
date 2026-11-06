@@ -1577,6 +1577,9 @@ static int direct_vertex_upload_test(FILE* out){
  CHECK(ctx->timing.us[PS4GL_TIME_WAIT]>timing_before.us[PS4GL_TIME_WAIT]);
  auto phase_calls=[&](unsigned phase){return ctx->timing.calls[phase]-timing_before.calls[phase];};
  CHECK(phase_calls(PS4GL_TIME_QUEUE_PRESENT)==6);
+ CHECK(phase_calls(PS4GL_TIME_FLIP_SUBMIT)==6&&phase_calls(PS4GL_TIME_FLIP_EVENT_WAIT)==6);
+ CHECK(phase_calls(PS4GL_TIME_FLIP_TO_COMPLETE)==6&&phase_calls(PS4GL_TIME_FLIP_WAKEUP)==6);
+ CHECK(!ctx->present_trace_errors&&!ctx->fence_status_errors);
  CHECK(phase_calls(PS4GL_TIME_ACQUIRE)==6&&phase_calls(PS4GL_TIME_ACQUIRE_WAIT)==6);
  CHECK(phase_calls(PS4GL_TIME_QUEUE_SUBMIT)==phase_calls(PS4GL_TIME_WAIT));
  CHECK(phase_calls(PS4GL_TIME_COMMAND_END)<=phase_calls(PS4GL_TIME_QUEUE_SUBMIT));
@@ -1587,7 +1590,30 @@ static int direct_vertex_upload_test(FILE* out){
  glDrawArrays(GL_TRIANGLES,0,3);CHECK(!cordial_gl_present());
  CHECK(ctx->timing.calls[PS4GL_TIME_PRESENT_SUBMIT]==present_before.calls[PS4GL_TIME_PRESENT_SUBMIT]+1);
  CHECK(ctx->timing.calls[PS4GL_TIME_QUEUE_PRESENT]==present_before.calls[PS4GL_TIME_QUEUE_PRESENT]+1);
+ std::fprintf(out,"PRESENT BOUNDARY single_triangle queue_submit_us=%llu fence_wait_us=%llu present_us=%llu flip_submit_us=%llu event_wait_us=%llu submit_to_flip_us=%llu wakeup_us=%llu errors=%llu\n",
+  (unsigned long long)(ctx->timing.us[PS4GL_TIME_QUEUE_SUBMIT]-present_before.us[PS4GL_TIME_QUEUE_SUBMIT]),
+  (unsigned long long)(ctx->timing.us[PS4GL_TIME_WAIT]-present_before.us[PS4GL_TIME_WAIT]),
+  (unsigned long long)(ctx->timing.us[PS4GL_TIME_QUEUE_PRESENT]-present_before.us[PS4GL_TIME_QUEUE_PRESENT]),
+  (unsigned long long)(ctx->timing.us[PS4GL_TIME_FLIP_SUBMIT]-present_before.us[PS4GL_TIME_FLIP_SUBMIT]),
+  (unsigned long long)(ctx->timing.us[PS4GL_TIME_FLIP_EVENT_WAIT]-present_before.us[PS4GL_TIME_FLIP_EVENT_WAIT]),
+  (unsigned long long)(ctx->timing.us[PS4GL_TIME_FLIP_TO_COMPLETE]-present_before.us[PS4GL_TIME_FLIP_TO_COMPLETE]),
+  (unsigned long long)(ctx->timing.us[PS4GL_TIME_FLIP_WAKEUP]-present_before.us[PS4GL_TIME_FLIP_WAKEUP]),(unsigned long long)ctx->present_trace_errors);
 
+ // Repeated minimal frames isolate presentation pacing from scene complexity.
+ const auto minimal_before=ctx->timing;uint64_t present_min=UINT64_MAX,present_max=0;
+ for(unsigned sample=0;sample<30;++sample){
+  const auto before=ctx->timing.us[PS4GL_TIME_QUEUE_PRESENT];
+  glDrawArrays(GL_TRIANGLES,0,3);CHECK(!cordial_gl_present());
+  const auto elapsed=ctx->timing.us[PS4GL_TIME_QUEUE_PRESENT]-before;
+  present_min=std::min(present_min,elapsed);present_max=std::max(present_max,elapsed);
+ }
+ CHECK(!ctx->present_trace_errors&&!ctx->fence_status_errors);
+ CHECK(ctx->timing.calls[PS4GL_TIME_FLIP_TO_COMPLETE]-minimal_before.calls[PS4GL_TIME_FLIP_TO_COMPLETE]==30);
+ std::fprintf(out,"PRESENT MINIMAL frames=30");
+ const unsigned phases[]={PS4GL_TIME_QUEUE_SUBMIT,PS4GL_TIME_WAIT,PS4GL_TIME_QUEUE_PRESENT,PS4GL_TIME_FLIP_SUBMIT,PS4GL_TIME_FLIP_EVENT_WAIT,PS4GL_TIME_FLIP_TO_COMPLETE,PS4GL_TIME_FLIP_WAKEUP};
+ const char* names[]={"queue_submit","fence_wait","present","flip_submit","event_wait","submit_to_flip","wakeup"};
+ for(unsigned i=0;i<7;++i)std::fprintf(out," %s_us=%llu",names[i],(unsigned long long)(ctx->timing.us[phases[i]]-minimal_before.us[phases[i]]));
+ std::fprintf(out," present_min_us=%llu present_max_us=%llu errors=%llu\n",(unsigned long long)present_min,(unsigned long long)present_max,(unsigned long long)ctx->present_trace_errors);
  ctx->timing.enabled=0;const auto disabled=ctx->timing;const auto probe_disabled=ctx->upload_probe_draws;
  glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==0 && !cordial_gl_present());
  CHECK(!std::memcmp(&disabled,&ctx->timing,sizeof(disabled)));

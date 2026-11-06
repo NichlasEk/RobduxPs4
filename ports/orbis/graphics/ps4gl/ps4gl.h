@@ -702,6 +702,8 @@ typedef struct PS4GLContext {
 #define PS4GL_TEXTURE_LOOKUP_HINTS 256
   uint32_t texture_persistent_hints[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
   unsigned texture_lookup_scan;
+  int64_t last_flip_argument;
+  uint64_t present_trace_errors,fence_ready_before_wait,fence_pending_before_wait,fence_status_errors;
   uint64_t texture_persistent_probes,texture_frame_probes,texture_persistent_hint_hits,texture_frame_hint_hits;
   PS4GLTextureSnapshot texture_cache[PS4GL_TEXTURE_CACHE_SLOTS];
   size_t texture_cache_bytes;

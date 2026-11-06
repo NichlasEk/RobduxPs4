@@ -109,7 +109,7 @@ static void report_frame_times(void){
     if(!frame_profile || !context || frames.frames-profile_frames<30 || profile_records>=4096)return;
     uint64_t now=ps4glProfileClock();
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",frames.frames,frames.frames-profile_frames,(unsigned long long)(now-profile_start));
-    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap","pack_invalidation","texture_persistent_lookup","texture_frame_lookup"};
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap","pack_invalidation","texture_persistent_lookup","texture_frame_lookup","flip_submit","flip_event_wait","flip_status","flip_to_complete","flip_wakeup"};
     _Static_assert(sizeof(names)/sizeof(names[0])==PS4GL_TIME_COUNT,"frame timing names match phases");
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
         fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
@@ -119,6 +119,8 @@ static void report_frame_times(void){
     reset_upload_profile();
     fprintf(frame_profile," pack_invalidation_scan=%u pack_invalidation_scans=%llu pack_invalidation_skips=%llu",context->pack_invalidation_scan,(unsigned long long)context->pack_invalidation_scans,(unsigned long long)context->pack_invalidation_skips);
     fprintf(frame_profile," texture_lookup_scan=%u texture_persistent_probes=%llu texture_frame_probes=%llu texture_persistent_hint_hits=%llu texture_frame_hint_hits=%llu",context->texture_lookup_scan,(unsigned long long)context->texture_persistent_probes,(unsigned long long)context->texture_frame_probes,(unsigned long long)context->texture_persistent_hint_hits,(unsigned long long)context->texture_frame_hint_hits);
+    fprintf(frame_profile," last_flip_argument=%lld",(long long)context->last_flip_argument);
+    fprintf(frame_profile," present_trace_errors=%llu fence_ready=%llu fence_pending=%llu fence_status_errors=%llu",(unsigned long long)context->present_trace_errors,(unsigned long long)context->fence_ready_before_wait,(unsigned long long)context->fence_pending_before_wait,(unsigned long long)context->fence_status_errors);
     fprintf(frame_profile," api_timing=%u",!context->timing.suppress_api_time);
     fprintf(frame_profile," map_staging_transient=%u map_staging_bytes=%zu map_staging_allocations=%llu map_staging_reuses=%llu",context->map_staging_transient,context->map_staging_bytes,(unsigned long long)context->map_staging_allocations,(unsigned long long)context->map_staging_reuses);
     fprintf(frame_profile," descriptor_keep_first=%u",context->descriptor_cache_keep_first);

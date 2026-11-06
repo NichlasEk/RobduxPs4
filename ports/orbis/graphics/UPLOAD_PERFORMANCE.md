@@ -1434,3 +1434,11 @@ Final opt-in build passes native run-4rzecquq with Vulkan validation and all
 exercises hints throughout the full graphics suite as well as both pressure
 policies. Final ELF: build/texture-lookup-opt-in-client.elf. No diagnostic
 emulator remains; the unrelated emulator is untouched.
+
+
+### Presentation boundary follow-up, 2026-11-06
+
+[Correlated CPU/flip/host presentation measurements](PRESENTATION_TIMING.md)
+repeat 33.5 ms presentation waiting at about 8.1 FPS. Most of that boundary
+is in the host presenter and presentation queue. This adds diagnostic evidence,
+not a synchronization optimization or verified FPS improvement.

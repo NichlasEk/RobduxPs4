@@ -1,0 +1,10 @@
+{
+  "description": "Optional GPL-2.0-or-later shadPS4 timing patch; apply only to matching local source files. Existing emulator patches are not included. No guest timing/synchronization changes.",
+  "base_files_sha256": {
+    "src/core/libraries/videoout/driver.h": "66b2689558d40013104a81281d3ca7047855aeb1c1932aa80be9c1d91578609f",
+    "src/core/libraries/videoout/driver.cpp": "82957fdde544e26e92b148b756eba8b27cac57d9446ebb5ae36483416f31bfcd",
+    "src/video_core/renderer_vulkan/vk_presenter.cpp": "9b1657b4591a711bb3e7951c2ab390288ca88f011fc8bb3e35bc77f6aa353d19"
+  },
+  "baseline_binary_sha256": "37cd3551e5d0b0d4ea44d943d70b0104ac9efd64d35de58b6c1ce11482eb2c6b",
+  "instrumented_binary_sha256": "c0f6aef4dc6bf8aa2cccdad73fbcb9aee6d37f61c67e415028f90398b52331b7"
+}
