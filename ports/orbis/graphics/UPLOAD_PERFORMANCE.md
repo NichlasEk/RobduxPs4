@@ -1460,3 +1460,52 @@ do not establish a repeated FPS benefit. Candidate source changes are discarded
 and baseline artifacts rebuilt. Upload-subphase savings partly move work into
 packing. A short GPU-display texture lookup pilot is promising but incomplete;
 repeat full same-process windows before changing the opt-in policy.
+
+
+### GPU-display texture lookup repeat, 2026-11-06
+
+Run-r4o7ki4d, Horse Trials: Eventing, unchanged source at 9113aef. Isolated
+GPU display, FIFO, guest vblank 60 Hz, optional 128 MiB texture cache and GPU
+packed-vertex cache enabled. Four same-process 45-second windows each deliver
+450 pointer events (10 Hz). Camera and avatar stay fixed during measurement.
+No builds or requested captures overlap accepted windows. First partial records,
+wrong-policy records, readbacks and trace/fence-error records are excluded.
+The standalone Orbis probe has no Cordial MCP endpoint; the existing private
+file-control harness supplies input and captures.
+
+| Policy | Accepted frames | Presentations/s | Lookup ms/frame | Draws/frame |
+| --- | ---: | ---: | ---: | ---: |
+| Scan 1 | 510 | 11.751 | 2.310 | 429.92 |
+| Hints 1 | 480 | 11.861 | 0.931 | 427.99 |
+| Scan 2 | 510 | 12.042 | 2.248 | 430.18 |
+| Hints 2 | 450 | 11.926 | 0.913 | 429.93 |
+
+Weighted scan/hints presentation rates are 11.89478/11.89223 per second:
+essentially unchanged (-0.02%). Lookup cost drops 2.279 -> 0.922 ms/frame
+(-59.6%), but the small FPS increase in pair 1 reverses in pair 2. Keep hints
+opt-in. This repeat supersedes the short pilot as the decision evidence;
+CPU savings alone do not establish visible frame-rate improvement. The live
+world and unrelated host emulator remain sources of noise; these are not
+physical PS4 measurements. Packing still costs 10.98-12.11 ms/frame and is
+a larger next CPU target.
+
+Raw windows and summary: build/lookup-gpu-horse-{scan1,hint1,scan2,hint2,summary}.json.
+Measured baseline ELF: build/orbis-loader-opt/linker/client_probe.elf, SHA256
+6aefe990324edf505ea864809292a11460c760338afb3753f959d871be7201b4.
+Fresh world and movement captures: build/frame-split-lookup-horse-{ready,movement}.png.
+W press and automatic release are acknowledged. No source/default changes,
+package rebuild or physical-console result. Temporary cache/policy markers removed.
+
+Two setup attempts are excluded. Run-kmxrqrsc entered LCS: EQuest and failed
+before a complete scan window, with hints off: `PS4GL texture record limit`
+and `RBXCRASH: OutOfMemoryGraphics (glGenTextures(1, &id))`. This is an open
+per-game graphics-capacity issue, not evidence against the lookup algorithm.
+Run-fhyn9gue ended on the launcher before measurement (wrapper command exit -2,
+compositor exit 0, cleanup complete); its interruption cause is unestablished.
+No purchase was made. The correct baseline game is Horse Trials: Eventing;
+the earlier conversational reference to Strideway was mistaken.
+
+The measured run completes Activity teardown and guest finalizers; emulator and
+compositor both exit 0 with cleanup verified. The unrelated emulator remains
+running. Validation this turn is the live A/B, capture/input checks and
+`git diff --check`; existing code/tests are unchanged.

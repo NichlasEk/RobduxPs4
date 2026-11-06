@@ -1,3 +1,20 @@
+## 2026-11-06: full GPU-display lookup A/B has no repeated FPS gain
+
+Run-r4o7ki4d, Horse Trials: Eventing: four 45-second/450-event windows with
+scan/hints/scan/hints give 11.751/11.861/12.042/11.926 presentations/s.
+Weighted scan/hints: 11.89478/11.89223. Lookup CPU cost improves
+2.279 -> 0.922 ms/frame, but FPS does not; keep hints opt-in. No source or
+package change. [Method, artifacts and excluded attempts](ports/orbis/graphics/UPLOAD_PERFORMANCE.md).
+
+Next CPU target: vertex packing (about 11-12 ms/frame in this run). Preserve
+snapshot lifetimes and use the GPU display with same-process controls and 10 Hz
+input. Do not repeat texture lookup toggles expecting an established FPS win.
+EQuest setup exposed a separate texture-record exhaustion/OutOfMemoryGraphics
+failure with hints off; log retained in run-kmxrqrsc. The old baseline world is
+Horse Trials: Eventing, not Strideway. Fresh movement and release verified.
+Temporary cache/policy markers removed; unrelated emulator untouched.
+Measured run completes teardown/finalizers, emulator/compositor exit 0 and cleanup.
+
 ## 2026-11-06: direct uniform upload investigated and rejected
 
 Two candidate implementations pass native Vulkan validation, all 88 host tests
