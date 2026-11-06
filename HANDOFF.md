@@ -1,3 +1,34 @@
+## 2026-11-06: GPU-backed isolated display removes host presentation bottleneck
+
+Added ports/orbis/run-gpu-display.py: owned headless sway/Xwayland on the GPU,
+1280x720 at 60 Hz, verified before launching run-emulator.py --visible. It
+isolates compositor D-Bus/XDG state, forwards interruptions to the runner,
+cleans up its compositor and checks closed display sockets. Xvfb remains the
+ordinary runner default. [Usage and evidence](ports/orbis/graphics/GPU_DISPLAY.md).
+
+Fresh Xvfb run-tmjgbkx4: 8.108/8.436 FPS. GPU run-7bh14zvo: 12.123/12.076 FPS.
+Each has two 45-second/450-event windows, both caches on, lookup hints off,
+FIFO and guest vblank 60 Hz. Emulator, eboot, library and staged-data hashes
+match. Weighted rate is 8.269 -> 12.099/s (+46.3% observed). Host Vulkan present
+falls 24.377 -> 0.188 ms; guest present 33.427 -> 8.578 ms. All 1,710 accepted
+frames correlate with zero trace/status errors. Draw counts vary 424-434/frame:
+this is a sequential live-world comparison, not a deterministic replay. No
+physical PS4 gain, PKG or guest synchronization change is implied.
+
+Native GPU run-i5osdbj7 passes the full graphics suite with Vulkan validation.
+Wrapper checks cover success, exit-7 propagation, invalid render-node refusal
+and SIGTERM/child/compositor cleanup. All 88 host tests, Rust release and 1,885
+serial Rust tests pass (38 ignored). Guest and actual compositor captures show
+world/UI and W movement with release acknowledged. Both game runs complete
+teardown/finalizers, emulator exit 0 and cleanup. GPU wrapper exits 0 and closes
+its sockets. Cache markers and all owned diagnostic displays are cleaned up;
+unrelated emulator untouched. Residual runtime files are retained as reported.
+
+Next: use this GPU display route for same-process CPU optimisation controls.
+Current GPU baseline has about 10.9 ms/frame uniforms, 8.7 ms vertex packing
+and 62.5 ms total GL wall time (nested categories overlap). Keep GPU lifetime
+and synchronization rules. Do not compare new GPU timings to old Xvfb controls.
+
 ## 2026-11-06: submit-mutex ruled out in measured presentation waits
 
 The optional shad patch now separates submit-mutex acquisition, swapchain

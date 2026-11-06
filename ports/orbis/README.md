@@ -78,10 +78,14 @@ python3 ports/orbis/run-emulator.py \
   --build-dir build/orbis-loader
 ```
 
-The runner requires `xvfb-run`, creates fresh profiles under the build directory,
+The runner uses `xvfb-run` by default, creates fresh profiles under the build directory,
 copies the SDK's sample support modules, and reads guest-written test results.
 Use `--probe loader_probe` to repeat only the loader test. Its JSON records binary
 hashes, the emulator hash, guest result, and whether cleanup was requested.
+
+For performance measurements, the optional [isolated GPU display](graphics/GPU_DISPLAY.md)
+provides a hardware-accelerated Xwayland route with its own lifecycle and evidence.
+The ordinary runner still defaults to Xvfb.
 
 The tested shadPS4 revision can show a fatal-error dialogue even for guest
 `exit(0)`. A passing test therefore requires both its PASS marker and the

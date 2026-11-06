@@ -1442,3 +1442,12 @@ emulator remains; the unrelated emulator is untouched.
 repeat 33.5 ms presentation waiting at about 8.1 FPS. Most of that boundary
 is in the host presenter and presentation queue. This adds diagnostic evidence,
 not a synchronization optimization or verified FPS improvement.
+
+
+### GPU-backed host display baseline, 2026-11-06
+
+The [isolated GPU display comparison](GPU_DISPLAY.md) measures 8.269 -> 12.099
+presentations/s with 10 Hz input and identical emulator/guest binaries. Host
+Vulkan present falls 24.377 -> 0.188 ms/frame. Use the new optional display
+wrapper for subsequent performance A/B checks; older Xvfb timings are not its
+control. This is a shad test-environment improvement, not a PS4 code change.

@@ -160,10 +160,11 @@ are not an A/B optimisation experiment, and the FPS difference from the prior
 8.1 FPS run has not been causally attributed. No waits, production defaults,
 game code or PKG changed, and no physical PS4 result is implied.
 
-Next useful comparison: keep guest vblank, workload and cache settings fixed
-and compare the isolated Xvfb presentation route with a GPU-backed isolated
-display. Confirm actual rendered frames and input in both. Do not remove queue
-synchronisation, skip presenting, or subtract this time to predict PS4 FPS.
+The follow-up [GPU display comparison](GPU_DISPLAY.md) keeps guest pacing and
+cache policies fixed and measures both display routes with actual rendered
+frames and input. It raises observed shad presentation rate from 8.27 to 12.10/s
+and reduces the host Vulkan call from 24.38 to 0.19 ms. This is a host measurement
+environment improvement; do not subtract the time to predict physical PS4 FPS.
 
 The repeat run completes its 600-second observation, Activity teardown and
 guest finalizers. The harness observes completion and reports diagnostic pass;
