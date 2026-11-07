@@ -1,0 +1,151 @@
+diff --git a/src/video_core/page_manager.cpp b/src/video_core/page_manager.cpp
+--- a/src/video_core/page_manager.cpp
++++ b/src/video_core/page_manager.cpp
+@@ -4,6 +4,7 @@
+ #include <boost/container/small_vector.hpp>
+ #include "common/assert.h"
+ #include "common/debug.h"
++#include "common/page_watch_timing.h"
+ #include "common/div_ceil.h"
+ #include "common/range_lock.h"
+ #include "common/signal_context.h"
+@@ -91,6 +92,7 @@
+ #ifdef ENABLE_USERFAULTFD
+     Impl(Vulkan::Rasterizer* rasterizer_) {
+         rasterizer = rasterizer_;
++        Common::PageWatchTiming::Configure();
+         uffd = syscall(__NR_userfaultfd, O_CLOEXEC | O_NONBLOCK | UFFD_USER_MODE_ONLY);
+         ASSERT_MSG(uffd != -1, "{}", Common::GetLastErrorMsg());
+ 
+@@ -183,6 +185,7 @@
+ #else
+     Impl(Vulkan::Rasterizer* rasterizer_) {
+         rasterizer = rasterizer_;
++        Common::PageWatchTiming::Configure();
+ 
+         // Should be called first.
+         constexpr auto priority = std::numeric_limits<u32>::min();
+@@ -200,6 +203,7 @@
+ 
+     void Protect(VAddr address, size_t size, Core::MemoryPermission perms) {
+         RENDERER_TRACE;
++        Common::PageWatchTiming::Scope timing{Common::PageWatchTiming::Protect};
+         auto* memory = Core::Memory::Instance();
+         auto& impl = memory->GetAddressSpace();
+         ASSERT_MSG(perms != Core::MemoryPermission::Write,
+@@ -211,6 +215,9 @@
+         rasterizer->ForEachMappedRangeInRange(address, size, [&](const auto& range) {
+             const VAddr begin = boost::icl::lower(range);
+             const VAddr end = boost::icl::upper(range);
++            Common::PageWatchTiming::Scope permission{Common::PageWatchTiming::Permission};
++            if (permission.active)
++                Common::PageWatchTiming::bytes.fetch_add(end - begin, std::memory_order_relaxed);
+             impl.Protect(begin, end - begin, perms);
+         });
+     }
+@@ -218,9 +225,15 @@
+     static bool GuestFaultSignalHandler(void* context, void* fault_address) {
+         const auto addr = reinterpret_cast<VAddr>(fault_address);
+         if (Common::IsWriteError(context)) {
+-            return rasterizer->InvalidateMemory(addr, 8);
++            Common::PageWatchTiming::Scope timing{Common::PageWatchTiming::Write};
++            const bool handled = rasterizer->InvalidateMemory(addr, 8);
++            timing.Handled(handled);
++            return handled;
+         } else {
+-            return rasterizer->ReadMemory(addr, 8);
++            Common::PageWatchTiming::Scope timing{Common::PageWatchTiming::Read};
++            const bool handled = rasterizer->ReadMemory(addr, 8);
++            timing.Handled(handled);
++            return handled;
+         }
+         return false;
+     }
+diff --git a/src/core/libraries/videoout/driver.cpp b/src/core/libraries/videoout/driver.cpp
+--- a/src/core/libraries/videoout/driver.cpp
++++ b/src/core/libraries/videoout/driver.cpp
+@@ -5,6 +5,7 @@
+ #include <cstdlib>
+ #include "common/assert.h"
+ #include "common/debug.h"
++#include "common/page_watch_timing.h"
+ #include "common/thread.h"
+ #include "core/debug_state.h"
+ #include "core/emulator_settings.h"
+@@ -279,6 +280,7 @@
+     }
+     // save to prev buf index
+     port->prev_index = req.index;
++    Common::PageWatchTiming::Report(req.flip_arg);
+     static unsigned timing_records{};
+     if (req.timing_submit && timing_records++ < 4096) {
+         std::fprintf(stderr, "VIDEOOUT_TIMING arg=%lld dispatch_us=%llu prepare_us=%llu ready_wait_us=%llu present_us=%llu total_us=%llu\n",
+diff --git a/src/common/page_watch_timing.h b/src/common/page_watch_timing.h
+new file mode 100644
+--- /dev/null
++++ b/src/common/page_watch_timing.h
+@@ -0,0 +1,64 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <atomic>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <ctime>
++
++namespace Common::PageWatchTiming {
++// Linux-only diagnostic. No logging, allocation or mutex acquisition in the
++// signal handler; all handler counters must be lock-free on this target.
++inline std::atomic<bool> enabled{false};
++inline std::atomic<std::uint64_t> calls[4]{}, nanos[4]{}, handled[2]{}, bytes{};
++static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
++static_assert(std::atomic<bool>::is_always_lock_free);
++enum Phase { Write, Read, Protect, Permission };
++inline void Configure() {
++#ifdef __linux__
++    enabled.store(std::getenv("CORDIAL_PAGE_WATCH_TIMING") != nullptr, std::memory_order_relaxed);
++#endif
++}
++inline std::uint64_t Clock() {
++#ifdef __linux__
++    timespec now{};
++    clock_gettime(CLOCK_MONOTONIC, &now);
++    return std::uint64_t(now.tv_sec) * 1000000000ull + now.tv_nsec;
++#else
++    return 0;
++#endif
++}
++struct Scope {
++    Phase phase;
++    bool active;
++    std::uint64_t start;
++    explicit Scope(Phase p) : phase(p), active(enabled.load(std::memory_order_relaxed)),
++                              start(active ? Clock() : 0) {}
++    ~Scope() {
++        if (active) {
++            nanos[phase].fetch_add(Clock() - start, std::memory_order_relaxed);
++            calls[phase].fetch_add(1, std::memory_order_relaxed);
++        }
++    }
++    void Handled(bool ok) const {
++        if (active && ok) handled[phase].fetch_add(1, std::memory_order_relaxed);
++    }
++};
++// VideoOut thread only. Cumulative counters, not an atomic transaction; callers
++// compare long windows. Nested protection is included in fault-handler time.
++inline void Report(std::int64_t arg) {
++    if (!enabled.load(std::memory_order_relaxed)) return;
++    static unsigned flips{};
++    if (++flips % 30) return;
++    unsigned long long c[4],n[4];
++    for (unsigned i=0;i<4;++i) {
++        c[i]=calls[i].load(std::memory_order_relaxed);
++        n[i]=nanos[i].load(std::memory_order_relaxed);
++    }
++    std::fprintf(stderr, "PAGE_WATCH arg=%lld stamp_ns=%llu write_calls=%llu write_ns=%llu read_calls=%llu read_ns=%llu protect_calls=%llu protect_ns=%llu permission_calls=%llu permission_ns=%llu write_handled=%llu read_handled=%llu permission_bytes=%llu\n",
++      (long long)arg, (unsigned long long)Clock(), c[0],n[0],c[1],n[1],c[2],n[2],c[3],n[3],
++      (unsigned long long)handled[0].load(std::memory_order_relaxed),
++      (unsigned long long)handled[1].load(std::memory_order_relaxed),
++      (unsigned long long)bytes.load(std::memory_order_relaxed));
++}
++} // namespace Common::PageWatchTiming

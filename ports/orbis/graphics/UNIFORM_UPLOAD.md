@@ -222,3 +222,11 @@ emulator before changing memory protection, reuse rules or copy primitives.
 
 Both game runs complete activity teardown and guest finalizers. All four native/game
 emulators and isolated display wrappers exit 0 with cleanup complete.
+
+## Write-watch attribution follow-up (2026-11-07)
+
+[Emulator timing and independent repeat](../emulator/PAGE_WATCH_TIMING.md)
+locate ~2,400 handled write faults/frame and ~15.3 ms inclusive handler time
+with retained uploads, versus almost no handled writes with transient pages.
+These are all tracked mappings, not uniform-copy-only counters; nested timings
+overlap. Transient remains the default. No new performance gain is claimed.

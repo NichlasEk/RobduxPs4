@@ -1,3 +1,25 @@
+## 2026-11-07: retained-upload penalty attributed to write-watch faults
+
+Added an opt-in Linux emulator diagnostic, with signal-safe clock reads and
+lock-free counters; protection, clipping and GPU writeback rules are unchanged.
+[Patch, checks, artifacts and matched-frame results](ports/orbis/emulator/PAGE_WATCH_TIMING.md).
+
+First game run has transient/retained/transient controls, then its normal
+480-second limit interrupts the last phase (excluded). A fresh run completes
+both pairs: 11.645/9.121 and 11.203/9.154 FPS. Retention increases handled writes
+from ~0/frame to 2,422/2,405 per frame and inclusive write-handler time to
+15.28/15.39 ms. Protection-call time is ~12.93/13.07 ms, overlapping handler
+work; it must not be added. Zero read-handler calls in accepted host intervals.
+The current transient mode already avoids most of this penalty; no new FPS gain.
+
+Helper signal tests and actual PageManager readonly-hole tests pass with timing
+off/on; native Vulkan passes with timing on (run-ooyn_mrl) and off
+(run-gghj4f9g, zero PAGE_WATCH records). Baseline emulator binary
+is preserved. Repeat world/movement and key release verified; markers removed.
+All four emulator/display runs exit 0 with cleanup; both game sessions finalise.
+No PKG or physical PS4 test. Next: a guarded buffer-only batching experiment;
+global widening would also invalidate neighbouring texture images.
+
 ## 2026-11-07: uniform cost split and page-retention regression confirmed
 
 Added opt-in `/data/cordial-profile-uniform-detail`, eight phases covering
