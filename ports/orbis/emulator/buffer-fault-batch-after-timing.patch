@@ -1,0 +1,138 @@
+diff --git a/src/video_core/buffer_cache/buffer_cache.cpp b/src/video_core/buffer_cache/buffer_cache.cpp
+--- a/src/video_core/buffer_cache/buffer_cache.cpp
++++ b/src/video_core/buffer_cache/buffer_cache.cpp
+@@ -4,6 +4,7 @@
+ #include <algorithm>
+ #include "common/alignment.h"
+ #include "common/debug.h"
++#include "common/buffer_fault_batch.h"
+ #include "common/scope_exit.h"
+ #include "core/memory.h"
+ #include "video_core/amdgpu/liverpool.h"
+@@ -39,6 +40,7 @@
+     Vulkan::SetObjectName(instance.GetDevice(), bda_pagetable_buffer.Handle(),
+                           "BDA Page Table Buffer");
+ 
++    Common::BufferFaultBatch::Configure();
+     memory_tracker = std::make_unique<MemoryTracker>(tracker);
+ 
+     std::memset(gds_buffer.mapped_data.data(), 0, DataShareBufferSize);
+@@ -71,7 +73,8 @@
+         return;
+     }
+     memory_tracker->InvalidateRegion(
+-        device_addr, size, [this, device_addr, size] { ReadMemory(device_addr, size, true); });
++        device_addr, size, [this, device_addr, size] { ReadMemory(device_addr, size, true); },
++        Common::BufferFaultBatch::Enabled());
+ }
+ 
+ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write) {
+diff --git a/src/video_core/buffer_cache/memory_tracker.h b/src/video_core/buffer_cache/memory_tracker.h
+--- a/src/video_core/buffer_cache/memory_tracker.h
++++ b/src/video_core/buffer_cache/memory_tracker.h
+@@ -65,9 +65,13 @@
+     }
+ 
+     /// Removes all protection from a page and ensures GPU data has been flushed if requested
+-    void InvalidateRegion(VAddr cpu_addr, u64 size, auto&& on_flush) noexcept {
++    void InvalidateRegion(VAddr cpu_addr, u64 size, auto&& on_flush,
++                          bool batch_clean = false) noexcept {
++        constexpr u64 BatchBytes = 16 * 1024;
++        const bool batch_fault = batch_clean && size && size <= 8 &&
++            (cpu_addr & (BatchBytes - 1)) <= BatchBytes - size;
+         IteratePages<false>(
+-            cpu_addr, size, [&on_flush](RegionManager* manager, u64 offset, size_t size) {
++            cpu_addr, size, [&on_flush, batch_fault](RegionManager* manager, u64 offset, size_t size) {
+                 const bool should_flush = [&] {
+                     // Perform both the GPU modification check and CPU state change with the lock
+                     // in case we are racing with GPU thread trying to mark the page as GPU
+@@ -78,8 +82,19 @@
+                         manager->template IsRegionModified<Type::GPU>(offset, size)) {
+                         return true;
+                     }
+-                    manager->template ChangeRegionState<Type::CPU, true>(
+-                        manager->GetCpuAddr() + offset, size);
++                    // False-positive CPU dirtiness is allowed only while the
++                    // entire batch has no pending buffer GPU writes. Keep this
++                    // test and state change under the same region lock; dirty
++                    // neighbours must retain their original readback path.
++                    const u64 batch_start = offset & ~(BatchBytes - 1);
++                    if (batch_fault && !manager->template IsRegionModified<Type::GPU>(
++                                           batch_start, BatchBytes)) {
++                        manager->template ChangeRegionState<Type::CPU, true>(
++                            manager->GetCpuAddr() + batch_start, BatchBytes);
++                    } else {
++                        manager->template ChangeRegionState<Type::CPU, true>(
++                            manager->GetCpuAddr() + offset, size);
++                    }
+                     return false;
+                 }();
+                 if (should_flush) {
+diff --git a/src/core/libraries/videoout/driver.cpp b/src/core/libraries/videoout/driver.cpp
+--- a/src/core/libraries/videoout/driver.cpp
++++ b/src/core/libraries/videoout/driver.cpp
+@@ -6,6 +6,7 @@
+ #include "common/assert.h"
+ #include "common/debug.h"
+ #include "common/page_watch_timing.h"
++#include "common/buffer_fault_batch.h"
+ #include "common/thread.h"
+ #include "core/debug_state.h"
+ #include "core/emulator_settings.h"
+@@ -280,6 +281,7 @@
+     }
+     // save to prev buf index
+     port->prev_index = req.index;
++    Common::BufferFaultBatch::Poll();
+     Common::PageWatchTiming::Report(req.flip_arg);
+     static unsigned timing_records{};
+     if (req.timing_submit && timing_records++ < 4096) {
+diff --git a/src/common/page_watch_timing.h b/src/common/page_watch_timing.h
+--- a/src/common/page_watch_timing.h
++++ b/src/common/page_watch_timing.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #pragma once
+ #include <atomic>
++#include "common/buffer_fault_batch.h"
+ #include <cstdint>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -55,8 +56,8 @@
+         c[i]=calls[i].load(std::memory_order_relaxed);
+         n[i]=nanos[i].load(std::memory_order_relaxed);
+     }
+-    std::fprintf(stderr, "PAGE_WATCH arg=%lld stamp_ns=%llu write_calls=%llu write_ns=%llu read_calls=%llu read_ns=%llu protect_calls=%llu protect_ns=%llu permission_calls=%llu permission_ns=%llu write_handled=%llu read_handled=%llu permission_bytes=%llu\n",
+-      (long long)arg, (unsigned long long)Clock(), c[0],n[0],c[1],n[1],c[2],n[2],c[3],n[3],
++    std::fprintf(stderr, "PAGE_WATCH arg=%lld stamp_ns=%llu batch=%u write_calls=%llu write_ns=%llu read_calls=%llu read_ns=%llu protect_calls=%llu protect_ns=%llu permission_calls=%llu permission_ns=%llu write_handled=%llu read_handled=%llu permission_bytes=%llu\n",
++      (long long)arg, (unsigned long long)Clock(), unsigned(Common::BufferFaultBatch::Enabled()), c[0],n[0],c[1],n[1],c[2],n[2],c[3],n[3],
+       (unsigned long long)handled[0].load(std::memory_order_relaxed),
+       (unsigned long long)handled[1].load(std::memory_order_relaxed),
+       (unsigned long long)bytes.load(std::memory_order_relaxed));
+diff --git a/src/common/buffer_fault_batch.h b/src/common/buffer_fault_batch.h
+new file mode 100644
+--- /dev/null
++++ b/src/common/buffer_fault_batch.h
+@@ -0,0 +1,22 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <atomic>
++#include <cstdlib>
++#ifdef __linux__
++#include <unistd.h>
++#endif
++namespace Common::BufferFaultBatch {
++inline std::atomic<bool> enabled{false};
++inline const char* control{};
++inline bool Enabled() { return enabled.load(std::memory_order_relaxed); }
++inline void Poll() {
++#ifdef __linux__
++    if (control) enabled.store(access(control,F_OK)==0,std::memory_order_relaxed);
++#endif
++}
++inline void Configure() {
++    enabled.store(std::getenv("CORDIAL_BUFFER_FAULT_BATCH")!=nullptr,std::memory_order_relaxed);
++    control=std::getenv("CORDIAL_BUFFER_FAULT_BATCH_CONTROL");
++    Poll();
++}
++}

@@ -1,3 +1,24 @@
+## 2026-11-07: guarded buffer fault batching improves retained mode, opt-in
+
+Added a separate emulator candidate batching clean-buffer invalidations into
+16 KiB under the existing region lock. GPU-dirty neighbours refuse expansion;
+exact dirty-source readback and exact texture invalidation remain unchanged.
+[Patch, component guard tests and measured results](ports/orbis/emulator/BUFFER_FAULT_BATCH.md).
+
+Same-process retained off/on/off/on: 8.889/10.326/8.931/10.227 FPS (+16.17%/+14.51%).
+Handled writes fall ~2,400->610/frame; uniform copying falls ~8.2->3.2 ms/frame.
+However transient controls achieve 10.596/11.007 FPS. Keep both retention and
+batching opt-in; no improvement over current defaults or physical PS4 claim.
+
+Real MemoryTracker/RegionManager/PageManager component tests cover clean batching,
+GPU-dirty neighbours (including disabled readbacks), exact flush routing, boundary
+and larger requests, independent watchers and readonly holes. Enabled native
+Vulkan runs pass with batching on (run-dq6d2em9) and off (run-jdejubh2).
+All emulator/display runs exit 0 and clean up; game teardown/finalizers complete.
+Fresh movement with batching/retention on and key release
+verified; all diagnostic/cache/host markers removed. No new PKG.
+Next: consider a larger clean-buffer batch while measuring extra upload traffic.
+
 ## 2026-11-07: retained-upload penalty attributed to write-watch faults
 
 Added an opt-in Linux emulator diagnostic, with signal-safe clock reads and

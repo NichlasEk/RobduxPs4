@@ -137,3 +137,9 @@ contains zero PAGE_WATCH records. The helper builds with -Wall -Wextra -Werror.
 
 All four emulator/display runs exit 0 with cleanup complete. Both game sessions
 complete activity teardown and guest finalizers. No test sessions remain running.
+
+## Guarded batching follow-up
+
+[Clean-buffer batching](BUFFER_FAULT_BATCH.md) reduces retained-mode write faults
+by about 75% and improves that mode by 14.5-16.2% FPS in repeated controls.
+The existing transient policy remains faster and stays the default.
