@@ -95,3 +95,58 @@ remain private. Diagnostic/cache markers removed.
 Both measured game runs complete Activity teardown and guest finalizers; emulator
 and owned compositor exit 0 with cleanup verified. Final-default native validation
 also exits 0 and cleans up. Unrelated emulator sessions are untouched.
+
+## Typed attribute dispatch candidate (2026-11-07)
+
+`/data/cordial-pack-typed` enables an opt-in conversion kernel during profiling;
+its default remains off. Type, normalization and integer/float dispatch move
+outside the vertex loop. Unaligned loads use memcpy; double division, signed
+minimum clamping, float rounding and missing-component defaults match the
+reference path. Float bits, including NaNs, are preserved. Existing exact-copy
+and UNORM8 paths take precedence; instancing and mismatched row counts retain
+the fallback. Original vertex IDs, prefix zeroing and GPU lifetime gates remain
+unchanged. Policy participates in packed-cache keys and toggling clears the
+CPU cache. `pack_typed_bytes` is a cumulative activity counter.
+
+Horse Trials run-tbsvuc8r, same fixed view and process, 45-second windows with
+450 pointer events (10 Hz), FIFO/60 Hz on the isolated GPU display. A separate
+45-second world warmup is excluded. UNORM8, 128-slot texture cache, GPU packed
+cache and detailed clocks stay enabled. Allocation recycling and texture lookup
+hints stay off. No builds or captures occur inside accepted windows.
+
+| Window | Frames | Presentations/s | Convert ms/frame | Execute ms/frame | Draws/frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| off1 | 480 | 11.529 | 3.131 | 5.522 | 425.77 |
+| on1 | 420 | 11.255 | 2.245 | 4.715 | 433.30 |
+| off2 | 480 | 11.510 | 3.166 | 5.604 | 434.03 |
+| on2 | 480 | 11.589 | 2.229 | 4.682 | 428.35 |
+| off3 (unpaired) | 450 | 11.315 | 3.210 | 5.685 | 426.77 |
+
+Conversion saves 0.886/0.937 ms (28.3%/29.6%) in the completed pairs, but
+whole-frame FPS changes -2.38%/+0.68%. The default stays off: there is no
+repeated FPS gain. Typed byte counters advance by approximately 0.96/1.01 GB
+between accepted endpoints in enabled windows and stay flat when disabled.
+The 600-second observation limit ended the client normally during on3; its
+control request timed out and no on3 window is accepted. Do not treat off3
+as a third pair. Other host load remains a possible source of variation.
+
+Native Vulkan validation run-zv4pjfj2 passes. Scalar/typed comparisons cover
+seven source types, normalized/raw values, float/signed/unsigned shader inputs,
+source and shader widths 1-4, unaligned 17-byte strides, edge bit patterns and
+instance fallback. All 88 host tests, Rust release and 1,885 serial Rust tests
+pass (38 ignored). Both emulator runs and display wrappers exit 0 and clean up;
+game teardown and guest finalizers complete. Diagnostic/cache markers removed.
+World capture: build/frame-split-typed-pack-ready.png. A fresh post-measurement
+movement check was not completed before the observation limit; native rendering
+validation is not a substitute for that check or for a physical PS4 test.
+
+The Orbis probe has no Cordial MCP endpoint, so the existing private
+control-client.py input interface was used. No proprietary client changes,
+new PKG or physical-console test. Raw windows and summary:
+`build/typed-pack-{off1,on1,off2,on2,off3,summary}.json`.
+Measured client ELF: `build/orbis-loader-opt/linker/client_probe.elf`, SHA-256
+`54dc80c0af8cfcc760c404fab3b06d64c2c69b5960e5a9a20120c64250b5f499`.
+
+Next: investigate uniform upload (~17.6-17.8 ms/frame in enabled windows),
+with repeated controls and shader-visible correctness checks before changing
+its caching or lifetime rules.

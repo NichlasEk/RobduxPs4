@@ -1,3 +1,18 @@
+## 2026-11-07: typed vertex conversion saves CPU time, opt-in only
+
+Added `/data/cordial-pack-typed` (default off), moving format dispatch outside
+the vertex loop while retaining reference rounding and unaligned access.
+Two completed game pairs reduce conversion by 0.886/0.937 ms (28-30%), but
+FPS changes -2.38%/+0.68%; no repeated overall gain. A third control completed,
+then the normal 600-second observation limit interrupted its enabled partner.
+[Full evidence and exclusions](ports/orbis/graphics/VERTEX_CONVERSION.md#typed-attribute-dispatch-candidate-2026-11-07).
+
+Native Vulkan validation, 88 host tests, Rust release and 1,885 serial tests
+pass (38 ignored). Emulator/display cleanup and game finalizers verified.
+Fresh world capture verified; post-measurement movement remains untested.
+No new PKG or physical PS4 result. Next larger target: uniform upload
+(~17.6-17.8 ms/frame); preserve shader-visible values and completion gates.
+
 ## 2026-11-06: normalized byte vertex conversion enabled after repeated small gain
 
 Added detailed execute phases. Two windows identify generic conversion

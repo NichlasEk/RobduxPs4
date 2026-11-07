@@ -126,6 +126,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," descriptor_keep_first=%u",context->descriptor_cache_keep_first);
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
     fprintf(frame_profile," pack_detail=%u",context->timing.detail_pack);
+    fprintf(frame_profile," pack_typed=%u pack_typed_bytes=%llu",context->pack_typed,(unsigned long long)context->pack_typed_bytes);
     fprintf(frame_profile," pack_unorm8=%u pack_unorm8_bytes=%llu",context->pack_unorm8,(unsigned long long)context->pack_unorm8_bytes);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
     fprintf(frame_profile," pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
@@ -314,6 +315,13 @@ int cordial_gl_present(void) {
         unsigned pack_detail=access("/data/cordial-profile-pack-detail",F_OK)==0;
         if(pack_detail!=context->timing.detail_pack){
             context->timing.detail_pack=pack_detail;
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned typed=access("/data/cordial-pack-typed",F_OK)==0;
+        if(typed!=context->pack_typed){
+            ps4glClearPackedCache(context);context->pack_typed=typed;
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;

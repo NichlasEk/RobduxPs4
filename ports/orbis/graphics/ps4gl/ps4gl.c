@@ -648,6 +648,35 @@ static const GLfloat unorm8_values[256]={
   (GLfloat)(240.0/255.0),(GLfloat)(241.0/255.0),(GLfloat)(242.0/255.0),(GLfloat)(243.0/255.0),(GLfloat)(244.0/255.0),(GLfloat)(245.0/255.0),(GLfloat)(246.0/255.0),(GLfloat)(247.0/255.0),
   (GLfloat)(248.0/255.0),(GLfloat)(249.0/255.0),(GLfloat)(250.0/255.0),(GLfloat)(251.0/255.0),(GLfloat)(252.0/255.0),(GLfloat)(253.0/255.0),(GLfloat)(254.0/255.0),(GLfloat)(255.0/255.0),
 };
+/* Dispatch once per attribute. Fixed-width memcpy keeps unaligned inputs legal;
+ * double division, signed clamping and final float rounding match the fallback. */
+static void pack_typed_attribute(unsigned char *out,size_t out_stride,
+    const unsigned char *in,size_t in_stride,GLsizei rows,unsigned source_components,
+    unsigned output_components,GLenum type,int integer,int normalized,double maximum) {
+#define PACK_TYPED(T,CONVERT) do { \
+  for(GLsizei v=0;v<rows;++v) { \
+    uint32_t bits[4]={0,0,0,integer?1u:0x3f800000u}; \
+    for(unsigned j=0;j<source_components;++j){T value;memcpy(&value,in+j*sizeof(T),sizeof(T));CONVERT;} \
+    memcpy(out,bits,output_components*4);out+=out_stride;in+=in_stride; \
+  } \
+} while(0)
+#define PACK_NUMBER(T) do { \
+  if(integer){PACK_TYPED(T,bits[j]=(uint32_t)value);} \
+  else if(normalized){PACK_TYPED(T,double n=(double)value/maximum;if(n < -1)n=-1;GLfloat f=(GLfloat)n;memcpy(&bits[j],&f,4));} \
+  else{PACK_TYPED(T,GLfloat f=(GLfloat)(double)value;memcpy(&bits[j],&f,4));} \
+} while(0)
+  switch(type){
+    case GL_BYTE:PACK_NUMBER(int8_t);break;
+    case GL_UNSIGNED_BYTE:PACK_NUMBER(uint8_t);break;
+    case GL_SHORT:PACK_NUMBER(int16_t);break;
+    case GL_UNSIGNED_SHORT:PACK_NUMBER(uint16_t);break;
+    case GL_INT:PACK_NUMBER(int32_t);break;
+    case GL_UNSIGNED_INT:PACK_NUMBER(uint32_t);break;
+    case GL_FLOAT:PACK_TYPED(uint32_t,bits[j]=value);break;
+  }
+#undef PACK_NUMBER
+#undef PACK_TYPED
+}
 static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GLsizei count, GLsizei instances, GLint first_used, void *dest) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_EXECUTE);
   /* Decode active source layouts once per draw, not once per vertex/component.
@@ -709,6 +738,13 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
         for(unsigned j=0;j<source->components;++j)memcpy(output+j*4,&unorm8_values[input[j]],4);
       }
       if(ctx->timing.enabled)ctx->pack_unorm8_bytes+=(uint64_t)(rows-first_used)*source->components*4;
+      continue;
+    }
+    if(ctx->pack_typed && !ctx->pack_scalar && a->enabled && !a->divisor && rows==count) {
+      pack_typed_attribute((unsigned char *)dest+(size_t)first_used*p->vertex_stride+source->output_offset,
+        p->vertex_stride,source->base+(size_t)first_used*source->stride,source->stride,
+        rows-first_used,(unsigned)a->size,source->components,a->type,source->integer,a->normalized,source->maximum);
+      if(ctx->timing.enabled)ctx->pack_typed_bytes+=(uint64_t)(rows-first_used)*source->components*4;
       continue;
     }
     for(GLsizei v=(a->enabled&&!a->divisor?first_used:0);v<rows;++v) {

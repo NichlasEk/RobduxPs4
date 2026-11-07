@@ -1712,3 +1712,9 @@ generic conversion as the largest execute component. The narrow UNORM8 path
 saves 0.18-0.20 ms per frame with bit-identical output; two same-process pairs
 improve FPS, weighted +1.45% observed. Enabled by default with a diagnostic
 disable marker. The remaining conversion work and prefix zeroing dominate.
+
+## Typed conversion follow-up (2026-11-07)
+
+[Typed attribute dispatch measurements](VERTEX_CONVERSION.md#typed-attribute-dispatch-candidate-2026-11-07)
+show 0.886/0.937 ms lower conversion time with mixed overall FPS. The candidate
+remains opt-in; uniform upload (~17.6-17.8 ms/frame) is the next larger target.
