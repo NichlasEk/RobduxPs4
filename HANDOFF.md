@@ -1,3 +1,17 @@
+## 2026-11-07: 64 KiB clean batching measured, remains opt-in
+
+[Patch, safety tests and seven-window comparison](ports/orbis/emulator/BUFFER_FAULT_WIDE.md).
+64 KiB improves retained-mode FPS by 5.48%/4.38% over 16 KiB, reduces handled
+writes ~75%, and holds prepared buffer uploads near 11 MB/frame. Standard
+transient controls are 11.571–11.967 FPS versus 12.000–12.060 at 64 KiB: no
+robust default-mode gain established. Defaults remain unchanged.
+Component guards and native Vulkan validation pass at both widths
+(run-4f47kwam at 64 KiB, run-mrbrq0tw at 16 KiB).
+Game run-ygku1mdg finishes normally with finalizers and display cleanup.
+All added game/host markers removed. Stationary world verified; fresh 64 KiB
+movement is still outstanding. No new PKG or physical-console result.
+Next: remaining command/GL CPU costs with standard transient uploads.
+
 ## 2026-11-07: guarded buffer fault batching improves retained mode, opt-in
 
 Added a separate emulator candidate batching clean-buffer invalidations into

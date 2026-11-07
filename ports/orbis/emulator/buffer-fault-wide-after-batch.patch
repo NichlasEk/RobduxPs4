@@ -1,0 +1,124 @@
+diff --git a/src/common/buffer_fault_batch.h b/src/common/buffer_fault_batch.h
+--- a/src/common/buffer_fault_batch.h
++++ b/src/common/buffer_fault_batch.h
+@@ -2,20 +2,28 @@
+ #pragma once
+ #include <atomic>
+ #include <cstdlib>
++#include <cstring>
+ #ifdef __linux__
+ #include <unistd.h>
+ #endif
+ namespace Common::BufferFaultBatch {
+ inline std::atomic<bool> enabled{false};
+ inline const char* control{};
++inline const char* wide_control{};
++inline std::atomic<unsigned> width{16384};
+ inline bool Enabled() { return enabled.load(std::memory_order_relaxed); }
++inline unsigned Bytes() { return Enabled() ? width.load(std::memory_order_relaxed) : 0; }
+ inline void Poll() {
+ #ifdef __linux__
++    if (wide_control) width.store(access(wide_control,F_OK)==0?65536u:16384u,std::memory_order_relaxed);
+     if (control) enabled.store(access(control,F_OK)==0,std::memory_order_relaxed);
+ #endif
+ }
+ inline void Configure() {
+     enabled.store(std::getenv("CORDIAL_BUFFER_FAULT_BATCH")!=nullptr,std::memory_order_relaxed);
++    const char* kib=std::getenv("CORDIAL_BUFFER_FAULT_BATCH_KIB");
++    width.store(kib && std::strcmp(kib,"64")==0?65536u:16384u,std::memory_order_relaxed);
++    wide_control=std::getenv("CORDIAL_BUFFER_FAULT_BATCH_WIDE_CONTROL");
+     control=std::getenv("CORDIAL_BUFFER_FAULT_BATCH_CONTROL");
+     Poll();
+ }
+diff --git a/src/common/page_watch_timing.h b/src/common/page_watch_timing.h
+--- a/src/common/page_watch_timing.h
++++ b/src/common/page_watch_timing.h
+@@ -11,7 +11,7 @@
+ // Linux-only diagnostic. No logging, allocation or mutex acquisition in the
+ // signal handler; all handler counters must be lock-free on this target.
+ inline std::atomic<bool> enabled{false};
+-inline std::atomic<std::uint64_t> calls[4]{}, nanos[4]{}, handled[2]{}, bytes{};
++inline std::atomic<std::uint64_t> calls[4]{}, nanos[4]{}, handled[2]{}, bytes{}, upload_bytes{}, upload_ranges{};
+ static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+ static_assert(std::atomic<bool>::is_always_lock_free);
+ enum Phase { Write, Read, Protect, Permission };
+@@ -56,10 +56,12 @@
+         c[i]=calls[i].load(std::memory_order_relaxed);
+         n[i]=nanos[i].load(std::memory_order_relaxed);
+     }
+-    std::fprintf(stderr, "PAGE_WATCH arg=%lld stamp_ns=%llu batch=%u write_calls=%llu write_ns=%llu read_calls=%llu read_ns=%llu protect_calls=%llu protect_ns=%llu permission_calls=%llu permission_ns=%llu write_handled=%llu read_handled=%llu permission_bytes=%llu\n",
+-      (long long)arg, (unsigned long long)Clock(), unsigned(Common::BufferFaultBatch::Enabled()), c[0],n[0],c[1],n[1],c[2],n[2],c[3],n[3],
++    std::fprintf(stderr, "PAGE_WATCH arg=%lld stamp_ns=%llu batch=%u batch_bytes=%u write_calls=%llu write_ns=%llu read_calls=%llu read_ns=%llu protect_calls=%llu protect_ns=%llu permission_calls=%llu permission_ns=%llu write_handled=%llu read_handled=%llu permission_bytes=%llu buffer_upload_bytes=%llu buffer_upload_ranges=%llu\n",
++      (long long)arg, (unsigned long long)Clock(), unsigned(Common::BufferFaultBatch::Enabled()), Common::BufferFaultBatch::Bytes(), c[0],n[0],c[1],n[1],c[2],n[2],c[3],n[3],
+       (unsigned long long)handled[0].load(std::memory_order_relaxed),
+       (unsigned long long)handled[1].load(std::memory_order_relaxed),
+-      (unsigned long long)bytes.load(std::memory_order_relaxed));
++      (unsigned long long)bytes.load(std::memory_order_relaxed),
++      (unsigned long long)upload_bytes.load(std::memory_order_relaxed),
++      (unsigned long long)upload_ranges.load(std::memory_order_relaxed));
+ }
+ } // namespace Common::PageWatchTiming
+diff --git a/src/video_core/buffer_cache/memory_tracker.h b/src/video_core/buffer_cache/memory_tracker.h
+--- a/src/video_core/buffer_cache/memory_tracker.h
++++ b/src/video_core/buffer_cache/memory_tracker.h
+@@ -66,12 +66,12 @@
+ 
+     /// Removes all protection from a page and ensures GPU data has been flushed if requested
+     void InvalidateRegion(VAddr cpu_addr, u64 size, auto&& on_flush,
+-                          bool batch_clean = false) noexcept {
+-        constexpr u64 BatchBytes = 16 * 1024;
+-        const bool batch_fault = batch_clean && size && size <= 8 &&
++                          u64 batch_bytes = 0) noexcept {
++        const u64 BatchBytes = batch_bytes;
++        const bool batch_fault = (BatchBytes == 16384 || BatchBytes == 65536) && size && size <= 8 &&
+             (cpu_addr & (BatchBytes - 1)) <= BatchBytes - size;
+         IteratePages<false>(
+-            cpu_addr, size, [&on_flush, batch_fault](RegionManager* manager, u64 offset, size_t size) {
++            cpu_addr, size, [&on_flush, batch_fault, BatchBytes](RegionManager* manager, u64 offset, size_t size) {
+                 const bool should_flush = [&] {
+                     // Perform both the GPU modification check and CPU state change with the lock
+                     // in case we are racing with GPU thread trying to mark the page as GPU
+@@ -86,7 +86,7 @@
+                     // entire batch has no pending buffer GPU writes. Keep this
+                     // test and state change under the same region lock; dirty
+                     // neighbours must retain their original readback path.
+-                    const u64 batch_start = offset & ~(BatchBytes - 1);
++                    const u64 batch_start = batch_fault ? offset & ~(BatchBytes - 1) : offset;
+                     if (batch_fault && !manager->template IsRegionModified<Type::GPU>(
+                                            batch_start, BatchBytes)) {
+                         manager->template ChangeRegionState<Type::CPU, true>(
+diff --git a/src/video_core/buffer_cache/buffer_cache.cpp b/src/video_core/buffer_cache/buffer_cache.cpp
+--- a/src/video_core/buffer_cache/buffer_cache.cpp
++++ b/src/video_core/buffer_cache/buffer_cache.cpp
+@@ -5,6 +5,7 @@
+ #include "common/alignment.h"
+ #include "common/debug.h"
+ #include "common/buffer_fault_batch.h"
++#include "common/page_watch_timing.h"
+ #include "common/scope_exit.h"
+ #include "core/memory.h"
+ #include "video_core/amdgpu/liverpool.h"
+@@ -74,7 +75,7 @@
+     }
+     memory_tracker->InvalidateRegion(
+         device_addr, size, [this, device_addr, size] { ReadMemory(device_addr, size, true); },
+-        Common::BufferFaultBatch::Enabled());
++        Common::BufferFaultBatch::Bytes());
+ }
+ 
+ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write) {
+@@ -670,7 +671,13 @@
+             copies.emplace_back(total_size_bytes, device_addr_out - buffer_start, range_size);
+             total_size_bytes += range_size;
+         },
+-        [&] { src_buffer = UploadCopies(buffer, copies, total_size_bytes); });
++        [&] {
++            src_buffer = UploadCopies(buffer, copies, total_size_bytes);
++            if (src_buffer && Common::PageWatchTiming::enabled.load(std::memory_order_relaxed)) {
++                Common::PageWatchTiming::upload_bytes.fetch_add(total_size_bytes, std::memory_order_relaxed);
++                Common::PageWatchTiming::upload_ranges.fetch_add(copies.size(), std::memory_order_relaxed);
++            }
++        });
+ 
+     if (src_buffer) {
+         scheduler.EndRendering();
