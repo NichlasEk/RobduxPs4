@@ -404,9 +404,15 @@ static void *map_vertices(PS4GLContext *ctx, size_t bytes, size_t vertex_bytes, 
 /* Preserve the copying entry point for uniform snapshots and non-draw callers. */
 static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, size_t vertex_bytes, GLenum index_type) {
   if(!data) { if(!ctx->error)ctx->error=GL_INVALID_OPERATION; return 0; }
-  void *mapped=map_vertices(ctx,bytes,vertex_bytes,index_type);
+  /* Distinguish reserving a unique frame slice from copying uniform bytes.
+   * Vertex fallback callers must not inflate these uniform-only counters. */
+  PS4GLTiming *timing=(!vertex_bytes&&!index_type)?&ctx->timing:NULL;
+  void *mapped;
+  {PS4GL_PROFILE(timing,PS4GL_TIME_UNIFORM_RESERVE);
+  mapped=map_vertices(ctx,bytes,vertex_bytes,index_type);}
   if(!mapped)return 0;
-  memcpy(mapped,data,bytes);
+  {PS4GL_PROFILE(timing,PS4GL_TIME_UNIFORM_COPY);
+  memcpy(mapped,data,bytes);}
   return 1;
 }
 #include "ps4gl-framebuffer-vulkan.h"
@@ -416,9 +422,12 @@ static int upload_vertices(PS4GLContext *ctx, const void *data, size_t bytes, si
 #include "ps4gl-query-vulkan.h"
 static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t *required) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UNIFORMS);
+  PS4GLTimingScope preflight __attribute__((cleanup(ps4glProfileEnd)))=
+    ps4glProfileStart(required?&ctx->timing:NULL,PS4GL_TIME_UNIFORM_PREFLIGHT);
   size_t texture_bytes=0;
   PS4GLTexture effective[PS4GL_MAX_SAMPLERS];
   const PS4GLTexture *sources[PS4GL_MAX_SAMPLERS]={0};
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UNIFORM_SOURCES);
   for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(p->sampler_mask&(1u<<i)) {
     sources[i]=(p->volume_sampler_mask&(1u<<i)) ? ps4glVolumeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->cube_sampler_mask&(1u<<i)) ? ps4glCubeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->one_dimensional_sampler_mask&(1u<<i)) ? ps4glOneDimensionalAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->rectangle_sampler_mask&(1u<<i)) ? ps4glRectangleAtUnit(ctx,(unsigned)p->sampler_units[i]) : ps4glTextureAtUnit(ctx,(unsigned)p->sampler_units[i]);
     if(!sources[i] && !((p->volume_sampler_mask|p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)))
@@ -449,9 +458,12 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
     if((!sources[i]->render_target || (sources[i]->min_filter>=GL_NEAREST_MIPMAP_NEAREST && sources[i]->min_filter<=GL_LINEAR_MIPMAP_LINEAR)) && !find_texture_snapshot(ctx,sources[i]) && !duplicate)
       texture_bytes+=sources[i]->target==GL_TEXTURE_CUBE_MAP ? ((size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes)/6*32 : (size_t)sources[i]->width*sources[i]->height*4+sources[i]->mip_bytes;
   }
+  }
   /* Compact each reflected stage separately, preserving std140 offsets and
    * the native device's 256-byte uniform-buffer offset alignment. */
-  size_t stage_bytes[2]={0,0};
+  size_t stage_bytes[2]={0,0},uniform_bytes;
+  size_t block_offsets[PS4GL_MAX_UNIFORM_BLOCKS]={0};
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UNIFORM_LAYOUT);
   for(unsigned i=0;i<p->uniform_count;++i) {
     const PS4GLUniform *u=&p->uniforms[i];
     if(u->sampler_binding || u->block) continue;
@@ -463,10 +475,10 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
     }
   }
   for(unsigned st=0;st<2;++st) stage_bytes[st]=(stage_bytes[st]+255u)&~(size_t)255u;
-  size_t uniform_bytes=stage_bytes[0]+stage_bytes[1];
-  size_t block_offsets[PS4GL_MAX_UNIFORM_BLOCKS]={0};
+  uniform_bytes=stage_bytes[0]+stage_bytes[1];
   for(unsigned b=0;b<p->block_count;++b){block_offsets[b]=uniform_bytes;uniform_bytes+=(p->blocks[b].size+255u)&~255u;}
   if(!uniform_bytes) uniform_bytes=256; /* Sampler-only descriptor owner. */
+  }
   if(required){*required=texture_bytes+uniform_bytes;return 1;}
   static unsigned trace_draws;
   if(trace_draws++<120) {fprintf(stderr,"HPL draw p=%u depth=%u/%x blend=%u mask=%u tex",ctx->program,ctx->raster.depth_enabled,ctx->raster.depth_func,ctx->blend.enabled,ctx->raster.color_mask);for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) fprintf(stderr," %u:u%d:t%u:%dx%d",i,p->sampler_units[i],sources[i]->name,sources[i]->width,sources[i]->height);fprintf(stderr,"\n");}
@@ -476,6 +488,7 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
   if(uniform_bytes>sizeof(packed)) return allocation_failure(ctx,"uniform snapshot bounds");
   /* Only this prefix is uploaded. Preserve zero padding and short-block tails
    * without clearing the unused 256 KiB capacity on every draw. */
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UNIFORM_PACK);
   memset(packed,0,uniform_bytes);
   memcpy(packed,p->uniform_data[0],stage_bytes[0]);
   memcpy(packed+stage_bytes[0],p->uniform_data[1],stage_bytes[1]);
@@ -504,6 +517,7 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
     if(copied>block->size)copied=block->size;
     memcpy(packed+block_offsets[b],buffer->data+range->offset,copied);
   }
+  }
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_UNIFORM_UPLOAD);
    if(!upload_vertices(ctx,packed,uniform_bytes,0,0)) return 0;}
   PS4GLSnapshot *snap=&ctx->snapshots[ctx->snapshot_count-1];
@@ -524,22 +538,26 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
     VkDescriptorBufferInfo info={snap->buffer,snap->offset+(stage ? stage_bytes[0] : 0),stage_bytes[stage]};
     VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,
       .dstBinding=stage,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.pBufferInfo=&info};
-    vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);
+    {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_WRITE);
+    vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);}
   }
   for(unsigned b=0;b<p->block_count;++b){
     VkDescriptorBufferInfo info={snap->buffer,snap->offset+block_offsets[b],p->blocks[b].size};
     VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.dstBinding=PS4GL_NAMED_UBO_BINDING+b,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,.pBufferInfo=&info};
-    vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);
+    {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_WRITE);
+    vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);}
   }
   for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) if(sources[i]) {
     if(!texture_snapshot(ctx,sources[i],&snap->textures[i])) goto fail;
     VkDescriptorImageInfo info={snap->textures[i].sampler,snap->textures[i].view,VK_IMAGE_LAYOUT_GENERAL};
     VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.dstBinding=i+PS4GL_SAMPLER_BINDING,
       .descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,.pImageInfo=&info};
-    vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);
+    {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_WRITE);
+    vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);}
   }
   ctx->snapshot_bytes+=texture_bytes;
-  vkCmdBindDescriptorSets(ctx->command,VK_PIPELINE_BIND_POINT_GRAPHICS,p->layout,0,1,&set,0,NULL);
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_BIND);
+  vkCmdBindDescriptorSets(ctx->command,VK_PIPELINE_BIND_POINT_GRAPHICS,p->layout,0,1,&set,0,NULL);}
   return 1;
 fail:
   for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i) destroy_texture_snapshot(ctx->program_device,&snap->textures[i]);

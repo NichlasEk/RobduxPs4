@@ -1717,4 +1717,12 @@ disable marker. The remaining conversion work and prefix zeroing dominate.
 
 [Typed attribute dispatch measurements](VERTEX_CONVERSION.md#typed-attribute-dispatch-candidate-2026-11-07)
 show 0.886/0.937 ms lower conversion time with mixed overall FPS. The candidate
-remains opt-in; uniform upload (~17.6-17.8 ms/frame) is the next larger target.
+remains opt-in. Correction: ~17.6-17.8 ms/frame is inclusive uniforms (including
+texture work), not uniform upload alone (~3.5 ms). Split its remaining costs.
+
+### GPU-display uniform split and retention recheck, 2026-11-07
+
+[Repeated uniform measurements](UNIFORM_UPLOAD.md#uniform-detail-profiling-2026-11-07)
+separate reservation (~1.1 ms) from copying (~1.56 ms). Existing page retention
+reduces reservation but increases copy cost to ~8 ms and loses 18-19% FPS in two
+same-process pairs on the GPU display. Keep transient pages as default.

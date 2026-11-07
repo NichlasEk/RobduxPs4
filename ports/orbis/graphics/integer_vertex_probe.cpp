@@ -1994,6 +1994,15 @@ int main(){
  CHECK(ctx->texture_cache_large==1);
  CHECK(ctx->upload_pages_transient==1);
  CHECK(ctx->pack_cache_enabled==1);
+ CHECK(ctx->timing.detail_uniform==0);
+ {PS4GLTiming t={};t.enabled=1;t.detail_pack=1;
+  auto disabled=ps4glProfileStart(&t,PS4GL_TIME_UNIFORM_LAYOUT);CHECK(!disabled.timing);ps4glProfileEnd(&disabled);
+  t.detail_pack=0;t.detail_uniform=1;
+  auto enabled=ps4glProfileStart(&t,PS4GL_TIME_UNIFORM_LAYOUT);CHECK(enabled.timing==&t);ps4glProfileEnd(&enabled);
+  auto pack=ps4glProfileStart(&t,PS4GL_TIME_PACK_EXECUTE);CHECK(!pack.timing);ps4glProfileEnd(&pack);
+  CHECK(t.calls[PS4GL_TIME_UNIFORM_LAYOUT]==1&&t.calls[PS4GL_TIME_PACK_EXECUTE]==0);
+ }
+ ctx->timing.detail_uniform=1;
  CHECK(ctx->timing.detail_pack==0);ctx->timing.detail_pack=1;
  CHECK(ctx->texture_lookup_scan==1);ctx->texture_lookup_scan=0; /* Exercise the optional path throughout the graphics fixture. */
  CHECK(ctx->pack_typed==0);ctx->pack_typed=1;CHECK(!typed_pack_test(out));

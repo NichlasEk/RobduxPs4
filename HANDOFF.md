@@ -1,3 +1,25 @@
+## 2026-11-07: uniform cost split and page-retention regression confirmed
+
+Added opt-in `/data/cordial-profile-uniform-detail`, eight phases covering
+preflight, sampler sources, layout, packing, descriptor writes/bind, reservation
+and copying. Default off; no extra clocks when disabled. Corrected the previous
+17.7 ms claim: that was inclusive uniforms, including texture work.
+[Full methods, tables and hashes](ports/orbis/graphics/UNIFORM_UPLOAD.md#uniform-detail-profiling-2026-11-07).
+
+Two diagnostic revisions pass native Vulkan validation and 88 host tests;
+Rust release and 1,885 serial tests (38 ignored) pass for the first revision.
+Repeated final-build windows locate ~1.1 ms in uniform reservation and ~1.56 ms
+in copying. The compiler already removes the apparent temporary snapshot copy.
+
+Then tested existing upload-page retention on the GPU display in the same run:
+transient/retained/transient/retained FPS 11.087/8.992/11.126/9.137. Retention
+saves ~0.49 ms reservation but raises copying ~1.55->8.0 ms; default stays
+transient. No new FPS optimisation claimed. Fresh movement and release verified
+in both game runs; markers removed. No PKG or physical PS4 result.
+All four emulator/display runs exit 0 with cleanup; both games finish teardown
+and guest finalizers. Next: attribute emulator tracked-write cost before altering
+reuse or protection.
+
 ## 2026-11-07: typed vertex conversion saves CPU time, opt-in only
 
 Added `/data/cordial-pack-typed` (default off), moving format dispatch outside
@@ -10,8 +32,9 @@ then the normal 600-second observation limit interrupted its enabled partner.
 Native Vulkan validation, 88 host tests, Rust release and 1,885 serial tests
 pass (38 ignored). Emulator/display cleanup and game finalizers verified.
 Fresh world capture verified; post-measurement movement remains untested.
-No new PKG or physical PS4 result. Next larger target: uniform upload
-(~17.6-17.8 ms/frame); preserve shader-visible values and completion gates.
+No new PKG or physical PS4 result. Correction: ~17.6-17.8 ms/frame is the inclusive uniforms phase, including
+texture work; it is not uniform upload alone (~3.5 ms in these windows).
+Next: split the remaining costs; preserve shader values and completion gates.
 
 ## 2026-11-06: normalized byte vertex conversion enabled after repeated small gain
 

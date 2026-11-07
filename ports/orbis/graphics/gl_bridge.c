@@ -109,7 +109,7 @@ static void report_frame_times(void){
     if(!frame_profile || !context || frames.frames-profile_frames<30 || profile_records>=4096)return;
     uint64_t now=ps4glProfileClock();
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",frames.frames,frames.frames-profile_frames,(unsigned long long)(now-profile_start));
-    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap","pack_invalidation","texture_persistent_lookup","texture_frame_lookup","flip_submit","flip_event_wait","flip_status","flip_to_complete","flip_wakeup","pack_lookup","pack_allocate","pack_execute","pack_copy","pack_bind","pack_prefix","pack_exact","pack_constant","pack_convert"};
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap","pack_invalidation","texture_persistent_lookup","texture_frame_lookup","flip_submit","flip_event_wait","flip_status","flip_to_complete","flip_wakeup","pack_lookup","pack_allocate","pack_execute","pack_copy","pack_bind","pack_prefix","pack_exact","pack_constant","pack_convert","uniform_preflight","uniform_sources","uniform_layout","uniform_pack","descriptor_write","descriptor_bind","uniform_reserve","uniform_copy"};
     _Static_assert(sizeof(names)/sizeof(names[0])==PS4GL_TIME_COUNT,"frame timing names match phases");
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
         fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
@@ -125,6 +125,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," map_staging_transient=%u map_staging_bytes=%zu map_staging_allocations=%llu map_staging_reuses=%llu",context->map_staging_transient,context->map_staging_bytes,(unsigned long long)context->map_staging_allocations,(unsigned long long)context->map_staging_reuses);
     fprintf(frame_profile," descriptor_keep_first=%u",context->descriptor_cache_keep_first);
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
+    fprintf(frame_profile," uniform_detail=%u",context->timing.detail_uniform);
     fprintf(frame_profile," pack_detail=%u",context->timing.detail_pack);
     fprintf(frame_profile," pack_typed=%u pack_typed_bytes=%llu",context->pack_typed,(unsigned long long)context->pack_typed_bytes);
     fprintf(frame_profile," pack_unorm8=%u pack_unorm8_bytes=%llu",context->pack_unorm8,(unsigned long long)context->pack_unorm8_bytes);
@@ -308,6 +309,13 @@ int cordial_gl_present(void) {
         if(no_api_time!=context->timing.suppress_api_time){
             context->timing.suppress_api_time=no_api_time;
             fprintf(frame_profile,"API_TIMING enabled=%u\n",!no_api_time);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned uniform_detail=access("/data/cordial-profile-uniform-detail",F_OK)==0;
+        if(uniform_detail!=context->timing.detail_uniform){
+            context->timing.detail_uniform=uniform_detail;
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;

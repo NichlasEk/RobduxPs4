@@ -147,6 +147,7 @@ new PKG or physical-console test. Raw windows and summary:
 Measured client ELF: `build/orbis-loader-opt/linker/client_probe.elf`, SHA-256
 `54dc80c0af8cfcc760c404fab3b06d64c2c69b5960e5a9a20120c64250b5f499`.
 
-Next: investigate uniform upload (~17.6-17.8 ms/frame in enabled windows),
+Correction (2026-11-07): ~17.6-17.8 ms/frame is inclusive uniforms, including
+texture work. Uniform upload alone is about 3.5 ms/frame. Investigate the split,
 with repeated controls and shader-visible correctness checks before changing
 its caching or lifetime rules.
