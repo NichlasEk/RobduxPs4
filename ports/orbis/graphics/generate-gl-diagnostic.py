@@ -16,7 +16,14 @@ for ret,name,params,names in functions:
  signature=', '.join(params) or 'void';arguments=', '.join(names)
  print(f'static {ret} diagnostic_{name}({signature}){{')
  print('  PS4GLContext* profile_context=ps4glCurrentContext();')
- print('  PS4GL_PROFILE(profile_context?&profile_context->timing:NULL,PS4GL_TIME_GL);')
+ # Families describe entry points, not exclusive backend work.
+ group='OTHER'
+ if name.startswith(('glDrawArrays','glDrawElements','glDrawRangeElements')): group='DRAW'
+ elif 'Buffer' in name and 'Framebuffer' not in name and 'Renderbuffer' not in name and name not in ('glDrawBuffers','glReadBuffer'): group='BUFFER'
+ elif name.startswith('glUniform'): group='UNIFORM'
+ elif 'Tex' in name or 'Sampler' in name: group='TEXTURE'
+ elif name in ('glFinish','glFlush','glFenceSync','glClientWaitSync','glWaitSync','glDeleteSync','glIsSync','glGetSynciv'): group='SYNC'
+ print(f'  PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_{group});')
  floating=[p.startswith('GLfloat ') or p.startswith('GLclampf ') for p in params]
  floating=[f and '*' not in p for f,p in zip(floating,params)]
  formats=' '.join(n+('=%g' if f else '=0x%llx') for n,f in zip(names,floating))

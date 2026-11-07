@@ -1,3 +1,25 @@
+## 2026-11-07: GL wall time partitioned; synchronous fence creation identified
+
+[Implementation, measurements and next target](ports/orbis/graphics/API_TIMING_GROUPS.md).
+Generated diagnostic wrappers now partition existing API intervals without
+extra clock reads. Deterministic clock/count test and all 89 host tests pass;
+client/integer targets build and native Vulkan run-cmb70dyt passes. The broad
+Orbis all-target build still fails FSELF creation for gl_probe/egl_probe on
+cordial_guest_errno; do not report that build as passing.
+
+Horse Trials run-lipwiufb timed/count-only/timed windows: 11.935/11.980/12.040
+FPS at 10 Hz input. Partition sums match every accepted record. Timed repeats
+show draw APIs 31.20/31.13 ms, sync 16.90/16.46 ms, other 9.83/9.75 ms/frame.
+These are inclusive wall times, not pure CPU costs or a new speedup.
+Afterwards, bounded trace names identify glFenceSync/ClientWaitSync/DeleteSync;
+fence creation synchronously finishes commands. Next: genuine pending fences
+and safe resource retirement, with zero-timeout/status validation. Never simply
+remove the completion wait. Diagnostic proc-name dispatch is a secondary target.
+World/movement and automatic key release verified; all added markers removed.
+Game observation, activity teardown, guest finalizers and display cleanup
+complete with emulator exit zero.
+No proprietary changes, new PKG, or physical PS4 evidence.
+
 ## 2026-11-07: 64 KiB clean batching measured, remains opt-in
 
 [Patch, safety tests and seven-window comparison](ports/orbis/emulator/BUFFER_FAULT_WIDE.md).

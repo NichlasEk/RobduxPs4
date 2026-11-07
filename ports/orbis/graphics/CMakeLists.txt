@@ -1,5 +1,7 @@
 # The metadata policy test needs headers only, not a Vulkan runtime or donor.
 if(NOT CORDIAL_ORBIS)
+  add_executable(profile_groups_test profile_groups_test.c)
+  add_test(NAME profile_groups COMMAND profile_groups_test)
   find_path(CORDIAL_VULKAN_HEADER_DIR vulkan/vulkan.h)
   if(CORDIAL_VULKAN_HEADER_DIR)
     add_executable(texture_cache_policy_test texture_cache_policy_test.c)
