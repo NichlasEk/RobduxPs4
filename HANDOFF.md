@@ -1,3 +1,42 @@
+## 2026-11-08: native two-owner submission verified; game bridge still serial
+
+[TWO_FRAME_OWNERS.md](ports/orbis/graphics/TWO_FRAME_OWNERS.md) records the internal
+frame-owner experiment and fence-owned queue epilogue packets. Two native draw
+recordings are queued before waiting on either rendering fence, with distinct
+swapchain images, upload buffers and descriptor pools. Readbacks are red/blue
+as expected; each owner presents and retires independently. The game scheduler
+still uses one owner. This is ownership/rendering evidence, not an FPS gain.
+
+101 host tests pass, including independent fence completion, reverse retirement,
+active-B preservation, retained pages, active-query rejection and failed-idle
+retention. Frame-owner and generated queue/sync tests pass ASan/UBSan. Native
+run-i7dxn6qv passes the full fixture with Vulkan validation and clean exit/cleanup.
+Cargo release build and workspace tests also pass. Exact tested ELF hashes are
+in the linked note. Two later source comment corrections do not change code.
+
+Game regression run-y82cx48f renders Horse Trials and passes W-key movement
+with automatic release acknowledged. A 45-second warmed window at 10 Hz input
+contains 600 accepted frames: 13.803 FPS, 425.700 draws/frame. Draw 30.273 ms,
+packing 11.798 ms, uniforms 8.747 ms, textures 3.630 ms, fence wait 15.468 ms,
+present 12.092 ms, retirement 3.998 ms per frame. Child costs are nested; do not
+add them to the draw parent. The view differs slightly from the prior run and
+this is a single regression window, not an attributed gain. Volume slice-major
+is default-on; packed-cache, 128 MiB texture cache and sampler variants are on
+for the measurement. All four diagnostic/policy markers are removed afterwards.
+Full observation, activity teardown and finalizers complete; guest pass, exit zero
+and runner/display cleanup are confirmed without forced cleanup.
+The first run-ksgqdui_ only reached the detail page before its observation ended;
+it exits cleanly but supplies no accepted game-world FPS window.
+
+NEXT: wire two bridge slots behind an opt-in switch. Enqueue the current frame
+before presenting the previous one; retain safe-render/image ownership. Use
+bridge-wide sync serials/presentation counts, drain all earlier work for reads
+and finish, and retire both slots before context reset. Integrate texture barriers
+into owned recordings outside render passes: the current per-image queue wait
+would drain A during B preparation. Close frame profile counters at submit.
+Then run repeated warmed game off/on controls. CPU packing remains another major
+target. The 30 FPS gate remains unmet; no physical PS4 test or new PKG.
+
 ## 2026-11-08: explicit retirement verified; isolated display recovered
 
 [EXPLICIT_RECORDING_RETIREMENT.md](ports/orbis/graphics/EXPLICIT_RECORDING_RETIREMENT.md)

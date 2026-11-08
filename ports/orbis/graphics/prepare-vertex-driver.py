@@ -15,7 +15,30 @@ def replace(old, new):
     if text.count(old) != 1:
         raise SystemExit('donor source changed; review: ' + old[:80])
     text = text.replace(old, new)
+if source.name == 'vk_ps4_queue.c':
+    # Labels reserve 512 bytes in the matching sync overlay. The packet is
+    # immutable until that fence completes; no shared device scratch ownership.
+    begin = text.index('static uint32_t vk_ps4_queue_emit_eop(')
+    end = text.index('/* Emit a WAIT_REG_MEM', begin)
+    helper = text[begin:end].replace('vk_ps4_queue_emit_eop(', 'cordial_fence_emit_eop(').replace(
+        'VkPs4Device *dev, uint64_t gpuaddr, uint32_t signal_value',
+        'VkPs4Fence *f, uint64_t gpuaddr, uint32_t signal_value').replace(
+        'dev->gnm_epilogue_cmd_dwords * sizeof(uint32_t)', '256').replace(
+        'dev->gnm_epilogue_cmd,', '(char *)f->label + 256,')
+    text = text[:end] + helper + text[end:]
+    begin = text.index('    /* Signal fence —')
+    prefix, tail = text[:begin], text[begin:]
+    tail = tail.replace('if (dev && dev->gnm_epilogue_cmd && f->label)', 'if (dev && f->label)', 1)
+    tail = tail.replace('vk_ps4_queue_emit_eop(\n                dev, label_addr, f->signal_value',
+                        'cordial_fence_emit_eop(\n                f, label_addr, f->signal_value', 1)
+    tail = tail.replace('void *eop_addr = dev->gnm_epilogue_cmd;', 'void *eop_addr = (char *)f->label + 256;', 1)
+    tail = tail.replace('/* EOP submit failed — fall back to CPU signaling. */\n                f->signaled = true;\n                *f->label = f->signal_value;',
+                        '/* Keep ownership and an unsignaled label on failure. */\n                return VK_ERROR_DEVICE_LOST;', 1)
+    text = prefix + tail
+    output.write_text(text)
+    raise SystemExit(0)
 if source.name == 'vk_ps4_sync.c':
+    replace('mem, 4, alignment,', 'mem, 512, alignment,')
     # A fresh/reset fence must not match its GPU completion label. Reserve
     # an expected value even before its first submission; queue increments it.
     replace('fence->signal_value = fence->signaled ? 1u : 0u;', 'fence->signal_value = 1u;')

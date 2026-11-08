@@ -10,20 +10,20 @@ static int frame_result(PS4GLFrameOwner *f, VkResult r) {
   return 0;
 }
 /* Submitted recordings own their handles even while the GL context is idle.
- * Persistent caches/queries still require the existing serial completion gate. */
+ * The internal overlap mode uses per-recording cache/target/query pins. */
 static int frame_detach_resources(PS4GLFrameOwner *f) {
   if(f->resources_detached)return 0;
-  if(!f->context || f->context->detached_recordings || !ps4glMoveRecordingResources(&f->resources,&f->context->recording)) {
+  if(!f->context || (f->context->detached_recordings && !f->allow_overlap) || !ps4glMoveRecordingResources(&f->resources,&f->context->recording)) {
     f->failed=1;return -1;
   }
-  f->context->detached_recordings=1;f->resources_detached=1;return 0;
+  ++f->context->detached_recordings;f->resources_detached=1;return 0;
 }
 static int frame_restore_resources(PS4GLFrameOwner *f) {
   if(!f->resources_detached)return 0;
-  if(!f->context || f->context->detached_recordings!=1 || !ps4glMoveRecordingResources(&f->context->recording,&f->resources)) {
+  if(!f->context || !f->context->detached_recordings || (!f->allow_overlap && f->context->detached_recordings!=1) || !ps4glMoveRecordingResources(&f->context->recording,&f->resources)) {
     f->failed=1;return -1;
   }
-  f->context->detached_recordings=0;f->resources_detached=0;return 0;
+  --f->context->detached_recordings;f->resources_detached=0;return 0;
 }
 #define FRAME_TRY(call) do { if(frame_result(f,(call))) return -1; } while(0)
 static void frame_barrier(PS4GLFrameOwner *f, int end, int resume) {
@@ -58,7 +58,9 @@ int ps4glFrameBegin(void *data) {
   PS4GLFrameOwner *f=data; PS4GLContext *c=ps4glCurrentContext();
   if(!f || f->failed || !f->command || !c || c->command || c->program_device!=f->device || c->program_pass!=f->pass) return -1;
   if(f->state && f->context!=c)return -1;
-  if(c->detached_recordings && (!f->resources_detached || f->context!=c))return -1;
+  if(f->resource_context && f->resource_context!=c)return -1;
+  if(c->active_query && f->allow_overlap)return -1;
+  if(c->detached_recordings && !f->allow_overlap && (!f->resources_detached || f->context!=c))return -1;
   if(f->state==3)FRAME_TRY(ps4glFrameWait(f,5000000000ULL));
   if(f->state!=0 && f->state!=2) return -1;
   PS4GL_PROFILE(&c->timing,PS4GL_TIME_BEGIN);
@@ -68,8 +70,13 @@ int ps4glFrameBegin(void *data) {
     /* Completion is established before resetting or retiring resources
      * referenced by that recording, while retaining the acquired image. */
     FRAME_TRY(vkResetCommandBuffer(f->command,0));
-    if(frame_restore_resources(f))return -1;
-    ps4glReleaseVertexSnapshots(c);
+    if(f->allow_overlap){
+      ps4glRetireRecordingResources(c,&f->resources);
+      if(frame_restore_resources(f))return -1;
+    }else{
+      if(frame_restore_resources(f))return -1;
+      ps4glReleaseVertexSnapshots(c);
+    }
   } else {
     FRAME_TRY(vkResetFences(f->device,1,&f->fence));
     {PS4GL_PROFILE(&c->timing,PS4GL_TIME_ACQUIRE);
@@ -78,6 +85,8 @@ int ps4glFrameBegin(void *data) {
      FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,1000000000ULL));}
   }
   if(f->image>=2) { f->failed=1; return -1; }
+  if(!resume && f->allow_overlap && f->resources.upload_page_count && !ps4glMoveRecordingResources(&c->recording,&f->resources)){f->failed=1;return -1;}
+  f->resource_context=c;
   VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   FRAME_TRY(vkBeginCommandBuffer(f->command,&begin));
   f->context=c; f->state=1; frame_barrier(f,0,resume);
@@ -104,6 +113,7 @@ static void end_managed(PS4GLFrameOwner *f) {
 static int frame_enqueue(PS4GLFrameOwner *f, int replay) {
   if(!f || f->failed || !f->state || !f->context) return -1;
   if(f->state==3 || (f->state==2 && !replay))return 0;
+  if(f->allow_overlap && f->context->active_query)return -1;
   if(f->submitted_serial==UINT64_MAX){f->failed=1;return -1;}
   if(f->state==1) {
     PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_COMMAND_END);
@@ -158,8 +168,16 @@ int ps4glFrameSubmit(PS4GLFrameOwner *f) {
 static int frame_discard(PS4GLFrameOwner *f) {
   PS4GL_PROFILE(f->context?&f->context->timing:NULL,PS4GL_TIME_RETIRE);
   FRAME_TRY(vkResetCommandBuffer(f->command,0));
-  if(frame_restore_resources(f))return -1;
-  if(f->context) ps4glReleaseVertexSnapshots(f->context);
+  if(f->allow_overlap){
+    if(f->state && !f->resources_detached && frame_detach_resources(f))return -1;
+    if(f->resources_detached){
+      ps4glRetireRecordingResources(f->context,&f->resources);
+      --f->context->detached_recordings;f->resources_detached=0;
+    }
+  }else{
+    if(frame_restore_resources(f))return -1;
+    if(f->context)ps4glReleaseVertexSnapshots(f->context);
+  }
   f->state=0; f->context=NULL; return 0;
 }
 int ps4glFramePresent(void *data) {
@@ -173,7 +191,7 @@ int ps4glFramePresent(void *data) {
     if(ps4glFrameSubmit(f)) return -1;
   }
   if(f->state==3)FRAME_TRY(ps4glFrameWait(f,5000000000ULL));
-  if(frame_restore_resources(f))return -1;
+  if(!f->allow_overlap && frame_restore_resources(f))return -1;
   VkPresentInfoKHR present={.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,.swapchainCount=1,.pSwapchains=&f->swap,.pImageIndices=&f->image};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_PRESENT);
    PS4GLPresentTrace trace;ps4glPresentTraceBegin(&trace,f->context);
@@ -202,6 +220,7 @@ int ps4glFrameQuiesce(void *data) {
 int ps4glFrameDestroy(PS4GLFrameOwner *f) {
   if(!f || !f->device) return -1;
   if(f->command && ps4glFrameQuiesce(f)) return -1;
+  if(f->resource_context && f->allow_overlap)ps4glDiscardRecordingResources(f->resource_context,&f->resources);
   if(f->fence) vkDestroyFence(f->device,f->fence,NULL);
   if(f->pool) vkDestroyCommandPool(f->device,f->pool,NULL);
   memset(f,0,sizeof(*f)); return 0;

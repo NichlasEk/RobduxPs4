@@ -15,6 +15,8 @@ typedef struct PS4GLFrameOwner {
   PS4GLContext *context;
   PS4GLRecordingResources resources;
   unsigned resources_detached;
+  unsigned allow_overlap; /* Internal experiment; scheduler must own queue/image ordering. */
+  PS4GLContext *resource_context; /* Retained pages outlive an individual frame. */
   uint32_t image; int width,height;
   unsigned state,failed,frames; /* 0 idle, 1 recording, 2 completed submission, 3 pending submission */
   uint64_t submitted_serial,completed_serial;

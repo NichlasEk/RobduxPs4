@@ -649,6 +649,13 @@ void ps4glRetireRecordingResources(PS4GLContext *ctx,PS4GLRecordingResources *r)
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TARGETS);collect_targets(ctx,0);}
 }
 
+/* Final owner teardown also drops its completed retained pages. */
+void ps4glDiscardRecordingResources(PS4GLContext *ctx,PS4GLRecordingResources *r){
+  if(!ctx || !r)return;
+  if(r==&ctx->recording && (ctx->command || ctx->detached_recordings)){if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return;}
+  ps4glRetireRecordingResources(ctx,r);retire_upload_pages(ctx,r,1);
+}
+
 /* Legacy serial entrypoint also closes the active frame's profiling window. */
 void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx)return;

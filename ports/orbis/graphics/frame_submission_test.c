@@ -21,6 +21,8 @@ void ps4glBeginFrame(VkCommandBuffer c,VkRenderPass p,VkFramebuffer f,GLint w,GL
 }
 void ps4glEndFrame(void){context.command=VK_NULL_HANDLE;context.managed_frame=0;}
 void ps4glReleaseVertexSnapshots(PS4GLContext* c){assert(!pending&&!c->detached_recordings);++releases;released=c->recording;memset(&c->recording,0,sizeof(c->recording));}
+void ps4glRetireRecordingResources(PS4GLContext* c,PS4GLRecordingResources* r){(void)c;(void)r;assert(!"serial test entered overlap retirement");}
+void ps4glDiscardRecordingResources(PS4GLContext* c,PS4GLRecordingResources* r){(void)c;assert(!r->snapshot_count);}
 void ps4glPresentTraceBegin(PS4GLPresentTrace* t,PS4GLContext* c){(void)t;(void)c;}
 void ps4glPresentTraceEnd(void){}
 static void complete(PS4GLContext* c,const PS4GLRecordingResources* r){(void)c;assert(!pending&&r->query_pins[3]==UINT32_C(0x80000000));++queries;}

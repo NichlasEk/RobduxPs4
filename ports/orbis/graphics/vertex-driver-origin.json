@@ -17,14 +17,16 @@
     "Bounded set-0 texture bindings 0..31; UBO bindings remain below 16 and resource tables grow to 2304 bytes.",
     "Forward Vulkan front/back culling bits into GNM primitive setup at both pipeline bind and transfer-state restore.",
     "Acquired swapchain images remain owned until successful presentation; acquisition signals and GPU idle cannot reclaim them, and flip failures poison the swapchain.",
-    "Fresh and reset fences have unmatched GPU labels; CPU acquisition completion is respected by fence status."
+    "Fresh and reset fences have unmatched GPU labels; CPU acquisition completion is respected by fence status.",
+    "Fence completion packets live in their own label allocation instead of the shared device epilogue; failed EOP submission does not fabricate completion."
   ],
   "license": "MIT; OpenGNM contributors 2026; see LICENSE.vertex-driver",
   "donor_sources": {
     "vk_ps4_command.c": "11efffc75e3e17519d4941b05a602ecd93893a9db037eca54a74391f66e633b2",
     "vk_ps4_pipeline.c": "6ba0bb44fef7f6bb6c86de5e246b066f2f625f80d5747e4b4f8e88ff7083d59c",
     "vk_ps4_swapchain.c": "ac3080f35fa4a301ada9e8016f9cd784ec2a8b653895e0bdb057229bfa494ba2",
-    "vk_ps4_sync.c": "e6bf6a3a7364d8b2946648a87b639a61c70ce271ce4abf3852cd5b1a951dd86c"
+    "vk_ps4_sync.c": "e6bf6a3a7364d8b2946648a87b639a61c70ce271ce4abf3852cd5b1a951dd86c",
+    "vk_ps4_queue.c": "91006e8e10c8bb7c1fd84c6952fb8367c9600860dd4c05a3bd50c4fcdb4c8b35"
   },
   "donor_archive_sha256": "eb0a40ea9819c50bcc3c8bcb3383c8ad9bb8b404ae15785ef51f8f7b2ed27efb"
 }

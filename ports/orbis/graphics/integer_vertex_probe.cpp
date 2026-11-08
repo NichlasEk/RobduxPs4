@@ -91,6 +91,23 @@ static int target_recording_test(FILE* out){
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&tex);glDeleteRenderbuffers(1,&depth);
  CHECK(glGetError()==GL_NO_ERROR);std::fprintf(out,"PASS target/depth/attachment pins transfer on submit and release after presentation\n");return 0;
 }
+static GLuint overlap_program,overlap_buffer;
+static GLint overlap_color;
+static void overlap_draw(unsigned width,unsigned height,unsigned index){
+ const float positions[]={-1,-1,3,-1,-1,3};
+ glViewport(0,0,width,height);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_CULL_FACE);glDisable(GL_BLEND);
+ glUseProgram(overlap_program);glUniform4f(overlap_color,index?0:1,0,index?1:0,1);
+ glBindBuffer(GL_ARRAY_BUFFER,overlap_buffer);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_DYNAMIC_DRAW);
+ glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);glDrawArrays(GL_TRIANGLES,0,3);
+}
+static int overlap_recording_test(FILE* out){
+ const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
+ const char* fs="#version 300 es\nprecision highp float;uniform vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+ overlap_program=compile_program(out,vs,fs);CHECK(overlap_program);overlap_color=glGetUniformLocation(overlap_program,"color");CHECK(overlap_color>=0);
+ glGenBuffers(1,&overlap_buffer);CHECK(!cordial_gl_overlap_probe(out,overlap_draw));
+ glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glDeleteBuffers(1,&overlap_buffer);glUseProgram(0);glDeleteProgram(overlap_program);
+ CHECK(glGetError()==GL_NO_ERROR);return 0;
+}
 static int query_recording_test(FILE* out){
  CHECK(!cordial_gl_present());GLuint name=0;glGenQueries(1,&name);CHECK(name);
  auto* ctx=ps4glCurrentContext();unsigned slot=0;
@@ -2283,7 +2300,7 @@ int main(){
  CHECK(!fragment_output_width_test(out));
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
- CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));
+ CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));CHECK(!overlap_recording_test(out));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
  CHECK(!normalized_vertex_test(out));
  CHECK(!native_frame_capture_test(out));

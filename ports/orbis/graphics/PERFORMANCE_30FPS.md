@@ -75,6 +75,13 @@ Texture layout transitions currently submit and wait on the same GPU queue;
 they must not drain the previous frame during pipelined preparation. Integrate
 owned barriers alongside independent frame slots and queue epilogues.
 
+An internal two-owner mode now queues native draw recordings with independent
+images, snapshots/pages and fences (TWO_FRAME_OWNERS.md). Fence completion packets
+live in each fence's label allocation rather than shared device scratch. Native
+readback proves both images and separate resource storage. The Roblox bridge is
+still serial; bridge-wide sync serials/presentation counts, deferred flips and
+nonblocking texture barriers remain before game off/on performance testing.
+
 The target-lifetime failure case is now covered: depth creation commits and pins
 its image before recording a barrier, so a later framebuffer failure cannot
 leave a command referring to freed storage. Color creation commits only after

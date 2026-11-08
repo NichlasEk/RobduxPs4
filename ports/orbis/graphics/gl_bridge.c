@@ -4,6 +4,7 @@
 #include "ps4gl-glsl.h"
 #include "ps4gl-display.h"
 #include "ps4gl-frame.h"
+#include "ps4gl-recording.h"
 #include "vk_ps4_log.h"
 #include <stdlib.h>
 #include <string.h>
@@ -265,6 +266,58 @@ int cordial_gl_read_frame(void* pixels,size_t bytes){
     if(!context || !frames.state || !pixels || bytes<(size_t)frames.width*frames.height*4)return 0;
     if((frames.state==1 || frames.state==3) && ps4glFrameSubmit(&frames))return 0;
     return ps4glReadNativeImage(context,frames.images[frames.image],frames.width,frames.height,pixels);
+}
+/* Standalone fixture only: both images are submitted before waiting on either rendering fence.
+ * This does not enable overlap in the game scheduler. */
+int cordial_gl_overlap_probe(FILE *log,void (*draw)(unsigned,unsigned,unsigned)){
+    if(!context || ps4glFramePresent(&frames))return 1;
+    PS4GLFrameOwner second={0};unsigned char *pixels=NULL;int result=1;
+    if(ps4glFrameInit(&second,display.device,display.queue,display.swap,display.pass,
+        display.images,display.targets,display.width,display.height))return 1;
+    memcpy(second.depth_images,display.depth_images,sizeof(second.depth_images));
+    frames.allow_overlap=second.allow_overlap=1;
+    glBindFramebuffer(GL_FRAMEBUFFER,0);glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);
+    if(ps4glFrameBegin(&frames))goto done;
+    glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+    if(draw)draw(display.width,display.height,0);
+    if(context->error || ps4glFrameSubmitPending(&frames))goto done;
+    if(frames.state!=3 || ps4glFrameBegin(&second))goto done;
+    glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+    if(draw)draw(display.width,display.height,1);
+    if(context->error || ps4glFrameSubmitPending(&second))goto done;
+    if(context->detached_recordings!=2 || frames.image==second.image)goto done;
+    if(draw && (!frames.resources.snapshot_count || !second.resources.snapshot_count))goto done;
+    for(unsigned a=0;a<frames.resources.upload_page_count;++a)
+        for(unsigned b=0;b<second.resources.upload_page_count;++b)
+            if(frames.resources.upload_pages[a].buffer==second.resources.upload_pages[b].buffer)goto done;
+    for(unsigned a=0;a<frames.resources.snapshot_count;++a)
+        for(unsigned b=0;b<second.resources.snapshot_count;++b)
+            if(frames.resources.snapshots[a].pool && frames.resources.snapshots[a].pool==second.resources.snapshots[b].pool)goto done;
+    fprintf(log,"OVERLAP two queued owners images=%u,%u detached=%u snapshots=%u,%u pages=%u,%u\n",frames.image,second.image,context->detached_recordings,frames.resources.snapshot_count,second.resources.snapshot_count,frames.resources.upload_page_count,second.resources.upload_page_count);
+    if(ps4glFrameWait(&frames,5000000000ULL)!=VK_SUCCESS ||
+       ps4glFrameWait(&second,5000000000ULL)!=VK_SUCCESS)goto done;
+    size_t bytes=(size_t)display.width*display.height*4;
+    pixels=ps4glBufferAlloc(bytes);if(!pixels)goto done;
+    for(unsigned i=0;i<2;++i){
+        PS4GLFrameOwner *owner=i?&second:&frames;
+        if(!ps4glReadNativeImage(context,owner->images[owner->image],display.width,display.height,pixels))goto done;
+        const unsigned char *p=pixels+((size_t)(display.height/2)*display.width+display.width/2)*4;
+        fprintf(log,"OVERLAP image=%u rgba=%u,%u,%u,%u\n",owner->image,p[0],p[1],p[2],p[3]);
+        if(p[0]!=(i?0:255) || p[1] || p[2]!=(i?255:0) || p[3]!=255)goto done;
+    }
+    if(ps4glFramePresent(&frames) || context->detached_recordings!=1 ||
+       ps4glFramePresent(&second) || context->detached_recordings)goto done;
+    result=0;
+done:
+    ps4glBufferFree(pixels);
+    if(result){
+        fprintf(log,"FAIL overlap owner probe state=%u,%u detached=%u error=%x\n",frames.state,second.state,context->detached_recordings,context->error);
+        if(ps4glFrameQuiesce(&frames) || ps4glFrameQuiesce(&second))return 1;
+    }
+    if(ps4glFrameDestroy(&second))return 1;
+    if(!ps4glMoveRecordingResources(&context->recording,&frames.resources))return 1;
+    frames.allow_overlap=0;
+    if(!result)fprintf(log,"PASS native two-owner submission, independent pixels/fences and retirement\n");return result;
 }
 static void diagnostic_frame(void);
 int cordial_gl_present(void) {

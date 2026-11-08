@@ -9,6 +9,7 @@ int cordial_gl_geometry(int* width,int* height);
 int cordial_gl_bind(int active);
 int cordial_gl_reset(void);
 int cordial_gl_present(void);
+int cordial_gl_overlap_probe(FILE*,void (*draw)(unsigned,unsigned,unsigned)); /* Standalone fixture, no game policy change. */
 int cordial_gl_read_frame(void*,size_t);
 /* Internal probe: wait before resource mutation; not a public GLES sync API. */
 int cordial_gl_dispatch_cache(int enabled); /* Internal A/B control; returns prior policy. */

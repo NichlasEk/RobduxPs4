@@ -906,6 +906,7 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice, VkDevice);
  * Retains reusable pages in that bundle; never swaps the active recording.
  * Does not alter frame-owner registration or enable overlapping submission. */
 void ps4glRetireRecordingResources(PS4GLContext *,PS4GLRecordingResources *);
+void ps4glDiscardRecordingResources(PS4GLContext *,PS4GLRecordingResources *);
 void ps4glReleaseVertexSnapshots(PS4GLContext *);
 void glUseProgram(GLuint);
 void glDeleteProgram(GLuint);
