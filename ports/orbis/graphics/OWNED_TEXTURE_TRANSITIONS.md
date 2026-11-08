@@ -87,10 +87,8 @@ complete with guest pass, exit zero and runner/display cleanup. Raw evidence is 
 
 ## Remaining pipeline work
 
-Roblox still uses the serial frame bridge. Two owners now have independent
-completion packets and native textured draw evidence, but the bridge must
-alternate slots, enqueue before presenting the older image, preserve global
-sync ordering/presentation counters, and drain both slots for synchronous reads
-and teardown. Close profile windows at submission rather than retirement. The
-30 FPS acceptance gate still needs repeated warmed game controls after those
-changes, and further CPU preparation reductions may remain necessary.
+FRAME_PIPELINE.md describes the opt-in two-slot bridge integration, including
+global sync ordering/presentation counters, enqueue-before-flip scheduling and
+ordered drains for readback/teardown. Submission closes upload counters before
+the older owner retires. The serial bridge remains the default; reaching the
+30 FPS gate still requires measured game progress and further CPU reductions.

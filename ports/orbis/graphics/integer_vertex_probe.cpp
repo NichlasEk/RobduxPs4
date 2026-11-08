@@ -102,14 +102,31 @@ static void overlap_draw(unsigned width,unsigned height,unsigned index){
  glBindBuffer(GL_ARRAY_BUFFER,overlap_buffer);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_DYNAMIC_DRAW);
  glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);glDrawArrays(GL_TRIANGLES,0,3);
 }
-static int overlap_recording_test(FILE* out){
+static int overlap_recording_test(FILE* out,bool scheduled=false){
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
  const char* fs="#version 300 es\nprecision highp float;uniform vec4 color;uniform sampler2D tex;layout(location=0) out vec4 result;void main(){result=color*texture(tex,vec2(0.5));}";
  overlap_program=compile_program(out,vs,fs);CHECK(overlap_program);overlap_color=glGetUniformLocation(overlap_program,"color");CHECK(overlap_color>=0);
  glGenTextures(1,&overlap_texture);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,overlap_texture);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  auto* c=ps4glCurrentContext();auto owned=c->texture_owned_transitions;c->texture_owned_transitions=1;auto barriers=c->texture_owned_barriers;
- glGenBuffers(1,&overlap_buffer);CHECK(!cordial_gl_overlap_probe(out,overlap_draw));
+ glGenBuffers(1,&overlap_buffer);
+ if(!scheduled){CHECK(!cordial_gl_overlap_probe(out,overlap_draw));}
+ else{
+  CHECK(!cordial_gl_pipeline(1));unsigned presents=cordial_gl_present_count();uint64_t a,b;
+  overlap_draw(c->width,c->height,0);CHECK(c->insert_sync(c,&a));CHECK(!cordial_gl_present());
+  CHECK(cordial_gl_present_count()==presents);
+  overlap_draw(c->width,c->height,1);CHECK(c->insert_sync(c,&b)&&b>a);
+  int waited=c->wait_sync(c,a,5000000000ULL);CHECK(waited==0||waited==2);CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1);
+  int width,height;CHECK(!cordial_gl_geometry(&width,&height));size_t bytes=(size_t)width*height*4;
+  auto* pixels=(unsigned char*)ps4glBufferAlloc(bytes);CHECK(pixels);
+  CHECK(cordial_gl_read_frame(pixels,bytes));auto* center=pixels+((size_t)(height/2)*width+width/2)*4;
+  CHECK(center[0]==0&&center[1]==0&&center[2]==255&&center[3]==255);
+  overlap_draw(width,height,0);auto command=c->command;CHECK(command&&c->wait_sync(c,a,0)==0&&c->command==command);
+  CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+2);
+  CHECK(cordial_gl_read_frame(pixels,bytes));CHECK(center[0]==255&&center[1]==0&&center[2]==0&&center[3]==255);
+  ps4glBufferFree(pixels);CHECK(!cordial_gl_pipeline(0));CHECK(cordial_gl_present_count()==presents+3);
+  CHECK(!c->detached_recordings);std::fprintf(out,"PASS scheduled two-slot bridge: ordered flips, global sync, old fence after reuse, queued-image readback and disable drain\n");
+ }
  CHECK(c->texture_owned_barriers>=barriers+2);c->texture_owned_transitions=owned;glDeleteTextures(1,&overlap_texture);
  glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glDeleteBuffers(1,&overlap_buffer);glUseProgram(0);glDeleteProgram(overlap_program);
  CHECK(glGetError()==GL_NO_ERROR);return 0;
@@ -2306,7 +2323,7 @@ int main(){
  CHECK(!fragment_output_width_test(out));
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
- CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));CHECK(!overlap_recording_test(out));
+ CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));CHECK(!overlap_recording_test(out));CHECK(!overlap_recording_test(out,true));
  ctx->texture_owned_transitions=1;auto owned_barriers_before=ctx->texture_owned_barriers;
  CHECK(!volume_attachment_test(out));CHECK(!cube_copy_test(out,false));CHECK(!cube_copy_test(out,true));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
@@ -2401,6 +2418,12 @@ int main(){
  CHECK(!dispatch_cache_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);
+ CHECK(!cordial_gl_pipeline(1));CHECK(!cordial_gl_pipeline(0));CHECK(!cordial_gl_pipeline(1));
+ glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
+ glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
+ CHECK(!cordial_gl_reset());CHECK(!cordial_gl_bind(1));CHECK(!ps4glCurrentContext()->detached_recordings);
+ CHECK(!cordial_gl_pipeline(1));glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
+ std::fprintf(out,"PASS pipeline empty toggles and reset with queued image; queued shutdown follows\n");
  // Retire a real GPU upload allocation, then reuse its address for a read-only
  // file. Buffer-cache invalidation must not upgrade this CPU-only mapping.
  void* retired_address=retired_upload_address;

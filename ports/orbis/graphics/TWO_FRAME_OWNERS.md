@@ -77,14 +77,12 @@ The standalone Orbis probe lacks a Cordial MCP endpoint. Existing private file
 controls drive game input/capture; proprietary data and raw runtime files stay
 local. Rollback is a scoped revert, including the paired queue/sync overlay.
 
-## Remaining integration
+## Bridge integration
 
-Use two bridge slots behind an opt-in switch, enqueue current work before
-presenting the previous image, and retain native safe-render waits. Preserve a
-bridge-wide presentation count and monotonic GL sync serials (or an explicit
-owner/serial mapping). Drain all earlier submissions for finish/readback; update
-query completion for each owner. Stop/reset must retire both owners before the
-context is cleared, including idle slots with retained pages.
+FRAME_PIPELINE.md now documents two bridge slots behind an opt-in switch, with
+enqueue-before-flip order, native safe-render waits, global presentation counts
+and GL sync serials. Synchronous reads/finish drain preceding work; stop/reset
+retire both slots, including idle retained pages, before clearing the context.
 
 OWNED_TEXTURE_TRANSITIONS.md now documents the opt-in draw-owned barriers and
 native two-owner textured readbacks. The default and active-query fallback still

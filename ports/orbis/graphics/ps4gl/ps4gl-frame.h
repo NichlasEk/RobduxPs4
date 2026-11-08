@@ -5,7 +5,7 @@
  * and detached recording resources after submit.
  * Zero-initialize before Init; destroy before reinitializing.
  * One thread and one queue. LOAD/STORE RGBA8 GENERAL default render pass required.
- * Persistent context resources still require serial scheduling.
+ * Overlap requires pinned per-recording resources and ordered bridge scheduling.
  * Parent objects must outlive this owner. A failed Vulkan operation poisons it:
  * quiesce/destroy it and recreate the parent swapchain before resuming. */
 typedef struct PS4GLFrameOwner {
@@ -26,8 +26,8 @@ int ps4glFrameInit(PS4GLFrameOwner *, VkDevice, VkQueue, VkSwapchainKHR, VkRende
                    const VkImage[2], const VkFramebuffer[2], int, int);
 int ps4glFrameBegin(void *); /* Acquire when idle; wait if pending, then resume the same image. */
 int ps4glFrameSubmit(PS4GLFrameOwner *); /* May replay the completed recording before present. */
-/* Internal single-owner experiment. No resource mutation/reuse is permitted
- * between SubmitPending and completion. This does not create a GL sync token.
+/* Internal owner submission. Its detached GPU resources cannot be mutated or
+ * reused before completion. This does not create a GL sync token.
  * Repeated pending submits are idempotent; completed recordings are not replayed. */
 int ps4glFrameSubmitPending(PS4GLFrameOwner *);
 VkResult ps4glFrameWait(PS4GLFrameOwner *, uint64_t timeout); /* VK_TIMEOUT preserves pending ownership. */

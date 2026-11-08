@@ -70,7 +70,8 @@ its submission completes. One additional command buffer is insufficient.
 
 Resource retirement now takes an explicit completed bundle
 (EXPLICIT_RECORDING_RETIREMENT.md), preserving an active second recording and
-its counters in production-code host tests. The frame scheduler remains serial.
+its counters in production-code host tests. The bridge now has an opt-in
+two-slot scheduler (FRAME_PIPELINE.md); the default remains serial.
 An opt-in owned texture-transition path now records barriers after successful
 draw preparation, avoiding the per-image queue wait (OWNED_TEXTURE_TRANSITIONS.md).
 The serial uploader remains the default and the active-query fallback.
@@ -78,10 +79,9 @@ The serial uploader remains the default and the active-query fallback.
 An internal two-owner mode now queues native draw recordings with independent
 images, snapshots/pages and fences (TWO_FRAME_OWNERS.md). Fence completion packets
 live in each fence's label allocation rather than shared device scratch. Native
-readback proves both images and separate resource storage. The Roblox bridge is
-still serial; bridge-wide sync serials/presentation counts, deferred flips and
-integration of the tested owned texture barriers remain before pipeline off/on
-performance testing.
+readback proves both images and separate resource storage. FRAME_PIPELINE.md
+describes the game bridge integration: global sync serials/presentation counts,
+deferred flips, ordered drain and automatic selection of owned texture barriers.
 
 The target-lifetime failure case is now covered: depth creation commits and pins
 its image before recording a barrier, so a later framebuffer failure cannot
@@ -90,6 +90,17 @@ fallible allocation/upload preparation. Collection skips pinned owners and
 preserves framebuffer-before-image destruction. Tests cover shared color/depth
 pairs, removed GL references, failed framebuffer/upload creation and completion
 in either order. These pins do not enable concurrent recordings on their own.
+
+## Measured two-slot pipeline
+
+FRAME_PIPELINE.md records same-process Horse Trials off/on/off/on windows at
+13.475/18.097/12.731/18.076 FPS with 10 Hz input. Both on windows use one async
+fence per frame, zero pending guards, and near-zero fence wait. Rendering,
+movement and full normal teardown pass. Scene draw counts vary; the pipeline
+remains opt-in. About 55.26 ms/frame still exceeds the 33.33 ms target.
+Present includes retirement: 12.385 ms total contains 8.306 ms queue present
+(mostly flip-event wait) and 4.079 ms retirement. Draw 29.208 ms includes packing
+11.190 and uniforms 8.644 ms. Do not sum these nested measurements.
 
 ## Measured CPU improvement
 

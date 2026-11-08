@@ -1,3 +1,39 @@
+## 2026-11-08: two-slot bridge measured at 18.1 FPS; still below target
+
+[FRAME_PIPELINE.md](ports/orbis/graphics/FRAME_PIPELINE.md) documents the opt-in
+`cordial-frame-pipeline` marker. The bridge enqueues current before presenting
+older, alternates owners, uses global sync serials and a summed presentation
+counter, and drains in order for reads, mode changes, reset and stop. It selects
+owned texture barriers and, for fully wrapped profiled runs, asynchronous fences.
+The current-slot pending guard remains; its measured frequency matters.
+
+103 host tests, pipeline ASan/UBSan and Cargo release/workspace tests pass.
+Native run-hoit_8s0 verifies scheduled red/blue textured frames, old fences after
+reuse, queued-image readback and disable drain. Run-vgy6fjpp also verifies empty
+toggles, reset with a queued image and shutdown with a queued image. Both full
+Vulkan-validation fixtures pass with exit zero and runner/display cleanup.
+The subsequent profiling-policy line enabling guarded async fences automatically
+is exercised by the game comparison; native entrypoints do not run that branch.
+
+Horse Trials run-cj2tzeug off/on/off/on: 13.475/18.097/12.731/18.076 FPS,
+570/780/540/780 accepted frames. Four 45-second windows after 15-second warmups,
+10 Hz input. Both on windows have one async fence/frame, zero pending guards
+and about 0.0007 ms fence wait versus 16.49/17.06 ms off. Paired gains are
+34.30%/41.99%, with varying scene draw counts; no fixed hardware gain claimed.
+Rendering, W movement and automatic release pass. All six markers removed.
+Full 600-second observation, teardown/finalizers, guest pass, exit zero and
+runner/display cleanup complete without forced cleanup. Exact hashes and local
+measurement/capture paths are in FRAME_PIPELINE.md. Pipeline stays opt-in.
+
+NEXT: reduce the remaining ~55.26 ms/frame toward 33.33 ms. First on window:
+draw 29.208 ms includes packing 11.190 and uniforms 8.644; present 12.385 ms
+includes queue present 8.306 and retirement 4.079. Queue present is mostly
+flip-event wait (8.287 ms), not fence wait. Retiring transient upload pages costs
+2.603 ms and uniform upload 2.967 ms. Investigate native flip-wait placement or
+CPU preparation. Revisit UPLOAD_PERFORMANCE.md's retained-page caveats before
+trying cordial-upload-pages-retain with the two owners. Do not sum nested costs.
+30 FPS remains unmet. No physical PS4 or new PKG test.
+
 ## 2026-11-08: draw-owned texture barriers verified in native tests
 
 [OWNED_TEXTURE_TRANSITIONS.md](ports/orbis/graphics/OWNED_TEXTURE_TRANSITIONS.md)
