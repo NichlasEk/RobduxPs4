@@ -1,5 +1,99 @@
 # Deferred VideoOut flip experiment
 
+## Recreated-display correction (2026-11-08)
+
+Joining Horse Trials destroys the EGL backend and creates a new display. The
+bridge retained a process-static `deferred_flip=1`, but the replacement swapchain
+started with its own flag false. Marker policy compared against the stale bridge
+value and skipped the setter. The profile printed that same stale value. This
+explains why subsequent CPU savings coexisted with long synchronous flip waits.
+
+An instrumented run, `run-zfh4xj0t`, records `FLIP_INITIAL bridge=0 native=0`
+before joining, and `FLIP_INITIAL bridge=1 native=0` after recreation. The log is
+reopened on backend start, so only the second header remains in the final file;
+the first was observed live. Explicit marker off/on restores the real mode.
+
+The fix removes the duplicate bridge flag. Policy and reporting read the native
+swapchain through `cordialSwapchainDeferredFlipState`; unavailable/lost state is
+-1, not an enabled mode. Successful backend destruction also clears pipeline
+bookkeeping after both owners and the display have been destroyed. Default mode
+and pending-flip ownership/drain requirements are unchanged. Removing
+`cordial-defer-flip` remains the synchronous rollback.
+
+Same-process off/on/off/on controls in that instrumented run hold native scaled
+fetch, allocation recycling, snapshot pooling, frame pipeline, owned texture
+transitions, 128 MiB texture cache, sampler variants and uniform detail enabled.
+Typed packing and prefix suppression remain off. Each 45-second window follows
+15 seconds of 10 Hz pointer warmup; first partial rows are excluded.
+
+| Effective deferred mode | Frames | FPS | QueuePresent ms/frame |
+| --- | ---: | ---: | ---: |
+| Off | 840 | 19.780086 | 11.126088 |
+| On | 1020 | 23.353844 | 0.014732 |
+| Off | 840 | 19.316863 | 9.295099 |
+| On | 1050 | 24.210799 | 0.013969 |
+
+Both native and bridge telemetry agree in every accepted row. Same-scope flip
+wait counters become zero when enabled. Captures outside the accepted windows
+show the established stableyard view and forward movement after a one-second W
+press/release. These controls prove reactivation's effect, not yet the final
+source fix's startup behaviour. This 720-second observation completes with
+guest finalisers/teardown, exit zero and runner/display cleanup; experimental
+markers are removed.
+
+The final source passes all 104 host tests, Cargo release and serial workspace
+tests. Native Vulkan-validation run `run-p97g6s7b` passes the full fixture and
+the added destroy/recreate test: mode unavailable after destruction, initially
+off on the replacement, re-enabled with two-owner green pixel readback, then
+disabled and shut down. Guest pass, exit zero and runner/display cleanup pass.
+
+### Final game build and packing combination
+
+Final run `run-cjktd9z5` automatically logs `DEFERRED_FLIP enabled=1` after
+recreating the display. No manual deferred toggle is needed. Effective native
+mode remains one and same-scope flip-wait counts remain zero in every accepted
+row. The same established stableyard scene is used; do not compare absolute
+rates across sessions as if they were one controlled pair.
+
+The two existing opt-ins `cordial-pack-typed` and
+`cordial-pack-skip-prefix-zero` toggle together off/on/off/on. Other policies
+match the instrumented run. Each measurement is 45 seconds after 15 seconds of
+10 Hz pointer warmup; first partial rows excluded. No builds or captures occur
+inside accepted windows.
+
+| Packing combination | Frames | FPS | Pack ms/frame | Draw ms/frame |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 1020 | 23.407310 | 7.433938 | 22.399309 |
+| On | 1110 | 25.108813 | 6.514276 | 21.168750 |
+| Off | 1020 | 23.593205 | 7.528104 | 22.129550 |
+| On | 1110 | 25.149893 | 6.842544 | 21.761823 |
+
+The FPS improvements repeat (+7.27% and +6.60%); this tests the combination,
+not each packing option separately. QueuePresent stays 0.0137–0.0147 ms/frame.
+Draw count varies from 427.8 to 432.8/frame; zero packed-GPU fallbacks occur.
+Peak packed-GPU retention is 63.985 MiB. These remain opt-ins. Rendering and
+one-second W movement with automatic release pass in before/after captures.
+The approximately 30 FPS goal has not been reached.
+
+The full 480-second observation, guest finalisers/teardown, exit zero and
+runner/display cleanup pass; all thirteen experimental markers are removed.
+An additional post-movement detail window completes (1260 frames, 28.698 FPS).
+That changed view is diagnostic only, not a goal/control result. Pack is
+4.405 ms (execute 2.012, exact copy 1.553, float fallback 0.380, prefix zero),
+uniforms 7.026 (reserve 0.640, copy 1.217), retirement 4.934 (pages 2.621,
+textures 2.115). Nested timing scopes must not be added together.
+
+Final ELF SHA-256 values:
+
+- client: `0d07ffd3df4e0d0e7a65b4de05bd1265e4168e0f507cff9585fa0b44e228353b`
+- fixture: `b021c10961bcfb3e8c114d089cde9f29753df94837d5063e951a1d981660bf07`
+
+Earlier snapshot/native-fetch/pack-detail/recycling reports used the stale flag
+as evidence of deferred mode. Their raw CPU and FPS comparisons remain results,
+but cannot be treated as controls with effective asynchronous presentation
+throughout. The relevant documents now explicitly qualify that assumption.
+
+
 `/data/cordial-defer-flip` selects deferred flip waits in the profiled game
 when `cordial-frame-pipeline` is enabled. Default behavior remains synchronous.
 Removing the marker drains the outstanding flip before returning to that mode.

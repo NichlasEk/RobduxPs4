@@ -20,7 +20,7 @@ static PS4GLPipeline pipeline={.queued=-1};
 #define frames (pipeline.slots[pipeline.current])
 #define presented_frames ps4glPipelinePresents(&pipeline)
 static PS4GLContext* context;
-static unsigned pipeline_saved_owned,deferred_flip;
+static unsigned pipeline_saved_owned;
 static FILE* frame_profile;
 static unsigned diagnostic_raw_issued;
 static unsigned diagnostic_dispatch_cache=1;
@@ -158,7 +158,7 @@ static void report_frame_times(void){
         ++texture_entries;
         if(context->texture_cache_epoch-context->texture_cache_used[i]>1){++texture_unused;texture_unused_bytes+=context->texture_cache[i].allocation_bytes;}
     }
-    fprintf(frame_profile," frame_pipeline=%u deferred_flip=%u",pipeline.enabled,deferred_flip);
+    fprintf(frame_profile," frame_pipeline=%u deferred_flip=%d",pipeline.enabled,cordial_gl_defer_flip_state());
     fprintf(frame_profile," texture_owned_transitions=%u texture_owned_barriers=%llu",context->texture_owned_transitions,(unsigned long long)context->texture_owned_barriers);
     fprintf(frame_profile," texture_sampler_variants=%u volume_slice_major=%u",context->texture_sampler_variants,context->volume_slice_major);
     fprintf(frame_profile," texture_entries=%u texture_cache_bytes=%zu texture_unused=%u texture_unused_bytes=%zu texture_cache_hits=%llu texture_builds=%llu texture_reuses=%llu texture_budget_rejects=%llu texture_slot_rejects=%llu",texture_entries,context->texture_cache_bytes,texture_unused,texture_unused_bytes,(unsigned long long)context->texture_profile_hits,(unsigned long long)context->texture_profile_builds,(unsigned long long)context->texture_profile_reuses,(unsigned long long)context->texture_profile_budget_rejects,(unsigned long long)context->texture_profile_slot_rejects);
@@ -254,6 +254,7 @@ int cordial_gl_start(FILE* log) {
     if(access("/app0/client-frame-profile",F_OK)==0){
         frame_profile=fopen("/data/cordial-frame-times.log","w");
         context->timing.enabled=frame_profile!=NULL;profile_start=ps4glProfileClock();profile_frames=profile_records=0;
+        if(frame_profile){fprintf(frame_profile,"FLIP_INITIAL native=%d\n",cordial_gl_defer_flip_state());fflush(frame_profile);}
     }
     context->default_depth_stencil=1;
     context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands; context->insert_sync=insert_sync; context->wait_sync=wait_sync;
@@ -353,8 +354,11 @@ int cordial_gl_pipeline(int enabled){
 }
 int cordial_gl_defer_flip(int enabled){
     if(!context || cordialSwapchainDeferredFlip(display.swap,enabled!=0)!=VK_SUCCESS)return 1;
-    deferred_flip=enabled!=0;return 0;
+    return 0;
 }
+/* EGL can destroy and recreate the display when joining a game. A cached
+ * bridge flag survived that transition and suppressed enabling the new swapchain. */
+int cordial_gl_defer_flip_state(void){return cordialSwapchainDeferredFlipState(display.swap);}
 static void diagnostic_frame(void);
 int cordial_gl_present(void) {
     diagnostic_frame();
@@ -371,7 +375,7 @@ int cordial_gl_present(void) {
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
         }
         unsigned defer=pipeline.enabled && access("/data/cordial-defer-flip",F_OK)==0;
-        if(defer!=deferred_flip){
+        if((int)defer!=cordial_gl_defer_flip_state()){
             if(cordial_gl_defer_flip(defer))return 1;
             fprintf(frame_profile,"DEFERRED_FLIP enabled=%u\n",defer);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));memset(context->timing.calls,0,sizeof(context->timing.calls));
@@ -679,6 +683,7 @@ int cordial_gl_stop(void) {
     ps4glDestroyPrograms(display.device,context);
     ps4glMakeCurrent(NULL); ps4glGLSLFinalize(); free(context); context=NULL;
     if (ps4glDisplayDestroy(&display)) return 3;
+    pipeline=(PS4GLPipeline){.queued=-1};pipeline_saved_owned=0;
     if(frame_profile){fclose(frame_profile);frame_profile=NULL;}
     vk_ps4_log_close();
     return 0;

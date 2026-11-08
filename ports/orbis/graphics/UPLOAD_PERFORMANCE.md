@@ -1730,7 +1730,7 @@ same-process pairs on the GPU display. Keep transient pages as default.
 
 ## 2026-11-08: larger transient upload pages rejected
 
-With the two-slot pipeline and deferred flips enabled, the prior detail profile
+With the two-slot pipeline enabled and deferred flips requested, the prior detail profile
 showed roughly ten transient upload pages/frame. A local candidate raised the
 minimum fresh transient page from 1 MiB to 4 MiB, keeping retention unchanged,
 the 256 MiB reservation ceiling and a 1 MiB fallback near that ceiling. The
@@ -1744,7 +1744,7 @@ including explicit 4 MiB page checks, red/green uniform pixels, 255 MiB plus
 1 MiB fallback, rejection above the reservation ceiling and complete retirement.
 Guest pass, exit zero and runner/display cleanup were verified.
 
-Game run-2nm1a0xq held pipeline, deferred flips, asynchronous fences, owned
+Game run-2nm1a0xq held pipeline, requested deferred flips, asynchronous fences, owned
 texture barriers, GPU packed caching, 128 MiB texture cache, sampler variants
 and uniform detail on. Four 45-second windows followed 15-second warmups with
 10 Hz input; first partial rows excluded, no captures/builds in accepted windows.
@@ -1759,7 +1759,10 @@ and uniform detail on. Four 45-second windows followed 15-second warmups with
 The paired FPS differences are only about +0.24%/+0.74%. CPU allocation and
 retirement savings repeat, but queue-present wall time rises and the overall
 frame-time gain is negligible. Do not call this a meaningful FPS improvement.
-The precise cause of increased present wait is not established. Deferred event
+A later lifecycle audit found the cached deferred flag could remain enabled
+after display recreation while the native swapchain reverted to synchronous
+mode; these runs contain same-scope flip waits. See [DEFERRED_FLIP.md](DEFERRED_FLIP.md).
+This invalidates treating the marker alone as proof of asynchronous presentation. Deferred event
 trace counters cannot correlate cross-scope waits. Reserved upload memory rises
 from about 10 to 12 MiB. Draw counts are about 433–435/frame in all windows;
 there are zero pending guards and no texture-budget rejects. Rendering and W

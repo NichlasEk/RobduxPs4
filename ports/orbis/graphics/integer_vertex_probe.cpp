@@ -2500,6 +2500,21 @@ int main(){
  std::fprintf(out,"BEGIN retired GPU address readonly file unmap\n");
  CHECK(!::munmap(remapped,16384));CHECK(!::unlink(file_path));
  std::fprintf(out,"PASS retired GPU address readonly file unmap\n");
+ // A game join destroys the old EGL backend and creates another. The old
+ // deferred mode must neither leak into reporting nor suppress reactivation.
+ CHECK(cordial_gl_defer_flip_state()==-1);
+ CHECK(!cordial_gl_start(out));CHECK(cordial_gl_defer_flip_state()==0);
+ CHECK(!cordial_gl_pipeline(1));CHECK(!cordial_gl_defer_flip(1));
+ CHECK(cordial_gl_defer_flip_state()==1);
+ glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
+ glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
+ std::vector<unsigned char> restarted_pixels(1280*720*4);
+ CHECK(cordial_gl_read_frame(restarted_pixels.data(),restarted_pixels.size()));
+ const unsigned char* restarted_pixel=restarted_pixels.data()+(360*1280+640)*4;
+ CHECK(restarted_pixel[0]==0&&restarted_pixel[1]==255&&restarted_pixel[2]==0&&restarted_pixel[3]==255);
+ CHECK(!cordial_gl_defer_flip(0));CHECK(cordial_gl_defer_flip_state()==0);
+ CHECK(!cordial_gl_stop());CHECK(cordial_gl_defer_flip_state()==-1);
+ std::fprintf(out,"PASS recreated display deferred mode, two-owner pixels and shutdown\n");
  std::fprintf(out,"PASS ES300 shader-source compile/link integer inputs and vertex/instance IDs\n");
  std::fprintf(out,"PASS integer vertex and instancing formats/constants/ranges/GPU pixels\n");std::fclose(out);return 0;
 }

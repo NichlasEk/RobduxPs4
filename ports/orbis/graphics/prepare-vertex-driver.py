@@ -65,6 +65,10 @@ vk_ps4_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *info) {
     return cordial_present_images(queue, info);
 }
 VkResult cordialSwapchainDrainFlip(VkSwapchainKHR swap){return cordial_drain_flip((CordialSwapchain *)swap);}
+int cordialSwapchainDeferredFlipState(VkSwapchainKHR swap){
+    CordialSwapchain *sc=(CordialSwapchain *)swap;
+    return !sc || sc->lost?-1:(int)sc->defer_flip;
+}
 VkResult cordialSwapchainDeferredFlip(VkSwapchainKHR swap,unsigned enabled){
     CordialSwapchain *sc=(CordialSwapchain *)swap;
     VkResult result=cordial_drain_flip(sc);if(result!=VK_SUCCESS)return result;

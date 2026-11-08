@@ -1,3 +1,39 @@
+## 2026-11-08: recreated-display flip bug fixed; repeated ~25 FPS
+
+[DEFERRED_FLIP.md](ports/orbis/graphics/DEFERRED_FLIP.md) records the lifecycle
+bug, corrective audit and controls. Joining the game destroyed/recreated the
+EGL backend: the bridge kept deferred=1, the new native swapchain started at 0,
+and marker policy skipped re-enabling it. Reported flags in several earlier
+performance runs were stale. The fix removes the duplicate bridge flag, reads
+native state for policy/reporting, and clears pipeline bookkeeping only after
+successful full destruction. The default synchronous path remains available.
+
+Instrumented run-zfh4xj0t proves bridge=1/native=0 after recreation. Manual
+native-mode off/on/off/on gives 19.780/23.354/19.317/24.211 FPS; long synchronous
+flip waits disappear. Rendering/W movement and full 720-second normal cleanup
+pass. Native Vulkan-validation run-p97g6s7b passes the full suite and added
+restart/two-owner pixel/teardown test. All 104 host tests and Cargo release/full
+serial workspace tests pass.
+
+Final run-cjktd9z5 re-enables deferred mode automatically after joining. With
+native fetch, GPU recycle, CPU snapshot pool, pipeline, owned transitions,
+128 MiB texture cache, sampler variants and uniform detail constant, typed pack
+plus prefix suppression off/on/off/on gives 23.407/25.109/23.593/25.150 FPS.
+Pack 7.434/6.514/7.528/6.843 ms. All accepted rows show effective deferred=1,
+zero same-scope flip waits and zero packed-GPU fallbacks. Rendering/W pass.
+Full 480-second observation, guest finalisers/teardown, exit zero and
+runner/display cleanup pass; all thirteen markers removed. Post-movement detail
+completes at 28.698 FPS, but that changed view is not a goal/control result.
+Retirement remains 4.934 ms (pages 2.621, textures 2.115); uniforms 7.026 ms.
+These options remain opt-in; ~30 FPS is still outstanding. No physical test/PKG.
+
+NEXT: re-evaluate the bounded 4 MiB transient upload-page candidate under the
+correct native deferred mode and the working combined policies. Its old FPS
+rejection was measured with the stale flag/synchronous waits; page retirement
+still costs about 2.5–2.8 ms/frame. Patch remains build/large-pages-rejected.patch.
+Preserve the default/rollback and repeat same-process controls before retaining
+that candidate. Do not treat earlier CPU savings as proven FPS gains here.
+
 ## 2026-11-08: combined GPU reuse saves another 1.5 ms, FPS still ~20
 
 [COMBINED_GPU_REUSE.md](ports/orbis/graphics/COMBINED_GPU_REUSE.md) records

@@ -1,5 +1,12 @@
 # Completed CPU snapshot metadata pool
 
+> Lifecycle correction: the deferred-flip marker and cached profile flag did
+> not prove the native swapchain mode after a game join. A later audit found
+> synchronous submit/wait counters in these runs despite that flag. The measured
+> CPU/FPS controls remain recorded results, but they do not establish behaviour
+> with effective deferred flips throughout. See [DEFERRED_FLIP.md](DEFERRED_FLIP.md)
+> for the recreated-display fix and repeated controls.
+
 The profiled Orbis marker `/data/cordial-snapshot-pool` enables a bounded pool
 for completed CPU snapshot-record arrays. Default remains off. Removing the
 marker frees idle arrays immediately; active arrays still retire through their

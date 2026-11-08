@@ -99,7 +99,12 @@ int main(void) {
     fail_flip=1;assert(vk_ps4_QueuePresentKHR((VkQueue)&queue,&info)==VK_ERROR_SURFACE_LOST_KHR);
     assert(results[0]==VK_ERROR_SURFACE_LOST_KHR&&results[1]==VK_SUCCESS&&a.lost&&!b.lost);
     assert(a.base.image_in_flight[indices[0]]&&!b.base.image_in_flight[indices[1]]&&flips==2);
-    sc=fresh();assert(cordialSwapchainDeferredFlip((VkSwapchainKHR)&sc,1)==VK_SUCCESS);
+    sc=fresh();assert(cordialSwapchainDeferredFlipState((VkSwapchainKHR)&sc)==0);
+    assert(cordialSwapchainDeferredFlipState(VK_NULL_HANDLE)==-1);
+    assert(cordialSwapchainDeferredFlip((VkSwapchainKHR)&sc,1)==VK_SUCCESS);
+    assert(cordialSwapchainDeferredFlipState((VkSwapchainKHR)&sc)==1);
+    CordialSwapchain replacement=fresh();
+    assert(cordialSwapchainDeferredFlipState((VkSwapchainKHR)&replacement)==0);
     assert(acquire(&sc,0,NULL,&f,&index)==VK_SUCCESS&&index==0);
     uint32_t other;assert(acquire(&sc,0,NULL,&f,&other)==VK_SUCCESS&&other==1);
     assert(present(&sc,index,NULL,&one)==VK_SUCCESS&&sc.flip_pending&&!sc.base.image_in_flight[index]);

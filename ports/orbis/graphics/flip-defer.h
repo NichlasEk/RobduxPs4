@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 VkResult cordialSwapchainDeferredFlip(VkSwapchainKHR,unsigned);
+int cordialSwapchainDeferredFlipState(VkSwapchainKHR);
 VkResult cordialSwapchainDrainFlip(VkSwapchainKHR);
 VkResult cordialSwapchainPrepareRender(VkSwapchainKHR,uint32_t);
 #ifdef __cplusplus

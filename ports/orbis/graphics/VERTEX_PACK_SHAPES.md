@@ -1,5 +1,12 @@
 # Vertex conversion cost partition
 
+> Lifecycle correction: the deferred-flip marker and cached profile flag did
+> not prove the native swapchain mode after a game join. A later audit found
+> synchronous submit/wait counters in these runs despite that flag. The measured
+> CPU/FPS controls remain recorded results, but they do not establish behaviour
+> with effective deferred flips throughout. See [DEFERRED_FLIP.md](DEFERRED_FLIP.md)
+> for the recreated-display fix and repeated controls.
+
 `cordial-profile-pack-detail` now partitions the existing `pack_convert`
 interval into float, narrow normalised/scaled/integer, wide normalised/scaled/
 integer, and divisor work. These are children of `pack_convert`, itself nested

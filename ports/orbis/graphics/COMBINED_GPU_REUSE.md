@@ -1,5 +1,12 @@
 # Combined completed GPU allocation reuse
 
+> Lifecycle correction: the deferred-flip marker and cached profile flag did
+> not prove the native swapchain mode after a game join. A later audit found
+> synchronous submit/wait counters in these runs despite that flag. The measured
+> CPU/FPS controls remain recorded results, but they do not establish behaviour
+> with effective deferred flips throughout. See [DEFERRED_FLIP.md](DEFERRED_FLIP.md)
+> for the recreated-display fix and repeated controls.
+
 This control keeps scaled native vertex fetch/fixed-width copies enabled and
 switches only `/data/cordial-gpu-packed-recycle`. The existing implementation
 refills an invalid exact-size allocation only after every recording owner has

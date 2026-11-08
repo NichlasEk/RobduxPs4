@@ -1,5 +1,12 @@
 # Native narrow vertex fetch experiment
 
+> Lifecycle correction: the deferred-flip marker and cached profile flag did
+> not prove the native swapchain mode after a game join. A later audit found
+> synchronous submit/wait counters in these runs despite that flag. The measured
+> CPU/FPS controls remain recorded results, but they do not establish behaviour
+> with effective deferred flips throughout. See [DEFERRED_FLIP.md](DEFERRED_FLIP.md)
+> for the recreated-display fix and repeated controls.
+
 SCALED_VERTEX_FETCH.md records the later extension to unnormalised byte/short
 float inputs and fixed-width raw snapshot copies. The initial measurements
 and narrower implementation described below remain historical evidence.

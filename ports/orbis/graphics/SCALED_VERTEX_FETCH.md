@@ -1,5 +1,12 @@
 # Scaled native vertex fetch
 
+> Lifecycle correction: the deferred-flip marker and cached profile flag did
+> not prove the native swapchain mode after a game join. A later audit found
+> synchronous submit/wait counters in these runs despite that flag. The measured
+> CPU/FPS controls remain recorded results, but they do not establish behaviour
+> with effective deferred flips throughout. See [DEFERRED_FLIP.md](DEFERRED_FLIP.md)
+> for the recreated-display fix and repeated controls.
+
 The default-off `/data/cordial-native-vertex-fetch` marker now also uses native
 USCALED/SSCALED conversion for unnormalised byte/short float shader inputs.
 This targets the 2.49/2.48 ms conversion category identified in
