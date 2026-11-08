@@ -11,40 +11,40 @@ static int texture_snapshot_matches(const PS4GLTextureSnapshot *t, const PS4GLTe
  * GPU owners or pointers are retained by this index. Retirement clears it even
  * when a later frame reuses the same record count and allocation address. */
 static void reset_texture_frame_index(PS4GLContext *ctx) {
-  memset(ctx->texture_frame_heads,0,sizeof(ctx->texture_frame_heads));
-  memset(ctx->texture_frame_tails,0,sizeof(ctx->texture_frame_tails));
-  ctx->texture_frame_indexed=0;
+  memset(ctx->recording.texture_frame_heads,0,sizeof(ctx->recording.texture_frame_heads));
+  memset(ctx->recording.texture_frame_tails,0,sizeof(ctx->recording.texture_frame_tails));
+  ctx->recording.texture_frame_indexed=0;
 }
 static PS4GLTextureSnapshot *texture_frame_record(PS4GLContext *ctx,unsigned index) {
-  return &ctx->snapshots[(index-1)/PS4GL_MAX_SAMPLERS].textures[(index-1)%PS4GL_MAX_SAMPLERS];
+  return &ctx->recording.snapshots[(index-1)/PS4GL_MAX_SAMPLERS].textures[(index-1)%PS4GL_MAX_SAMPLERS];
 }
 static const PS4GLTextureSnapshot *find_indexed_frame_texture(PS4GLContext *ctx,const PS4GLTexture *source) {
-  if(ctx->texture_frame_indexed>ctx->snapshot_count)reset_texture_frame_index(ctx);
-  unsigned completed=ctx->snapshot_count?ctx->snapshot_count-1:0;
-  while(ctx->texture_frame_indexed<completed) {
-    unsigned i=ctx->texture_frame_indexed++;
+  if(ctx->recording.texture_frame_indexed>ctx->recording.snapshot_count)reset_texture_frame_index(ctx);
+  unsigned completed=ctx->recording.snapshot_count?ctx->recording.snapshot_count-1:0;
+  while(ctx->recording.texture_frame_indexed<completed) {
+    unsigned i=ctx->recording.texture_frame_indexed++;
     for(unsigned j=0;j<PS4GL_MAX_SAMPLERS;++j) {
-      PS4GLTextureSnapshot *t=&ctx->snapshots[i].textures[j];
+      PS4GLTextureSnapshot *t=&ctx->recording.snapshots[i].textures[j];
       if(ctx->timing.enabled)++ctx->texture_frame_index_build_probes;
       if(!t->sampler)continue;
       unsigned bucket=t->source_name%PS4GL_TEXTURE_LOOKUP_HINTS,index=i*PS4GL_MAX_SAMPLERS+j+1;
       t->frame_index_next=0;
-      unsigned tail=ctx->texture_frame_tails[bucket];
+      unsigned tail=ctx->recording.texture_frame_tails[bucket];
       if(tail)texture_frame_record(ctx,tail)->frame_index_next=index;
-      else ctx->texture_frame_heads[bucket]=index;
-      ctx->texture_frame_tails[bucket]=index;
+      else ctx->recording.texture_frame_heads[bucket]=index;
+      ctx->recording.texture_frame_tails[bucket]=index;
     }
   }
-  unsigned index=ctx->texture_frame_heads[source->name%PS4GL_TEXTURE_LOOKUP_HINTS];
+  unsigned index=ctx->recording.texture_frame_heads[source->name%PS4GL_TEXTURE_LOOKUP_HINTS];
   while(index) {
     const PS4GLTextureSnapshot *t=texture_frame_record(ctx,index);
     if(ctx->timing.enabled)++ctx->texture_frame_probes;
     if(texture_snapshot_matches(t,source))return t;
     index=t->frame_index_next;
   }
-  for(unsigned i=ctx->texture_frame_indexed;i<ctx->snapshot_count;++i)
+  for(unsigned i=ctx->recording.texture_frame_indexed;i<ctx->recording.snapshot_count;++i)
     for(unsigned j=0;j<PS4GL_MAX_SAMPLERS;++j) {
-      const PS4GLTextureSnapshot *t=&ctx->snapshots[i].textures[j];
+      const PS4GLTextureSnapshot *t=&ctx->recording.snapshots[i].textures[j];
       if(ctx->timing.enabled)++ctx->texture_frame_probes;
       if(texture_snapshot_matches(t,source))return t;
     }
@@ -74,24 +74,24 @@ static const PS4GLTextureSnapshot *find_texture_snapshot(PS4GLContext *ctx, cons
   {
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_TEXTURE_FRAME_LOOKUP);
     if(ctx->texture_frame_index)return find_indexed_frame_texture(ctx,source);
-    unsigned hint=ctx->texture_frame_hints[bucket];
-    if(!ctx->texture_lookup_scan && hint && (hint-1)/PS4GL_MAX_SAMPLERS<ctx->snapshot_count) {
-      const PS4GLTextureSnapshot *t=&ctx->snapshots[(hint-1)/PS4GL_MAX_SAMPLERS].textures[(hint-1)%PS4GL_MAX_SAMPLERS];
+    unsigned hint=ctx->recording.texture_frame_hints[bucket];
+    if(!ctx->texture_lookup_scan && hint && (hint-1)/PS4GL_MAX_SAMPLERS<ctx->recording.snapshot_count) {
+      const PS4GLTextureSnapshot *t=&ctx->recording.snapshots[(hint-1)/PS4GL_MAX_SAMPLERS].textures[(hint-1)%PS4GL_MAX_SAMPLERS];
       if(texture_snapshot_matches(t,source)) {
         if(ctx->timing.enabled)++ctx->texture_frame_hint_hits;
         return t;
       }
     }
-    for(unsigned i=0;i<ctx->snapshot_count;++i) for(unsigned j=0;j<PS4GL_MAX_SAMPLERS;++j) {
-      const PS4GLTextureSnapshot *t=&ctx->snapshots[i].textures[j];
+    for(unsigned i=0;i<ctx->recording.snapshot_count;++i) for(unsigned j=0;j<PS4GL_MAX_SAMPLERS;++j) {
+      const PS4GLTextureSnapshot *t=&ctx->recording.snapshots[i].textures[j];
       if(texture_snapshot_matches(t,source)) {
         unsigned index=i*PS4GL_MAX_SAMPLERS+j+1;
-        if(!ctx->texture_lookup_scan)ctx->texture_frame_hints[bucket]=index;
+        if(!ctx->texture_lookup_scan)ctx->recording.texture_frame_hints[bucket]=index;
         if(ctx->timing.enabled)ctx->texture_frame_probes+=index;
         return t;
       }
     }
-    if(ctx->timing.enabled)ctx->texture_frame_probes+=(uint64_t)ctx->snapshot_count*PS4GL_MAX_SAMPLERS;
+    if(ctx->timing.enabled)ctx->texture_frame_probes+=(uint64_t)ctx->recording.snapshot_count*PS4GL_MAX_SAMPLERS;
   }
   return NULL;
 }

@@ -140,7 +140,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," gpu_packed_recycle=%u gpu_packed_reuses=%llu",context->gpu_packed_recycle,(unsigned long long)context->gpu_packed_reuses);
     fprintf(frame_profile," gpu_packed=%u gpu_packed_bytes=%zu gpu_packed_hits=%llu gpu_packed_uploads=%llu gpu_packed_hit_bytes=%llu gpu_packed_upload_bytes=%llu gpu_packed_fallbacks=%llu",context->gpu_packed_cache_enabled,context->gpu_packed_bytes,(unsigned long long)context->gpu_packed_hits,(unsigned long long)context->gpu_packed_uploads,(unsigned long long)context->gpu_packed_hit_bytes,(unsigned long long)context->gpu_packed_upload_bytes,(unsigned long long)context->gpu_packed_fallbacks);
     fprintf(frame_profile," pack_cache=%u pack_cache_bytes=%zu pack_cache_hits=%llu pack_cache_misses=%llu pack_cache_hit_bytes=%llu pack_cache_invalidations=%llu",context->pack_cache_enabled,context->pack_cache_bytes,(unsigned long long)context->pack_cache_hits,(unsigned long long)context->pack_cache_misses,(unsigned long long)context->pack_cache_hit_bytes,(unsigned long long)context->pack_cache_invalidations);
-    fprintf(frame_profile," upload_pages_transient=%u upload_pages=%u upload_reserved_bytes=%zu upload_page_creates=%llu upload_page_reuses=%llu",context->upload_pages_transient,context->upload_page_count,context->upload_memory_bytes,(unsigned long long)context->upload_page_creates,(unsigned long long)context->upload_page_reuses);
+    fprintf(frame_profile," upload_pages_transient=%u upload_pages=%u upload_reserved_bytes=%zu upload_page_creates=%llu upload_page_reuses=%llu",context->upload_pages_transient,context->recording.upload_page_count,context->upload_memory_bytes,(unsigned long long)context->upload_page_creates,(unsigned long long)context->upload_page_reuses);
     unsigned texture_entries=0,texture_unused=0;size_t texture_unused_bytes=0;
     for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)if(context->texture_cache[i].sampler){
         ++texture_entries;
@@ -479,6 +479,7 @@ int cordial_gl_wait_pending(unsigned long long timeout) {
     return result==VK_SUCCESS?0:result==VK_TIMEOUT?1:-1;
 }
 unsigned cordial_gl_present_count(void) { return frames.frames; }
+const PS4GLRecordingResources *cordial_gl_frame_resources(void) { return frames.resources_detached ? &frames.resources : context ? &context->recording : NULL; }
 int cordial_gl_reset(void) {
     if (ps4glFrameQuiesce(&frames)) return 1;
     ps4glReleaseVertexSnapshots(context);

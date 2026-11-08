@@ -402,6 +402,19 @@ typedef struct PS4GLSnapshot {
   VkDeviceSize offset; /* Slice in a frame-owned upload page. */
   PS4GLTextureSnapshot textures[PS4GL_MAX_SAMPLERS];
 } PS4GLSnapshot;
+#define PS4GL_TEXTURE_LOOKUP_HINTS 256
+/* Owned by one recording or submitted command buffer. Persistent caches and
+ * aggregate allocation accounting remain in the context; no overlap implied. */
+typedef struct PS4GLRecordingResources {
+  PS4GLSnapshot *snapshots;
+  unsigned snapshot_count,snapshot_capacity;
+  size_t snapshot_bytes;
+  PS4GLUploadPage upload_pages[PS4GL_MAX_UPLOAD_PAGES];
+  unsigned upload_page_count;
+  uint32_t texture_frame_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
+  uint32_t texture_frame_heads[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_tails[PS4GL_TEXTURE_LOOKUP_HINTS];
+  unsigned texture_frame_indexed;
+} PS4GLRecordingResources;
 #define GL_TRIANGLES 0x0004
 #define GL_TRIANGLE_STRIP 0x0005
 #define GL_CURRENT_PROGRAM 0x8b8d
@@ -703,11 +716,8 @@ typedef struct PS4GLContext {
   uint64_t next_texture_revision;
 #define PS4GL_TEXTURE_CACHE_SLOTS 128
 #define PS4GL_TEXTURE_CACHE_BUDGET (32u*1024u*1024u)
-#define PS4GL_TEXTURE_LOOKUP_HINTS 256
-  uint32_t texture_persistent_hints[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
+  uint32_t texture_persistent_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
   unsigned texture_lookup_scan,texture_frame_index;
-  uint32_t texture_frame_heads[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_tails[PS4GL_TEXTURE_LOOKUP_HINTS];
-  unsigned texture_frame_indexed;
   uint64_t texture_frame_index_build_probes;
   int64_t last_flip_argument;
   uint64_t present_trace_errors,fence_ready_before_wait,fence_pending_before_wait,fence_status_errors;
@@ -754,14 +764,12 @@ typedef struct PS4GLContext {
   uint64_t pack_cache_hits,pack_cache_misses,pack_cache_hit_bytes,pack_cache_invalidations;
   uint64_t pack_exact_bytes,pack_prefix_bytes,pack_unorm8_bytes,pack_typed_bytes;
   uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
-  PS4GLSnapshot *snapshots;
-  unsigned snapshot_count,snapshot_capacity;
-  PS4GLUploadPage upload_pages[PS4GL_MAX_UPLOAD_PAGES];
-  unsigned upload_page_count,upload_pages_transient;
+  PS4GLRecordingResources recording;
+  unsigned detached_recordings; /* Serial backend: at most one submitted owner. */
+  unsigned upload_pages_transient;
   uint64_t upload_page_creates,upload_page_reuses;
   size_t upload_memory_bytes;
   const char *allocation_failure;
-  size_t snapshot_bytes;
   /* Immutable payload: packed vertices followed by indices; index type 0 for arrays. */
   VkPipeline (*select_pipeline)(struct PS4GLContext *, PS4GLProgram *);
   size_t (*draw_uniform_bytes)(struct PS4GLContext *, const PS4GLProgram *);

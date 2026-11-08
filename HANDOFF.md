@@ -1,3 +1,34 @@
+## 2026-11-08: submitted recording resources now have an explicit owner
+
+[Implementation and verification](ports/orbis/graphics/RECORDING_RESOURCES.md).
+Snapshots, upload pages and frame texture-index metadata move together into
+PS4GLFrameOwner on submission. Source is cleared; occupied destinations are
+rejected. Timeout/replay retain the bundle; resume/present/quiesce restore it
+only after completion. Detached resources block context-wide retirement and
+a second frame owner against the same context. Aggregate upload accounting
+remains shared, preserving the existing budget. Scheduling is still serial.
+
+94 host tests and ASan/UBSan frame-owner tests pass. Corrected native
+run-r6es_r9f and final run-plprufk9 pass the full graphics/pixel fixture with
+Vulkan validation, exit zero and display cleanup. Initial run-a2zft6kf stopped
+at an old test assertion inspecting the context instead of the submitted owner;
+its resource lifetime check now follows the actual owner. Client/integer native
+targets build; exact hashes are in the linked note.
+Game run-nt3854sc verifies world rendering and forward movement/release. A warmed
+45-second input window contains 20 complete timing intervals: 13.991 FPS,
+436.38 draws/frame, optional GPU packed cache and 128 MiB textures, FIFO/60 Hz.
+This single regression window does not establish a speedup (spawn/draw count
+also differ). Temporary markers are removed. Full observation, teardown and
+finalizers complete; emulator exit zero and runner/display cleanup complete.
+
+Next concrete dependency: replace GPU packed-cache's global used reset with
+recording-specific pins (deduplicated per recording). Completing A must leave
+an entry used by B protected from invalidation, recycle and eviction. Then
+cover persistent texture borrows, query state and render-target references;
+only after those tests may the serial detached-owner guard be opened for a
+second slot. Queue epilogue and presentation ownership still need separation.
+30 FPS remains the full active mission; no physical PS4 test or new PKG.
+
 ## 2026-11-08: swapchain ownership and fence completion prerequisite
 
 [Implementation, reproduced failures and verification](ports/orbis/graphics/SWAPCHAIN_OWNERSHIP.md).

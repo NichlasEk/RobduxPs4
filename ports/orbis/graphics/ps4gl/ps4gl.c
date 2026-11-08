@@ -1050,14 +1050,14 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
     size_t uniforms=current->draw_uniform_bytes(current,p);
     if(uniforms==SIZE_MAX)return;
     if(uniforms>PS4GL_UPLOAD_BUDGET || bytes>PS4GL_UPLOAD_BUDGET-uniforms){error(GL_OUT_OF_MEMORY);return;}
-    if(bytes+uniforms>PS4GL_UPLOAD_BUDGET-current->snapshot_bytes){
+    if(bytes+uniforms>PS4GL_UPLOAD_BUDGET-current->recording.snapshot_bytes){
       if(current->active_query || !current->finish_commands || !current->begin_frame){error(GL_OUT_OF_MEMORY);return;}
       if(!current->finish_commands(current) || current->command || !current->begin_frame(current) || !prepare_target()){error(GL_INVALID_OPERATION);return;}
       ++current->upload_rollovers;
       fprintf(stderr,"PS4GL upload continuation count=%u\n",current->upload_rollovers);
       uniforms=current->draw_uniform_bytes(current,p);
       if(uniforms==SIZE_MAX)return;
-      if(uniforms>PS4GL_UPLOAD_BUDGET || bytes>PS4GL_UPLOAD_BUDGET-uniforms || bytes+uniforms>PS4GL_UPLOAD_BUDGET-current->snapshot_bytes){error(GL_OUT_OF_MEMORY);return;}
+      if(uniforms>PS4GL_UPLOAD_BUDGET || bytes>PS4GL_UPLOAD_BUDGET-uniforms || bytes+uniforms>PS4GL_UPLOAD_BUDGET-current->recording.snapshot_bytes){error(GL_OUT_OF_MEMORY);return;}
       if(current->select_pipeline){pipeline=current->select_pipeline(current,p);if(!pipeline)return;}
     }
   }

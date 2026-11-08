@@ -44,7 +44,7 @@ static int blit_color(PS4GLContext* c,GLint sx,GLint sy,GLint dx,GLint dy,GLsize
   if(!rows || !zero){ps4glBufferFree(rows);ps4glBufferFree(zero);return allocation_failure(c,"blit transfer allocation");}
   ready=upload_vertices(c,zero,bytes,0,0);ps4glBufferFree(zero);
   if(!ready){ps4glBufferFree(rows);return 0;}
-  PS4GLSnapshot* staging=&c->snapshots[c->snapshot_count-1];
+  PS4GLSnapshot* staging=&c->recording.snapshots[c->recording.snapshot_count-1];
   VkImageMemoryBarrier barriers[2];
   for(unsigned i=0;i<2;++i)barriers[i]=(VkImageMemoryBarrier){.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
     .srcAccessMask=VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,

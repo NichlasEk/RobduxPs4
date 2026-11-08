@@ -5,9 +5,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "ps4gl/ps4gl-frame.h"
+#include "ps4gl/ps4gl-recording.h"
 #include "ps4gl/ps4gl-present-trace.h"
 #define HANDLE(t,n) ((t)(uintptr_t)(n))
 static PS4GLContext context;
+static PS4GLSnapshot snapshots[5];
+static PS4GLRecordingResources released;
 static PS4GLContext* current=&context;
 static unsigned submits,waits,resets,releases,presents,queries,pending;
 static VkResult wait_result=VK_SUCCESS,submit_result=VK_SUCCESS,idle_result=VK_SUCCESS;
@@ -17,7 +20,7 @@ void ps4glBeginFrame(VkCommandBuffer c,VkRenderPass p,VkFramebuffer f,GLint w,GL
  (void)p;(void)f;(void)w;(void)h;assert(!pending);context.command=c;context.managed_frame=1;
 }
 void ps4glEndFrame(void){context.command=VK_NULL_HANDLE;context.managed_frame=0;}
-void ps4glReleaseVertexSnapshots(PS4GLContext* c){assert(!pending);++releases;c->snapshot_count=0;}
+void ps4glReleaseVertexSnapshots(PS4GLContext* c){assert(!pending&&!c->detached_recordings);++releases;released=c->recording;memset(&c->recording,0,sizeof(c->recording));}
 void ps4glPresentTraceBegin(PS4GLPresentTrace* t,PS4GLContext* c){(void)t;(void)c;}
 void ps4glPresentTraceEnd(void){}
 static void complete(PS4GLContext* c){(void)c;assert(!pending);++queries;}
@@ -45,26 +48,37 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyFence(VkDevice d,VkFence f,const VkAllocatio
 static PS4GLFrameOwner fresh(void){
  assert(!pending);memset(&context,0,sizeof(context));submits=waits=resets=releases=presents=queries=0;
  wait_result=submit_result=idle_result=VK_SUCCESS;
- context.command=HANDLE(VkCommandBuffer,1);context.managed_frame=1;context.snapshot_count=5;context.complete_queries=complete;
+ context.command=HANDLE(VkCommandBuffer,1);context.managed_frame=1;context.recording.snapshot_count=5;context.complete_queries=complete;
+ context.recording.snapshots=snapshots;context.recording.snapshot_capacity=5;context.recording.snapshot_bytes=4096;
+ context.recording.upload_page_count=1;context.recording.upload_pages[0]=(PS4GLUploadPage){.buffer=HANDLE(VkBuffer,91),.memory=HANDLE(VkDeviceMemory,92),.mapped=snapshots,.size=8192,.used=4096,.allocation_bytes=8192};
+ context.recording.texture_frame_indexed=4;context.recording.texture_frame_heads[17]=3;context.recording.texture_frame_tails[17]=9;
+ context.recording.texture_frame_hints[17]=13;
  context.program_device=HANDLE(VkDevice,1);context.program_pass=HANDLE(VkRenderPass,1);
  return (PS4GLFrameOwner){.device=context.program_device,.queue=HANDLE(VkQueue,1),.pass=context.program_pass,
   .command=context.command,.fence=HANDLE(VkFence,1),.context=&context,.state=1,.frames=1,.width=16,.height=16};
 }
 int main(void){
  PS4GLFrameOwner f=fresh();assert(!ps4glFrameSubmitPending(&f));
- assert(f.state==3&&submits==1&&!waits&&!resets&&!releases&&context.snapshot_count==5&&!context.command);
+ assert(f.state==3&&submits==1&&!waits&&!resets&&!releases&&!context.recording.snapshot_count&&f.resources.snapshot_count==5&&f.resources_detached&&!context.command);
  assert(f.submitted_serial==1&&f.completed_serial==0);
+ PS4GLFrameOwner second=f;second.state=0;second.context=NULL;second.resources=(PS4GLRecordingResources){0};second.resources_detached=0;
+ assert(ps4glFrameBegin(&second)<0&&!second.failed&&pending&&!waits&&!resets);
+ assert(!context.recording.snapshots&&!context.recording.upload_page_count&&!context.recording.texture_frame_indexed&&context.detached_recordings==1);
+ assert(f.resources.snapshots==snapshots&&f.resources.upload_page_count==1&&f.resources.upload_pages[0].mapped==snapshots);
+ assert(f.resources.texture_frame_indexed==4&&f.resources.texture_frame_heads[17]==3&&f.resources.texture_frame_tails[17]==9&&f.resources.texture_frame_hints[17]==13);
  assert(!ps4glFrameSubmitPending(&f)&&submits==1&&f.submitted_serial==1);
  PS4GLContext other={0};other.program_device=context.program_device;other.program_pass=context.program_pass;
  current=&other;assert(ps4glFrameBegin(&f)<0&&!waits&&!queries&&!f.failed&&pending);current=&context;
  wait_result=VK_TIMEOUT;assert(ps4glFrameWait(&f,0)==VK_TIMEOUT&&!f.failed&&f.state==3&&pending);
- assert(!queries&&!releases&&context.snapshot_count==5);
+ assert(!queries&&!releases&&!context.recording.snapshot_count&&f.resources.snapshot_count==5&&f.resources_detached);
  wait_result=VK_SUCCESS;assert(ps4glFrameWait(&f,1)==VK_SUCCESS&&f.state==2&&queries==1);
  assert(f.completed_serial==1);
  unsigned before=waits;assert(ps4glFrameWait(&f,0)==VK_SUCCESS&&waits==before&&queries==1);
  assert(!ps4glFrameSubmitPending(&f)&&submits==1);assert(!ps4glFrameSubmit(&f)&&submits==2&&queries==2&&f.submitted_serial==2&&f.completed_serial==2);
  f=fresh();assert(!ps4glFrameSubmitPending(&f));assert(!ps4glFrameBegin(&f));
  assert(f.state==1&&waits==1&&resets==1&&releases==1&&queries==1);
+ assert(!f.resources_detached&&!f.resources.snapshots&&!f.resources.upload_page_count);
+ assert(released.snapshots==snapshots&&released.snapshot_count==5&&released.upload_pages[0].buffer==HANDLE(VkBuffer,91));
  f=fresh();assert(!ps4glFrameSubmitPending(&f));assert(!ps4glFramePresent(&f));
  assert(!f.state&&submits==1&&waits==1&&presents==1&&resets==1&&releases==1);
  f=fresh();assert(!ps4glFrameSubmitPending(&f));wait_result=VK_TIMEOUT;
@@ -78,6 +92,23 @@ int main(void){
  assert(!ps4glFrameQuiesce(&f)&&releases==1);
  f=fresh();f.submitted_serial=f.completed_serial=UINT64_MAX;assert(ps4glFrameSubmitPending(&f)<0&&f.failed&&!submits&&!pending);
  assert(!ps4glFrameQuiesce(&f));
+ /* A populated destination cannot be silently overwritten during restore. */
+ f=fresh();assert(!ps4glFrameSubmitPending(&f));assert(ps4glFrameWait(&f,1)==VK_SUCCESS);
+ context.recording.snapshot_count=1;
+ assert(ps4glFramePresent(&f)<0&&f.failed&&!releases&&!presents);
+ assert(f.resources_detached&&f.resources.snapshots==snapshots&&context.recording.snapshot_count==1);
+ context.recording.snapshot_count=0;
+ assert(!ps4glFrameQuiesce(&f)&&releases==1&&!context.detached_recordings&&!f.resources_detached);
+ /* Two independent bundles cannot overwrite each other's ownership. */
+ PS4GLRecordingResources a={0},b={0},saved={0};
+ a.snapshots=snapshots;a.snapshot_count=1;a.texture_frame_heads[2]=7;
+ b.snapshots=snapshots+1;b.snapshot_count=2;b.texture_frame_heads[2]=11;
+ assert(!ps4glMoveRecordingResources(&b,&a)&&a.snapshots==snapshots&&b.snapshots==snapshots+1);
+ assert(ps4glMoveRecordingResources(&saved,&a)&&!a.snapshots&&!a.texture_frame_heads[2]);
+ assert(saved.snapshots==snapshots&&saved.texture_frame_heads[2]==7&&b.texture_frame_heads[2]==11);
+ assert(!ps4glMoveRecordingResources(&saved,&b)&&b.snapshot_count==2);
+ assert(ps4glMoveRecordingResources(&a,&saved)&&!saved.snapshots&&a.snapshots==snapshots);
+ assert(!ps4glMoveRecordingResources(&a,&a));
  puts("PASS pending owner: timeout, idempotence, replay, completion, reuse/present guards and failure cleanup");
  return 0;
 }

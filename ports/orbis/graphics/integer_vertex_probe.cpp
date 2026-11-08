@@ -297,10 +297,10 @@ static int flat_varying_test(FILE* out){
  ps4glClearPackedCache(ps4glCurrentContext());
  CHECK(ps4glBufferDirectBytes()==backing_before); // completed GPU records and explicitly cleared CPU cache
  std::fprintf(out,"PASS bulk indexed draw staging/readback/release\n");
- auto* ctx=ps4glCurrentContext();unsigned old_capacity=ctx->snapshot_capacity>128?ctx->snapshot_capacity:128;
+ auto* ctx=ps4glCurrentContext();unsigned old_capacity=ctx->recording.snapshot_capacity>128?ctx->recording.snapshot_capacity:128;
  CHECK(old_capacity<PS4GL_MAX_SNAPSHOTS/2);
- for(unsigned i=0;ctx->snapshot_count<=old_capacity && i<=old_capacity+1;++i){glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_NO_ERROR);}
- CHECK(ctx->snapshot_count>old_capacity&&ctx->snapshot_capacity>old_capacity);
+ for(unsigned i=0;ctx->recording.snapshot_count<=old_capacity && i<=old_capacity+1;++i){glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_NO_ERROR);}
+ CHECK(ctx->recording.snapshot_count>old_capacity&&ctx->recording.snapshot_capacity>old_capacity);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
  // Reuse across completed frames, then mutate after queuing a cached draw.
  const auto old_recycle=ctx->gpu_packed_recycle;ctx->gpu_packed_recycle=1;
@@ -1155,20 +1155,20 @@ static int finish_test(FILE* out){
  const GLfloat colors[][4]={{1,0,0,1},{0,1,0,1},{1,1,0,1}};
  for(unsigned method=0;method<2;++method)for(unsigned n=0;n<3;++n){
   auto sync=method?flush:finish;unsigned presents=cordial_gl_present_count();sync();CHECK(glGetError()==GL_NO_ERROR&&cordial_gl_present_count()==presents&&!ctx->command);
-  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glUniform4fv(tint,1,colors[n]);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR&&ctx->command&&ctx->snapshot_count);
-  unsigned snapshots=ctx->snapshot_count;unsigned char pixel[4]={17,23,31,47},canary[4];std::memcpy(canary,pixel,4);
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glUniform4fv(tint,1,colors[n]);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR&&ctx->command&&ctx->recording.snapshot_count);
+  unsigned snapshots=ctx->recording.snapshot_count;unsigned char pixel[4]={17,23,31,47},canary[4];std::memcpy(canary,pixel,4);
   // Raw PS4GL readback refuses recording. Using the bridge wrapper here would
   // hide a missing Finish implementation by submitting on our behalf.
   glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_INVALID_OPERATION&&!std::memcmp(pixel,canary,4));
   auto owner=ctx->finish_commands;
   ctx->finish_commands=nullptr;sync();CHECK(glGetError()==GL_INVALID_OPERATION&&ctx->command);
   ctx->finish_commands=[](PS4GLContext*){return 0;};sync();CHECK(glGetError()==GL_INVALID_OPERATION&&ctx->command);
-  ctx->finish_commands=owner;sync();CHECK(glGetError()==GL_NO_ERROR&&!ctx->command&&ctx->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
-  for(unsigned repeat=0;repeat<3;++repeat)sync();CHECK(glGetError()==GL_NO_ERROR&&!ctx->command&&ctx->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
+  ctx->finish_commands=owner;sync();CHECK(glGetError()==GL_NO_ERROR&&!ctx->command&&!ctx->recording.snapshot_count&&cordial_gl_frame_resources()->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
+  for(unsigned repeat=0;repeat<3;++repeat)sync();CHECK(glGetError()==GL_NO_ERROR&&!ctx->command&&!ctx->recording.snapshot_count&&cordial_gl_frame_resources()->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
   glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);
   std::fprintf(out,"FINISH method=%u color=%u rgba=%u,%u,%u,%u snapshots=%u\n",method,n,pixel[0],pixel[1],pixel[2],pixel[3],snapshots);
   for(unsigned c=0;c<4;++c)CHECK(pixel[c]==static_cast<unsigned char>(colors[n][c]*255));
-  CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);
+  CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->recording.snapshot_count);
  }
  // Exercise pending submission separately from GL sync tokens. The four
  // consumers must complete before readback, presentation or recording reuse.
@@ -1176,27 +1176,30 @@ static int finish_test(FILE* out){
  unsigned timed=ctx->timing.enabled;ctx->timing.enabled=1;
  for(unsigned route=0;route<4;++route){
   glUniform4fv(tint,1,colors[route%3]);glDrawArrays(GL_TRIANGLES,0,3);
-  CHECK(glGetError()==GL_NO_ERROR&&ctx->command&&ctx->snapshot_count);
-  unsigned snapshots=ctx->snapshot_count,presents=cordial_gl_present_count();
+  CHECK(glGetError()==GL_NO_ERROR&&ctx->command&&ctx->recording.snapshot_count);
+  unsigned snapshots=ctx->recording.snapshot_count,presents=cordial_gl_present_count();
   auto submits=ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT];
   auto waits=ctx->timing.calls[PS4GL_TIME_WAIT];
-  CHECK(!cordial_gl_submit_pending()&&!ctx->command&&ctx->snapshot_count==snapshots);
+  CHECK(!cordial_gl_submit_pending()&&!ctx->command&&!ctx->recording.snapshot_count&&cordial_gl_frame_resources()->snapshot_count==snapshots);
   CHECK(ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT]==submits+1&&ctx->timing.calls[PS4GL_TIME_WAIT]==waits);
+  CHECK(ctx->detached_recordings==1&&!ctx->recording.snapshots&&!ctx->recording.upload_page_count);
+  ps4glReleaseVertexSnapshots(ctx);CHECK(glGetError()==GL_INVALID_OPERATION);
+  CHECK(cordial_gl_frame_resources()->snapshot_count==snapshots&&ctx->detached_recordings==1);
   CHECK(!cordial_gl_submit_pending()&&ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT]==submits+1);
   unsigned char pixel[4]={};
   if(route==0){
    int poll=cordial_gl_wait_pending(0);CHECK(poll==0||poll==1);
-   CHECK(ctx->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
+   CHECK(!ctx->recording.snapshot_count&&cordial_gl_frame_resources()->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
    CHECK(!cordial_gl_wait_pending(5000000000ULL));
    CHECK(!cordial_gl_submit_pending()&&ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT]==submits+1);
    std::fprintf(out,"PENDING zero_timeout=%d snapshots=%u\n",poll,snapshots);
   }else if(route==1){read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);}
-  else if(route==2){CHECK(!cordial_gl_present()&&!ctx->snapshot_count&&cordial_gl_present_count()==presents+1);}
+  else if(route==2){CHECK(!cordial_gl_present()&&!ctx->recording.snapshot_count&&cordial_gl_present_count()==presents+1);}
   else {glDrawArrays(GL_TRIANGLES,0,3);CHECK(ctx->command);glFinish();}
   CHECK(!cordial_gl_wait_pending(0)||route==2);
   glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);
   for(unsigned c=0;c<4;++c)CHECK(pixel[c]==static_cast<unsigned char>(colors[route%3][c]*255));
-  CHECK(!cordial_gl_present()&&!ctx->snapshot_count);
+  CHECK(!cordial_gl_present()&&!ctx->recording.snapshot_count);
  }
  ctx->timing.enabled=timed;
  std::fprintf(out,"PASS pending submission: no initial wait, idempotent enqueue, retained snapshots, poll, readback, present and resume\n");
@@ -1225,7 +1228,7 @@ static int upload_rollover_test(FILE* out){
  glClearColor(0,0,1,1);glClearDepth(1);glClearStencil(0);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);glUniform1f(depth,-.5f);glEnable(GL_SCISSOR_TEST);
  for(unsigned i=0;i<18;++i){
   unsigned char pixel[4]={(unsigned char)(i+1),0,0,255};glTexSubImage2D(GL_TEXTURE_2D,0,0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);glScissor(i,0,1,4);glDrawArrays(GL_TRIANGLES,0,3);
-  CHECK(glGetError()==GL_NO_ERROR&&ctx->snapshot_bytes<=PS4GL_UPLOAD_BUDGET&&cordial_gl_present_count()==presents);
+  CHECK(glGetError()==GL_NO_ERROR&&ctx->recording.snapshot_bytes<=PS4GL_UPLOAD_BUDGET&&cordial_gl_present_count()==presents);
  }
  CHECK(ctx->upload_rollovers>rollovers);
  // Farther fragments must still fail depth after the automatic continuation.
@@ -1236,7 +1239,7 @@ static int upload_rollover_test(FILE* out){
  // Nearer fragments pass only where the retained stencil was written.
  glUniform1f(depth,-.75f);glDrawArrays(GL_TRIANGLES,0,3);glFinish();glReadPixels(0,0,32,4,GL_RGBA,GL_UNSIGNED_BYTE,pixels);CHECK(glGetError()==GL_NO_ERROR);
  for(unsigned y=0;y<4;++y)for(unsigned x=0;x<32;++x){auto* p=pixels+(y*32+x)*4;CHECK(p[0]==0&&p[1]==(x<18?255:0)&&p[2]==(x<18?0:255)&&p[3]==255);}
- CHECK(cordial_gl_present_count()==presents);CHECK(!cordial_gl_present()&&cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);
+ CHECK(cordial_gl_present_count()==presents);CHECK(!cordial_gl_present()&&cordial_gl_present_count()==presents+1&&!ctx->recording.snapshot_count);
  glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glBindFramebuffer(GL_FRAMEBUFFER,original);glDeleteFramebuffers(1,&fbo);glDeleteRenderbuffers(1,&ds);glDeleteTextures(2,textures);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS real 288MiB upload continuation: colour/depth/stencil/one presentation/rebound vertex and texture inputs\n");return 0;
 }
@@ -1271,8 +1274,8 @@ static int continuation_test(FILE* out){
   glUniform1f(depth,-0.75f);glUniform4f(tint,0,1,0,1);glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_NO_ERROR&&ctx->default_image==image&&cordial_gl_present_count()==presents);sync();CHECK(check(true));
   // Wrong stencil reference is a negative control; it must not turn the right side blue.
   glStencilFunc(GL_EQUAL,6,255);glUniform1f(depth,-0.9f);glUniform4f(tint,0,0,1,1);glDrawArrays(GL_TRIANGLES,0,3);sync();CHECK(check(true));
-  CHECK(ctx->upload_page_count);retired_upload_address=ctx->upload_pages[0].mapped;
-  CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);CHECK(!cordial_gl_present()&&cordial_gl_present_count()==presents+1);
+  CHECK(cordial_gl_frame_resources()->upload_page_count);retired_upload_address=cordial_gl_frame_resources()->upload_pages[0].mapped;
+  CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->recording.snapshot_count);CHECK(!cordial_gl_present()&&cordial_gl_present_count()==presents+1);
   std::fprintf(out,"PASS continuation target=%u method=%u color/depth/stencil/image identity/single explicit present\n",offscreen,method);
  }
  glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glStencilMask(255);glBindFramebuffer(GL_FRAMEBUFFER,original);glDeleteFramebuffers(2,fbos);glDeleteRenderbuffers(1,&ds);glDeleteTextures(2,textures);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);return 0;
@@ -1685,7 +1688,7 @@ static int direct_vertex_upload_test(FILE* out){
   CHECK(glGetError()==0 && pixels[0][0]+1>=expected_red && pixels[0][0]<=expected_red+1 && pixels[0][1]==0 && pixels[1][0]==0 && pixels[1][1]==255 && pixels[0][3]+1>=expected_red && pixels[0][3]<=expected_red+1 && pixels[1][3]==255);
   CHECK(!cordial_gl_present());
   CHECK(ctx->upload_sample_count==0 && ctx->upload_sample_frame_bytes==0);
-  if(ctx->upload_pages_transient)CHECK(ctx->upload_memory_bytes==0&&ctx->upload_page_count==0);
+  if(ctx->upload_pages_transient)CHECK(ctx->upload_memory_bytes==0&&ctx->recording.upload_page_count==0);
   else CHECK(ctx->upload_memory_bytes>0&&ctx->upload_memory_bytes<=PS4GL_UPLOAD_RETAIN_BUDGET);
   if(round==3)CHECK(ctx->upload_page_creates==page_creates&&ctx->upload_page_reuses>page_reuses);
   if(round==1||round==5)CHECK(ctx->upload_page_creates>page_creates);
@@ -1791,15 +1794,15 @@ static int upload_page_budget_test(FILE* out){
  CHECK(!cordial_gl_present());ctx->upload_pages_transient=0;
  CHECK(ctx->begin_frame(ctx));
  for(unsigned i=0;i<32;++i)CHECK(ctx->map_vertices(ctx,PS4GL_UPLOAD_PAGE_BYTES,0,0));
- CHECK(!cordial_gl_present());CHECK(ctx->upload_memory_bytes==PS4GL_UPLOAD_RETAIN_BUDGET&&ctx->upload_page_count==32);
+ CHECK(!cordial_gl_present());CHECK(ctx->upload_memory_bytes==PS4GL_UPLOAD_RETAIN_BUDGET&&ctx->recording.upload_page_count==32);
  CHECK(ctx->begin_frame(ctx));
  // All cached pages are unused by this submission and must yield to this
  // allocation, without exceeding the existing total reservation cap.
  CHECK(ctx->map_vertices(ctx,PS4GL_UPLOAD_BUDGET,0,0));
- CHECK(ctx->upload_memory_bytes==PS4GL_UPLOAD_BUDGET&&ctx->upload_page_count==1);
+ CHECK(ctx->upload_memory_bytes==PS4GL_UPLOAD_BUDGET&&ctx->recording.upload_page_count==1);
  CHECK(!ctx->map_vertices(ctx,1,0,0));CHECK(glGetError()==GL_OUT_OF_MEMORY);
  CHECK(ctx->upload_memory_bytes==PS4GL_UPLOAD_BUDGET);
- CHECK(!cordial_gl_present());CHECK(ctx->upload_memory_bytes==0&&ctx->upload_page_count==0);
+ CHECK(!cordial_gl_present());CHECK(ctx->upload_memory_bytes==0&&ctx->recording.upload_page_count==0);
  ctx->upload_pages_transient=original_policy;
  std::fprintf(out,"PASS upload retention32MiB, reclaim unused pages for256MiB, active budget guard, large-page retirement\n");return 0;
 }
@@ -1996,15 +1999,15 @@ static int exact_vertex_pack_test(FILE* out){
 // must recover space for the new working set without changing sampled pixels.
 static int texture_lookup_hint_test(FILE* out){
  auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));CHECK(ctx);
- ctx->snapshots=(PS4GLSnapshot*)std::calloc(2,sizeof(PS4GLSnapshot));CHECK(ctx->snapshots);ctx->timing.enabled=1;
+ ctx->recording.snapshots=(PS4GLSnapshot*)std::calloc(2,sizeof(PS4GLSnapshot));CHECK(ctx->recording.snapshots);ctx->timing.enabled=1;
  // Fake sampler identities are compared only; no GPU operation owns these records.
  PS4GLTexture source={};source.name=1;source.revision=7;source.min_filter=GL_NEAREST;source.mag_filter=GL_LINEAR;
  source.wrap_s=source.wrap_t=source.wrap_r=GL_CLAMP_TO_EDGE;
  auto record=[](const PS4GLTexture& t){PS4GLTextureSnapshot r={};r.sampler=(VkSampler)(uintptr_t)1;r.source_name=t.name;r.source_revision=t.revision;r.source_target=t.render_target;r.min_filter=t.min_filter;r.mag_filter=t.mag_filter;r.wrap_s=t.wrap_s;r.wrap_t=t.wrap_t;r.wrap_r=t.wrap_r;return r;};
  for(unsigned scan=0;scan<2;++scan){
   ctx->texture_lookup_scan=scan;ctx->texture_cache_epoch=42;
-  std::memset(ctx->texture_cache,0,sizeof(ctx->texture_cache));std::memset(ctx->snapshots,0,2*sizeof(PS4GLSnapshot));ctx->snapshot_count=2;
-  auto& persistent=ctx->texture_cache[17];auto& frame=ctx->snapshots[1].textures[3];persistent=record(source);frame=record(source);
+  std::memset(ctx->texture_cache,0,sizeof(ctx->texture_cache));std::memset(ctx->recording.snapshots,0,2*sizeof(PS4GLSnapshot));ctx->recording.snapshot_count=2;
+  auto& persistent=ctx->texture_cache[17];auto& frame=ctx->recording.snapshots[1].textures[3];persistent=record(source);frame=record(source);
   CHECK(find_texture_snapshot(ctx,&source)==&persistent);CHECK(find_texture_snapshot(ctx,&source)==&persistent);CHECK(ctx->texture_cache_used[17]==42);
   // Colliding names must fall back, then still return the correct owner.
   PS4GLTexture collision=source;collision.name+=PS4GL_TEXTURE_LOOKUP_HINTS;ctx->texture_cache[18]=record(collision);
@@ -2018,13 +2021,13 @@ static int texture_lookup_hint_test(FILE* out){
   // Persistent owners retain priority and get their current use epoch updated.
   persistent=record(source);ctx->texture_cache_epoch=43;CHECK(find_texture_snapshot(ctx,&source)==&persistent);CHECK(ctx->texture_cache_used[17]==43);persistent={};
   frame=record(collision);CHECK(!find_texture_snapshot(ctx,&source));frame=record(source);
-  ctx->texture_persistent_hints[1]=UINT32_MAX;ctx->texture_frame_hints[1]=UINT32_MAX;
+  ctx->texture_persistent_hints[1]=UINT32_MAX;ctx->recording.texture_frame_hints[1]=UINT32_MAX;
   CHECK(find_texture_snapshot(ctx,&source)==&frame);
-  ctx->snapshot_count=0;CHECK(!find_texture_snapshot(ctx,&source));ctx->snapshot_count=2;
+  ctx->recording.snapshot_count=0;CHECK(!find_texture_snapshot(ctx,&source));ctx->recording.snapshot_count=2;
   frame.sampler=VK_NULL_HANDLE;CHECK(!find_texture_snapshot(ctx,&source));
  }
  CHECK(ctx->texture_persistent_hint_hits&&ctx->texture_frame_hint_hits);
- std::free(ctx->snapshots);std::free(ctx);
+ std::free(ctx->recording.snapshots);std::free(ctx);
  std::fprintf(out,"PASS texture lookup scan/hints complete keys, collisions, retired/reused slots, bounds and persistent-owner priority\n");return 0;
 }
 static int texture_cache_pressure_test(FILE* out,unsigned scan){

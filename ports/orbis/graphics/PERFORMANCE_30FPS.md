@@ -22,8 +22,9 @@ inside it; parent and child times must never be added together.
 
 ## Overlap prerequisites found in the source audit
 
-There is one frame command buffer/fence and one context-owned snapshot/upload
-retirement set. Reusing either before completion is unsafe. Presentation calls
+There is still one frame command buffer/fence. Recording snapshots, upload
+pages and frame lookup indices now move into that submitted owner as one
+resource bundle (RECORDING_RESOURCES.md). Reusing either before completion is unsafe. Presentation calls
 the donor's blocking sceGnmVideoOutSubmitFlipAndWait. Moving the fence wait alone
 has already been measured: it moves to presentation with no established FPS gain.
 
@@ -44,17 +45,21 @@ shared render-target dependencies and actual pixel output before enabling it
 for a game comparison. Snapshot retirement currently also updates texture,
 descriptor, query and packed-vertex caches; moving only its pointer is insufficient.
 
-The next bounded implementation should separate recording resources from the
-persistent GL state before changing scheduling. ps4glReleaseVertexSnapshots
-currently retires packed vertices and queries, trims texture/descriptor caches,
-releases descriptor and texture snapshots, frees upload pages and collects
-render targets in one context-wide operation. Its frame-index links must also
-follow the correct snapshot owner. First give a completed submission its own
-retirement bundle and prove that retiring A cannot touch B's pages, descriptors,
-borrowed texture owners or query state. Keep synchronous scheduling while
-validating that refactor. Only then introduce a second recording slot and defer
-presentation; the donor queue's shared epilogue buffer must also remain owned
-until its submission completes. One additional command buffer is insufficient.
+Recording-resource transfer is now wired into submit, resume, presentation and
+failure cleanup. The source bundle is emptied; a nonempty destination is never
+overwritten. A detached-owner guard prevents context-wide retirement while
+submitted handles are elsewhere. Synchronous scheduling remains in force.
+This proves transfer and retention, not concurrent A/B retirement.
+
+Next isolate persistent dependencies: GPU packed-cache `used` is still cleared
+for all entries, queries use global `recorded/pending` flags, texture-cache
+retirement can destroy owners borrowed by another recording, and target
+collection uses current GL references rather than in-flight references.
+Give each recording pins on these owners and release only its pins after its
+completion. Prove retiring A cannot touch B's pages, descriptors, borrowed
+textures, queries or targets. Then introduce a second recording slot and defer
+presentation; the donor queue's shared epilogue buffer must remain owned until
+its submission completes. One additional command buffer is insufficient.
 
 
 ## Measured CPU improvement
@@ -86,6 +91,18 @@ Remaining work must address draw/packing and safe frame overlap. Earlier
 snapshot search is no longer the next large CPU target. Keep the tested cache
 and presentation policies explicit; the optional 128 MiB and GPU cache settings
 are not both production defaults. The 30 FPS mission remains active.
+
+## Current serial budget after resource ownership refactor
+
+RECORDING_RESOURCES.md records a warmed regression window at 13.991 FPS
+(71.47 ms/frame), with 16.69 ms fence wait and 7.49 ms queue presentation.
+Even if both could be hidden completely, about 47.29 ms/frame remains
+(approximately 21 FPS). This is a conditional upper-bound calculation for that
+window, not a measured overlapping pipeline or a pure CPU-time attribution.
+Reaching 33.33 ms/frame still needs roughly 14 ms less work beyond such ideal
+hiding. Draw preparation is 30.54 ms (packing 9.10 and uniforms 12.65 nested),
+retirement 4.35 ms. Preserve these remaining CPU targets alongside ownership
+work; enabling two slots alone is not sufficient evidence for the 30 FPS gate.
 
 ## Acceptance
 

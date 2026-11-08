@@ -1,4 +1,5 @@
 #include "ps4gl-frame.h"
+#include "ps4gl-recording.h"
 #include "ps4gl-present-trace.h"
 #include <string.h>
 #include <sys/time.h>
@@ -7,6 +8,22 @@ static int frame_result(PS4GLFrameOwner *f, VkResult r) {
   f->last_result=r;
   if(r!=VK_SUCCESS) { f->failed=1; return -1; }
   return 0;
+}
+/* Submitted recordings own their handles even while the GL context is idle.
+ * Persistent caches/queries still require the existing serial completion gate. */
+static int frame_detach_resources(PS4GLFrameOwner *f) {
+  if(f->resources_detached)return 0;
+  if(!f->context || f->context->detached_recordings || !ps4glMoveRecordingResources(&f->resources,&f->context->recording)) {
+    f->failed=1;return -1;
+  }
+  f->context->detached_recordings=1;f->resources_detached=1;return 0;
+}
+static int frame_restore_resources(PS4GLFrameOwner *f) {
+  if(!f->resources_detached)return 0;
+  if(!f->context || f->context->detached_recordings!=1 || !ps4glMoveRecordingResources(&f->context->recording,&f->resources)) {
+    f->failed=1;return -1;
+  }
+  f->context->detached_recordings=0;f->resources_detached=0;return 0;
 }
 #define FRAME_TRY(call) do { if(frame_result(f,(call))) return -1; } while(0)
 static void frame_barrier(PS4GLFrameOwner *f, int end, int resume) {
@@ -41,6 +58,7 @@ int ps4glFrameBegin(void *data) {
   PS4GLFrameOwner *f=data; PS4GLContext *c=ps4glCurrentContext();
   if(!f || f->failed || !f->command || !c || c->command || c->program_device!=f->device || c->program_pass!=f->pass) return -1;
   if(f->state && f->context!=c)return -1;
+  if(c->detached_recordings && (!f->resources_detached || f->context!=c))return -1;
   if(f->state==3)FRAME_TRY(ps4glFrameWait(f,5000000000ULL));
   if(f->state!=0 && f->state!=2) return -1;
   PS4GL_PROFILE(&c->timing,PS4GL_TIME_BEGIN);
@@ -50,6 +68,7 @@ int ps4glFrameBegin(void *data) {
     /* Completion is established before resetting or retiring resources
      * referenced by that recording, while retaining the acquired image. */
     FRAME_TRY(vkResetCommandBuffer(f->command,0));
+    if(frame_restore_resources(f))return -1;
     ps4glReleaseVertexSnapshots(c);
   } else {
     FRAME_TRY(vkResetFences(f->device,1,&f->fence));
@@ -91,6 +110,7 @@ static int frame_enqueue(PS4GLFrameOwner *f, int replay) {
     end_managed(f); frame_barrier(f,1,0);
     FRAME_TRY(vkEndCommandBuffer(f->command)); f->state=2;
   }
+  if(frame_detach_resources(f))return -1;
   FRAME_TRY(vkResetFences(f->device,1,&f->fence));
   VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&f->command};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_SUBMIT);
@@ -138,6 +158,7 @@ int ps4glFrameSubmit(PS4GLFrameOwner *f) {
 static int frame_discard(PS4GLFrameOwner *f) {
   PS4GL_PROFILE(f->context?&f->context->timing:NULL,PS4GL_TIME_RETIRE);
   FRAME_TRY(vkResetCommandBuffer(f->command,0));
+  if(frame_restore_resources(f))return -1;
   if(f->context) ps4glReleaseVertexSnapshots(f->context);
   f->state=0; f->context=NULL; return 0;
 }
@@ -152,6 +173,7 @@ int ps4glFramePresent(void *data) {
     if(ps4glFrameSubmit(f)) return -1;
   }
   if(f->state==3)FRAME_TRY(ps4glFrameWait(f,5000000000ULL));
+  if(frame_restore_resources(f))return -1;
   VkPresentInfoKHR present={.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,.swapchainCount=1,.pSwapchains=&f->swap,.pImageIndices=&f->image};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_PRESENT);
    PS4GLPresentTrace trace;ps4glPresentTraceBegin(&trace,f->context);
@@ -160,7 +182,7 @@ int ps4glFramePresent(void *data) {
   static double last_time; static unsigned last_uploads,last_reuses;
   if(f->frames%120==0) {
     struct timeval now;gettimeofday(&now,NULL);double t=now.tv_sec+now.tv_usec/1000000.;
-    fprintf(stderr,"HPL frame %u elapsed=%.3f draws=%u bytes=%zu textures=%zu uploads=%u reuses=%u\n",(unsigned)f->frames,last_time?t-last_time:0,f->context->snapshot_count,f->context->snapshot_bytes,f->context->texture_bytes,f->context->texture_snapshot_uploads-last_uploads,f->context->texture_snapshot_reuses-last_reuses);
+    fprintf(stderr,"HPL frame %u elapsed=%.3f draws=%u bytes=%zu textures=%zu uploads=%u reuses=%u\n",(unsigned)f->frames,last_time?t-last_time:0,f->context->recording.snapshot_count,f->context->recording.snapshot_bytes,f->context->texture_bytes,f->context->texture_snapshot_uploads-last_uploads,f->context->texture_snapshot_reuses-last_reuses);
     last_time=t;last_uploads=f->context->texture_snapshot_uploads;last_reuses=f->context->texture_snapshot_reuses;
   }
   if(frame_discard(f)) return -1;

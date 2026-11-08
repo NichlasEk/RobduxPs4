@@ -15,6 +15,9 @@ int cordial_gl_dispatch_cache(int enabled); /* Internal A/B control; returns pri
 int cordial_gl_submit_pending(void);
 int cordial_gl_wait_pending(unsigned long long timeout); /* 0 complete, 1 timeout, -1 error */
 unsigned cordial_gl_present_count(void);
+struct PS4GLRecordingResources;
+/* Read-only native fixture: current recording or its submitted owner. */
+const struct PS4GLRecordingResources *cordial_gl_frame_resources(void);
 int cordial_gl_diagnostic(int override_version); /* Explicit standalone experiment: 0 trace, 1 GLES3, 2 integer dialect. */
 void* cordial_gl_proc(const char* name);
 #ifdef __cplusplus

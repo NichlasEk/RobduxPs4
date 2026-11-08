@@ -1,9 +1,11 @@
 #ifndef PS4GL_FRAME_H
 #define PS4GL_FRAME_H
 #include "ps4gl.h"
-/* Borrowed device/swapchain/attachments; owned command pool, buffer and fence.
+/* Borrowed device/swapchain/attachments; owned command pool, buffer, fence
+ * and detached recording resources after submit.
  * Zero-initialize before Init; destroy before reinitializing.
  * One thread and one queue. LOAD/STORE RGBA8 GENERAL default render pass required.
+ * Persistent context resources still require serial scheduling.
  * Parent objects must outlive this owner. A failed Vulkan operation poisons it:
  * quiesce/destroy it and recreate the parent swapchain before resuming. */
 typedef struct PS4GLFrameOwner {
@@ -11,6 +13,8 @@ typedef struct PS4GLFrameOwner {
   VkRenderPass pass; VkImage images[2],depth_images[2]; VkFramebuffer targets[2];
   VkCommandPool pool; VkCommandBuffer command; VkFence fence;
   PS4GLContext *context;
+  PS4GLRecordingResources resources;
+  unsigned resources_detached;
   uint32_t image; int width,height;
   unsigned state,failed,frames; /* 0 idle, 1 recording, 2 completed submission, 3 pending submission */
   uint64_t submitted_serial,completed_serial;

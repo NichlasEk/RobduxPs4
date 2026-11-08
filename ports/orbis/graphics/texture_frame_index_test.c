@@ -24,9 +24,9 @@ static int compare(const PS4GLTexture *s) {
   return scan==find_texture_snapshot(&ctx,s);
 }
 int main(void) {
-  ctx.snapshots=calloc(PS4GL_MAX_SNAPSHOTS,sizeof(*ctx.snapshots));CHECK(ctx.snapshots);
+  ctx.recording.snapshots=calloc(PS4GL_MAX_SNAPSHOTS,sizeof(*ctx.recording.snapshots));CHECK(ctx.recording.snapshots);
   ctx.timing.enabled=1;ctx.texture_frame_index=1;ctx.texture_lookup_scan=1;
-  ctx.snapshot_count=PS4GL_MAX_SNAPSHOTS;
+  ctx.recording.snapshot_count=PS4GL_MAX_SNAPSHOTS;
   PS4GLTexture missing=source(99);
   CHECK(!find_texture_snapshot(&ctx,&missing));
   uint64_t build=ctx.texture_frame_index_build_probes,probes=ctx.texture_frame_probes;
@@ -35,16 +35,16 @@ int main(void) {
   CHECK(ctx.texture_frame_index_build_probes==build);
   CHECK(ctx.texture_frame_probes-probes==PS4GL_MAX_SAMPLERS);
   /* A miss must not hide a sampler added later to the same current record. */
-  ctx.snapshots[ctx.snapshot_count-1].textures[3]=record(missing);
+  ctx.recording.snapshots[ctx.recording.snapshot_count-1].textures[3]=record(missing);
   CHECK(compare(&missing));CHECK(find_texture_snapshot(&ctx,&missing));
-  reset_texture_frame_index(&ctx);memset(ctx.snapshots,0,PS4GL_MAX_SNAPSHOTS*sizeof(*ctx.snapshots));
-  ctx.snapshot_count=0;
+  reset_texture_frame_index(&ctx);memset(ctx.recording.snapshots,0,PS4GL_MAX_SNAPSHOTS*sizeof(*ctx.recording.snapshots));
+  ctx.recording.snapshot_count=0;
   for(unsigned i=0;i<64;++i) {
-    ++ctx.snapshot_count;
+    ++ctx.recording.snapshot_count;
     for(unsigned j=0;j<PS4GL_MAX_SAMPLERS;++j) {
       PS4GLTexture s=source(i*PS4GL_MAX_SAMPLERS+j);
       CHECK(compare(&s));
-      if(j%3)ctx.snapshots[i].textures[j]=record(s);
+      if(j%3)ctx.recording.snapshots[i].textures[j]=record(s);
       CHECK(compare(&s));
     }
     for(unsigned q=0;q<80;++q) {
@@ -60,7 +60,7 @@ int main(void) {
     }
     if(i==31) {
       PS4GLSnapshot *moved=calloc(PS4GL_MAX_SNAPSHOTS,sizeof(*moved));CHECK(moved);
-      memcpy(moved,ctx.snapshots,ctx.snapshot_count*sizeof(*moved));free(ctx.snapshots);ctx.snapshots=moved;
+      memcpy(moved,ctx.recording.snapshots,ctx.recording.snapshot_count*sizeof(*moved));free(ctx.recording.snapshots);ctx.recording.snapshots=moved;
     }
   }
   /* Persistent owners still win and update their use epoch. */
@@ -68,14 +68,14 @@ int main(void) {
   CHECK(compare(&s));CHECK(find_texture_snapshot(&ctx,&s)==&ctx.texture_cache[7]);
   CHECK(ctx.texture_cache_used[7]==91);memset(ctx.texture_cache,0,sizeof(ctx.texture_cache));
   /* Failed current uploads may remove their record and then reuse that slot. */
-  memset(&ctx.snapshots[--ctx.snapshot_count],0,sizeof(*ctx.snapshots));CHECK(compare(&s));
-  ++ctx.snapshot_count;ctx.snapshots[ctx.snapshot_count-1].textures[0]=record(s);CHECK(compare(&s));
+  memset(&ctx.recording.snapshots[--ctx.recording.snapshot_count],0,sizeof(*ctx.recording.snapshots));CHECK(compare(&s));
+  ++ctx.recording.snapshot_count;ctx.recording.snapshots[ctx.recording.snapshot_count-1].textures[0]=record(s);CHECK(compare(&s));
   /* Retirement must clear the index even if address and record count repeat. */
-  reset_texture_frame_index(&ctx);memset(ctx.snapshots,0,PS4GL_MAX_SNAPSHOTS*sizeof(*ctx.snapshots));
+  reset_texture_frame_index(&ctx);memset(ctx.recording.snapshots,0,PS4GL_MAX_SNAPSHOTS*sizeof(*ctx.recording.snapshots));
   CHECK(compare(&s));CHECK(!find_texture_snapshot(&ctx,&s));
-  ctx.snapshots[0].textures[0]=record(s);reset_texture_frame_index(&ctx);CHECK(compare(&s));
-  ctx.snapshot_count=0;CHECK(compare(&s));CHECK(!find_texture_snapshot(&ctx,&s));
-  free(ctx.snapshots);
+  ctx.recording.snapshots[0].textures[0]=record(s);reset_texture_frame_index(&ctx);CHECK(compare(&s));
+  ctx.recording.snapshot_count=0;CHECK(compare(&s));CHECK(!find_texture_snapshot(&ctx,&s));
+  free(ctx.recording.snapshots);
   puts("PASS texture frame index: scan equivalence, collisions, full keys, growing record, relocation, rollback, retirement and bounded repeated misses");
   return 0;
 }
