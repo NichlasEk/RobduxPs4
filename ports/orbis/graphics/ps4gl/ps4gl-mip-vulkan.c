@@ -118,7 +118,7 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
     .addressModeV=source->wrap_t==GL_REPEAT ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
     .addressModeW=source->wrap_r==GL_REPEAT?VK_SAMPLER_ADDRESS_MODE_REPEAT:VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
   if(vkCreateSampler(device,&si,NULL,&t->sampler)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
-  int ok=ps4glTransitionTexture(ctx,t->image,levels);
+  int ok=ps4glPrepareTextureTransition(ctx,t,levels);
   if(ok) {
     t->source_name=source->name;t->source_revision=source->revision;
     t->min_filter=source->min_filter;t->mag_filter=source->mag_filter;

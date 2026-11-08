@@ -91,20 +91,26 @@ static int target_recording_test(FILE* out){
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&tex);glDeleteRenderbuffers(1,&depth);
  CHECK(glGetError()==GL_NO_ERROR);std::fprintf(out,"PASS target/depth/attachment pins transfer on submit and release after presentation\n");return 0;
 }
-static GLuint overlap_program,overlap_buffer;
+static GLuint overlap_program,overlap_buffer,overlap_texture;
 static GLint overlap_color;
 static void overlap_draw(unsigned width,unsigned height,unsigned index){
  const float positions[]={-1,-1,3,-1,-1,3};
  glViewport(0,0,width,height);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_CULL_FACE);glDisable(GL_BLEND);
  glUseProgram(overlap_program);glUniform4f(overlap_color,index?0:1,0,index?1:0,1);
+ const unsigned char white[]={255,255,255,255};glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,overlap_texture);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,white);
  glBindBuffer(GL_ARRAY_BUFFER,overlap_buffer);glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_DYNAMIC_DRAW);
  glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);glDrawArrays(GL_TRIANGLES,0,3);
 }
 static int overlap_recording_test(FILE* out){
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
- const char* fs="#version 300 es\nprecision highp float;uniform vec4 color;layout(location=0) out vec4 result;void main(){result=color;}";
+ const char* fs="#version 300 es\nprecision highp float;uniform vec4 color;uniform sampler2D tex;layout(location=0) out vec4 result;void main(){result=color*texture(tex,vec2(0.5));}";
  overlap_program=compile_program(out,vs,fs);CHECK(overlap_program);overlap_color=glGetUniformLocation(overlap_program,"color");CHECK(overlap_color>=0);
+ glGenTextures(1,&overlap_texture);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,overlap_texture);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ auto* c=ps4glCurrentContext();auto owned=c->texture_owned_transitions;c->texture_owned_transitions=1;auto barriers=c->texture_owned_barriers;
  glGenBuffers(1,&overlap_buffer);CHECK(!cordial_gl_overlap_probe(out,overlap_draw));
+ CHECK(c->texture_owned_barriers>=barriers+2);c->texture_owned_transitions=owned;glDeleteTextures(1,&overlap_texture);
  glDisableVertexAttribArray(0);glBindBuffer(GL_ARRAY_BUFFER,0);glDeleteBuffers(1,&overlap_buffer);glUseProgram(0);glDeleteProgram(overlap_program);
  CHECK(glGetError()==GL_NO_ERROR);return 0;
 }
@@ -2301,6 +2307,8 @@ int main(){
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
  CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));CHECK(!overlap_recording_test(out));
+ ctx->texture_owned_transitions=1;auto owned_barriers_before=ctx->texture_owned_barriers;
+ CHECK(!volume_attachment_test(out));CHECK(!cube_copy_test(out,false));CHECK(!cube_copy_test(out,true));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
  CHECK(!normalized_vertex_test(out));
  CHECK(!native_frame_capture_test(out));
@@ -2383,7 +2391,8 @@ int main(){
  CHECK(!map_staging_test(out));
  CHECK(!buffer_mapping_test(out,0));CHECK(!buffer_mapping_test(out,1));
  CHECK(!texture_storage_test(out));
- ps4glCurrentContext()->texture_upload_transient=1;CHECK(!texture_storage_test(out));ps4glCurrentContext()->texture_upload_transient=0;
+ CHECK(ctx->texture_owned_barriers>owned_barriers_before);std::fprintf(out,"PASS owned texture barriers count=%llu\n",(unsigned long long)(ctx->texture_owned_barriers-owned_barriers_before));
+ ps4glCurrentContext()->texture_owned_transitions=0;ps4glCurrentContext()->texture_upload_transient=1;CHECK(!texture_storage_test(out));ps4glCurrentContext()->texture_upload_transient=0;
  CHECK(!vertex_gap_test(out));
  CHECK(!sync_test(out));
  CHECK(!finish_test(out));

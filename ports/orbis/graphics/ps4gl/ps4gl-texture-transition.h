@@ -48,4 +48,50 @@ static inline int ps4glTransitionTexture(PS4GLContext *ctx,VkImage image,unsigne
 fail:
   ps4glReleaseTextureUploader(ctx);return 0;
 }
+/* Preparation may fail later in the same draw. Defer recording until every
+ * texture succeeds, so the existing failed-draw cleanup can still free it. */
+static inline int ps4glPrepareTextureTransition(PS4GLContext *ctx,PS4GLTextureSnapshot *t,unsigned levels){
+  if(ctx->texture_owned_transitions && ctx->managed_frame && ctx->command &&
+     !ctx->active_query && (!ctx->pass_open || ctx->active_framebuffer)){
+    t->pending_transition_levels=levels;return 1;
+  }
+  return ps4glTransitionTexture(ctx,t->image,levels);
+}
+/* No fallible operations after the first barrier. The snapshot is already in
+ * the owning recording and must remain there even if a later draw is rejected. */
+static inline void ps4glCommitTextureTransitions(PS4GLContext *ctx,PS4GLSnapshot *snapshot){
+  unsigned pending=0;
+  for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i)
+    pending+=snapshot->textures[i].pending_transition_levels && !snapshot->textures[i].borrowed_snapshot;
+  if(!pending)return;
+  unsigned reopen=ctx->pass_open;
+  if(reopen){
+    vkCmdEndRenderPass(ctx->command);
+    VkMemoryBarrier memory={.sType=VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+      .srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+      .dstAccessMask=VK_ACCESS_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT};
+    vkCmdPipelineBarrier(ctx->command,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,1,&memory,0,NULL,0,NULL);
+  }
+  for(unsigned i=0;i<PS4GL_MAX_SAMPLERS;++i){
+    PS4GLTextureSnapshot *t=&snapshot->textures[i];
+    if(t->pending_transition_levels && !t->borrowed_snapshot){
+      VkImageMemoryBarrier barrier={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .srcAccessMask=VK_ACCESS_HOST_WRITE_BIT,.dstAccessMask=VK_ACCESS_SHADER_READ_BIT,
+        .oldLayout=VK_IMAGE_LAYOUT_PREINITIALIZED,.newLayout=VK_IMAGE_LAYOUT_GENERAL,
+        .srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
+        .image=t->image,.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,t->pending_transition_levels,0,1}};
+      vkCmdPipelineBarrier(ctx->command,VK_PIPELINE_STAGE_HOST_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,NULL,0,NULL,1,&barrier);
+      ++ctx->texture_owned_barriers;
+    }
+    t->pending_transition_levels=0;
+  }
+  if(reopen){
+    /* Resume the same LOAD/STORE attachments, without creating a new target,
+     * changing its revision or disturbing the frame's target/depth pins. */
+    VkRenderPassBeginInfo begin={.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
+      .renderPass=ctx->active_pass,.framebuffer=ctx->active_framebuffer,
+      .renderArea={{0,0},{(uint32_t)ctx->width,(uint32_t)ctx->height}}};
+    vkCmdBeginRenderPass(ctx->command,&begin,VK_SUBPASS_CONTENTS_INLINE);
+  }
+}
 #endif

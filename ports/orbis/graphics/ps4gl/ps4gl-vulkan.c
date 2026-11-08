@@ -556,6 +556,7 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
     {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_WRITE);
     vkUpdateDescriptorSets(ctx->program_device,1,&write,0,NULL);}
   }
+  ps4glCommitTextureTransitions(ctx,snap);
   ctx->recording.snapshot_bytes+=texture_bytes;
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_DESCRIPTOR_BIND);
   vkCmdBindDescriptorSets(ctx->command,VK_PIPELINE_BIND_POINT_GRAPHICS,p->layout,0,1,&set,0,NULL);}

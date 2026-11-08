@@ -86,9 +86,9 @@ owner/serial mapping). Drain all earlier submissions for finish/readback; update
 query completion for each owner. Stop/reset must retire both owners before the
 context is cleared, including idle slots with retained pages.
 
-Texture transitions still submit/wait on the same queue. They would drain A
-while preparing B and hide much of the intended gain. Move correctly ordered
-barriers outside render passes into owned recordings, preserving active query
-and upload-failure semantics. Close per-recording profile counters at submission,
+OWNED_TEXTURE_TRANSITIONS.md now documents the opt-in draw-owned barriers and
+native two-owner textured readbacks. The default and active-query fallback still
+submit/wait on the same queue; the game integration must select the owned path
+and account for the fallback. Close per-recording profile counters at submission,
 not when an unrelated owner retires. Then measure repeated warmed off/on controls
 in Horse Trials; only those controls can establish a speedup toward 30 FPS.

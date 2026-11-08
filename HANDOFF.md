@@ -1,3 +1,45 @@
+## 2026-11-08: draw-owned texture barriers verified in native tests
+
+[OWNED_TEXTURE_TRANSITIONS.md](ports/orbis/graphics/OWNED_TEXTURE_TRANSITIONS.md)
+documents the opt-in `cordial-texture-owned-transitions` marker, default off.
+Texture construction defers the layout barrier until every texture for the draw
+has succeeded. Commit pauses/resumes the same LOAD/STORE pass and records the
+barriers in the frame's command buffer, without a separate queue submission or
+wait. Failed preparation records nothing; committed images remain owned by the
+recording. Active queries and unmanaged draws retain the synchronous fallback.
+
+102 host tests, owned-transition ASan/UBSan, Cargo release/workspace checks pass.
+Native run-kljouw0f passes with 200 owned barriers. Final run-h4a78208 adds 3D/cube
+coverage and two independently submitted frames with new sampled textures;
+red/blue readbacks, independent resources/retirement and at least two owned
+barriers pass. Later fixture checks report another 201 owned barriers. Full
+Vulkan-validation fixture, guest pass, exit zero and display/runner cleanup pass.
+Exact tested ELF hashes are in the note; the only later production edit is a
+comment describing both transition paths. No physical console or PKG test.
+
+Horse Trials run-uvv2xqud off/on/off/on: 14.095/14.560/14.248/14.348 FPS,
+600/630/630/600 accepted frames at 10 Hz input (45 seconds after 15-second warmup).
+Texture wait is 0.1162/0/0.1154/0 ms/frame; owned barriers advance 0/1/0/1 per
+frame. Aggregate +2.00%, with variable paired gains and slightly differing draw
+counts; retain opt-in/default-off. Rendering, W movement and release pass, and
+all five policy/diagnostic markers are removed. Details/raw evidence paths are
+in the linked note. Full 600-second observation, teardown/finalizers, guest pass,
+exit zero and runner/display cleanup are confirmed. The tested game remains
+serial and far below 30 FPS.
+
+NEXT: integrate the two frame slots in gl_bridge.c, then measure the actual
+pipeline. begin_frame/finish_commands/insert_sync/wait_sync and all readback,
+activation, reset and stop entrypoints currently address one `frames` owner.
+Replace slot-local presentation accounting with a bridge total. GL fence tokens
+need monotonic bridge serials mapped to the submitted owner/serial; preserve old
+fence completion across slot reuse. Readback and finish drain preceding work,
+but retain acquired images until their ordered presentation. Reset/stop retire
+both owners and discard idle retained pages before clearing context accounting.
+Enqueue the current image before presenting the previous one; enable the owned
+texture path for that experiment and account for active-query serial fallback.
+Harvest upload/draw profile counters at submit rather than unrelated retirement.
+The game bridge remains serial and the 30 FPS goal remains unmet.
+
 ## 2026-11-08: native two-owner submission verified; game bridge still serial
 
 [TWO_FRAME_OWNERS.md](ports/orbis/graphics/TWO_FRAME_OWNERS.md) records the internal

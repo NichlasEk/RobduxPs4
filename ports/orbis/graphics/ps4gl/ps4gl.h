@@ -304,6 +304,7 @@ typedef struct PS4GLTextureSnapshot {
   uint32_t frame_index_next; /* Index only; survives snapshot-array relocation. */
   uint64_t source_revision;
   unsigned source_target;
+  unsigned pending_transition_levels; /* Unsubmitted until the complete draw snapshot commits. */
   GLenum min_filter,mag_filter,wrap_s,wrap_t,wrap_r;
 } PS4GLTextureSnapshot;
 #define GL_ELEMENT_ARRAY_BUFFER 0x8893
@@ -711,7 +712,7 @@ typedef struct PS4GLContext {
   size_t target_bytes;
   GLboolean default_draw_disabled;
   VkRenderPass offscreen_pass, offscreen_depth_pass, rgb10_pass, rgb10_depth_pass, active_pass, default_pass;
-  VkFramebuffer default_framebuffer;
+  VkFramebuffer default_framebuffer, active_framebuffer;
   VkImage default_image;
   GLint default_width,default_height;
   unsigned active_target;
@@ -749,6 +750,8 @@ typedef struct PS4GLContext {
   struct { VkDescriptorPool pool; VkDescriptorSet set; VkDescriptorSetLayout layout; uint64_t age; } descriptor_cache[PS4GL_DESCRIPTOR_CACHE_SLOTS];
   unsigned descriptor_cache_count,descriptor_cache_disabled,descriptor_cache_limit;
   uint64_t descriptor_cache_reuses,descriptor_cache_misses,descriptor_cache_evictions;
+  uint64_t texture_owned_barriers;
+  unsigned texture_owned_transitions; /* Opt-in: barriers in the owning draw recording. */
   unsigned texture_upload_transient; /* Explicit profiling control, default off. */
   VkCommandPool texture_upload_pool;
   VkCommandBuffer texture_upload_command;

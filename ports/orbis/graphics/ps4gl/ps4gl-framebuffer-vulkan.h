@@ -191,7 +191,7 @@ static int prepare_render_target(PS4GLContext *c) {
   }
   VkRenderPassBeginInfo begin={.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,.renderPass=c->active_pass,
     .framebuffer=fb,.renderArea={{0,0},{(uint32_t)c->width,(uint32_t)c->height}}};
-  vkCmdBeginRenderPass(c->command,&begin,VK_SUBPASS_CONTENTS_INLINE); c->pass_open=1;
+  vkCmdBeginRenderPass(c->command,&begin,VK_SUBPASS_CONTENTS_INLINE); c->pass_open=1;c->active_framebuffer=fb;
   return 1;
 }
 void ps4glBeginFrame(VkCommandBuffer command, VkRenderPass pass, VkFramebuffer fb, GLint width, GLint height) {

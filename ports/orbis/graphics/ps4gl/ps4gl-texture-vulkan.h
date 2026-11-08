@@ -1,8 +1,7 @@
 #include "ps4gl-texture-transition.h"
 int ps4glCreateMipSnapshot(PS4GLContext*,const PS4GLTexture*,unsigned,const unsigned char*const*,PS4GLTextureSnapshot*);
-/* Immutable coherent linear textures. Each upload owns a short command buffer
- * so its layout transition is recorded outside the caller's active render pass.
- * Single-threaded queue 0 is shared with the owning renderer. */
+/* Immutable coherent textures. Transitions either use the serial uploader or
+ * defer into the complete draw snapshot, outside its active render pass. */
 static void destroy_texture_snapshot(VkDevice device, PS4GLTextureSnapshot *t) {
   if(t->borrowed_snapshot) { *t=(PS4GLTextureSnapshot){0}; return; }
   if(t->sampler) vkDestroySampler(device,t->sampler,NULL);
@@ -91,7 +90,7 @@ sampler:;
     .addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
   if(vkCreateSampler(device,&si,NULL,&t->sampler)!=VK_SUCCESS) return 0;
   if(t->borrowed_view) { texture_snapshot_key(t,source); return 1; }
-  int ok=ps4glTransitionTexture(ctx,t->image,1);
+  int ok=ps4glPrepareTextureTransition(ctx,t,1);
   if(ok) { texture_snapshot_key(t,source); ++ctx->texture_snapshot_uploads; }
   return ok;
 }

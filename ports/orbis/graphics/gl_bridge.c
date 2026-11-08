@@ -147,6 +147,7 @@ static void report_frame_times(void){
         ++texture_entries;
         if(context->texture_cache_epoch-context->texture_cache_used[i]>1){++texture_unused;texture_unused_bytes+=context->texture_cache[i].allocation_bytes;}
     }
+    fprintf(frame_profile," texture_owned_transitions=%u texture_owned_barriers=%llu",context->texture_owned_transitions,(unsigned long long)context->texture_owned_barriers);
     fprintf(frame_profile," texture_sampler_variants=%u volume_slice_major=%u",context->texture_sampler_variants,context->volume_slice_major);
     fprintf(frame_profile," texture_entries=%u texture_cache_bytes=%zu texture_unused=%u texture_unused_bytes=%zu texture_cache_hits=%llu texture_builds=%llu texture_reuses=%llu texture_budget_rejects=%llu texture_slot_rejects=%llu",texture_entries,context->texture_cache_bytes,texture_unused,texture_unused_bytes,(unsigned long long)context->texture_profile_hits,(unsigned long long)context->texture_profile_builds,(unsigned long long)context->texture_profile_reuses,(unsigned long long)context->texture_profile_budget_rejects,(unsigned long long)context->texture_profile_slot_rejects);
     fprintf(frame_profile," texture_extended=%u texture_rejected_bytes=%llu texture_largest_reject=%llu",context->texture_cache_extended,(unsigned long long)context->texture_profile_rejected_bytes,(unsigned long long)context->texture_profile_largest_reject);
@@ -540,6 +541,14 @@ int cordial_gl_present(void) {
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();
             profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned owned=access("/data/cordial-texture-owned-transitions",F_OK)==0;
+        if(owned!=context->texture_owned_transitions){
+            context->texture_owned_transitions=owned;
+            fprintf(frame_profile,"TEXTURE_OWNED_TRANSITIONS enabled=%u\n",owned);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
         }
         unsigned transient=access("/data/cordial-texture-upload-transient",F_OK)==0;
         if(transient!=context->texture_upload_transient){
