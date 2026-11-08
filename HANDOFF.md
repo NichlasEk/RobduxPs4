@@ -1,3 +1,32 @@
+## 2026-11-08: typed GL dispatch cache enabled; 30 FPS gate still unmet
+
+[Measurements and exact artifacts](ports/orbis/graphics/DISPATCH_CACHE.md).
+[30 FPS budget and overlap prerequisites](ports/orbis/graphics/PERFORMANCE_30FPS.md).
+The cache retains only fixed typed function addresses, with atomic publication.
+GL state/results/context selection, API checks and pending-resource guards still
+execute each call. Default is now on; /data/cordial-dispatch-cache-disable under
+frame profiling restores uncached dispatch at a frame boundary.
+
+Initial game run-najrypig complete 45-second off/on/off/on at 10 Hz gives
+10.971/12.510/11.129/12.209 FPS (+14.03%/+9.70%). Final default-on artifact
+run-8vbv_r_6 gives 10.485/12.090/10.663/12.107 FPS, with 427.80–427.83 draws/frame.
+Final paired gains +15.31%/+13.54%; resolution count ~19,318/frame -> zero.
+Final other API time ~9.7–9.9 -> 0.82 ms/frame. Both runs verify enabled world
+movement and automatic key release outside measurement windows. Both games
+complete observation/teardown/finalizers with exit zero and display cleanup;
+all temporary profile/cache markers are removed.
+
+91 host tests pass. Native Vulkan run-linyr10l and final run-4xcugrym pass full
+GPU fixtures, mutable-error/context/ABI/pixel checks and cleanup. Client/integer
+Orbis targets build; no broader all-target success is claimed.
+Separate post-movement detail sample: 570 accepted frames, texture frame lookup
+6.172 ms, uniform source preparation 5.117 ms, generic conversion 3.128 ms.
+Nested timings overlap. Next: repeated texture lookup/source preparation, with
+full invalidation tests and controls; older lookup hints alone showed no FPS
+gain. Then safe independent frame resources and presentation ownership.
+About 30 FPS in shadPS4 is required before a physical PS4 test; current ~12 FPS
+does not meet it. No new PKG or console performance claim.
+
 ## 2026-11-08: guarded async GL fences tested; wait moves to presentation
 
 [Implementation, exact artifacts and evidence](ports/orbis/graphics/ASYNC_SYNC.md).

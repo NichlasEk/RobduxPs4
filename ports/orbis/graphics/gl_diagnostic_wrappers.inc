@@ -6,7 +6,14 @@ static void diagnostic_glActiveTexture(GLenum texture){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glActiveTexture texture=0x%llx\n", (unsigned long long)texture);
-  void (*call)(GLenum texture)=(void(*)(GLenum texture))cordial_gl_raw_proc("glActiveTexture");
+  static void (*cached_call)(GLenum texture);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum texture)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum texture))cordial_gl_raw_proc("glActiveTexture");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(texture);
   diagnostic_log("END glActiveTexture error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -15,7 +22,14 @@ static void diagnostic_glAttachShader(GLuint program, GLuint shader){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glAttachShader program=0x%llx shader=0x%llx\n", (unsigned long long)program, (unsigned long long)shader);
-  void (*call)(GLuint program, GLuint shader)=(void(*)(GLuint program, GLuint shader))cordial_gl_raw_proc("glAttachShader");
+  static void (*cached_call)(GLuint program, GLuint shader);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLuint shader)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLuint shader))cordial_gl_raw_proc("glAttachShader");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, shader);
   diagnostic_log("END glAttachShader error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -24,7 +38,14 @@ static void diagnostic_glBindAttribLocation(GLuint program, GLuint index, const 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindAttribLocation program=0x%llx index=0x%llx name=0x%llx\n", (unsigned long long)program, (unsigned long long)index, (unsigned long long)(uintptr_t)name);
-  void (*call)(GLuint program, GLuint index, const GLchar *name)=(void(*)(GLuint program, GLuint index, const GLchar *name))cordial_gl_raw_proc("glBindAttribLocation");
+  static void (*cached_call)(GLuint program, GLuint index, const GLchar *name);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLuint index, const GLchar *name)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLuint index, const GLchar *name))cordial_gl_raw_proc("glBindAttribLocation");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, index, name);
   diagnostic_log("END glBindAttribLocation error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -33,7 +54,14 @@ static void diagnostic_glBindBuffer(GLenum target, GLuint buffer){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindBuffer target=0x%llx buffer=0x%llx\n", (unsigned long long)target, (unsigned long long)buffer);
-  void (*call)(GLenum target, GLuint buffer)=(void(*)(GLenum target, GLuint buffer))cordial_gl_raw_proc("glBindBuffer");
+  static void (*cached_call)(GLenum target, GLuint buffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint buffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint buffer))cordial_gl_raw_proc("glBindBuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, buffer);
   diagnostic_log("END glBindBuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -42,7 +70,14 @@ static void diagnostic_glBindFramebuffer(GLenum target, GLuint framebuffer){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindFramebuffer target=0x%llx framebuffer=0x%llx\n", (unsigned long long)target, (unsigned long long)framebuffer);
-  void (*call)(GLenum target, GLuint framebuffer)=(void(*)(GLenum target, GLuint framebuffer))cordial_gl_raw_proc("glBindFramebuffer");
+  static void (*cached_call)(GLenum target, GLuint framebuffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint framebuffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint framebuffer))cordial_gl_raw_proc("glBindFramebuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, framebuffer);
   diagnostic_log("END glBindFramebuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -51,7 +86,14 @@ static void diagnostic_glBindRenderbuffer(GLenum target, GLuint renderbuffer){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindRenderbuffer target=0x%llx renderbuffer=0x%llx\n", (unsigned long long)target, (unsigned long long)renderbuffer);
-  void (*call)(GLenum target, GLuint renderbuffer)=(void(*)(GLenum target, GLuint renderbuffer))cordial_gl_raw_proc("glBindRenderbuffer");
+  static void (*cached_call)(GLenum target, GLuint renderbuffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint renderbuffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint renderbuffer))cordial_gl_raw_proc("glBindRenderbuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, renderbuffer);
   diagnostic_log("END glBindRenderbuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -60,7 +102,14 @@ static void diagnostic_glBindTexture(GLenum target, GLuint texture){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindTexture target=0x%llx texture=0x%llx\n", (unsigned long long)target, (unsigned long long)texture);
-  void (*call)(GLenum target, GLuint texture)=(void(*)(GLenum target, GLuint texture))cordial_gl_raw_proc("glBindTexture");
+  static void (*cached_call)(GLenum target, GLuint texture);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint texture)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint texture))cordial_gl_raw_proc("glBindTexture");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, texture);
   diagnostic_log("END glBindTexture error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -69,7 +118,14 @@ static void diagnostic_glBlendEquation(GLenum mode){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBlendEquation mode=0x%llx\n", (unsigned long long)mode);
-  void (*call)(GLenum mode)=(void(*)(GLenum mode))cordial_gl_raw_proc("glBlendEquation");
+  static void (*cached_call)(GLenum mode);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode))cordial_gl_raw_proc("glBlendEquation");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode);
   diagnostic_log("END glBlendEquation error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -78,7 +134,14 @@ static void diagnostic_glBlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha)
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBlendEquationSeparate modeRGB=0x%llx modeAlpha=0x%llx\n", (unsigned long long)modeRGB, (unsigned long long)modeAlpha);
-  void (*call)(GLenum modeRGB, GLenum modeAlpha)=(void(*)(GLenum modeRGB, GLenum modeAlpha))cordial_gl_raw_proc("glBlendEquationSeparate");
+  static void (*cached_call)(GLenum modeRGB, GLenum modeAlpha);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum modeRGB, GLenum modeAlpha)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum modeRGB, GLenum modeAlpha))cordial_gl_raw_proc("glBlendEquationSeparate");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(modeRGB, modeAlpha);
   diagnostic_log("END glBlendEquationSeparate error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -87,7 +150,14 @@ static void diagnostic_glBlendFunc(GLenum sfactor, GLenum dfactor){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBlendFunc sfactor=0x%llx dfactor=0x%llx\n", (unsigned long long)sfactor, (unsigned long long)dfactor);
-  void (*call)(GLenum sfactor, GLenum dfactor)=(void(*)(GLenum sfactor, GLenum dfactor))cordial_gl_raw_proc("glBlendFunc");
+  static void (*cached_call)(GLenum sfactor, GLenum dfactor);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum sfactor, GLenum dfactor)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum sfactor, GLenum dfactor))cordial_gl_raw_proc("glBlendFunc");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sfactor, dfactor);
   diagnostic_log("END glBlendFunc error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -96,7 +166,14 @@ static void diagnostic_glBlendFuncSeparate(GLenum sfactorRGB, GLenum dfactorRGB,
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBlendFuncSeparate sfactorRGB=0x%llx dfactorRGB=0x%llx sfactorAlpha=0x%llx dfactorAlpha=0x%llx\n", (unsigned long long)sfactorRGB, (unsigned long long)dfactorRGB, (unsigned long long)sfactorAlpha, (unsigned long long)dfactorAlpha);
-  void (*call)(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha)=(void(*)(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha))cordial_gl_raw_proc("glBlendFuncSeparate");
+  static void (*cached_call)(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha))cordial_gl_raw_proc("glBlendFuncSeparate");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sfactorRGB, dfactorRGB, sfactorAlpha, dfactorAlpha);
   diagnostic_log("END glBlendFuncSeparate error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -105,7 +182,14 @@ static void diagnostic_glBufferData(GLenum target, GLsizeiptr size, const void *
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBufferData target=0x%llx size=0x%llx data=0x%llx usage=0x%llx\n", (unsigned long long)target, (unsigned long long)size, (unsigned long long)(uintptr_t)data, (unsigned long long)usage);
-  void (*call)(GLenum target, GLsizeiptr size, const void *data, GLenum usage)=(void(*)(GLenum target, GLsizeiptr size, const void *data, GLenum usage))cordial_gl_raw_proc("glBufferData");
+  static void (*cached_call)(GLenum target, GLsizeiptr size, const void *data, GLenum usage);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLsizeiptr size, const void *data, GLenum usage)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLsizeiptr size, const void *data, GLenum usage))cordial_gl_raw_proc("glBufferData");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, size, data, usage);
   diagnostic_log("END glBufferData error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -114,7 +198,14 @@ static void diagnostic_glBufferSubData(GLenum target, GLintptr offset, GLsizeipt
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBufferSubData target=0x%llx offset=0x%llx size=0x%llx data=0x%llx\n", (unsigned long long)target, (unsigned long long)offset, (unsigned long long)size, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum target, GLintptr offset, GLsizeiptr size, const void *data)=(void(*)(GLenum target, GLintptr offset, GLsizeiptr size, const void *data))cordial_gl_raw_proc("glBufferSubData");
+  static void (*cached_call)(GLenum target, GLintptr offset, GLsizeiptr size, const void *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLintptr offset, GLsizeiptr size, const void *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLintptr offset, GLsizeiptr size, const void *data))cordial_gl_raw_proc("glBufferSubData");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, offset, size, data);
   diagnostic_log("END glBufferSubData error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -123,7 +214,14 @@ static GLenum diagnostic_glCheckFramebufferStatus(GLenum target){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glCheckFramebufferStatus target=0x%llx\n", (unsigned long long)target);
-  GLenum (*call)(GLenum target)=(GLenum(*)(GLenum target))cordial_gl_raw_proc("glCheckFramebufferStatus");
+  static GLenum (*cached_call)(GLenum target);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLenum (*call)(GLenum target)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLenum(*)(GLenum target))cordial_gl_raw_proc("glCheckFramebufferStatus");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLenum result=call(target);
   diagnostic_log("END glCheckFramebufferStatus error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -133,7 +231,14 @@ static void diagnostic_glClear(GLbitfield mask){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClear mask=0x%llx\n", (unsigned long long)mask);
-  void (*call)(GLbitfield mask)=(void(*)(GLbitfield mask))cordial_gl_raw_proc("glClear");
+  static void (*cached_call)(GLbitfield mask);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLbitfield mask)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLbitfield mask))cordial_gl_raw_proc("glClear");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mask);
   diagnostic_log("END glClear error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -142,7 +247,14 @@ static void diagnostic_glClearColor(GLfloat red, GLfloat green, GLfloat blue, GL
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClearColor red=%g green=%g blue=%g alpha=%g\n", (double)red, (double)green, (double)blue, (double)alpha);
-  void (*call)(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha)=(void(*)(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha))cordial_gl_raw_proc("glClearColor");
+  static void (*cached_call)(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha))cordial_gl_raw_proc("glClearColor");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(red, green, blue, alpha);
   diagnostic_log("END glClearColor error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -151,7 +263,14 @@ static void diagnostic_glClearDepthf(GLfloat d){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClearDepthf d=%g\n", (double)d);
-  void (*call)(GLfloat d)=(void(*)(GLfloat d))cordial_gl_raw_proc("glClearDepthf");
+  static void (*cached_call)(GLfloat d);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat d)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat d))cordial_gl_raw_proc("glClearDepthf");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(d);
   diagnostic_log("END glClearDepthf error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -160,7 +279,14 @@ static void diagnostic_glClearStencil(GLint s){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClearStencil s=0x%llx\n", (unsigned long long)s);
-  void (*call)(GLint s)=(void(*)(GLint s))cordial_gl_raw_proc("glClearStencil");
+  static void (*cached_call)(GLint s);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint s)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint s))cordial_gl_raw_proc("glClearStencil");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(s);
   diagnostic_log("END glClearStencil error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -169,7 +295,14 @@ static void diagnostic_glColorMask(GLboolean red, GLboolean green, GLboolean blu
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glColorMask red=0x%llx green=0x%llx blue=0x%llx alpha=0x%llx\n", (unsigned long long)red, (unsigned long long)green, (unsigned long long)blue, (unsigned long long)alpha);
-  void (*call)(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha)=(void(*)(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha))cordial_gl_raw_proc("glColorMask");
+  static void (*cached_call)(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha))cordial_gl_raw_proc("glColorMask");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(red, green, blue, alpha);
   diagnostic_log("END glColorMask error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -178,7 +311,14 @@ static void diagnostic_glCompileShader(GLuint shader){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glCompileShader shader=0x%llx\n", (unsigned long long)shader);
-  void (*call)(GLuint shader)=(void(*)(GLuint shader))cordial_gl_raw_proc("glCompileShader");
+  static void (*cached_call)(GLuint shader);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint shader)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint shader))cordial_gl_raw_proc("glCompileShader");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(shader);
   diagnostic_shader(shader);
   diagnostic_log("END glCompileShader error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
@@ -188,7 +328,14 @@ static void diagnostic_glCompressedTexImage2D(GLenum target, GLint level, GLenum
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glCompressedTexImage2D target=0x%llx level=0x%llx internalformat=0x%llx width=0x%llx height=0x%llx border=0x%llx imageSize=0x%llx data=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)internalformat, (unsigned long long)width, (unsigned long long)height, (unsigned long long)border, (unsigned long long)imageSize, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data)=(void(*)(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data))cordial_gl_raw_proc("glCompressedTexImage2D");
+  static void (*cached_call)(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data))cordial_gl_raw_proc("glCompressedTexImage2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, level, internalformat, width, height, border, imageSize, data);
   diagnostic_log("END glCompressedTexImage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -197,7 +344,14 @@ static void diagnostic_glCompressedTexSubImage2D(GLenum target, GLint level, GLi
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glCompressedTexSubImage2D target=0x%llx level=0x%llx xoffset=0x%llx yoffset=0x%llx width=0x%llx height=0x%llx format=0x%llx imageSize=0x%llx data=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)xoffset, (unsigned long long)yoffset, (unsigned long long)width, (unsigned long long)height, (unsigned long long)format, (unsigned long long)imageSize, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, const void *data)=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, const void *data))cordial_gl_raw_proc("glCompressedTexSubImage2D");
+  static void (*cached_call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, const void *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, const void *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, const void *data))cordial_gl_raw_proc("glCompressedTexSubImage2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, level, xoffset, yoffset, width, height, format, imageSize, data);
   diagnostic_log("END glCompressedTexSubImage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -206,7 +360,14 @@ static void diagnostic_glCopyTexImage2D(GLenum target, GLint level, GLenum inter
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glCopyTexImage2D target=0x%llx level=0x%llx internalformat=0x%llx x=0x%llx y=0x%llx width=0x%llx height=0x%llx border=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)internalformat, (unsigned long long)x, (unsigned long long)y, (unsigned long long)width, (unsigned long long)height, (unsigned long long)border);
-  void (*call)(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border)=(void(*)(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border))cordial_gl_raw_proc("glCopyTexImage2D");
+  static void (*cached_call)(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border))cordial_gl_raw_proc("glCopyTexImage2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, level, internalformat, x, y, width, height, border);
   diagnostic_log("END glCopyTexImage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -215,7 +376,14 @@ static void diagnostic_glCopyTexSubImage2D(GLenum target, GLint level, GLint xof
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glCopyTexSubImage2D target=0x%llx level=0x%llx xoffset=0x%llx yoffset=0x%llx x=0x%llx y=0x%llx width=0x%llx height=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)xoffset, (unsigned long long)yoffset, (unsigned long long)x, (unsigned long long)y, (unsigned long long)width, (unsigned long long)height);
-  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height)=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height))cordial_gl_raw_proc("glCopyTexSubImage2D");
+  static void (*cached_call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height))cordial_gl_raw_proc("glCopyTexSubImage2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, level, xoffset, yoffset, x, y, width, height);
   diagnostic_log("END glCopyTexSubImage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -224,7 +392,14 @@ static GLuint diagnostic_glCreateProgram(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glCreateProgram \n");
-  GLuint (*call)(void)=(GLuint(*)(void))cordial_gl_raw_proc("glCreateProgram");
+  static GLuint (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLuint (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLuint(*)(void))cordial_gl_raw_proc("glCreateProgram");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLuint result=call();
   diagnostic_log("END glCreateProgram error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -234,7 +409,14 @@ static GLuint diagnostic_glCreateShader(GLenum type){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glCreateShader type=0x%llx\n", (unsigned long long)type);
-  GLuint (*call)(GLenum type)=(GLuint(*)(GLenum type))cordial_gl_raw_proc("glCreateShader");
+  static GLuint (*cached_call)(GLenum type);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLuint (*call)(GLenum type)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLuint(*)(GLenum type))cordial_gl_raw_proc("glCreateShader");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLuint result=call(type);
   diagnostic_log("END glCreateShader error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -244,7 +426,14 @@ static void diagnostic_glCullFace(GLenum mode){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glCullFace mode=0x%llx\n", (unsigned long long)mode);
-  void (*call)(GLenum mode)=(void(*)(GLenum mode))cordial_gl_raw_proc("glCullFace");
+  static void (*cached_call)(GLenum mode);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode))cordial_gl_raw_proc("glCullFace");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode);
   diagnostic_log("END glCullFace error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -253,7 +442,14 @@ static void diagnostic_glDeleteBuffers(GLsizei n, const GLuint *buffers){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteBuffers n=0x%llx buffers=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)buffers);
-  void (*call)(GLsizei n, const GLuint *buffers)=(void(*)(GLsizei n, const GLuint *buffers))cordial_gl_raw_proc("glDeleteBuffers");
+  static void (*cached_call)(GLsizei n, const GLuint *buffers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, const GLuint *buffers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, const GLuint *buffers))cordial_gl_raw_proc("glDeleteBuffers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, buffers);
   diagnostic_log("END glDeleteBuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -262,7 +458,14 @@ static void diagnostic_glDeleteFramebuffers(GLsizei n, const GLuint *framebuffer
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteFramebuffers n=0x%llx framebuffers=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)framebuffers);
-  void (*call)(GLsizei n, const GLuint *framebuffers)=(void(*)(GLsizei n, const GLuint *framebuffers))cordial_gl_raw_proc("glDeleteFramebuffers");
+  static void (*cached_call)(GLsizei n, const GLuint *framebuffers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, const GLuint *framebuffers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, const GLuint *framebuffers))cordial_gl_raw_proc("glDeleteFramebuffers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, framebuffers);
   diagnostic_log("END glDeleteFramebuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -271,7 +474,14 @@ static void diagnostic_glDeleteProgram(GLuint program){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteProgram program=0x%llx\n", (unsigned long long)program);
-  void (*call)(GLuint program)=(void(*)(GLuint program))cordial_gl_raw_proc("glDeleteProgram");
+  static void (*cached_call)(GLuint program);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program))cordial_gl_raw_proc("glDeleteProgram");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program);
   diagnostic_log("END glDeleteProgram error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -280,7 +490,14 @@ static void diagnostic_glDeleteRenderbuffers(GLsizei n, const GLuint *renderbuff
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteRenderbuffers n=0x%llx renderbuffers=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)renderbuffers);
-  void (*call)(GLsizei n, const GLuint *renderbuffers)=(void(*)(GLsizei n, const GLuint *renderbuffers))cordial_gl_raw_proc("glDeleteRenderbuffers");
+  static void (*cached_call)(GLsizei n, const GLuint *renderbuffers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, const GLuint *renderbuffers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, const GLuint *renderbuffers))cordial_gl_raw_proc("glDeleteRenderbuffers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, renderbuffers);
   diagnostic_log("END glDeleteRenderbuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -289,7 +506,14 @@ static void diagnostic_glDeleteShader(GLuint shader){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteShader shader=0x%llx\n", (unsigned long long)shader);
-  void (*call)(GLuint shader)=(void(*)(GLuint shader))cordial_gl_raw_proc("glDeleteShader");
+  static void (*cached_call)(GLuint shader);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint shader)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint shader))cordial_gl_raw_proc("glDeleteShader");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(shader);
   diagnostic_log("END glDeleteShader error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -298,7 +522,14 @@ static void diagnostic_glDeleteTextures(GLsizei n, const GLuint *textures){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteTextures n=0x%llx textures=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)textures);
-  void (*call)(GLsizei n, const GLuint *textures)=(void(*)(GLsizei n, const GLuint *textures))cordial_gl_raw_proc("glDeleteTextures");
+  static void (*cached_call)(GLsizei n, const GLuint *textures);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, const GLuint *textures)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, const GLuint *textures))cordial_gl_raw_proc("glDeleteTextures");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, textures);
   diagnostic_log("END glDeleteTextures error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -307,7 +538,14 @@ static void diagnostic_glDepthFunc(GLenum func){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDepthFunc func=0x%llx\n", (unsigned long long)func);
-  void (*call)(GLenum func)=(void(*)(GLenum func))cordial_gl_raw_proc("glDepthFunc");
+  static void (*cached_call)(GLenum func);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum func)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum func))cordial_gl_raw_proc("glDepthFunc");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(func);
   diagnostic_log("END glDepthFunc error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -316,7 +554,14 @@ static void diagnostic_glDepthMask(GLboolean flag){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDepthMask flag=0x%llx\n", (unsigned long long)flag);
-  void (*call)(GLboolean flag)=(void(*)(GLboolean flag))cordial_gl_raw_proc("glDepthMask");
+  static void (*cached_call)(GLboolean flag);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLboolean flag)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLboolean flag))cordial_gl_raw_proc("glDepthMask");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(flag);
   diagnostic_log("END glDepthMask error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -325,7 +570,14 @@ static void diagnostic_glDetachShader(GLuint program, GLuint shader){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDetachShader program=0x%llx shader=0x%llx\n", (unsigned long long)program, (unsigned long long)shader);
-  void (*call)(GLuint program, GLuint shader)=(void(*)(GLuint program, GLuint shader))cordial_gl_raw_proc("glDetachShader");
+  static void (*cached_call)(GLuint program, GLuint shader);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLuint shader)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLuint shader))cordial_gl_raw_proc("glDetachShader");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, shader);
   diagnostic_log("END glDetachShader error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -334,7 +586,14 @@ static void diagnostic_glDisable(GLenum cap){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDisable cap=0x%llx\n", (unsigned long long)cap);
-  void (*call)(GLenum cap)=(void(*)(GLenum cap))cordial_gl_raw_proc("glDisable");
+  static void (*cached_call)(GLenum cap);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum cap)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum cap))cordial_gl_raw_proc("glDisable");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(cap);
   diagnostic_log("END glDisable error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -343,7 +602,14 @@ static void diagnostic_glDisableVertexAttribArray(GLuint index){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDisableVertexAttribArray index=0x%llx\n", (unsigned long long)index);
-  void (*call)(GLuint index)=(void(*)(GLuint index))cordial_gl_raw_proc("glDisableVertexAttribArray");
+  static void (*cached_call)(GLuint index);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index))cordial_gl_raw_proc("glDisableVertexAttribArray");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index);
   diagnostic_log("END glDisableVertexAttribArray error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -352,7 +618,14 @@ static void diagnostic_glDrawArrays(GLenum mode, GLint first, GLsizei count){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_DRAW);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDrawArrays mode=0x%llx first=0x%llx count=0x%llx\n", (unsigned long long)mode, (unsigned long long)first, (unsigned long long)count);
-  void (*call)(GLenum mode, GLint first, GLsizei count)=(void(*)(GLenum mode, GLint first, GLsizei count))cordial_gl_raw_proc("glDrawArrays");
+  static void (*cached_call)(GLenum mode, GLint first, GLsizei count);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode, GLint first, GLsizei count)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode, GLint first, GLsizei count))cordial_gl_raw_proc("glDrawArrays");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode, first, count);
   diagnostic_log("END glDrawArrays error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -361,7 +634,14 @@ static void diagnostic_glDrawElements(GLenum mode, GLsizei count, GLenum type, c
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_DRAW);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDrawElements mode=0x%llx count=0x%llx type=0x%llx indices=0x%llx\n", (unsigned long long)mode, (unsigned long long)count, (unsigned long long)type, (unsigned long long)(uintptr_t)indices);
-  void (*call)(GLenum mode, GLsizei count, GLenum type, const void *indices)=(void(*)(GLenum mode, GLsizei count, GLenum type, const void *indices))cordial_gl_raw_proc("glDrawElements");
+  static void (*cached_call)(GLenum mode, GLsizei count, GLenum type, const void *indices);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode, GLsizei count, GLenum type, const void *indices)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode, GLsizei count, GLenum type, const void *indices))cordial_gl_raw_proc("glDrawElements");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode, count, type, indices);
   diagnostic_log("END glDrawElements error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -370,7 +650,14 @@ static void diagnostic_glEnable(GLenum cap){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glEnable cap=0x%llx\n", (unsigned long long)cap);
-  void (*call)(GLenum cap)=(void(*)(GLenum cap))cordial_gl_raw_proc("glEnable");
+  static void (*cached_call)(GLenum cap);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum cap)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum cap))cordial_gl_raw_proc("glEnable");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(cap);
   diagnostic_log("END glEnable error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -379,7 +666,14 @@ static void diagnostic_glEnableVertexAttribArray(GLuint index){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glEnableVertexAttribArray index=0x%llx\n", (unsigned long long)index);
-  void (*call)(GLuint index)=(void(*)(GLuint index))cordial_gl_raw_proc("glEnableVertexAttribArray");
+  static void (*cached_call)(GLuint index);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index))cordial_gl_raw_proc("glEnableVertexAttribArray");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index);
   diagnostic_log("END glEnableVertexAttribArray error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -388,7 +682,14 @@ static void diagnostic_glFinish(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glFinish \n");
-  void (*call)(void)=(void(*)(void))cordial_gl_raw_proc("glFinish");
+  static void (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(void))cordial_gl_raw_proc("glFinish");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call();
   diagnostic_log("END glFinish error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -397,7 +698,14 @@ static void diagnostic_glFlush(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glFlush \n");
-  void (*call)(void)=(void(*)(void))cordial_gl_raw_proc("glFlush");
+  static void (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(void))cordial_gl_raw_proc("glFlush");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call();
   diagnostic_log("END glFlush error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -406,7 +714,14 @@ static void diagnostic_glFramebufferRenderbuffer(GLenum target, GLenum attachmen
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glFramebufferRenderbuffer target=0x%llx attachment=0x%llx renderbuffertarget=0x%llx renderbuffer=0x%llx\n", (unsigned long long)target, (unsigned long long)attachment, (unsigned long long)renderbuffertarget, (unsigned long long)renderbuffer);
-  void (*call)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer)=(void(*)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer))cordial_gl_raw_proc("glFramebufferRenderbuffer");
+  static void (*cached_call)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer))cordial_gl_raw_proc("glFramebufferRenderbuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, attachment, renderbuffertarget, renderbuffer);
   diagnostic_log("END glFramebufferRenderbuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -415,7 +730,14 @@ static void diagnostic_glFramebufferTexture2D(GLenum target, GLenum attachment, 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glFramebufferTexture2D target=0x%llx attachment=0x%llx textarget=0x%llx texture=0x%llx level=0x%llx\n", (unsigned long long)target, (unsigned long long)attachment, (unsigned long long)textarget, (unsigned long long)texture, (unsigned long long)level);
-  void (*call)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level)=(void(*)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level))cordial_gl_raw_proc("glFramebufferTexture2D");
+  static void (*cached_call)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level))cordial_gl_raw_proc("glFramebufferTexture2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, attachment, textarget, texture, level);
   diagnostic_log("END glFramebufferTexture2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -424,7 +746,14 @@ static void diagnostic_glFrontFace(GLenum mode){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glFrontFace mode=0x%llx\n", (unsigned long long)mode);
-  void (*call)(GLenum mode)=(void(*)(GLenum mode))cordial_gl_raw_proc("glFrontFace");
+  static void (*cached_call)(GLenum mode);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode))cordial_gl_raw_proc("glFrontFace");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode);
   diagnostic_log("END glFrontFace error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -433,7 +762,14 @@ static void diagnostic_glGenBuffers(GLsizei n, GLuint *buffers){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenBuffers n=0x%llx buffers=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)buffers);
-  void (*call)(GLsizei n, GLuint *buffers)=(void(*)(GLsizei n, GLuint *buffers))cordial_gl_raw_proc("glGenBuffers");
+  static void (*cached_call)(GLsizei n, GLuint *buffers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, GLuint *buffers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, GLuint *buffers))cordial_gl_raw_proc("glGenBuffers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, buffers);
   diagnostic_log("END glGenBuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -442,7 +778,14 @@ static void diagnostic_glGenerateMipmap(GLenum target){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenerateMipmap target=0x%llx\n", (unsigned long long)target);
-  void (*call)(GLenum target)=(void(*)(GLenum target))cordial_gl_raw_proc("glGenerateMipmap");
+  static void (*cached_call)(GLenum target);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target))cordial_gl_raw_proc("glGenerateMipmap");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target);
   diagnostic_log("END glGenerateMipmap error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -451,7 +794,14 @@ static void diagnostic_glGenFramebuffers(GLsizei n, GLuint *framebuffers){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenFramebuffers n=0x%llx framebuffers=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)framebuffers);
-  void (*call)(GLsizei n, GLuint *framebuffers)=(void(*)(GLsizei n, GLuint *framebuffers))cordial_gl_raw_proc("glGenFramebuffers");
+  static void (*cached_call)(GLsizei n, GLuint *framebuffers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, GLuint *framebuffers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, GLuint *framebuffers))cordial_gl_raw_proc("glGenFramebuffers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, framebuffers);
   diagnostic_log("END glGenFramebuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -460,7 +810,14 @@ static void diagnostic_glGenRenderbuffers(GLsizei n, GLuint *renderbuffers){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenRenderbuffers n=0x%llx renderbuffers=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)renderbuffers);
-  void (*call)(GLsizei n, GLuint *renderbuffers)=(void(*)(GLsizei n, GLuint *renderbuffers))cordial_gl_raw_proc("glGenRenderbuffers");
+  static void (*cached_call)(GLsizei n, GLuint *renderbuffers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, GLuint *renderbuffers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, GLuint *renderbuffers))cordial_gl_raw_proc("glGenRenderbuffers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, renderbuffers);
   diagnostic_log("END glGenRenderbuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -469,7 +826,14 @@ static void diagnostic_glGenTextures(GLsizei n, GLuint *textures){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenTextures n=0x%llx textures=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)textures);
-  void (*call)(GLsizei n, GLuint *textures)=(void(*)(GLsizei n, GLuint *textures))cordial_gl_raw_proc("glGenTextures");
+  static void (*cached_call)(GLsizei n, GLuint *textures);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, GLuint *textures)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, GLuint *textures))cordial_gl_raw_proc("glGenTextures");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, textures);
   diagnostic_log("END glGenTextures error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -478,7 +842,14 @@ static void diagnostic_glGetActiveUniform(GLuint program, GLuint index, GLsizei 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetActiveUniform program=0x%llx index=0x%llx bufSize=0x%llx length=0x%llx size=0x%llx type=0x%llx name=0x%llx\n", (unsigned long long)program, (unsigned long long)index, (unsigned long long)bufSize, (unsigned long long)(uintptr_t)length, (unsigned long long)(uintptr_t)size, (unsigned long long)(uintptr_t)type, (unsigned long long)(uintptr_t)name);
-  void (*call)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name)=(void(*)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name))cordial_gl_raw_proc("glGetActiveUniform");
+  static void (*cached_call)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name))cordial_gl_raw_proc("glGetActiveUniform");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, index, bufSize, length, size, type, name);
   diagnostic_log("END glGetActiveUniform error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -487,7 +858,14 @@ static GLint diagnostic_glGetAttribLocation(GLuint program, const GLchar *name){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glGetAttribLocation program=0x%llx name=0x%llx\n", (unsigned long long)program, (unsigned long long)(uintptr_t)name);
-  GLint (*call)(GLuint program, const GLchar *name)=(GLint(*)(GLuint program, const GLchar *name))cordial_gl_raw_proc("glGetAttribLocation");
+  static GLint (*cached_call)(GLuint program, const GLchar *name);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLint (*call)(GLuint program, const GLchar *name)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLint(*)(GLuint program, const GLchar *name))cordial_gl_raw_proc("glGetAttribLocation");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLint result=call(program, name);
   diagnostic_log("END glGetAttribLocation error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -497,7 +875,14 @@ static void diagnostic_glGetBooleanv(GLenum pname, GLboolean *data){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetBooleanv pname=0x%llx data=0x%llx\n", (unsigned long long)pname, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum pname, GLboolean *data)=(void(*)(GLenum pname, GLboolean *data))cordial_gl_raw_proc("glGetBooleanv");
+  static void (*cached_call)(GLenum pname, GLboolean *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum pname, GLboolean *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum pname, GLboolean *data))cordial_gl_raw_proc("glGetBooleanv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(pname, data);
   diagnostic_log("END glGetBooleanv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -506,7 +891,14 @@ static void diagnostic_glGetBufferParameteriv(GLenum target, GLenum pname, GLint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetBufferParameteriv target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, GLint *params)=(void(*)(GLenum target, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetBufferParameteriv");
+  static void (*cached_call)(GLenum target, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetBufferParameteriv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glGetBufferParameteriv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -514,7 +906,14 @@ static GLenum diagnostic_glGetError(void){
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   diagnostic_log("BEGIN glGetError \n");
-  GLenum (*call)(void)=(GLenum(*)(void))cordial_gl_raw_proc("glGetError");
+  static GLenum (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLenum (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLenum(*)(void))cordial_gl_raw_proc("glGetError");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLenum result=call();
   diagnostic_log("END glGetError error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -524,7 +923,14 @@ static void diagnostic_glGetFloatv(GLenum pname, GLfloat *data){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetFloatv pname=0x%llx data=0x%llx\n", (unsigned long long)pname, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum pname, GLfloat *data)=(void(*)(GLenum pname, GLfloat *data))cordial_gl_raw_proc("glGetFloatv");
+  static void (*cached_call)(GLenum pname, GLfloat *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum pname, GLfloat *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum pname, GLfloat *data))cordial_gl_raw_proc("glGetFloatv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(pname, data);
   diagnostic_log("END glGetFloatv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -533,7 +939,14 @@ static void diagnostic_glGetFramebufferAttachmentParameteriv(GLenum target, GLen
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetFramebufferAttachmentParameteriv target=0x%llx attachment=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)attachment, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum attachment, GLenum pname, GLint *params)=(void(*)(GLenum target, GLenum attachment, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetFramebufferAttachmentParameteriv");
+  static void (*cached_call)(GLenum target, GLenum attachment, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum attachment, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum attachment, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetFramebufferAttachmentParameteriv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, attachment, pname, params);
   diagnostic_log("END glGetFramebufferAttachmentParameteriv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -542,7 +955,14 @@ static void diagnostic_glGetIntegerv(GLenum pname, GLint *data){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetIntegerv pname=0x%llx data=0x%llx\n", (unsigned long long)pname, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum pname, GLint *data)=(void(*)(GLenum pname, GLint *data))cordial_gl_raw_proc("glGetIntegerv");
+  static void (*cached_call)(GLenum pname, GLint *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum pname, GLint *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum pname, GLint *data))cordial_gl_raw_proc("glGetIntegerv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   if(diagnostic_override && ps4glCurrentContext() && data && (pname==0x821B || pname==0x821C))*data=pname==0x821B?3:0; else call(pname, data);
   if(ps4glCurrentContext() && !ps4glCurrentContext()->error && data)diagnostic_log("VALUE glGetIntegerv pname=0x%x first=%d\n",pname,*data);
   diagnostic_log("END glGetIntegerv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
@@ -552,7 +972,14 @@ static void diagnostic_glGetProgramiv(GLuint program, GLenum pname, GLint *param
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetProgramiv program=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)program, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLuint program, GLenum pname, GLint *params)=(void(*)(GLuint program, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetProgramiv");
+  static void (*cached_call)(GLuint program, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetProgramiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, pname, params);
   diagnostic_log("END glGetProgramiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -561,7 +988,14 @@ static void diagnostic_glGetProgramInfoLog(GLuint program, GLsizei bufSize, GLsi
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetProgramInfoLog program=0x%llx bufSize=0x%llx length=0x%llx infoLog=0x%llx\n", (unsigned long long)program, (unsigned long long)bufSize, (unsigned long long)(uintptr_t)length, (unsigned long long)(uintptr_t)infoLog);
-  void (*call)(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog)=(void(*)(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog))cordial_gl_raw_proc("glGetProgramInfoLog");
+  static void (*cached_call)(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog))cordial_gl_raw_proc("glGetProgramInfoLog");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, bufSize, length, infoLog);
   diagnostic_log("END glGetProgramInfoLog error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -570,7 +1004,14 @@ static void diagnostic_glGetRenderbufferParameteriv(GLenum target, GLenum pname,
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetRenderbufferParameteriv target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, GLint *params)=(void(*)(GLenum target, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetRenderbufferParameteriv");
+  static void (*cached_call)(GLenum target, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetRenderbufferParameteriv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glGetRenderbufferParameteriv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -579,7 +1020,14 @@ static void diagnostic_glGetShaderiv(GLuint shader, GLenum pname, GLint *params)
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetShaderiv shader=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)shader, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLuint shader, GLenum pname, GLint *params)=(void(*)(GLuint shader, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetShaderiv");
+  static void (*cached_call)(GLuint shader, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint shader, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint shader, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetShaderiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(shader, pname, params);
   diagnostic_log("END glGetShaderiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -588,7 +1036,14 @@ static void diagnostic_glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsize
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetShaderInfoLog shader=0x%llx bufSize=0x%llx length=0x%llx infoLog=0x%llx\n", (unsigned long long)shader, (unsigned long long)bufSize, (unsigned long long)(uintptr_t)length, (unsigned long long)(uintptr_t)infoLog);
-  void (*call)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog)=(void(*)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog))cordial_gl_raw_proc("glGetShaderInfoLog");
+  static void (*cached_call)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog))cordial_gl_raw_proc("glGetShaderInfoLog");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(shader, bufSize, length, infoLog);
   diagnostic_log("END glGetShaderInfoLog error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -597,7 +1052,14 @@ static void diagnostic_glGetShaderSource(GLuint shader, GLsizei bufSize, GLsizei
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetShaderSource shader=0x%llx bufSize=0x%llx length=0x%llx source=0x%llx\n", (unsigned long long)shader, (unsigned long long)bufSize, (unsigned long long)(uintptr_t)length, (unsigned long long)(uintptr_t)source);
-  void (*call)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source)=(void(*)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source))cordial_gl_raw_proc("glGetShaderSource");
+  static void (*cached_call)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *source))cordial_gl_raw_proc("glGetShaderSource");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(shader, bufSize, length, source);
   diagnostic_log("END glGetShaderSource error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -606,7 +1068,14 @@ static const GLubyte * diagnostic_glGetString(GLenum name){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glGetString name=0x%llx\n", (unsigned long long)name);
-  const GLubyte * (*call)(GLenum name)=(const GLubyte *(*)(GLenum name))cordial_gl_raw_proc("glGetString");
+  static const GLubyte * (*cached_call)(GLenum name);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  const GLubyte * (*call)(GLenum name)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(const GLubyte *(*)(GLenum name))cordial_gl_raw_proc("glGetString");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   const GLubyte * result=call(name);
   if(diagnostic_override && result){if(name==GL_VERSION)result=(const GLubyte*)"OpenGL ES 3.0 DIAGNOSTIC ONLY";if(name==GL_SHADING_LANGUAGE_VERSION)result=(const GLubyte*)"OpenGL ES GLSL ES 3.00 DIAGNOSTIC ONLY";}
   diagnostic_log("END glGetString error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)(uintptr_t)result);
@@ -617,7 +1086,14 @@ static void diagnostic_glGetTexParameterfv(GLenum target, GLenum pname, GLfloat 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetTexParameterfv target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, GLfloat *params)=(void(*)(GLenum target, GLenum pname, GLfloat *params))cordial_gl_raw_proc("glGetTexParameterfv");
+  static void (*cached_call)(GLenum target, GLenum pname, GLfloat *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, GLfloat *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, GLfloat *params))cordial_gl_raw_proc("glGetTexParameterfv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glGetTexParameterfv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -626,7 +1102,14 @@ static void diagnostic_glGetTexParameteriv(GLenum target, GLenum pname, GLint *p
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetTexParameteriv target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, GLint *params)=(void(*)(GLenum target, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetTexParameteriv");
+  static void (*cached_call)(GLenum target, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetTexParameteriv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glGetTexParameteriv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -635,7 +1118,14 @@ static GLint diagnostic_glGetUniformLocation(GLuint program, const GLchar *name)
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glGetUniformLocation program=0x%llx name=0x%llx\n", (unsigned long long)program, (unsigned long long)(uintptr_t)name);
-  GLint (*call)(GLuint program, const GLchar *name)=(GLint(*)(GLuint program, const GLchar *name))cordial_gl_raw_proc("glGetUniformLocation");
+  static GLint (*cached_call)(GLuint program, const GLchar *name);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLint (*call)(GLuint program, const GLchar *name)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLint(*)(GLuint program, const GLchar *name))cordial_gl_raw_proc("glGetUniformLocation");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLint result=call(program, name);
   diagnostic_log("END glGetUniformLocation error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -645,7 +1135,14 @@ static void diagnostic_glHint(GLenum target, GLenum mode){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glHint target=0x%llx mode=0x%llx\n", (unsigned long long)target, (unsigned long long)mode);
-  void (*call)(GLenum target, GLenum mode)=(void(*)(GLenum target, GLenum mode))cordial_gl_raw_proc("glHint");
+  static void (*cached_call)(GLenum target, GLenum mode);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum mode)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum mode))cordial_gl_raw_proc("glHint");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, mode);
   diagnostic_log("END glHint error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -654,7 +1151,14 @@ static GLboolean diagnostic_glIsBuffer(GLuint buffer){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsBuffer buffer=0x%llx\n", (unsigned long long)buffer);
-  GLboolean (*call)(GLuint buffer)=(GLboolean(*)(GLuint buffer))cordial_gl_raw_proc("glIsBuffer");
+  static GLboolean (*cached_call)(GLuint buffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint buffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint buffer))cordial_gl_raw_proc("glIsBuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(buffer);
   diagnostic_log("END glIsBuffer error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -664,7 +1168,14 @@ static GLboolean diagnostic_glIsEnabled(GLenum cap){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsEnabled cap=0x%llx\n", (unsigned long long)cap);
-  GLboolean (*call)(GLenum cap)=(GLboolean(*)(GLenum cap))cordial_gl_raw_proc("glIsEnabled");
+  static GLboolean (*cached_call)(GLenum cap);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLenum cap)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLenum cap))cordial_gl_raw_proc("glIsEnabled");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(cap);
   diagnostic_log("END glIsEnabled error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -674,7 +1185,14 @@ static GLboolean diagnostic_glIsFramebuffer(GLuint framebuffer){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsFramebuffer framebuffer=0x%llx\n", (unsigned long long)framebuffer);
-  GLboolean (*call)(GLuint framebuffer)=(GLboolean(*)(GLuint framebuffer))cordial_gl_raw_proc("glIsFramebuffer");
+  static GLboolean (*cached_call)(GLuint framebuffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint framebuffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint framebuffer))cordial_gl_raw_proc("glIsFramebuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(framebuffer);
   diagnostic_log("END glIsFramebuffer error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -684,7 +1202,14 @@ static GLboolean diagnostic_glIsProgram(GLuint program){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsProgram program=0x%llx\n", (unsigned long long)program);
-  GLboolean (*call)(GLuint program)=(GLboolean(*)(GLuint program))cordial_gl_raw_proc("glIsProgram");
+  static GLboolean (*cached_call)(GLuint program);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint program)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint program))cordial_gl_raw_proc("glIsProgram");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(program);
   diagnostic_log("END glIsProgram error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -694,7 +1219,14 @@ static GLboolean diagnostic_glIsRenderbuffer(GLuint renderbuffer){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsRenderbuffer renderbuffer=0x%llx\n", (unsigned long long)renderbuffer);
-  GLboolean (*call)(GLuint renderbuffer)=(GLboolean(*)(GLuint renderbuffer))cordial_gl_raw_proc("glIsRenderbuffer");
+  static GLboolean (*cached_call)(GLuint renderbuffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint renderbuffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint renderbuffer))cordial_gl_raw_proc("glIsRenderbuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(renderbuffer);
   diagnostic_log("END glIsRenderbuffer error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -704,7 +1236,14 @@ static GLboolean diagnostic_glIsShader(GLuint shader){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsShader shader=0x%llx\n", (unsigned long long)shader);
-  GLboolean (*call)(GLuint shader)=(GLboolean(*)(GLuint shader))cordial_gl_raw_proc("glIsShader");
+  static GLboolean (*cached_call)(GLuint shader);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint shader)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint shader))cordial_gl_raw_proc("glIsShader");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(shader);
   diagnostic_log("END glIsShader error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -714,7 +1253,14 @@ static GLboolean diagnostic_glIsTexture(GLuint texture){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsTexture texture=0x%llx\n", (unsigned long long)texture);
-  GLboolean (*call)(GLuint texture)=(GLboolean(*)(GLuint texture))cordial_gl_raw_proc("glIsTexture");
+  static GLboolean (*cached_call)(GLuint texture);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint texture)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint texture))cordial_gl_raw_proc("glIsTexture");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(texture);
   diagnostic_log("END glIsTexture error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -724,7 +1270,14 @@ static void diagnostic_glLinkProgram(GLuint program){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glLinkProgram program=0x%llx\n", (unsigned long long)program);
-  void (*call)(GLuint program)=(void(*)(GLuint program))cordial_gl_raw_proc("glLinkProgram");
+  static void (*cached_call)(GLuint program);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program))cordial_gl_raw_proc("glLinkProgram");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program);
   diagnostic_program(program);
   diagnostic_log("END glLinkProgram error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
@@ -734,7 +1287,14 @@ static void diagnostic_glPixelStorei(GLenum pname, GLint param){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glPixelStorei pname=0x%llx param=0x%llx\n", (unsigned long long)pname, (unsigned long long)param);
-  void (*call)(GLenum pname, GLint param)=(void(*)(GLenum pname, GLint param))cordial_gl_raw_proc("glPixelStorei");
+  static void (*cached_call)(GLenum pname, GLint param);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum pname, GLint param)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum pname, GLint param))cordial_gl_raw_proc("glPixelStorei");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(pname, param);
   diagnostic_log("END glPixelStorei error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -743,7 +1303,14 @@ static void diagnostic_glPolygonOffset(GLfloat factor, GLfloat units){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glPolygonOffset factor=%g units=%g\n", (double)factor, (double)units);
-  void (*call)(GLfloat factor, GLfloat units)=(void(*)(GLfloat factor, GLfloat units))cordial_gl_raw_proc("glPolygonOffset");
+  static void (*cached_call)(GLfloat factor, GLfloat units);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat factor, GLfloat units)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat factor, GLfloat units))cordial_gl_raw_proc("glPolygonOffset");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(factor, units);
   diagnostic_log("END glPolygonOffset error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -752,7 +1319,14 @@ static void diagnostic_glReadPixels(GLint x, GLint y, GLsizei width, GLsizei hei
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glReadPixels x=0x%llx y=0x%llx width=0x%llx height=0x%llx format=0x%llx type=0x%llx pixels=0x%llx\n", (unsigned long long)x, (unsigned long long)y, (unsigned long long)width, (unsigned long long)height, (unsigned long long)format, (unsigned long long)type, (unsigned long long)(uintptr_t)pixels);
-  void (*call)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels)=(void(*)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels))cordial_gl_raw_proc("glReadPixels");
+  static void (*cached_call)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels))cordial_gl_raw_proc("glReadPixels");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(x, y, width, height, format, type, pixels);
   diagnostic_log("END glReadPixels error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -761,7 +1335,14 @@ static void diagnostic_glReleaseShaderCompiler(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glReleaseShaderCompiler \n");
-  void (*call)(void)=(void(*)(void))cordial_gl_raw_proc("glReleaseShaderCompiler");
+  static void (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(void))cordial_gl_raw_proc("glReleaseShaderCompiler");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call();
   diagnostic_log("END glReleaseShaderCompiler error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -770,7 +1351,14 @@ static void diagnostic_glRenderbufferStorage(GLenum target, GLenum internalforma
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glRenderbufferStorage target=0x%llx internalformat=0x%llx width=0x%llx height=0x%llx\n", (unsigned long long)target, (unsigned long long)internalformat, (unsigned long long)width, (unsigned long long)height);
-  void (*call)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height)=(void(*)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height))cordial_gl_raw_proc("glRenderbufferStorage");
+  static void (*cached_call)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height))cordial_gl_raw_proc("glRenderbufferStorage");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, internalformat, width, height);
   diagnostic_log("END glRenderbufferStorage error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -779,7 +1367,14 @@ static void diagnostic_glScissor(GLint x, GLint y, GLsizei width, GLsizei height
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glScissor x=0x%llx y=0x%llx width=0x%llx height=0x%llx\n", (unsigned long long)x, (unsigned long long)y, (unsigned long long)width, (unsigned long long)height);
-  void (*call)(GLint x, GLint y, GLsizei width, GLsizei height)=(void(*)(GLint x, GLint y, GLsizei width, GLsizei height))cordial_gl_raw_proc("glScissor");
+  static void (*cached_call)(GLint x, GLint y, GLsizei width, GLsizei height);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint x, GLint y, GLsizei width, GLsizei height)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint x, GLint y, GLsizei width, GLsizei height))cordial_gl_raw_proc("glScissor");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(x, y, width, height);
   diagnostic_log("END glScissor error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -788,7 +1383,14 @@ static void diagnostic_glShaderSource(GLuint shader, GLsizei count, const GLchar
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glShaderSource shader=0x%llx count=0x%llx string=0x%llx length=0x%llx\n", (unsigned long long)shader, (unsigned long long)count, (unsigned long long)(uintptr_t)string, (unsigned long long)(uintptr_t)length);
-  void (*call)(GLuint shader, GLsizei count, const GLchar *const*string, const GLint *length)=(void(*)(GLuint shader, GLsizei count, const GLchar *const*string, const GLint *length))cordial_gl_raw_proc("glShaderSource");
+  static void (*cached_call)(GLuint shader, GLsizei count, const GLchar *const*string, const GLint *length);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint shader, GLsizei count, const GLchar *const*string, const GLint *length)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint shader, GLsizei count, const GLchar *const*string, const GLint *length))cordial_gl_raw_proc("glShaderSource");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(shader, count, string, length);
   diagnostic_log("END glShaderSource error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -797,7 +1399,14 @@ static void diagnostic_glStencilFunc(GLenum func, GLint ref, GLuint mask){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glStencilFunc func=0x%llx ref=0x%llx mask=0x%llx\n", (unsigned long long)func, (unsigned long long)ref, (unsigned long long)mask);
-  void (*call)(GLenum func, GLint ref, GLuint mask)=(void(*)(GLenum func, GLint ref, GLuint mask))cordial_gl_raw_proc("glStencilFunc");
+  static void (*cached_call)(GLenum func, GLint ref, GLuint mask);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum func, GLint ref, GLuint mask)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum func, GLint ref, GLuint mask))cordial_gl_raw_proc("glStencilFunc");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(func, ref, mask);
   diagnostic_log("END glStencilFunc error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -806,7 +1415,14 @@ static void diagnostic_glStencilFuncSeparate(GLenum face, GLenum func, GLint ref
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glStencilFuncSeparate face=0x%llx func=0x%llx ref=0x%llx mask=0x%llx\n", (unsigned long long)face, (unsigned long long)func, (unsigned long long)ref, (unsigned long long)mask);
-  void (*call)(GLenum face, GLenum func, GLint ref, GLuint mask)=(void(*)(GLenum face, GLenum func, GLint ref, GLuint mask))cordial_gl_raw_proc("glStencilFuncSeparate");
+  static void (*cached_call)(GLenum face, GLenum func, GLint ref, GLuint mask);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum face, GLenum func, GLint ref, GLuint mask)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum face, GLenum func, GLint ref, GLuint mask))cordial_gl_raw_proc("glStencilFuncSeparate");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(face, func, ref, mask);
   diagnostic_log("END glStencilFuncSeparate error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -815,7 +1431,14 @@ static void diagnostic_glStencilMask(GLuint mask){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glStencilMask mask=0x%llx\n", (unsigned long long)mask);
-  void (*call)(GLuint mask)=(void(*)(GLuint mask))cordial_gl_raw_proc("glStencilMask");
+  static void (*cached_call)(GLuint mask);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint mask)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint mask))cordial_gl_raw_proc("glStencilMask");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mask);
   diagnostic_log("END glStencilMask error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -824,7 +1447,14 @@ static void diagnostic_glStencilMaskSeparate(GLenum face, GLuint mask){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glStencilMaskSeparate face=0x%llx mask=0x%llx\n", (unsigned long long)face, (unsigned long long)mask);
-  void (*call)(GLenum face, GLuint mask)=(void(*)(GLenum face, GLuint mask))cordial_gl_raw_proc("glStencilMaskSeparate");
+  static void (*cached_call)(GLenum face, GLuint mask);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum face, GLuint mask)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum face, GLuint mask))cordial_gl_raw_proc("glStencilMaskSeparate");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(face, mask);
   diagnostic_log("END glStencilMaskSeparate error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -833,7 +1463,14 @@ static void diagnostic_glStencilOp(GLenum fail, GLenum zfail, GLenum zpass){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glStencilOp fail=0x%llx zfail=0x%llx zpass=0x%llx\n", (unsigned long long)fail, (unsigned long long)zfail, (unsigned long long)zpass);
-  void (*call)(GLenum fail, GLenum zfail, GLenum zpass)=(void(*)(GLenum fail, GLenum zfail, GLenum zpass))cordial_gl_raw_proc("glStencilOp");
+  static void (*cached_call)(GLenum fail, GLenum zfail, GLenum zpass);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum fail, GLenum zfail, GLenum zpass)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum fail, GLenum zfail, GLenum zpass))cordial_gl_raw_proc("glStencilOp");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(fail, zfail, zpass);
   diagnostic_log("END glStencilOp error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -842,7 +1479,14 @@ static void diagnostic_glStencilOpSeparate(GLenum face, GLenum sfail, GLenum dpf
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glStencilOpSeparate face=0x%llx sfail=0x%llx dpfail=0x%llx dppass=0x%llx\n", (unsigned long long)face, (unsigned long long)sfail, (unsigned long long)dpfail, (unsigned long long)dppass);
-  void (*call)(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass)=(void(*)(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass))cordial_gl_raw_proc("glStencilOpSeparate");
+  static void (*cached_call)(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass))cordial_gl_raw_proc("glStencilOpSeparate");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(face, sfail, dpfail, dppass);
   diagnostic_log("END glStencilOpSeparate error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -851,7 +1495,14 @@ static void diagnostic_glTexImage2D(GLenum target, GLint level, GLint internalfo
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexImage2D target=0x%llx level=0x%llx internalformat=0x%llx width=0x%llx height=0x%llx border=0x%llx format=0x%llx type=0x%llx pixels=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)internalformat, (unsigned long long)width, (unsigned long long)height, (unsigned long long)border, (unsigned long long)format, (unsigned long long)type, (unsigned long long)(uintptr_t)pixels);
-  void (*call)(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void *pixels)=(void(*)(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void *pixels))cordial_gl_raw_proc("glTexImage2D");
+  static void (*cached_call)(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void *pixels);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void *pixels)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void *pixels))cordial_gl_raw_proc("glTexImage2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, level, internalformat, width, height, border, format, type, pixels);
   diagnostic_log("END glTexImage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -860,7 +1511,14 @@ static void diagnostic_glTexParameterf(GLenum target, GLenum pname, GLfloat para
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexParameterf target=0x%llx pname=0x%llx param=%g\n", (unsigned long long)target, (unsigned long long)pname, (double)param);
-  void (*call)(GLenum target, GLenum pname, GLfloat param)=(void(*)(GLenum target, GLenum pname, GLfloat param))cordial_gl_raw_proc("glTexParameterf");
+  static void (*cached_call)(GLenum target, GLenum pname, GLfloat param);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, GLfloat param)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, GLfloat param))cordial_gl_raw_proc("glTexParameterf");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, param);
   diagnostic_log("END glTexParameterf error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -869,7 +1527,14 @@ static void diagnostic_glTexParameterfv(GLenum target, GLenum pname, const GLflo
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexParameterfv target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, const GLfloat *params)=(void(*)(GLenum target, GLenum pname, const GLfloat *params))cordial_gl_raw_proc("glTexParameterfv");
+  static void (*cached_call)(GLenum target, GLenum pname, const GLfloat *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, const GLfloat *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, const GLfloat *params))cordial_gl_raw_proc("glTexParameterfv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glTexParameterfv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -878,7 +1543,14 @@ static void diagnostic_glTexParameteri(GLenum target, GLenum pname, GLint param)
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexParameteri target=0x%llx pname=0x%llx param=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)param);
-  void (*call)(GLenum target, GLenum pname, GLint param)=(void(*)(GLenum target, GLenum pname, GLint param))cordial_gl_raw_proc("glTexParameteri");
+  static void (*cached_call)(GLenum target, GLenum pname, GLint param);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, GLint param)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, GLint param))cordial_gl_raw_proc("glTexParameteri");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, param);
   diagnostic_log("END glTexParameteri error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -887,7 +1559,14 @@ static void diagnostic_glTexParameteriv(GLenum target, GLenum pname, const GLint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexParameteriv target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, const GLint *params)=(void(*)(GLenum target, GLenum pname, const GLint *params))cordial_gl_raw_proc("glTexParameteriv");
+  static void (*cached_call)(GLenum target, GLenum pname, const GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, const GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, const GLint *params))cordial_gl_raw_proc("glTexParameteriv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glTexParameteriv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -896,7 +1575,14 @@ static void diagnostic_glTexSubImage2D(GLenum target, GLint level, GLint xoffset
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexSubImage2D target=0x%llx level=0x%llx xoffset=0x%llx yoffset=0x%llx width=0x%llx height=0x%llx format=0x%llx type=0x%llx pixels=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)xoffset, (unsigned long long)yoffset, (unsigned long long)width, (unsigned long long)height, (unsigned long long)format, (unsigned long long)type, (unsigned long long)(uintptr_t)pixels);
-  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels)=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels))cordial_gl_raw_proc("glTexSubImage2D");
+  static void (*cached_call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void *pixels))cordial_gl_raw_proc("glTexSubImage2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, level, xoffset, yoffset, width, height, format, type, pixels);
   diagnostic_log("END glTexSubImage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -905,7 +1591,14 @@ static void diagnostic_glUniform1f(GLint location, GLfloat v0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform1f location=0x%llx v0=%g\n", (unsigned long long)location, (double)v0);
-  void (*call)(GLint location, GLfloat v0)=(void(*)(GLint location, GLfloat v0))cordial_gl_raw_proc("glUniform1f");
+  static void (*cached_call)(GLint location, GLfloat v0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLfloat v0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLfloat v0))cordial_gl_raw_proc("glUniform1f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0);
   diagnostic_log("END glUniform1f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -914,7 +1607,14 @@ static void diagnostic_glUniform1fv(GLint location, GLsizei count, const GLfloat
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform1fv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLfloat *value)=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform1fv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLfloat *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLfloat *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform1fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform1fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -923,7 +1623,14 @@ static void diagnostic_glUniform1i(GLint location, GLint v0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform1i location=0x%llx v0=0x%llx\n", (unsigned long long)location, (unsigned long long)v0);
-  void (*call)(GLint location, GLint v0)=(void(*)(GLint location, GLint v0))cordial_gl_raw_proc("glUniform1i");
+  static void (*cached_call)(GLint location, GLint v0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLint v0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLint v0))cordial_gl_raw_proc("glUniform1i");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0);
   diagnostic_log("END glUniform1i error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -932,7 +1639,14 @@ static void diagnostic_glUniform1iv(GLint location, GLsizei count, const GLint *
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform1iv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLint *value)=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform1iv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform1iv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform1iv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -941,7 +1655,14 @@ static void diagnostic_glUniform2f(GLint location, GLfloat v0, GLfloat v1){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform2f location=0x%llx v0=%g v1=%g\n", (unsigned long long)location, (double)v0, (double)v1);
-  void (*call)(GLint location, GLfloat v0, GLfloat v1)=(void(*)(GLint location, GLfloat v0, GLfloat v1))cordial_gl_raw_proc("glUniform2f");
+  static void (*cached_call)(GLint location, GLfloat v0, GLfloat v1);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLfloat v0, GLfloat v1)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLfloat v0, GLfloat v1))cordial_gl_raw_proc("glUniform2f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1);
   diagnostic_log("END glUniform2f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -950,7 +1671,14 @@ static void diagnostic_glUniform2fv(GLint location, GLsizei count, const GLfloat
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform2fv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLfloat *value)=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform2fv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLfloat *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLfloat *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform2fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform2fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -959,7 +1687,14 @@ static void diagnostic_glUniform2i(GLint location, GLint v0, GLint v1){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform2i location=0x%llx v0=0x%llx v1=0x%llx\n", (unsigned long long)location, (unsigned long long)v0, (unsigned long long)v1);
-  void (*call)(GLint location, GLint v0, GLint v1)=(void(*)(GLint location, GLint v0, GLint v1))cordial_gl_raw_proc("glUniform2i");
+  static void (*cached_call)(GLint location, GLint v0, GLint v1);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLint v0, GLint v1)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLint v0, GLint v1))cordial_gl_raw_proc("glUniform2i");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1);
   diagnostic_log("END glUniform2i error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -968,7 +1703,14 @@ static void diagnostic_glUniform2iv(GLint location, GLsizei count, const GLint *
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform2iv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLint *value)=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform2iv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform2iv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform2iv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -977,7 +1719,14 @@ static void diagnostic_glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLflo
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform3f location=0x%llx v0=%g v1=%g v2=%g\n", (unsigned long long)location, (double)v0, (double)v1, (double)v2);
-  void (*call)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2)=(void(*)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2))cordial_gl_raw_proc("glUniform3f");
+  static void (*cached_call)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2))cordial_gl_raw_proc("glUniform3f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1, v2);
   diagnostic_log("END glUniform3f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -986,7 +1735,14 @@ static void diagnostic_glUniform3fv(GLint location, GLsizei count, const GLfloat
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform3fv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLfloat *value)=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform3fv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLfloat *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLfloat *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform3fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform3fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -995,7 +1751,14 @@ static void diagnostic_glUniform3i(GLint location, GLint v0, GLint v1, GLint v2)
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform3i location=0x%llx v0=0x%llx v1=0x%llx v2=0x%llx\n", (unsigned long long)location, (unsigned long long)v0, (unsigned long long)v1, (unsigned long long)v2);
-  void (*call)(GLint location, GLint v0, GLint v1, GLint v2)=(void(*)(GLint location, GLint v0, GLint v1, GLint v2))cordial_gl_raw_proc("glUniform3i");
+  static void (*cached_call)(GLint location, GLint v0, GLint v1, GLint v2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLint v0, GLint v1, GLint v2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLint v0, GLint v1, GLint v2))cordial_gl_raw_proc("glUniform3i");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1, v2);
   diagnostic_log("END glUniform3i error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1004,7 +1767,14 @@ static void diagnostic_glUniform3iv(GLint location, GLsizei count, const GLint *
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform3iv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLint *value)=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform3iv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform3iv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform3iv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1013,7 +1783,14 @@ static void diagnostic_glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLflo
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform4f location=0x%llx v0=%g v1=%g v2=%g v3=%g\n", (unsigned long long)location, (double)v0, (double)v1, (double)v2, (double)v3);
-  void (*call)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)=(void(*)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3))cordial_gl_raw_proc("glUniform4f");
+  static void (*cached_call)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3))cordial_gl_raw_proc("glUniform4f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1, v2, v3);
   diagnostic_log("END glUniform4f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1022,7 +1799,14 @@ static void diagnostic_glUniform4fv(GLint location, GLsizei count, const GLfloat
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform4fv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLfloat *value)=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform4fv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLfloat *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLfloat *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLfloat *value))cordial_gl_raw_proc("glUniform4fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform4fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1031,7 +1815,14 @@ static void diagnostic_glUniform4i(GLint location, GLint v0, GLint v1, GLint v2,
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform4i location=0x%llx v0=0x%llx v1=0x%llx v2=0x%llx v3=0x%llx\n", (unsigned long long)location, (unsigned long long)v0, (unsigned long long)v1, (unsigned long long)v2, (unsigned long long)v3);
-  void (*call)(GLint location, GLint v0, GLint v1, GLint v2, GLint v3)=(void(*)(GLint location, GLint v0, GLint v1, GLint v2, GLint v3))cordial_gl_raw_proc("glUniform4i");
+  static void (*cached_call)(GLint location, GLint v0, GLint v1, GLint v2, GLint v3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLint v0, GLint v1, GLint v2, GLint v3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLint v0, GLint v1, GLint v2, GLint v3))cordial_gl_raw_proc("glUniform4i");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1, v2, v3);
   diagnostic_log("END glUniform4i error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1040,7 +1831,14 @@ static void diagnostic_glUniform4iv(GLint location, GLsizei count, const GLint *
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform4iv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLint *value)=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform4iv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLint *value))cordial_gl_raw_proc("glUniform4iv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform4iv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1049,7 +1847,14 @@ static void diagnostic_glUniformMatrix4fv(GLint location, GLsizei count, GLboole
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniformMatrix4fv location=0x%llx count=0x%llx transpose=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)transpose, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value)=(void(*)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value))cordial_gl_raw_proc("glUniformMatrix4fv");
+  static void (*cached_call)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, GLboolean transpose, const GLfloat *value))cordial_gl_raw_proc("glUniformMatrix4fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, transpose, value);
   diagnostic_log("END glUniformMatrix4fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1058,7 +1863,14 @@ static void diagnostic_glUseProgram(GLuint program){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUseProgram program=0x%llx\n", (unsigned long long)program);
-  void (*call)(GLuint program)=(void(*)(GLuint program))cordial_gl_raw_proc("glUseProgram");
+  static void (*cached_call)(GLuint program);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program))cordial_gl_raw_proc("glUseProgram");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program);
   diagnostic_log("END glUseProgram error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1067,7 +1879,14 @@ static void diagnostic_glVertexAttrib1f(GLuint index, GLfloat x){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib1f index=0x%llx x=%g\n", (unsigned long long)index, (double)x);
-  void (*call)(GLuint index, GLfloat x)=(void(*)(GLuint index, GLfloat x))cordial_gl_raw_proc("glVertexAttrib1f");
+  static void (*cached_call)(GLuint index, GLfloat x);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLfloat x)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLfloat x))cordial_gl_raw_proc("glVertexAttrib1f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, x);
   diagnostic_log("END glVertexAttrib1f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1076,7 +1895,14 @@ static void diagnostic_glVertexAttrib1fv(GLuint index, const GLfloat *v){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib1fv index=0x%llx v=0x%llx\n", (unsigned long long)index, (unsigned long long)(uintptr_t)v);
-  void (*call)(GLuint index, const GLfloat *v)=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib1fv");
+  static void (*cached_call)(GLuint index, const GLfloat *v);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, const GLfloat *v)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib1fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, v);
   diagnostic_log("END glVertexAttrib1fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1085,7 +1911,14 @@ static void diagnostic_glVertexAttrib2f(GLuint index, GLfloat x, GLfloat y){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib2f index=0x%llx x=%g y=%g\n", (unsigned long long)index, (double)x, (double)y);
-  void (*call)(GLuint index, GLfloat x, GLfloat y)=(void(*)(GLuint index, GLfloat x, GLfloat y))cordial_gl_raw_proc("glVertexAttrib2f");
+  static void (*cached_call)(GLuint index, GLfloat x, GLfloat y);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLfloat x, GLfloat y)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLfloat x, GLfloat y))cordial_gl_raw_proc("glVertexAttrib2f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, x, y);
   diagnostic_log("END glVertexAttrib2f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1094,7 +1927,14 @@ static void diagnostic_glVertexAttrib2fv(GLuint index, const GLfloat *v){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib2fv index=0x%llx v=0x%llx\n", (unsigned long long)index, (unsigned long long)(uintptr_t)v);
-  void (*call)(GLuint index, const GLfloat *v)=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib2fv");
+  static void (*cached_call)(GLuint index, const GLfloat *v);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, const GLfloat *v)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib2fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, v);
   diagnostic_log("END glVertexAttrib2fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1103,7 +1943,14 @@ static void diagnostic_glVertexAttrib3f(GLuint index, GLfloat x, GLfloat y, GLfl
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib3f index=0x%llx x=%g y=%g z=%g\n", (unsigned long long)index, (double)x, (double)y, (double)z);
-  void (*call)(GLuint index, GLfloat x, GLfloat y, GLfloat z)=(void(*)(GLuint index, GLfloat x, GLfloat y, GLfloat z))cordial_gl_raw_proc("glVertexAttrib3f");
+  static void (*cached_call)(GLuint index, GLfloat x, GLfloat y, GLfloat z);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLfloat x, GLfloat y, GLfloat z)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLfloat x, GLfloat y, GLfloat z))cordial_gl_raw_proc("glVertexAttrib3f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, x, y, z);
   diagnostic_log("END glVertexAttrib3f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1112,7 +1959,14 @@ static void diagnostic_glVertexAttrib3fv(GLuint index, const GLfloat *v){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib3fv index=0x%llx v=0x%llx\n", (unsigned long long)index, (unsigned long long)(uintptr_t)v);
-  void (*call)(GLuint index, const GLfloat *v)=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib3fv");
+  static void (*cached_call)(GLuint index, const GLfloat *v);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, const GLfloat *v)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib3fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, v);
   diagnostic_log("END glVertexAttrib3fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1121,7 +1975,14 @@ static void diagnostic_glVertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfl
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib4f index=0x%llx x=%g y=%g z=%g w=%g\n", (unsigned long long)index, (double)x, (double)y, (double)z, (double)w);
-  void (*call)(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w)=(void(*)(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w))cordial_gl_raw_proc("glVertexAttrib4f");
+  static void (*cached_call)(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w))cordial_gl_raw_proc("glVertexAttrib4f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, x, y, z, w);
   diagnostic_log("END glVertexAttrib4f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1130,7 +1991,14 @@ static void diagnostic_glVertexAttrib4fv(GLuint index, const GLfloat *v){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttrib4fv index=0x%llx v=0x%llx\n", (unsigned long long)index, (unsigned long long)(uintptr_t)v);
-  void (*call)(GLuint index, const GLfloat *v)=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib4fv");
+  static void (*cached_call)(GLuint index, const GLfloat *v);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, const GLfloat *v)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, const GLfloat *v))cordial_gl_raw_proc("glVertexAttrib4fv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, v);
   diagnostic_log("END glVertexAttrib4fv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1139,7 +2007,14 @@ static void diagnostic_glVertexAttribPointer(GLuint index, GLint size, GLenum ty
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttribPointer index=0x%llx size=0x%llx type=0x%llx normalized=0x%llx stride=0x%llx pointer=0x%llx\n", (unsigned long long)index, (unsigned long long)size, (unsigned long long)type, (unsigned long long)normalized, (unsigned long long)stride, (unsigned long long)(uintptr_t)pointer);
-  void (*call)(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer)=(void(*)(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer))cordial_gl_raw_proc("glVertexAttribPointer");
+  static void (*cached_call)(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer))cordial_gl_raw_proc("glVertexAttribPointer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, size, type, normalized, stride, pointer);
   diagnostic_log("END glVertexAttribPointer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1148,7 +2023,14 @@ static void diagnostic_glViewport(GLint x, GLint y, GLsizei width, GLsizei heigh
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glViewport x=0x%llx y=0x%llx width=0x%llx height=0x%llx\n", (unsigned long long)x, (unsigned long long)y, (unsigned long long)width, (unsigned long long)height);
-  void (*call)(GLint x, GLint y, GLsizei width, GLsizei height)=(void(*)(GLint x, GLint y, GLsizei width, GLsizei height))cordial_gl_raw_proc("glViewport");
+  static void (*cached_call)(GLint x, GLint y, GLsizei width, GLsizei height);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint x, GLint y, GLsizei width, GLsizei height)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint x, GLint y, GLsizei width, GLsizei height))cordial_gl_raw_proc("glViewport");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(x, y, width, height);
   diagnostic_log("END glViewport error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1157,7 +2039,14 @@ static void diagnostic_glDrawRangeElements(GLenum mode, GLuint start, GLuint end
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_DRAW);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDrawRangeElements mode=0x%llx start=0x%llx end=0x%llx count=0x%llx type=0x%llx indices=0x%llx\n", (unsigned long long)mode, (unsigned long long)start, (unsigned long long)end, (unsigned long long)count, (unsigned long long)type, (unsigned long long)(uintptr_t)indices);
-  void (*call)(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices)=(void(*)(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices))cordial_gl_raw_proc("glDrawRangeElements");
+  static void (*cached_call)(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices))cordial_gl_raw_proc("glDrawRangeElements");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode, start, end, count, type, indices);
   diagnostic_log("END glDrawRangeElements error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1166,7 +2055,14 @@ static void diagnostic_glTexSubImage3D(GLenum target, GLint level, GLint xoffset
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexSubImage3D target=0x%llx level=0x%llx xoffset=0x%llx yoffset=0x%llx zoffset=0x%llx width=0x%llx height=0x%llx depth=0x%llx format=0x%llx type=0x%llx pixels=0x%llx\n", (unsigned long long)target, (unsigned long long)level, (unsigned long long)xoffset, (unsigned long long)yoffset, (unsigned long long)zoffset, (unsigned long long)width, (unsigned long long)height, (unsigned long long)depth, (unsigned long long)format, (unsigned long long)type, (unsigned long long)(uintptr_t)pixels);
-  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels)=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels))cordial_gl_raw_proc("glTexSubImage3D");
+  static void (*cached_call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void *pixels))cordial_gl_raw_proc("glTexSubImage3D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, pixels);
   diagnostic_log("END glTexSubImage3D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1175,7 +2071,14 @@ static void diagnostic_glGenQueries(GLsizei n, GLuint *ids){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenQueries n=0x%llx ids=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)ids);
-  void (*call)(GLsizei n, GLuint *ids)=(void(*)(GLsizei n, GLuint *ids))cordial_gl_raw_proc("glGenQueries");
+  static void (*cached_call)(GLsizei n, GLuint *ids);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, GLuint *ids)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, GLuint *ids))cordial_gl_raw_proc("glGenQueries");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, ids);
   diagnostic_log("END glGenQueries error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1184,7 +2087,14 @@ static void diagnostic_glDeleteQueries(GLsizei n, const GLuint *ids){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteQueries n=0x%llx ids=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)ids);
-  void (*call)(GLsizei n, const GLuint *ids)=(void(*)(GLsizei n, const GLuint *ids))cordial_gl_raw_proc("glDeleteQueries");
+  static void (*cached_call)(GLsizei n, const GLuint *ids);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, const GLuint *ids)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, const GLuint *ids))cordial_gl_raw_proc("glDeleteQueries");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, ids);
   diagnostic_log("END glDeleteQueries error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1193,7 +2103,14 @@ static GLboolean diagnostic_glIsQuery(GLuint id){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsQuery id=0x%llx\n", (unsigned long long)id);
-  GLboolean (*call)(GLuint id)=(GLboolean(*)(GLuint id))cordial_gl_raw_proc("glIsQuery");
+  static GLboolean (*cached_call)(GLuint id);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint id)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint id))cordial_gl_raw_proc("glIsQuery");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(id);
   diagnostic_log("END glIsQuery error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -1203,7 +2120,14 @@ static void diagnostic_glBeginQuery(GLenum target, GLuint id){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBeginQuery target=0x%llx id=0x%llx\n", (unsigned long long)target, (unsigned long long)id);
-  void (*call)(GLenum target, GLuint id)=(void(*)(GLenum target, GLuint id))cordial_gl_raw_proc("glBeginQuery");
+  static void (*cached_call)(GLenum target, GLuint id);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint id)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint id))cordial_gl_raw_proc("glBeginQuery");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, id);
   diagnostic_log("END glBeginQuery error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1212,7 +2136,14 @@ static void diagnostic_glEndQuery(GLenum target){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glEndQuery target=0x%llx\n", (unsigned long long)target);
-  void (*call)(GLenum target)=(void(*)(GLenum target))cordial_gl_raw_proc("glEndQuery");
+  static void (*cached_call)(GLenum target);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target))cordial_gl_raw_proc("glEndQuery");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target);
   diagnostic_log("END glEndQuery error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1221,7 +2152,14 @@ static void diagnostic_glGetQueryObjectuiv(GLuint id, GLenum pname, GLuint *para
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetQueryObjectuiv id=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)id, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLuint id, GLenum pname, GLuint *params)=(void(*)(GLuint id, GLenum pname, GLuint *params))cordial_gl_raw_proc("glGetQueryObjectuiv");
+  static void (*cached_call)(GLuint id, GLenum pname, GLuint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint id, GLenum pname, GLuint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint id, GLenum pname, GLuint *params))cordial_gl_raw_proc("glGetQueryObjectuiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(id, pname, params);
   diagnostic_log("END glGetQueryObjectuiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1230,7 +2168,14 @@ static GLboolean diagnostic_glUnmapBuffer(GLenum target){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glUnmapBuffer target=0x%llx\n", (unsigned long long)target);
-  GLboolean (*call)(GLenum target)=(GLboolean(*)(GLenum target))cordial_gl_raw_proc("glUnmapBuffer");
+  static GLboolean (*cached_call)(GLenum target);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLenum target)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLenum target))cordial_gl_raw_proc("glUnmapBuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(target);
   diagnostic_log("END glUnmapBuffer error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -1240,7 +2185,14 @@ static void diagnostic_glGetBufferPointerv(GLenum target, GLenum pname, void **p
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetBufferPointerv target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, void **params)=(void(*)(GLenum target, GLenum pname, void **params))cordial_gl_raw_proc("glGetBufferPointerv");
+  static void (*cached_call)(GLenum target, GLenum pname, void **params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, void **params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, void **params))cordial_gl_raw_proc("glGetBufferPointerv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glGetBufferPointerv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1249,7 +2201,14 @@ static void diagnostic_glDrawBuffers(GLsizei n, const GLenum *bufs){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDrawBuffers n=0x%llx bufs=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)bufs);
-  void (*call)(GLsizei n, const GLenum *bufs)=(void(*)(GLsizei n, const GLenum *bufs))cordial_gl_raw_proc("glDrawBuffers");
+  static void (*cached_call)(GLsizei n, const GLenum *bufs);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, const GLenum *bufs)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, const GLenum *bufs))cordial_gl_raw_proc("glDrawBuffers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, bufs);
   diagnostic_log("END glDrawBuffers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1258,7 +2217,14 @@ static void diagnostic_glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBlitFramebuffer srcX0=0x%llx srcY0=0x%llx srcX1=0x%llx srcY1=0x%llx dstX0=0x%llx dstY0=0x%llx dstX1=0x%llx dstY1=0x%llx mask=0x%llx filter=0x%llx\n", (unsigned long long)srcX0, (unsigned long long)srcY0, (unsigned long long)srcX1, (unsigned long long)srcY1, (unsigned long long)dstX0, (unsigned long long)dstY0, (unsigned long long)dstX1, (unsigned long long)dstY1, (unsigned long long)mask, (unsigned long long)filter);
-  void (*call)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)=(void(*)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter))cordial_gl_raw_proc("glBlitFramebuffer");
+  static void (*cached_call)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter))cordial_gl_raw_proc("glBlitFramebuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
   diagnostic_log("END glBlitFramebuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1267,7 +2233,14 @@ static void diagnostic_glFramebufferTextureLayer(GLenum target, GLenum attachmen
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glFramebufferTextureLayer target=0x%llx attachment=0x%llx texture=0x%llx level=0x%llx layer=0x%llx\n", (unsigned long long)target, (unsigned long long)attachment, (unsigned long long)texture, (unsigned long long)level, (unsigned long long)layer);
-  void (*call)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer)=(void(*)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer))cordial_gl_raw_proc("glFramebufferTextureLayer");
+  static void (*cached_call)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum attachment, GLuint texture, GLint level, GLint layer))cordial_gl_raw_proc("glFramebufferTextureLayer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, attachment, texture, level, layer);
   diagnostic_log("END glFramebufferTextureLayer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1276,7 +2249,14 @@ static void * diagnostic_glMapBufferRange(GLenum target, GLintptr offset, GLsize
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glMapBufferRange target=0x%llx offset=0x%llx length=0x%llx access=0x%llx\n", (unsigned long long)target, (unsigned long long)offset, (unsigned long long)length, (unsigned long long)access);
-  void * (*call)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access)=(void *(*)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access))cordial_gl_raw_proc("glMapBufferRange");
+  static void * (*cached_call)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void * (*call)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void *(*)(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access))cordial_gl_raw_proc("glMapBufferRange");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   void * result=call(target, offset, length, access);
   diagnostic_log("END glMapBufferRange error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)(uintptr_t)result);
   return result;
@@ -1286,7 +2266,14 @@ static void diagnostic_glFlushMappedBufferRange(GLenum target, GLintptr offset, 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glFlushMappedBufferRange target=0x%llx offset=0x%llx length=0x%llx\n", (unsigned long long)target, (unsigned long long)offset, (unsigned long long)length);
-  void (*call)(GLenum target, GLintptr offset, GLsizeiptr length)=(void(*)(GLenum target, GLintptr offset, GLsizeiptr length))cordial_gl_raw_proc("glFlushMappedBufferRange");
+  static void (*cached_call)(GLenum target, GLintptr offset, GLsizeiptr length);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLintptr offset, GLsizeiptr length)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLintptr offset, GLsizeiptr length))cordial_gl_raw_proc("glFlushMappedBufferRange");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, offset, length);
   diagnostic_log("END glFlushMappedBufferRange error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1295,7 +2282,14 @@ static void diagnostic_glBindVertexArray(GLuint array){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindVertexArray array=0x%llx\n", (unsigned long long)array);
-  void (*call)(GLuint array)=(void(*)(GLuint array))cordial_gl_raw_proc("glBindVertexArray");
+  static void (*cached_call)(GLuint array);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint array)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint array))cordial_gl_raw_proc("glBindVertexArray");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(array);
   diagnostic_log("END glBindVertexArray error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1304,7 +2298,14 @@ static void diagnostic_glDeleteVertexArrays(GLsizei n, const GLuint *arrays){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteVertexArrays n=0x%llx arrays=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)arrays);
-  void (*call)(GLsizei n, const GLuint *arrays)=(void(*)(GLsizei n, const GLuint *arrays))cordial_gl_raw_proc("glDeleteVertexArrays");
+  static void (*cached_call)(GLsizei n, const GLuint *arrays);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, const GLuint *arrays)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, const GLuint *arrays))cordial_gl_raw_proc("glDeleteVertexArrays");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, arrays);
   diagnostic_log("END glDeleteVertexArrays error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1313,7 +2314,14 @@ static void diagnostic_glGenVertexArrays(GLsizei n, GLuint *arrays){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenVertexArrays n=0x%llx arrays=0x%llx\n", (unsigned long long)n, (unsigned long long)(uintptr_t)arrays);
-  void (*call)(GLsizei n, GLuint *arrays)=(void(*)(GLsizei n, GLuint *arrays))cordial_gl_raw_proc("glGenVertexArrays");
+  static void (*cached_call)(GLsizei n, GLuint *arrays);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei n, GLuint *arrays)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei n, GLuint *arrays))cordial_gl_raw_proc("glGenVertexArrays");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(n, arrays);
   diagnostic_log("END glGenVertexArrays error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1322,7 +2330,14 @@ static GLboolean diagnostic_glIsVertexArray(GLuint array){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsVertexArray array=0x%llx\n", (unsigned long long)array);
-  GLboolean (*call)(GLuint array)=(GLboolean(*)(GLuint array))cordial_gl_raw_proc("glIsVertexArray");
+  static GLboolean (*cached_call)(GLuint array);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint array)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint array))cordial_gl_raw_proc("glIsVertexArray");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(array);
   diagnostic_log("END glIsVertexArray error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -1332,7 +2347,14 @@ static void diagnostic_glGetIntegeri_v(GLenum target, GLuint index, GLint *data)
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetIntegeri_v target=0x%llx index=0x%llx data=0x%llx\n", (unsigned long long)target, (unsigned long long)index, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum target, GLuint index, GLint *data)=(void(*)(GLenum target, GLuint index, GLint *data))cordial_gl_raw_proc("glGetIntegeri_v");
+  static void (*cached_call)(GLenum target, GLuint index, GLint *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint index, GLint *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint index, GLint *data))cordial_gl_raw_proc("glGetIntegeri_v");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, index, data);
   diagnostic_log("END glGetIntegeri_v error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1341,7 +2363,14 @@ static void diagnostic_glBindBufferRange(GLenum target, GLuint index, GLuint buf
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindBufferRange target=0x%llx index=0x%llx buffer=0x%llx offset=0x%llx size=0x%llx\n", (unsigned long long)target, (unsigned long long)index, (unsigned long long)buffer, (unsigned long long)offset, (unsigned long long)size);
-  void (*call)(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size)=(void(*)(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size))cordial_gl_raw_proc("glBindBufferRange");
+  static void (*cached_call)(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size))cordial_gl_raw_proc("glBindBufferRange");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, index, buffer, offset, size);
   diagnostic_log("END glBindBufferRange error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1350,7 +2379,14 @@ static void diagnostic_glBindBufferBase(GLenum target, GLuint index, GLuint buff
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindBufferBase target=0x%llx index=0x%llx buffer=0x%llx\n", (unsigned long long)target, (unsigned long long)index, (unsigned long long)buffer);
-  void (*call)(GLenum target, GLuint index, GLuint buffer)=(void(*)(GLenum target, GLuint index, GLuint buffer))cordial_gl_raw_proc("glBindBufferBase");
+  static void (*cached_call)(GLenum target, GLuint index, GLuint buffer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint index, GLuint buffer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint index, GLuint buffer))cordial_gl_raw_proc("glBindBufferBase");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, index, buffer);
   diagnostic_log("END glBindBufferBase error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1359,7 +2395,14 @@ static void diagnostic_glVertexAttribIPointer(GLuint index, GLint size, GLenum t
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttribIPointer index=0x%llx size=0x%llx type=0x%llx stride=0x%llx pointer=0x%llx\n", (unsigned long long)index, (unsigned long long)size, (unsigned long long)type, (unsigned long long)stride, (unsigned long long)(uintptr_t)pointer);
-  void (*call)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer)=(void(*)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer))cordial_gl_raw_proc("glVertexAttribIPointer");
+  static void (*cached_call)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer))cordial_gl_raw_proc("glVertexAttribIPointer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, size, type, stride, pointer);
   diagnostic_log("END glVertexAttribIPointer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1368,7 +2411,14 @@ static void diagnostic_glVertexAttribI4i(GLuint index, GLint x, GLint y, GLint z
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttribI4i index=0x%llx x=0x%llx y=0x%llx z=0x%llx w=0x%llx\n", (unsigned long long)index, (unsigned long long)x, (unsigned long long)y, (unsigned long long)z, (unsigned long long)w);
-  void (*call)(GLuint index, GLint x, GLint y, GLint z, GLint w)=(void(*)(GLuint index, GLint x, GLint y, GLint z, GLint w))cordial_gl_raw_proc("glVertexAttribI4i");
+  static void (*cached_call)(GLuint index, GLint x, GLint y, GLint z, GLint w);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLint x, GLint y, GLint z, GLint w)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLint x, GLint y, GLint z, GLint w))cordial_gl_raw_proc("glVertexAttribI4i");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, x, y, z, w);
   diagnostic_log("END glVertexAttribI4i error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1377,7 +2427,14 @@ static void diagnostic_glVertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLui
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttribI4ui index=0x%llx x=0x%llx y=0x%llx z=0x%llx w=0x%llx\n", (unsigned long long)index, (unsigned long long)x, (unsigned long long)y, (unsigned long long)z, (unsigned long long)w);
-  void (*call)(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w)=(void(*)(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w))cordial_gl_raw_proc("glVertexAttribI4ui");
+  static void (*cached_call)(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w))cordial_gl_raw_proc("glVertexAttribI4ui");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, x, y, z, w);
   diagnostic_log("END glVertexAttribI4ui error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1386,7 +2443,14 @@ static void diagnostic_glVertexAttribI4iv(GLuint index, const GLint *v){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttribI4iv index=0x%llx v=0x%llx\n", (unsigned long long)index, (unsigned long long)(uintptr_t)v);
-  void (*call)(GLuint index, const GLint *v)=(void(*)(GLuint index, const GLint *v))cordial_gl_raw_proc("glVertexAttribI4iv");
+  static void (*cached_call)(GLuint index, const GLint *v);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, const GLint *v)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, const GLint *v))cordial_gl_raw_proc("glVertexAttribI4iv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, v);
   diagnostic_log("END glVertexAttribI4iv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1395,7 +2459,14 @@ static void diagnostic_glVertexAttribI4uiv(GLuint index, const GLuint *v){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttribI4uiv index=0x%llx v=0x%llx\n", (unsigned long long)index, (unsigned long long)(uintptr_t)v);
-  void (*call)(GLuint index, const GLuint *v)=(void(*)(GLuint index, const GLuint *v))cordial_gl_raw_proc("glVertexAttribI4uiv");
+  static void (*cached_call)(GLuint index, const GLuint *v);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, const GLuint *v)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, const GLuint *v))cordial_gl_raw_proc("glVertexAttribI4uiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, v);
   diagnostic_log("END glVertexAttribI4uiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1404,7 +2475,14 @@ static void diagnostic_glUniform1ui(GLint location, GLuint v0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform1ui location=0x%llx v0=0x%llx\n", (unsigned long long)location, (unsigned long long)v0);
-  void (*call)(GLint location, GLuint v0)=(void(*)(GLint location, GLuint v0))cordial_gl_raw_proc("glUniform1ui");
+  static void (*cached_call)(GLint location, GLuint v0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLuint v0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLuint v0))cordial_gl_raw_proc("glUniform1ui");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0);
   diagnostic_log("END glUniform1ui error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1413,7 +2491,14 @@ static void diagnostic_glUniform2ui(GLint location, GLuint v0, GLuint v1){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform2ui location=0x%llx v0=0x%llx v1=0x%llx\n", (unsigned long long)location, (unsigned long long)v0, (unsigned long long)v1);
-  void (*call)(GLint location, GLuint v0, GLuint v1)=(void(*)(GLint location, GLuint v0, GLuint v1))cordial_gl_raw_proc("glUniform2ui");
+  static void (*cached_call)(GLint location, GLuint v0, GLuint v1);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLuint v0, GLuint v1)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLuint v0, GLuint v1))cordial_gl_raw_proc("glUniform2ui");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1);
   diagnostic_log("END glUniform2ui error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1422,7 +2507,14 @@ static void diagnostic_glUniform3ui(GLint location, GLuint v0, GLuint v1, GLuint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform3ui location=0x%llx v0=0x%llx v1=0x%llx v2=0x%llx\n", (unsigned long long)location, (unsigned long long)v0, (unsigned long long)v1, (unsigned long long)v2);
-  void (*call)(GLint location, GLuint v0, GLuint v1, GLuint v2)=(void(*)(GLint location, GLuint v0, GLuint v1, GLuint v2))cordial_gl_raw_proc("glUniform3ui");
+  static void (*cached_call)(GLint location, GLuint v0, GLuint v1, GLuint v2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLuint v0, GLuint v1, GLuint v2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLuint v0, GLuint v1, GLuint v2))cordial_gl_raw_proc("glUniform3ui");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1, v2);
   diagnostic_log("END glUniform3ui error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1431,7 +2523,14 @@ static void diagnostic_glUniform4ui(GLint location, GLuint v0, GLuint v1, GLuint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform4ui location=0x%llx v0=0x%llx v1=0x%llx v2=0x%llx v3=0x%llx\n", (unsigned long long)location, (unsigned long long)v0, (unsigned long long)v1, (unsigned long long)v2, (unsigned long long)v3);
-  void (*call)(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3)=(void(*)(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3))cordial_gl_raw_proc("glUniform4ui");
+  static void (*cached_call)(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLuint v0, GLuint v1, GLuint v2, GLuint v3))cordial_gl_raw_proc("glUniform4ui");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, v0, v1, v2, v3);
   diagnostic_log("END glUniform4ui error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1440,7 +2539,14 @@ static void diagnostic_glUniform1uiv(GLint location, GLsizei count, const GLuint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform1uiv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLuint *value)=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform1uiv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLuint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLuint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform1uiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform1uiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1449,7 +2555,14 @@ static void diagnostic_glUniform2uiv(GLint location, GLsizei count, const GLuint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform2uiv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLuint *value)=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform2uiv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLuint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLuint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform2uiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform2uiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1458,7 +2571,14 @@ static void diagnostic_glUniform3uiv(GLint location, GLsizei count, const GLuint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform3uiv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLuint *value)=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform3uiv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLuint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLuint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform3uiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform3uiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1467,7 +2587,14 @@ static void diagnostic_glUniform4uiv(GLint location, GLsizei count, const GLuint
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniform4uiv location=0x%llx count=0x%llx value=0x%llx\n", (unsigned long long)location, (unsigned long long)count, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLint location, GLsizei count, const GLuint *value)=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform4uiv");
+  static void (*cached_call)(GLint location, GLsizei count, const GLuint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint location, GLsizei count, const GLuint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint location, GLsizei count, const GLuint *value))cordial_gl_raw_proc("glUniform4uiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(location, count, value);
   diagnostic_log("END glUniform4uiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1476,7 +2603,14 @@ static void diagnostic_glClearBufferiv(GLenum buffer, GLint drawbuffer, const GL
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClearBufferiv buffer=0x%llx drawbuffer=0x%llx value=0x%llx\n", (unsigned long long)buffer, (unsigned long long)drawbuffer, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLenum buffer, GLint drawbuffer, const GLint *value)=(void(*)(GLenum buffer, GLint drawbuffer, const GLint *value))cordial_gl_raw_proc("glClearBufferiv");
+  static void (*cached_call)(GLenum buffer, GLint drawbuffer, const GLint *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum buffer, GLint drawbuffer, const GLint *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum buffer, GLint drawbuffer, const GLint *value))cordial_gl_raw_proc("glClearBufferiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(buffer, drawbuffer, value);
   diagnostic_log("END glClearBufferiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1485,7 +2619,14 @@ static void diagnostic_glClearBufferfv(GLenum buffer, GLint drawbuffer, const GL
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClearBufferfv buffer=0x%llx drawbuffer=0x%llx value=0x%llx\n", (unsigned long long)buffer, (unsigned long long)drawbuffer, (unsigned long long)(uintptr_t)value);
-  void (*call)(GLenum buffer, GLint drawbuffer, const GLfloat *value)=(void(*)(GLenum buffer, GLint drawbuffer, const GLfloat *value))cordial_gl_raw_proc("glClearBufferfv");
+  static void (*cached_call)(GLenum buffer, GLint drawbuffer, const GLfloat *value);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum buffer, GLint drawbuffer, const GLfloat *value)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum buffer, GLint drawbuffer, const GLfloat *value))cordial_gl_raw_proc("glClearBufferfv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(buffer, drawbuffer, value);
   diagnostic_log("END glClearBufferfv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1494,7 +2635,14 @@ static void diagnostic_glClearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClearBufferfi buffer=0x%llx drawbuffer=0x%llx depth=%g stencil=0x%llx\n", (unsigned long long)buffer, (unsigned long long)drawbuffer, (double)depth, (unsigned long long)stencil);
-  void (*call)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil)=(void(*)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil))cordial_gl_raw_proc("glClearBufferfi");
+  static void (*cached_call)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil))cordial_gl_raw_proc("glClearBufferfi");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(buffer, drawbuffer, depth, stencil);
   diagnostic_log("END glClearBufferfi error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1503,7 +2651,14 @@ static void diagnostic_glCopyBufferSubData(GLenum readTarget, GLenum writeTarget
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glCopyBufferSubData readTarget=0x%llx writeTarget=0x%llx readOffset=0x%llx writeOffset=0x%llx size=0x%llx\n", (unsigned long long)readTarget, (unsigned long long)writeTarget, (unsigned long long)readOffset, (unsigned long long)writeOffset, (unsigned long long)size);
-  void (*call)(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size)=(void(*)(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size))cordial_gl_raw_proc("glCopyBufferSubData");
+  static void (*cached_call)(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size))cordial_gl_raw_proc("glCopyBufferSubData");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(readTarget, writeTarget, readOffset, writeOffset, size);
   diagnostic_log("END glCopyBufferSubData error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1512,7 +2667,14 @@ static void diagnostic_glGetUniformIndices(GLuint program, GLsizei uniformCount,
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetUniformIndices program=0x%llx uniformCount=0x%llx uniformNames=0x%llx uniformIndices=0x%llx\n", (unsigned long long)program, (unsigned long long)uniformCount, (unsigned long long)(uintptr_t)uniformNames, (unsigned long long)(uintptr_t)uniformIndices);
-  void (*call)(GLuint program, GLsizei uniformCount, const GLchar *const*uniformNames, GLuint *uniformIndices)=(void(*)(GLuint program, GLsizei uniformCount, const GLchar *const*uniformNames, GLuint *uniformIndices))cordial_gl_raw_proc("glGetUniformIndices");
+  static void (*cached_call)(GLuint program, GLsizei uniformCount, const GLchar *const*uniformNames, GLuint *uniformIndices);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLsizei uniformCount, const GLchar *const*uniformNames, GLuint *uniformIndices)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLsizei uniformCount, const GLchar *const*uniformNames, GLuint *uniformIndices))cordial_gl_raw_proc("glGetUniformIndices");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, uniformCount, uniformNames, uniformIndices);
   diagnostic_log("END glGetUniformIndices error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1521,7 +2683,14 @@ static void diagnostic_glGetActiveUniformsiv(GLuint program, GLsizei uniformCoun
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetActiveUniformsiv program=0x%llx uniformCount=0x%llx uniformIndices=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)program, (unsigned long long)uniformCount, (unsigned long long)(uintptr_t)uniformIndices, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLuint program, GLsizei uniformCount, const GLuint *uniformIndices, GLenum pname, GLint *params)=(void(*)(GLuint program, GLsizei uniformCount, const GLuint *uniformIndices, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetActiveUniformsiv");
+  static void (*cached_call)(GLuint program, GLsizei uniformCount, const GLuint *uniformIndices, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLsizei uniformCount, const GLuint *uniformIndices, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLsizei uniformCount, const GLuint *uniformIndices, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetActiveUniformsiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, uniformCount, uniformIndices, pname, params);
   diagnostic_log("END glGetActiveUniformsiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1530,7 +2699,14 @@ static GLuint diagnostic_glGetUniformBlockIndex(GLuint program, const GLchar *un
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glGetUniformBlockIndex program=0x%llx uniformBlockName=0x%llx\n", (unsigned long long)program, (unsigned long long)(uintptr_t)uniformBlockName);
-  GLuint (*call)(GLuint program, const GLchar *uniformBlockName)=(GLuint(*)(GLuint program, const GLchar *uniformBlockName))cordial_gl_raw_proc("glGetUniformBlockIndex");
+  static GLuint (*cached_call)(GLuint program, const GLchar *uniformBlockName);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLuint (*call)(GLuint program, const GLchar *uniformBlockName)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLuint(*)(GLuint program, const GLchar *uniformBlockName))cordial_gl_raw_proc("glGetUniformBlockIndex");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLuint result=call(program, uniformBlockName);
   diagnostic_log("END glGetUniformBlockIndex error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -1540,7 +2716,14 @@ static void diagnostic_glGetActiveUniformBlockiv(GLuint program, GLuint uniformB
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetActiveUniformBlockiv program=0x%llx uniformBlockIndex=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)program, (unsigned long long)uniformBlockIndex, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLuint program, GLuint uniformBlockIndex, GLenum pname, GLint *params)=(void(*)(GLuint program, GLuint uniformBlockIndex, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetActiveUniformBlockiv");
+  static void (*cached_call)(GLuint program, GLuint uniformBlockIndex, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLuint uniformBlockIndex, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLuint uniformBlockIndex, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetActiveUniformBlockiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, uniformBlockIndex, pname, params);
   diagnostic_log("END glGetActiveUniformBlockiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1549,7 +2732,14 @@ static void diagnostic_glGetActiveUniformBlockName(GLuint program, GLuint unifor
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetActiveUniformBlockName program=0x%llx uniformBlockIndex=0x%llx bufSize=0x%llx length=0x%llx uniformBlockName=0x%llx\n", (unsigned long long)program, (unsigned long long)uniformBlockIndex, (unsigned long long)bufSize, (unsigned long long)(uintptr_t)length, (unsigned long long)(uintptr_t)uniformBlockName);
-  void (*call)(GLuint program, GLuint uniformBlockIndex, GLsizei bufSize, GLsizei *length, GLchar *uniformBlockName)=(void(*)(GLuint program, GLuint uniformBlockIndex, GLsizei bufSize, GLsizei *length, GLchar *uniformBlockName))cordial_gl_raw_proc("glGetActiveUniformBlockName");
+  static void (*cached_call)(GLuint program, GLuint uniformBlockIndex, GLsizei bufSize, GLsizei *length, GLchar *uniformBlockName);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLuint uniformBlockIndex, GLsizei bufSize, GLsizei *length, GLchar *uniformBlockName)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLuint uniformBlockIndex, GLsizei bufSize, GLsizei *length, GLchar *uniformBlockName))cordial_gl_raw_proc("glGetActiveUniformBlockName");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, uniformBlockIndex, bufSize, length, uniformBlockName);
   diagnostic_log("END glGetActiveUniformBlockName error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1558,7 +2748,14 @@ static void diagnostic_glUniformBlockBinding(GLuint program, GLuint uniformBlock
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_UNIFORM);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glUniformBlockBinding program=0x%llx uniformBlockIndex=0x%llx uniformBlockBinding=0x%llx\n", (unsigned long long)program, (unsigned long long)uniformBlockIndex, (unsigned long long)uniformBlockBinding);
-  void (*call)(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding)=(void(*)(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding))cordial_gl_raw_proc("glUniformBlockBinding");
+  static void (*cached_call)(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding))cordial_gl_raw_proc("glUniformBlockBinding");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(program, uniformBlockIndex, uniformBlockBinding);
   diagnostic_log("END glUniformBlockBinding error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1567,7 +2764,14 @@ static void diagnostic_glDrawArraysInstanced(GLenum mode, GLint first, GLsizei c
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_DRAW);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDrawArraysInstanced mode=0x%llx first=0x%llx count=0x%llx instancecount=0x%llx\n", (unsigned long long)mode, (unsigned long long)first, (unsigned long long)count, (unsigned long long)instancecount);
-  void (*call)(GLenum mode, GLint first, GLsizei count, GLsizei instancecount)=(void(*)(GLenum mode, GLint first, GLsizei count, GLsizei instancecount))cordial_gl_raw_proc("glDrawArraysInstanced");
+  static void (*cached_call)(GLenum mode, GLint first, GLsizei count, GLsizei instancecount);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode, GLint first, GLsizei count, GLsizei instancecount)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode, GLint first, GLsizei count, GLsizei instancecount))cordial_gl_raw_proc("glDrawArraysInstanced");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode, first, count, instancecount);
   diagnostic_log("END glDrawArraysInstanced error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1576,7 +2780,14 @@ static void diagnostic_glDrawElementsInstanced(GLenum mode, GLsizei count, GLenu
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_DRAW);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDrawElementsInstanced mode=0x%llx count=0x%llx type=0x%llx indices=0x%llx instancecount=0x%llx\n", (unsigned long long)mode, (unsigned long long)count, (unsigned long long)type, (unsigned long long)(uintptr_t)indices, (unsigned long long)instancecount);
-  void (*call)(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount)=(void(*)(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount))cordial_gl_raw_proc("glDrawElementsInstanced");
+  static void (*cached_call)(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount))cordial_gl_raw_proc("glDrawElementsInstanced");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(mode, count, type, indices, instancecount);
   diagnostic_log("END glDrawElementsInstanced error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1584,7 +2795,14 @@ static GLsync diagnostic_glFenceSync(GLenum condition, GLbitfield flags){
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   diagnostic_log("BEGIN glFenceSync condition=0x%llx flags=0x%llx\n", (unsigned long long)condition, (unsigned long long)flags);
-  GLsync (*call)(GLenum condition, GLbitfield flags)=(GLsync(*)(GLenum condition, GLbitfield flags))cordial_gl_raw_proc("glFenceSync");
+  static GLsync (*cached_call)(GLenum condition, GLbitfield flags);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLsync (*call)(GLenum condition, GLbitfield flags)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLsync(*)(GLenum condition, GLbitfield flags))cordial_gl_raw_proc("glFenceSync");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLsync result=call(condition, flags);
   diagnostic_log("END glFenceSync error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)(uintptr_t)result);
   return result;
@@ -1593,7 +2811,14 @@ static GLboolean diagnostic_glIsSync(GLsync sync){
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   diagnostic_log("BEGIN glIsSync sync=0x%llx\n", (unsigned long long)(uintptr_t)sync);
-  GLboolean (*call)(GLsync sync)=(GLboolean(*)(GLsync sync))cordial_gl_raw_proc("glIsSync");
+  static GLboolean (*cached_call)(GLsync sync);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLsync sync)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLsync sync))cordial_gl_raw_proc("glIsSync");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(sync);
   diagnostic_log("END glIsSync error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -1602,7 +2827,14 @@ static void diagnostic_glDeleteSync(GLsync sync){
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   diagnostic_log("BEGIN glDeleteSync sync=0x%llx\n", (unsigned long long)(uintptr_t)sync);
-  void (*call)(GLsync sync)=(void(*)(GLsync sync))cordial_gl_raw_proc("glDeleteSync");
+  static void (*cached_call)(GLsync sync);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsync sync)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsync sync))cordial_gl_raw_proc("glDeleteSync");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sync);
   diagnostic_log("END glDeleteSync error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1610,7 +2842,14 @@ static GLenum diagnostic_glClientWaitSync(GLsync sync, GLbitfield flags, GLuint6
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   diagnostic_log("BEGIN glClientWaitSync sync=0x%llx flags=0x%llx timeout=0x%llx\n", (unsigned long long)(uintptr_t)sync, (unsigned long long)flags, (unsigned long long)timeout);
-  GLenum (*call)(GLsync sync, GLbitfield flags, GLuint64 timeout)=(GLenum(*)(GLsync sync, GLbitfield flags, GLuint64 timeout))cordial_gl_raw_proc("glClientWaitSync");
+  static GLenum (*cached_call)(GLsync sync, GLbitfield flags, GLuint64 timeout);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLenum (*call)(GLsync sync, GLbitfield flags, GLuint64 timeout)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLenum(*)(GLsync sync, GLbitfield flags, GLuint64 timeout))cordial_gl_raw_proc("glClientWaitSync");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLenum result=call(sync, flags, timeout);
   diagnostic_log("END glClientWaitSync error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -1619,7 +2858,14 @@ static void diagnostic_glWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeou
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   diagnostic_log("BEGIN glWaitSync sync=0x%llx flags=0x%llx timeout=0x%llx\n", (unsigned long long)(uintptr_t)sync, (unsigned long long)flags, (unsigned long long)timeout);
-  void (*call)(GLsync sync, GLbitfield flags, GLuint64 timeout)=(void(*)(GLsync sync, GLbitfield flags, GLuint64 timeout))cordial_gl_raw_proc("glWaitSync");
+  static void (*cached_call)(GLsync sync, GLbitfield flags, GLuint64 timeout);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsync sync, GLbitfield flags, GLuint64 timeout)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsync sync, GLbitfield flags, GLuint64 timeout))cordial_gl_raw_proc("glWaitSync");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sync, flags, timeout);
   diagnostic_log("END glWaitSync error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1627,7 +2873,14 @@ static void diagnostic_glGetSynciv(GLsync sync, GLenum pname, GLsizei bufSize, G
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_SYNC);
   diagnostic_log("BEGIN glGetSynciv sync=0x%llx pname=0x%llx bufSize=0x%llx length=0x%llx values=0x%llx\n", (unsigned long long)(uintptr_t)sync, (unsigned long long)pname, (unsigned long long)bufSize, (unsigned long long)(uintptr_t)length, (unsigned long long)(uintptr_t)values);
-  void (*call)(GLsync sync, GLenum pname, GLsizei bufSize, GLsizei *length, GLint *values)=(void(*)(GLsync sync, GLenum pname, GLsizei bufSize, GLsizei *length, GLint *values))cordial_gl_raw_proc("glGetSynciv");
+  static void (*cached_call)(GLsync sync, GLenum pname, GLsizei bufSize, GLsizei *length, GLint *values);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsync sync, GLenum pname, GLsizei bufSize, GLsizei *length, GLint *values)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsync sync, GLenum pname, GLsizei bufSize, GLsizei *length, GLint *values))cordial_gl_raw_proc("glGetSynciv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sync, pname, bufSize, length, values);
   diagnostic_log("END glGetSynciv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1636,7 +2889,14 @@ static void diagnostic_glGetInteger64i_v(GLenum target, GLuint index, GLint64 *d
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetInteger64i_v target=0x%llx index=0x%llx data=0x%llx\n", (unsigned long long)target, (unsigned long long)index, (unsigned long long)(uintptr_t)data);
-  void (*call)(GLenum target, GLuint index, GLint64 *data)=(void(*)(GLenum target, GLuint index, GLint64 *data))cordial_gl_raw_proc("glGetInteger64i_v");
+  static void (*cached_call)(GLenum target, GLuint index, GLint64 *data);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLuint index, GLint64 *data)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLuint index, GLint64 *data))cordial_gl_raw_proc("glGetInteger64i_v");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, index, data);
   diagnostic_log("END glGetInteger64i_v error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1645,7 +2905,14 @@ static void diagnostic_glGetBufferParameteri64v(GLenum target, GLenum pname, GLi
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_BUFFER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetBufferParameteri64v target=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)target, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLenum target, GLenum pname, GLint64 *params)=(void(*)(GLenum target, GLenum pname, GLint64 *params))cordial_gl_raw_proc("glGetBufferParameteri64v");
+  static void (*cached_call)(GLenum target, GLenum pname, GLint64 *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLenum pname, GLint64 *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLenum pname, GLint64 *params))cordial_gl_raw_proc("glGetBufferParameteri64v");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, pname, params);
   diagnostic_log("END glGetBufferParameteri64v error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1654,7 +2921,14 @@ static void diagnostic_glGenSamplers(GLsizei count, GLuint *samplers){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGenSamplers count=0x%llx samplers=0x%llx\n", (unsigned long long)count, (unsigned long long)(uintptr_t)samplers);
-  void (*call)(GLsizei count, GLuint *samplers)=(void(*)(GLsizei count, GLuint *samplers))cordial_gl_raw_proc("glGenSamplers");
+  static void (*cached_call)(GLsizei count, GLuint *samplers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei count, GLuint *samplers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei count, GLuint *samplers))cordial_gl_raw_proc("glGenSamplers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(count, samplers);
   diagnostic_log("END glGenSamplers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1663,7 +2937,14 @@ static void diagnostic_glDeleteSamplers(GLsizei count, const GLuint *samplers){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDeleteSamplers count=0x%llx samplers=0x%llx\n", (unsigned long long)count, (unsigned long long)(uintptr_t)samplers);
-  void (*call)(GLsizei count, const GLuint *samplers)=(void(*)(GLsizei count, const GLuint *samplers))cordial_gl_raw_proc("glDeleteSamplers");
+  static void (*cached_call)(GLsizei count, const GLuint *samplers);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLsizei count, const GLuint *samplers)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLsizei count, const GLuint *samplers))cordial_gl_raw_proc("glDeleteSamplers");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(count, samplers);
   diagnostic_log("END glDeleteSamplers error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1672,7 +2953,14 @@ static GLboolean diagnostic_glIsSampler(GLuint sampler){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return 0;
   diagnostic_log("BEGIN glIsSampler sampler=0x%llx\n", (unsigned long long)sampler);
-  GLboolean (*call)(GLuint sampler)=(GLboolean(*)(GLuint sampler))cordial_gl_raw_proc("glIsSampler");
+  static GLboolean (*cached_call)(GLuint sampler);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  GLboolean (*call)(GLuint sampler)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(GLboolean(*)(GLuint sampler))cordial_gl_raw_proc("glIsSampler");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   GLboolean result=call(sampler);
   diagnostic_log("END glIsSampler error=0x%x result=0x%llx\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0, (unsigned long long)result);
   return result;
@@ -1682,7 +2970,14 @@ static void diagnostic_glBindSampler(GLuint unit, GLuint sampler){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBindSampler unit=0x%llx sampler=0x%llx\n", (unsigned long long)unit, (unsigned long long)sampler);
-  void (*call)(GLuint unit, GLuint sampler)=(void(*)(GLuint unit, GLuint sampler))cordial_gl_raw_proc("glBindSampler");
+  static void (*cached_call)(GLuint unit, GLuint sampler);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint unit, GLuint sampler)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint unit, GLuint sampler))cordial_gl_raw_proc("glBindSampler");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(unit, sampler);
   diagnostic_log("END glBindSampler error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1691,7 +2986,14 @@ static void diagnostic_glSamplerParameteri(GLuint sampler, GLenum pname, GLint p
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glSamplerParameteri sampler=0x%llx pname=0x%llx param=0x%llx\n", (unsigned long long)sampler, (unsigned long long)pname, (unsigned long long)param);
-  void (*call)(GLuint sampler, GLenum pname, GLint param)=(void(*)(GLuint sampler, GLenum pname, GLint param))cordial_gl_raw_proc("glSamplerParameteri");
+  static void (*cached_call)(GLuint sampler, GLenum pname, GLint param);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint sampler, GLenum pname, GLint param)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint sampler, GLenum pname, GLint param))cordial_gl_raw_proc("glSamplerParameteri");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sampler, pname, param);
   diagnostic_log("END glSamplerParameteri error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1700,7 +3002,14 @@ static void diagnostic_glSamplerParameteriv(GLuint sampler, GLenum pname, const 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glSamplerParameteriv sampler=0x%llx pname=0x%llx param=0x%llx\n", (unsigned long long)sampler, (unsigned long long)pname, (unsigned long long)(uintptr_t)param);
-  void (*call)(GLuint sampler, GLenum pname, const GLint *param)=(void(*)(GLuint sampler, GLenum pname, const GLint *param))cordial_gl_raw_proc("glSamplerParameteriv");
+  static void (*cached_call)(GLuint sampler, GLenum pname, const GLint *param);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint sampler, GLenum pname, const GLint *param)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint sampler, GLenum pname, const GLint *param))cordial_gl_raw_proc("glSamplerParameteriv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sampler, pname, param);
   diagnostic_log("END glSamplerParameteriv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1709,7 +3018,14 @@ static void diagnostic_glSamplerParameterf(GLuint sampler, GLenum pname, GLfloat
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glSamplerParameterf sampler=0x%llx pname=0x%llx param=%g\n", (unsigned long long)sampler, (unsigned long long)pname, (double)param);
-  void (*call)(GLuint sampler, GLenum pname, GLfloat param)=(void(*)(GLuint sampler, GLenum pname, GLfloat param))cordial_gl_raw_proc("glSamplerParameterf");
+  static void (*cached_call)(GLuint sampler, GLenum pname, GLfloat param);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint sampler, GLenum pname, GLfloat param)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint sampler, GLenum pname, GLfloat param))cordial_gl_raw_proc("glSamplerParameterf");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sampler, pname, param);
   diagnostic_log("END glSamplerParameterf error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1718,7 +3034,14 @@ static void diagnostic_glSamplerParameterfv(GLuint sampler, GLenum pname, const 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glSamplerParameterfv sampler=0x%llx pname=0x%llx param=0x%llx\n", (unsigned long long)sampler, (unsigned long long)pname, (unsigned long long)(uintptr_t)param);
-  void (*call)(GLuint sampler, GLenum pname, const GLfloat *param)=(void(*)(GLuint sampler, GLenum pname, const GLfloat *param))cordial_gl_raw_proc("glSamplerParameterfv");
+  static void (*cached_call)(GLuint sampler, GLenum pname, const GLfloat *param);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint sampler, GLenum pname, const GLfloat *param)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint sampler, GLenum pname, const GLfloat *param))cordial_gl_raw_proc("glSamplerParameterfv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sampler, pname, param);
   diagnostic_log("END glSamplerParameterfv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1727,7 +3050,14 @@ static void diagnostic_glGetSamplerParameteriv(GLuint sampler, GLenum pname, GLi
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetSamplerParameteriv sampler=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)sampler, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLuint sampler, GLenum pname, GLint *params)=(void(*)(GLuint sampler, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetSamplerParameteriv");
+  static void (*cached_call)(GLuint sampler, GLenum pname, GLint *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint sampler, GLenum pname, GLint *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint sampler, GLenum pname, GLint *params))cordial_gl_raw_proc("glGetSamplerParameteriv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sampler, pname, params);
   diagnostic_log("END glGetSamplerParameteriv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1736,7 +3066,14 @@ static void diagnostic_glGetSamplerParameterfv(GLuint sampler, GLenum pname, GLf
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetSamplerParameterfv sampler=0x%llx pname=0x%llx params=0x%llx\n", (unsigned long long)sampler, (unsigned long long)pname, (unsigned long long)(uintptr_t)params);
-  void (*call)(GLuint sampler, GLenum pname, GLfloat *params)=(void(*)(GLuint sampler, GLenum pname, GLfloat *params))cordial_gl_raw_proc("glGetSamplerParameterfv");
+  static void (*cached_call)(GLuint sampler, GLenum pname, GLfloat *params);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint sampler, GLenum pname, GLfloat *params)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint sampler, GLenum pname, GLfloat *params))cordial_gl_raw_proc("glGetSamplerParameterfv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(sampler, pname, params);
   diagnostic_log("END glGetSamplerParameterfv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1745,7 +3082,14 @@ static void diagnostic_glVertexAttribDivisor(GLuint index, GLuint divisor){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexAttribDivisor index=0x%llx divisor=0x%llx\n", (unsigned long long)index, (unsigned long long)divisor);
-  void (*call)(GLuint index, GLuint divisor)=(void(*)(GLuint index, GLuint divisor))cordial_gl_raw_proc("glVertexAttribDivisor");
+  static void (*cached_call)(GLuint index, GLuint divisor);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint index, GLuint divisor)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint index, GLuint divisor))cordial_gl_raw_proc("glVertexAttribDivisor");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(index, divisor);
   diagnostic_log("END glVertexAttribDivisor error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1754,7 +3098,14 @@ static void diagnostic_glInvalidateFramebuffer(GLenum target, GLsizei numAttachm
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glInvalidateFramebuffer target=0x%llx numAttachments=0x%llx attachments=0x%llx\n", (unsigned long long)target, (unsigned long long)numAttachments, (unsigned long long)(uintptr_t)attachments);
-  void (*call)(GLenum target, GLsizei numAttachments, const GLenum *attachments)=(void(*)(GLenum target, GLsizei numAttachments, const GLenum *attachments))cordial_gl_raw_proc("glInvalidateFramebuffer");
+  static void (*cached_call)(GLenum target, GLsizei numAttachments, const GLenum *attachments);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLsizei numAttachments, const GLenum *attachments)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLsizei numAttachments, const GLenum *attachments))cordial_gl_raw_proc("glInvalidateFramebuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, numAttachments, attachments);
   diagnostic_log("END glInvalidateFramebuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1763,7 +3114,14 @@ static void diagnostic_glTexStorage2D(GLenum target, GLsizei levels, GLenum inte
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexStorage2D target=0x%llx levels=0x%llx internalformat=0x%llx width=0x%llx height=0x%llx\n", (unsigned long long)target, (unsigned long long)levels, (unsigned long long)internalformat, (unsigned long long)width, (unsigned long long)height);
-  void (*call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height)=(void(*)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height))cordial_gl_raw_proc("glTexStorage2D");
+  static void (*cached_call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height))cordial_gl_raw_proc("glTexStorage2D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, levels, internalformat, width, height);
   diagnostic_log("END glTexStorage2D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1772,7 +3130,14 @@ static void diagnostic_glTexStorage3D(GLenum target, GLsizei levels, GLenum inte
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexStorage3D target=0x%llx levels=0x%llx internalformat=0x%llx width=0x%llx height=0x%llx depth=0x%llx\n", (unsigned long long)target, (unsigned long long)levels, (unsigned long long)internalformat, (unsigned long long)width, (unsigned long long)height, (unsigned long long)depth);
-  void (*call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth)=(void(*)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth))cordial_gl_raw_proc("glTexStorage3D");
+  static void (*cached_call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth))cordial_gl_raw_proc("glTexStorage3D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(target, levels, internalformat, width, height, depth);
   diagnostic_log("END glTexStorage3D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1781,7 +3146,14 @@ static void diagnostic_glAlphaFunc(GLenum arg0, GLfloat arg1){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glAlphaFunc arg0=0x%llx arg1=%g\n", (unsigned long long)arg0, (double)arg1);
-  void (*call)(GLenum arg0, GLfloat arg1)=(void(*)(GLenum arg0, GLfloat arg1))cordial_gl_raw_proc("glAlphaFunc");
+  static void (*cached_call)(GLenum arg0, GLfloat arg1);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0, GLfloat arg1)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0, GLfloat arg1))cordial_gl_raw_proc("glAlphaFunc");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1);
   diagnostic_log("END glAlphaFunc error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1790,7 +3162,14 @@ static void diagnostic_glBegin(GLenum arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBegin arg0=0x%llx\n", (unsigned long long)arg0);
-  void (*call)(GLenum arg0)=(void(*)(GLenum arg0))cordial_gl_raw_proc("glBegin");
+  static void (*cached_call)(GLenum arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0))cordial_gl_raw_proc("glBegin");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glBegin error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1799,7 +3178,14 @@ static void diagnostic_glBlitFramebufferEXT(GLint arg0, GLint arg1, GLint arg2, 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glBlitFramebufferEXT arg0=0x%llx arg1=0x%llx arg2=0x%llx arg3=0x%llx arg4=0x%llx arg5=0x%llx arg6=0x%llx arg7=0x%llx arg8=0x%llx arg9=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)arg2, (unsigned long long)arg3, (unsigned long long)arg4, (unsigned long long)arg5, (unsigned long long)arg6, (unsigned long long)arg7, (unsigned long long)arg8, (unsigned long long)arg9);
-  void (*call)(GLint arg0, GLint arg1, GLint arg2, GLint arg3, GLint arg4, GLint arg5, GLint arg6, GLint arg7, GLbitfield arg8, GLenum arg9)=(void(*)(GLint arg0, GLint arg1, GLint arg2, GLint arg3, GLint arg4, GLint arg5, GLint arg6, GLint arg7, GLbitfield arg8, GLenum arg9))cordial_gl_raw_proc("glBlitFramebufferEXT");
+  static void (*cached_call)(GLint arg0, GLint arg1, GLint arg2, GLint arg3, GLint arg4, GLint arg5, GLint arg6, GLint arg7, GLbitfield arg8, GLenum arg9);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint arg0, GLint arg1, GLint arg2, GLint arg3, GLint arg4, GLint arg5, GLint arg6, GLint arg7, GLbitfield arg8, GLenum arg9)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint arg0, GLint arg1, GLint arg2, GLint arg3, GLint arg4, GLint arg5, GLint arg6, GLint arg7, GLbitfield arg8, GLenum arg9))cordial_gl_raw_proc("glBlitFramebufferEXT");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
   diagnostic_log("END glBlitFramebufferEXT error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1808,7 +3194,14 @@ static void diagnostic_glClearDepth(double arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClearDepth arg0=%g\n", (double)arg0);
-  void (*call)(double arg0)=(void(*)(double arg0))cordial_gl_raw_proc("glClearDepth");
+  static void (*cached_call)(double arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(double arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(double arg0))cordial_gl_raw_proc("glClearDepth");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glClearDepth error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1817,7 +3210,14 @@ static void diagnostic_glClientActiveTexture(GLenum arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glClientActiveTexture arg0=0x%llx\n", (unsigned long long)arg0);
-  void (*call)(GLenum arg0)=(void(*)(GLenum arg0))cordial_gl_raw_proc("glClientActiveTexture");
+  static void (*cached_call)(GLenum arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0))cordial_gl_raw_proc("glClientActiveTexture");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glClientActiveTexture error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1826,7 +3226,14 @@ static void diagnostic_glColor3f(GLfloat arg0, GLfloat arg1, GLfloat arg2){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glColor3f arg0=%g arg1=%g arg2=%g\n", (double)arg0, (double)arg1, (double)arg2);
-  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glColor3f");
+  static void (*cached_call)(GLfloat arg0, GLfloat arg1, GLfloat arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glColor3f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glColor3f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1835,7 +3242,14 @@ static void diagnostic_glColor4f(GLfloat arg0, GLfloat arg1, GLfloat arg2, GLflo
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glColor4f arg0=%g arg1=%g arg2=%g arg3=%g\n", (double)arg0, (double)arg1, (double)arg2, (double)arg3);
-  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3)=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3))cordial_gl_raw_proc("glColor4f");
+  static void (*cached_call)(GLfloat arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3))cordial_gl_raw_proc("glColor4f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3);
   diagnostic_log("END glColor4f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1844,7 +3258,14 @@ static void diagnostic_glColorPointer(GLint arg0, GLenum arg1, GLsizei arg2, con
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glColorPointer arg0=0x%llx arg1=0x%llx arg2=0x%llx arg3=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)arg2, (unsigned long long)(uintptr_t)arg3);
-  void (*call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3)=(void(*)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3))cordial_gl_raw_proc("glColorPointer");
+  static void (*cached_call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3))cordial_gl_raw_proc("glColorPointer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3);
   diagnostic_log("END glColorPointer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1853,7 +3274,14 @@ static void diagnostic_glDisableClientState(GLenum arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glDisableClientState arg0=0x%llx\n", (unsigned long long)arg0);
-  void (*call)(GLenum arg0)=(void(*)(GLenum arg0))cordial_gl_raw_proc("glDisableClientState");
+  static void (*cached_call)(GLenum arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0))cordial_gl_raw_proc("glDisableClientState");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glDisableClientState error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1862,7 +3290,14 @@ static void diagnostic_glEnableClientState(GLenum arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glEnableClientState arg0=0x%llx\n", (unsigned long long)arg0);
-  void (*call)(GLenum arg0)=(void(*)(GLenum arg0))cordial_gl_raw_proc("glEnableClientState");
+  static void (*cached_call)(GLenum arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0))cordial_gl_raw_proc("glEnableClientState");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glEnableClientState error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1871,7 +3306,14 @@ static void diagnostic_glEnd(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glEnd \n");
-  void (*call)(void)=(void(*)(void))cordial_gl_raw_proc("glEnd");
+  static void (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(void))cordial_gl_raw_proc("glEnd");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call();
   diagnostic_log("END glEnd error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1880,7 +3322,14 @@ static void diagnostic_glGetQueryObjectiv(GLuint arg0, GLenum arg1, GLint * arg2
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glGetQueryObjectiv arg0=0x%llx arg1=0x%llx arg2=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)(uintptr_t)arg2);
-  void (*call)(GLuint arg0, GLenum arg1, GLint * arg2)=(void(*)(GLuint arg0, GLenum arg1, GLint * arg2))cordial_gl_raw_proc("glGetQueryObjectiv");
+  static void (*cached_call)(GLuint arg0, GLenum arg1, GLint * arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLuint arg0, GLenum arg1, GLint * arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLuint arg0, GLenum arg1, GLint * arg2))cordial_gl_raw_proc("glGetQueryObjectiv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glGetQueryObjectiv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1889,7 +3338,14 @@ static void diagnostic_glLoadIdentity(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glLoadIdentity \n");
-  void (*call)(void)=(void(*)(void))cordial_gl_raw_proc("glLoadIdentity");
+  static void (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(void))cordial_gl_raw_proc("glLoadIdentity");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call();
   diagnostic_log("END glLoadIdentity error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1898,7 +3354,14 @@ static void diagnostic_glLoadMatrixf(const GLfloat * arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glLoadMatrixf arg0=0x%llx\n", (unsigned long long)(uintptr_t)arg0);
-  void (*call)(const GLfloat * arg0)=(void(*)(const GLfloat * arg0))cordial_gl_raw_proc("glLoadMatrixf");
+  static void (*cached_call)(const GLfloat * arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(const GLfloat * arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(const GLfloat * arg0))cordial_gl_raw_proc("glLoadMatrixf");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glLoadMatrixf error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1907,7 +3370,14 @@ static void diagnostic_glMatrixMode(GLenum arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glMatrixMode arg0=0x%llx\n", (unsigned long long)arg0);
-  void (*call)(GLenum arg0)=(void(*)(GLenum arg0))cordial_gl_raw_proc("glMatrixMode");
+  static void (*cached_call)(GLenum arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0))cordial_gl_raw_proc("glMatrixMode");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glMatrixMode error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1916,7 +3386,14 @@ static void diagnostic_glMultiTexCoord3f(GLenum arg0, GLfloat arg1, GLfloat arg2
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glMultiTexCoord3f arg0=0x%llx arg1=%g arg2=%g arg3=%g\n", (unsigned long long)arg0, (double)arg1, (double)arg2, (double)arg3);
-  void (*call)(GLenum arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3)=(void(*)(GLenum arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3))cordial_gl_raw_proc("glMultiTexCoord3f");
+  static void (*cached_call)(GLenum arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0, GLfloat arg1, GLfloat arg2, GLfloat arg3))cordial_gl_raw_proc("glMultiTexCoord3f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3);
   diagnostic_log("END glMultiTexCoord3f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1925,7 +3402,14 @@ static void diagnostic_glNormalPointer(GLenum arg0, GLsizei arg1, const void * a
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glNormalPointer arg0=0x%llx arg1=0x%llx arg2=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)(uintptr_t)arg2);
-  void (*call)(GLenum arg0, GLsizei arg1, const void * arg2)=(void(*)(GLenum arg0, GLsizei arg1, const void * arg2))cordial_gl_raw_proc("glNormalPointer");
+  static void (*cached_call)(GLenum arg0, GLsizei arg1, const void * arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0, GLsizei arg1, const void * arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0, GLsizei arg1, const void * arg2))cordial_gl_raw_proc("glNormalPointer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glNormalPointer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1934,7 +3418,14 @@ static void diagnostic_glOrtho(double arg0, double arg1, double arg2, double arg
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glOrtho arg0=%g arg1=%g arg2=%g arg3=%g arg4=%g arg5=%g\n", (double)arg0, (double)arg1, (double)arg2, (double)arg3, (double)arg4, (double)arg5);
-  void (*call)(double arg0, double arg1, double arg2, double arg3, double arg4, double arg5)=(void(*)(double arg0, double arg1, double arg2, double arg3, double arg4, double arg5))cordial_gl_raw_proc("glOrtho");
+  static void (*cached_call)(double arg0, double arg1, double arg2, double arg3, double arg4, double arg5);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(double arg0, double arg1, double arg2, double arg3, double arg4, double arg5)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(double arg0, double arg1, double arg2, double arg3, double arg4, double arg5))cordial_gl_raw_proc("glOrtho");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3, arg4, arg5);
   diagnostic_log("END glOrtho error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1943,7 +3434,14 @@ static void diagnostic_glPopMatrix(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glPopMatrix \n");
-  void (*call)(void)=(void(*)(void))cordial_gl_raw_proc("glPopMatrix");
+  static void (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(void))cordial_gl_raw_proc("glPopMatrix");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call();
   diagnostic_log("END glPopMatrix error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1952,7 +3450,14 @@ static void diagnostic_glPushMatrix(void){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glPushMatrix \n");
-  void (*call)(void)=(void(*)(void))cordial_gl_raw_proc("glPushMatrix");
+  static void (*cached_call)(void);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(void)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(void))cordial_gl_raw_proc("glPushMatrix");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call();
   diagnostic_log("END glPushMatrix error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1961,7 +3466,14 @@ static void diagnostic_glScalef(GLfloat arg0, GLfloat arg1, GLfloat arg2){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glScalef arg0=%g arg1=%g arg2=%g\n", (double)arg0, (double)arg1, (double)arg2);
-  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glScalef");
+  static void (*cached_call)(GLfloat arg0, GLfloat arg1, GLfloat arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glScalef");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glScalef error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1970,7 +3482,14 @@ static void diagnostic_glShadeModel(GLenum arg0){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glShadeModel arg0=0x%llx\n", (unsigned long long)arg0);
-  void (*call)(GLenum arg0)=(void(*)(GLenum arg0))cordial_gl_raw_proc("glShadeModel");
+  static void (*cached_call)(GLenum arg0);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0))cordial_gl_raw_proc("glShadeModel");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0);
   diagnostic_log("END glShadeModel error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1979,7 +3498,14 @@ static void diagnostic_glTexCoord2f(GLfloat arg0, GLfloat arg1){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexCoord2f arg0=%g arg1=%g\n", (double)arg0, (double)arg1);
-  void (*call)(GLfloat arg0, GLfloat arg1)=(void(*)(GLfloat arg0, GLfloat arg1))cordial_gl_raw_proc("glTexCoord2f");
+  static void (*cached_call)(GLfloat arg0, GLfloat arg1);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat arg0, GLfloat arg1)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat arg0, GLfloat arg1))cordial_gl_raw_proc("glTexCoord2f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1);
   diagnostic_log("END glTexCoord2f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1988,7 +3514,14 @@ static void diagnostic_glTexCoord3f(GLfloat arg0, GLfloat arg1, GLfloat arg2){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexCoord3f arg0=%g arg1=%g arg2=%g\n", (double)arg0, (double)arg1, (double)arg2);
-  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glTexCoord3f");
+  static void (*cached_call)(GLfloat arg0, GLfloat arg1, GLfloat arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glTexCoord3f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glTexCoord3f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1997,7 +3530,14 @@ static void diagnostic_glTexCoordPointer(GLint arg0, GLenum arg1, GLsizei arg2, 
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexCoordPointer arg0=0x%llx arg1=0x%llx arg2=0x%llx arg3=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)arg2, (unsigned long long)(uintptr_t)arg3);
-  void (*call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3)=(void(*)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3))cordial_gl_raw_proc("glTexCoordPointer");
+  static void (*cached_call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3))cordial_gl_raw_proc("glTexCoordPointer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3);
   diagnostic_log("END glTexCoordPointer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2006,7 +3546,14 @@ static void diagnostic_glTexEnvfv(GLenum arg0, GLenum arg1, const GLfloat * arg2
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexEnvfv arg0=0x%llx arg1=0x%llx arg2=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)(uintptr_t)arg2);
-  void (*call)(GLenum arg0, GLenum arg1, const GLfloat * arg2)=(void(*)(GLenum arg0, GLenum arg1, const GLfloat * arg2))cordial_gl_raw_proc("glTexEnvfv");
+  static void (*cached_call)(GLenum arg0, GLenum arg1, const GLfloat * arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0, GLenum arg1, const GLfloat * arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0, GLenum arg1, const GLfloat * arg2))cordial_gl_raw_proc("glTexEnvfv");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glTexEnvfv error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2015,7 +3562,14 @@ static void diagnostic_glTexEnvi(GLenum arg0, GLenum arg1, GLint arg2){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexEnvi arg0=0x%llx arg1=0x%llx arg2=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)arg2);
-  void (*call)(GLenum arg0, GLenum arg1, GLint arg2)=(void(*)(GLenum arg0, GLenum arg1, GLint arg2))cordial_gl_raw_proc("glTexEnvi");
+  static void (*cached_call)(GLenum arg0, GLenum arg1, GLint arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0, GLenum arg1, GLint arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0, GLenum arg1, GLint arg2))cordial_gl_raw_proc("glTexEnvi");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glTexEnvi error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2024,7 +3578,14 @@ static void diagnostic_glTexImage1D(GLenum arg0, GLint arg1, GLint arg2, GLsizei
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_TEXTURE);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTexImage1D arg0=0x%llx arg1=0x%llx arg2=0x%llx arg3=0x%llx arg4=0x%llx arg5=0x%llx arg6=0x%llx arg7=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)arg2, (unsigned long long)arg3, (unsigned long long)arg4, (unsigned long long)arg5, (unsigned long long)arg6, (unsigned long long)(uintptr_t)arg7);
-  void (*call)(GLenum arg0, GLint arg1, GLint arg2, GLsizei arg3, GLint arg4, GLenum arg5, GLenum arg6, const void * arg7)=(void(*)(GLenum arg0, GLint arg1, GLint arg2, GLsizei arg3, GLint arg4, GLenum arg5, GLenum arg6, const void * arg7))cordial_gl_raw_proc("glTexImage1D");
+  static void (*cached_call)(GLenum arg0, GLint arg1, GLint arg2, GLsizei arg3, GLint arg4, GLenum arg5, GLenum arg6, const void * arg7);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum arg0, GLint arg1, GLint arg2, GLsizei arg3, GLint arg4, GLenum arg5, GLenum arg6, const void * arg7)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum arg0, GLint arg1, GLint arg2, GLsizei arg3, GLint arg4, GLenum arg5, GLenum arg6, const void * arg7))cordial_gl_raw_proc("glTexImage1D");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
   diagnostic_log("END glTexImage1D error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2033,7 +3594,14 @@ static void diagnostic_glTranslatef(GLfloat arg0, GLfloat arg1, GLfloat arg2){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glTranslatef arg0=%g arg1=%g arg2=%g\n", (double)arg0, (double)arg1, (double)arg2);
-  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glTranslatef");
+  static void (*cached_call)(GLfloat arg0, GLfloat arg1, GLfloat arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glTranslatef");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glTranslatef error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2042,7 +3610,14 @@ static void diagnostic_glVertex3f(GLfloat arg0, GLfloat arg1, GLfloat arg2){
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertex3f arg0=%g arg1=%g arg2=%g\n", (double)arg0, (double)arg1, (double)arg2);
-  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glVertex3f");
+  static void (*cached_call)(GLfloat arg0, GLfloat arg1, GLfloat arg2);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLfloat arg0, GLfloat arg1, GLfloat arg2)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLfloat arg0, GLfloat arg1, GLfloat arg2))cordial_gl_raw_proc("glVertex3f");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2);
   diagnostic_log("END glVertex3f error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2051,7 +3626,14 @@ static void diagnostic_glVertexPointer(GLint arg0, GLenum arg1, GLsizei arg2, co
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
   if(!diagnostic_pending_guard())return;
   diagnostic_log("BEGIN glVertexPointer arg0=0x%llx arg1=0x%llx arg2=0x%llx arg3=0x%llx\n", (unsigned long long)arg0, (unsigned long long)arg1, (unsigned long long)arg2, (unsigned long long)(uintptr_t)arg3);
-  void (*call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3)=(void(*)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3))cordial_gl_raw_proc("glVertexPointer");
+  static void (*cached_call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLint arg0, GLenum arg1, GLsizei arg2, const void * arg3))cordial_gl_raw_proc("glVertexPointer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
   call(arg0, arg1, arg2, arg3);
   diagnostic_log("END glVertexPointer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }

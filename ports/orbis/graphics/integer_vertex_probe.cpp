@@ -1074,6 +1074,38 @@ static int sync_test(FILE* out){
  CHECK(glGetError()==GL_NO_ERROR&&!cordial_gl_present()&&cordial_gl_present_count()==presents+1);
  std::fprintf(out,"PASS sync fences raw red/green GPU pixels/old fence ordering/no implicit present/owner failures/queries/invalid handles/context reset/capacity\n");return 0;
 }
+static int dispatch_cache_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ auto get_error=reinterpret_cast<GLenum(*)()>(cordial_gl_proc("glGetError"));
+ auto depth=reinterpret_cast<void(*)(double)>(cordial_gl_proc("glClearDepth"));
+ auto color=reinterpret_cast<void(*)(GLfloat,GLfloat,GLfloat,GLfloat)>(cordial_gl_proc("glClearColor"));
+ auto clear=reinterpret_cast<void(*)(GLbitfield)>(cordial_gl_proc("glClear"));
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));
+ auto string=reinterpret_cast<const unsigned char*(*)(GLenum)>(cordial_gl_proc("glGetString"));
+ auto integer=reinterpret_cast<void(*)(GLenum,GLint*)>(cordial_gl_proc("glGetIntegerv"));
+ CHECK(get_error&&depth&&color&&clear&&read&&string&&integer);
+ unsigned char reference[4]={};
+ for(unsigned pass=0;pass<4;++pass){
+  const int cached=pass&1;cordial_gl_dispatch_cache(cached);
+  CHECK(get_error()==GL_NO_ERROR);depth(.25);CHECK(ctx->clear_depth==.25);depth(.75);CHECK(ctx->clear_depth==.75);
+  auto lookups=ctx->diagnostic_dispatch_lookups;
+  ctx->error=GL_INVALID_ENUM;CHECK(get_error()==GL_INVALID_ENUM&&get_error()==GL_NO_ERROR);
+  CHECK(ctx->diagnostic_dispatch_lookups-lookups==(cached?0:2));
+  GLint major=0;integer(0x821B,&major);CHECK(major==3&&string(GL_VERSION));
+  color(0,1,0,1);clear(GL_COLOR_BUFFER_BIT);unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+  CHECK(get_error()==GL_NO_ERROR&&pixel[0]==0&&pixel[1]==255&&pixel[2]==0&&pixel[3]==255);
+  if(!pass)std::memcpy(reference,pixel,4);else CHECK(!std::memcmp(reference,pixel,4));
+  CHECK(!cordial_gl_present());
+ }
+ // Cached code must still use the current context on every invocation.
+ cordial_gl_dispatch_cache(1);
+ auto* other=static_cast<PS4GLContext*>(std::calloc(1,sizeof(PS4GLContext)));CHECK(other&&ps4glInit(other,16,16));
+ ctx->error=GL_INVALID_ENUM;other->error=GL_INVALID_VALUE;ps4glMakeCurrent(other);
+ CHECK(get_error()==GL_INVALID_VALUE&&get_error()==GL_NO_ERROR&&ctx->error==GL_INVALID_ENUM);
+ ps4glMakeCurrent(ctx);std::free(other);CHECK(get_error()==GL_INVALID_ENUM);
+ cordial_gl_dispatch_cache(0);
+ std::fprintf(out,"PASS dispatch cache: off/on/off/on resolution counts, mutable errors, contexts, double/float/pointer ABI and identical pixels\n");return 0;
+}
 static int async_sync_test(FILE* out){
  auto* ctx=ps4glCurrentContext();CHECK(ctx&&ctx->insert_sync&&ctx->wait_sync);
  CHECK(!cordial_gl_diagnostic(2));
@@ -2187,6 +2219,7 @@ int main(){
  CHECK(!finish_test(out));
  CHECK(!continuation_test(out));
  CHECK(!async_sync_test(out));
+ CHECK(!dispatch_cache_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);
  // Retire a real GPU upload allocation, then reuse its address for a read-only

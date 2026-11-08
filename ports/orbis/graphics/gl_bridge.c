@@ -16,6 +16,7 @@ static PS4GLFrameOwner frames;
 static PS4GLContext* context;
 static FILE* frame_profile;
 static unsigned diagnostic_raw_issued;
+static unsigned diagnostic_dispatch_cache=1;
 static int diagnostic_fd=-1;
 static uint64_t profile_start;
 static unsigned profile_frames,profile_records;
@@ -123,6 +124,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," texture_lookup_scan=%u texture_persistent_probes=%llu texture_frame_probes=%llu texture_persistent_hint_hits=%llu texture_frame_hint_hits=%llu",context->texture_lookup_scan,(unsigned long long)context->texture_persistent_probes,(unsigned long long)context->texture_frame_probes,(unsigned long long)context->texture_persistent_hint_hits,(unsigned long long)context->texture_frame_hint_hits);
     fprintf(frame_profile," last_flip_argument=%lld",(long long)context->last_flip_argument);
     fprintf(frame_profile," present_trace_errors=%llu fence_ready=%llu fence_pending=%llu fence_status_errors=%llu",(unsigned long long)context->present_trace_errors,(unsigned long long)context->fence_ready_before_wait,(unsigned long long)context->fence_pending_before_wait,(unsigned long long)context->fence_status_errors);
+    fprintf(frame_profile," dispatch_cache=%u dispatch_lookups=%llu",__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED),(unsigned long long)context->diagnostic_dispatch_lookups);
     fprintf(frame_profile," async_sync=%u async_fences=%llu async_guards=%llu",context->diagnostic_async_sync,(unsigned long long)context->async_sync_fences,(unsigned long long)context->async_sync_guards);
     fprintf(frame_profile," api_timing=%u",!context->timing.suppress_api_time);
     fprintf(frame_profile," map_staging_transient=%u map_staging_bytes=%zu map_staging_allocations=%llu map_staging_reuses=%llu",context->map_staging_transient,context->map_staging_bytes,(unsigned long long)context->map_staging_allocations,(unsigned long long)context->map_staging_reuses);
@@ -272,6 +274,14 @@ int cordial_gl_present(void) {
         if(async_sync!=context->diagnostic_async_sync){
             context->diagnostic_async_sync=async_sync;
             fprintf(frame_profile,"ASYNC_SYNC enabled=%u raw_issued=%u\n",async_sync,diagnostic_raw_issued);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned dispatch_cache=access("/data/cordial-dispatch-cache-disable",F_OK)!=0;
+        if(dispatch_cache!=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED)){
+            __atomic_store_n(&diagnostic_dispatch_cache,dispatch_cache,__ATOMIC_RELAXED);
+            fprintf(frame_profile,"DISPATCH_CACHE enabled=%u\n",dispatch_cache);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
@@ -449,6 +459,11 @@ int cordial_gl_present(void) {
 }
 /* Internal probe entry points only; not registered as GLES procedures. Caller
  * must wait before mutating resources. Production GL fences remain synchronous. */
+/* Function targets are fixed for this process; cache only the resolved code
+ * address, never GL results, context data or resource handles. */
+int cordial_gl_dispatch_cache(int enabled) {
+    return __atomic_exchange_n(&diagnostic_dispatch_cache,enabled!=0,__ATOMIC_RELAXED);
+}
 int cordial_gl_submit_pending(void) { return ps4glFrameSubmitPending(&frames); }
 int cordial_gl_wait_pending(unsigned long long timeout) {
     VkResult result=ps4glFrameWait(&frames,timeout);

@@ -771,6 +771,7 @@ typedef struct PS4GLContext {
   uintptr_t sync_tokens[PS4GL_SYNC_OBJECTS];
   uint64_t sync_serials[PS4GL_SYNC_OBJECTS];
   unsigned diagnostic_async_sync;
+  uint64_t diagnostic_dispatch_lookups;
   uint64_t async_sync_fences,async_sync_guards;
   int (*insert_sync)(struct PS4GLContext *,uint64_t *);
   /* 0 already complete, 1 timeout, 2 completed during wait, -1 failure. */
