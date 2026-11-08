@@ -1,3 +1,31 @@
+## 2026-11-08: unused vertex prefix zero-fill experiment measured
+
+[Implementation, controls and evidence](ports/orbis/graphics/VERTEX_PREFIX_ZERO.md).
+Default-off `/data/cordial-pack-skip-prefix-zero` avoids clearing unreachable
+per-vertex prefix bytes, keeps original indices and initialises instance and
+constant fields. Policy belongs to CPU cache keys; toggles clear that cache and
+restart timing intervals. Removing the marker restores zero-fill.
+
+96 host tests pass. Full native run-2g8wsrdp with Vulkan validation passes poisoned
+upload/pixel assertions for zero/skip policies, indexed/arrays, instancing,
+constants and vertex IDs; exit zero and runner/display cleanup complete.
+Game run-dr_ki8z7 has complete warmed off/on/off/on windows at 10 Hz:
+12.403/12.670/12.770/12.938 FPS. Paired gains 2.15%/1.32%, aggregate +1.70%;
+pack time falls by 1.719/0.833 ms. Rendering and movement/release verified with
+candidate enabled. Exact hashes and local artefact paths are in the linked note.
+Separate detail windows show prefix time 1.098 to zero ms and pack execution
+5.325 to 4.282 ms, but no FPS gain after movement (presentation varies). All
+markers removed; observation/teardown/finalizers complete, exit zero and both
+runner/display cleanup complete.
+
+Keep opt-in pending broader cache reuse/pressure coverage and promotion decision.
+Next CPU target: three texture builds/frame persist despite no cache rejection
+or eviction, with texture work ~5.8 ms/frame. Add bounded category/dimensions/
+revision diagnostics before selecting reuse or upload changes. For actual overlap,
+target/depth/attachment recording pins, query mutation guards, queue epilogue
+ownership and deferred presentation remain outstanding. Production remains serial.
+30 FPS is still the active mission; no physical PS4 test or new PKG.
+
 ## 2026-11-08: persistent texture-cache references belong to recordings
 
 [Implementation and evidence](ports/orbis/graphics/TEXTURE_RECORDING_PINS.md).

@@ -752,7 +752,7 @@ typedef struct PS4GLContext {
   unsigned diagnostic_sample_ordinal;
   void (*diagnostic_upload)(struct PS4GLContext*,const PS4GLProgram*,const void*,size_t,size_t,GLenum,GLsizei,GLint);
   size_t upload_sample_frame_bytes;
-  unsigned pack_scalar,pack_full_prefix,pack_unorm8,pack_typed;
+  unsigned pack_scalar,pack_full_prefix,pack_unorm8,pack_typed,pack_skip_prefix_zero;
   unsigned pack_cache_enabled,pack_invalidation_scan;
   uint64_t pack_invalidation_scans,pack_invalidation_skips;
   struct PS4GLPackedCache *packed_cache;

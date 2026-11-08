@@ -136,7 +136,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," pack_typed=%u pack_typed_bytes=%llu",context->pack_typed,(unsigned long long)context->pack_typed_bytes);
     fprintf(frame_profile," pack_unorm8=%u pack_unorm8_bytes=%llu",context->pack_unorm8,(unsigned long long)context->pack_unorm8_bytes);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
-    fprintf(frame_profile," pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
+    fprintf(frame_profile," pack_skip_prefix_zero=%u pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_skip_prefix_zero,context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
     fprintf(frame_profile," gpu_packed_recycle=%u gpu_packed_reuses=%llu",context->gpu_packed_recycle,(unsigned long long)context->gpu_packed_reuses);
     fprintf(frame_profile," gpu_packed=%u gpu_packed_bytes=%zu gpu_packed_hits=%llu gpu_packed_uploads=%llu gpu_packed_hit_bytes=%llu gpu_packed_upload_bytes=%llu gpu_packed_fallbacks=%llu",context->gpu_packed_cache_enabled,context->gpu_packed_bytes,(unsigned long long)context->gpu_packed_hits,(unsigned long long)context->gpu_packed_uploads,(unsigned long long)context->gpu_packed_hit_bytes,(unsigned long long)context->gpu_packed_upload_bytes,(unsigned long long)context->gpu_packed_fallbacks);
     fprintf(frame_profile," pack_cache=%u pack_cache_bytes=%zu pack_cache_hits=%llu pack_cache_misses=%llu pack_cache_hit_bytes=%llu pack_cache_invalidations=%llu",context->pack_cache_enabled,context->pack_cache_bytes,(unsigned long long)context->pack_cache_hits,(unsigned long long)context->pack_cache_misses,(unsigned long long)context->pack_cache_hit_bytes,(unsigned long long)context->pack_cache_invalidations);
@@ -316,6 +316,14 @@ int cordial_gl_present(void) {
         if(transient_pages!=context->upload_pages_transient){
             context->upload_pages_transient=transient_pages;
             fprintf(frame_profile,"UPLOAD_PAGE_POLICY transient=%u\n",transient_pages);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned skip_prefix_zero=access("/data/cordial-pack-skip-prefix-zero",F_OK)==0;
+        if(skip_prefix_zero!=context->pack_skip_prefix_zero){
+            ps4glClearPackedCache(context);context->pack_skip_prefix_zero=skip_prefix_zero;
+            fprintf(frame_profile,"VERTEX_PREFIX_ZERO_POLICY skip=%u\n",skip_prefix_zero);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;

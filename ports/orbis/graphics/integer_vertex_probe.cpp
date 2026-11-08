@@ -999,22 +999,42 @@ static int vertex_gap_test(FILE* out){
  glBufferData(GL_ARRAY_BUFFER,sizeof(instance_values),instance_values,GL_STATIC_DRAW);
  glVertexAttribPointer(1,4,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(1);
  auto* ctx=ps4glCurrentContext();const auto timing=ctx->timing;ctx->timing.enabled=1;
+ // Poison fresh uploads to make an accidentally fetched prefix observable.
+ // Inspect before pixel() completes and retires this recording's upload pages.
+ static decltype(ctx->map_vertices) prefix_map;
+ static unsigned char* prefix_upload;
+ prefix_map=ctx->map_vertices;CHECK(prefix_map);
+ ctx->map_vertices=[](PS4GLContext* c,size_t bytes,size_t vertex_bytes,GLenum type)->void*{
+  void* result=prefix_map(c,bytes,vertex_bytes,type);
+  prefix_upload=(unsigned char*)result;if(result)std::memset(result,0xa5,bytes);return result;
+ };
+ auto prefix_canary=[&](){
+  if(!ctx->pack_skip_prefix_zero||ctx->pack_full_prefix)return true;
+  if(!prefix_upload)return false;
+  for(unsigned row=0;row<2;++row)for(unsigned byte=0;byte<8;++byte)
+   if(prefix_upload[row*24+byte]!=0xa5)return false;
+  return true;
+ };
  auto skipped=ctx->pack_prefix_bytes;
- for(unsigned full=0;full<2;++full)for(unsigned scalar=0;scalar<2;++scalar)for(unsigned converted=0;converted<2;++converted){
-  ctx->pack_full_prefix=full;ctx->pack_scalar=scalar;
+ for(unsigned skip_zero=0;skip_zero<2;++skip_zero)for(unsigned full=0;full<2;++full)for(unsigned scalar=0;scalar<2;++scalar)for(unsigned converted=0;converted<2;++converted){
+  ctx->pack_skip_prefix_zero=skip_zero;ctx->pack_full_prefix=full;ctx->pack_scalar=scalar;
   const short shorts[]={99,99,99,99,-1,-1,3,-1,-1,3};
   glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);
   glBufferData(GL_ARRAY_BUFFER,converted?sizeof(shorts):sizeof(vertices),converted?(const void*)shorts:(const void*)vertices,GL_STATIC_DRAW);
   glVertexAttribPointer(0,2,converted?GL_SHORT:GL_FLOAT,GL_FALSE,0,nullptr);
   for(unsigned divisor=1;divisor<=2;++divisor){
    glVertexAttribDivisor(1,divisor);
-   clear();glDrawElementsInstanced(GL_TRIANGLES,3,GL_UNSIGNED_SHORT,nullptr,6);CHECK(pixel(0,255,0));
-   clear();glDrawArraysInstanced(GL_TRIANGLES,2,3,2);CHECK(pixel(0,255,0));
+   clear();glDrawElementsInstanced(GL_TRIANGLES,3,GL_UNSIGNED_SHORT,nullptr,6);CHECK(prefix_canary());CHECK(pixel(0,255,0));
+   clear();glDrawArraysInstanced(GL_TRIANGLES,2,3,2);CHECK(prefix_canary());CHECK(pixel(0,255,0));
   }
  }
- CHECK(ctx->pack_prefix_bytes>skipped);ctx->pack_full_prefix=0;ctx->pack_scalar=0;ctx->timing=timing;
+ glDisableVertexAttribArray(1);glVertexAttrib4fv(1,values[4]);
+ ctx->pack_skip_prefix_zero=1;ctx->pack_full_prefix=0;
+ clear();glDrawArrays(GL_TRIANGLES,2,3);CHECK(prefix_canary());CHECK(pixel(0,255,0));
+ ctx->map_vertices=prefix_map;
+ CHECK(ctx->pack_prefix_bytes>skipped);ctx->pack_skip_prefix_zero=0;ctx->pack_full_prefix=0;ctx->pack_scalar=0;ctx->timing=timing;
  glDisableVertexAttribArray(1);glVertexAttribDivisor(1,0);glDeleteBuffers(1,&instance_buffer);
- std::fprintf(out,"PASS unused vertex prefix indexed/arrays/scalar/exact/conversion/instance rows and vertex IDs\n");
+ std::fprintf(out,"PASS unused vertex prefix zero/untouched indexed/arrays/scalar/exact/conversion/instance rows and vertex IDs\n");
  glBindVertexArray(0);glDeleteVertexArrays(2,vaos);glDeleteBuffers(2,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS scalar vertex defaults/VAO constants/range indices/vertex IDs/guards/negative controls/snapshots\n");return 0;
 }

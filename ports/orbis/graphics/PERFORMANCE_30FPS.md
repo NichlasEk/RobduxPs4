@@ -137,13 +137,24 @@ The separate pack-detail window in run-bmkn9g_r measures 6.144 ms/frame in
 packing execution: 1.436 ms prefix zero-fill, 1.200 ms exact copies and 3.406 ms
 conversion (nested timings). The skipped-prefix conversion counter is about
 3.045 MB/frame. The source explicitly keeps zero-fill for deterministic
-diagnostics while preserving original vertex addresses. A bounded next CPU
-experiment can test omitting that unused-prefix memset, without rebasing indices
-or changing gl_VertexID. First prove that every fetched vertex/instance/constant
-row remains initialized, range errors still reject before use, and cache keys/
-diagnostic consumers do not rely on unused bytes. Keep a rollback marker and
-compare complete warmed off/on/off/on game windows. This is a hypothesis, not an
-implemented optimization or a claim that all prefix traffic can be removed.
+diagnostics while preserving original vertex addresses. An opt-in skip-zero experiment now preserves
+original addressing and has native poison/pixel checks for referenced rows,
+instance attributes and constants. Repeated warmed off/on/off/on windows measure
+12.403/12.670/12.770/12.938 FPS, aggregate +1.70%, with pack time down by
+1.719/0.833 ms in the pairs. It remains opt-in; see VERTEX_PREFIX_ZERO.md for
+rollback, full timing variation and limitations. Allocation/upload sizes are
+unchanged. This is far below the 30 FPS target.
+
+In this session the first on window attributes 5.806 ms/frame to texture
+snapshot work, 1.258 ms to uniform source preparation and only 0.054 ms to
+uniform layout (nested timings). The second off window still creates exactly
+3 textures/frame with no eviction/budget/slot rejection counter increments.
+Prioritise bounded texture-build category/size/revision diagnostics over uniform
+layout caching or another texture-budget increase. Do not assume these three
+builds are ordinary 2D textures or that immutable cache entries can be overwritten.
+Recording-specific target/depth/attachment ownership remains the next overlap
+prerequisite in parallel with this CPU investigation.
+
 
 ## Acceptance
 

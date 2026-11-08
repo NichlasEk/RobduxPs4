@@ -693,9 +693,10 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
   } sources[PS4GL_MAX_ATTRIBS];
   if(ctx->pack_full_prefix)first_used=0;
   /* Keep the original vertex addressing. Only CPU packing of an unused prefix
-   * is skipped; zero it for deterministic diagnostics, then overwrite any
-   * instance attributes that occupy those same rows. */
-  if(first_used){
+   * is skipped. The experimental policy leaves unreachable per-vertex bytes
+   * untouched; instance attributes and constants still write from row zero.
+   * The default keeps zeroing for deterministic full-payload diagnostics. */
+  if(first_used && !ctx->pack_skip_prefix_zero){
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_PREFIX);
     memset(dest,0,(size_t)first_used*p->vertex_stride);
   }

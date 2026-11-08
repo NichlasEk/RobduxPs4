@@ -9,7 +9,7 @@ typedef struct PackedKey {
   GLenum types[PS4GL_MAX_ATTRIBS];
   GLsizei count,instances;
   GLint first;
-  unsigned scalar,full_prefix,unorm8,typed;
+  unsigned scalar,full_prefix,unorm8,typed,skip_prefix_zero;
   size_t stride;
 } PackedKey;
 struct PS4GLPackedCache {
@@ -66,6 +66,7 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
     if(!ctx->packed_cache)return NULL;
     memset(&key,0,sizeof(key));
     key.count=count;key.instances=instances;key.first=first;key.stride=p->vertex_stride;
+    key.skip_prefix_zero=ctx->pack_skip_prefix_zero;
     key.scalar=ctx->pack_scalar;key.full_prefix=ctx->pack_full_prefix;key.unorm8=ctx->pack_unorm8;key.typed=ctx->pack_typed;
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a)if(p->components[a]) {
       key.components[a]=p->components[a];key.types[a]=p->input_types[a];
