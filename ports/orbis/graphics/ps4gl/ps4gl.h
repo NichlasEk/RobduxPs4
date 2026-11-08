@@ -781,6 +781,10 @@ typedef struct PS4GLContext {
   uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
   PS4GLRecordingResources recording;
   unsigned detached_recordings; /* Serial backend: at most one submitted owner. */
+  unsigned snapshot_pool_enabled;
+  PS4GLSnapshot *snapshot_pool[2];
+  unsigned snapshot_pool_capacity[2];
+  uint64_t snapshot_record_allocations,snapshot_record_reuses;
   unsigned upload_pages_transient;
   uint64_t upload_page_creates,upload_page_reuses;
   size_t upload_memory_bytes;

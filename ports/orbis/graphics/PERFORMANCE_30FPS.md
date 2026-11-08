@@ -4,6 +4,18 @@ The target is approximately 30 FPS in the tested shadPS4 scene before moving
 to a physical PS4 test. This gate is not yet met. It is an emulator acceptance
 criterion, not a prediction of console performance.
 
+## Subsequent CPU experiments (2026-11-08)
+
+Larger transient GPU upload pages were rejected (UPLOAD_PERFORMANCE.md).
+SNAPSHOT_POOL.md records a bounded opt-in completed CPU metadata pool: five
+allocations/frame become zero and draw wall time falls in both pairs, but
+19.735/19.795/19.641/19.897 FPS shows only a small overall difference as present
+wait grows. It is retained for controlled combination with a larger change,
+not promoted as an FPS gain/default. Next investigate original-format vertex
+snapshots/native fetch conversion with the current packing path as fallback.
+The prior 22–23 FPS figures below remain measurements of that earlier session,
+not a guaranteed floor. The acceptance gate is still unmet.
+
 ## Current result: deferred flips with two recording owners (2026-11-08)
 
 The earlier single-owner audit below is historical. FRAME_PIPELINE.md records

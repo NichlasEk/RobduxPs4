@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ps4gl/ps4gl.h"
+#include "ps4gl/ps4gl-snapshot-pool.h"
 #include "ps4gl/ps4gl-packed-vulkan.h"
 #define H(t,n) ((t)(uintptr_t)(n))
 static PS4GLContext ctx;
@@ -70,6 +71,29 @@ int main(void){
  for(unsigned i=10;i<=14;++i)assert(destroyed[i]==1);
  assert(destroyed[20]==1&&destroyed[21]==1&&destroyed[22]==1&&!destroyed[16]);
  assert(!ctx.texture_cache_bytes&&!ctx.gpu_packed_bytes&&destroyed[17]==1&&destroyed[18]==1&&destroyed[19]==1);free(ctx.gpu_packed_cache);
+ ctx=(PS4GLContext){.snapshot_pool_enabled=1,.command=H(VkCommandBuffer,1),.detached_recordings=1};
+ a=(PS4GLRecordingResources){.snapshots=calloc(64,sizeof(PS4GLSnapshot)),.snapshot_count=1,.snapshot_capacity=64};
+ a.snapshots[0].pool=H(VkDescriptorPool,23);PS4GLSnapshot *completed=a.snapshots;
+ ctx.recording=(PS4GLRecordingResources){.snapshots=calloc(64,sizeof(PS4GLSnapshot)),.snapshot_count=1,.snapshot_capacity=64};
+ PS4GLSnapshot *active=ctx.recording.snapshots;before=ctx.recording;unsigned freed_before=cpu_frees;
+ ps4glRetireRecordingResources(&ctx,&a);
+ assert(!a.snapshots&&ctx.snapshot_pool[0]==completed&&!completed[0].pool&&destroyed[23]==1);
+ assert(cpu_frees==freed_before&&!memcmp(&before,&ctx.recording,sizeof(before)));
+ ps4glTakeSnapshotPool(&ctx);assert(ctx.recording.snapshots==active&&ctx.snapshot_pool[0]==completed);
+ ctx.command=VK_NULL_HANDLE;ctx.detached_recordings=0;ps4glRetireRecordingResources(&ctx,&ctx.recording);
+ assert(ctx.snapshot_pool[1]==active);ps4glTakeSnapshotPool(&ctx);
+ assert(ctx.recording.snapshots==completed&&ctx.recording.snapshots!=ctx.snapshot_pool[1]&&ctx.snapshot_record_reuses==1);
+ ps4glClearSnapshotPool(&ctx);assert(cpu_frees==freed_before+1&&ctx.recording.snapshots==completed);
+ ctx.recording.snapshot_count=1;ctx.recording.snapshots[0].pool=H(VkDescriptorPool,24);
+ ps4glRetireRecordingResources(&ctx,&ctx.recording);assert(ctx.snapshot_pool[0]==completed&&destroyed[24]==1&&!completed[0].pool);
+ ctx.snapshot_pool_enabled=0;ps4glTakeSnapshotPool(&ctx);assert(cpu_frees==freed_before+2&&!ctx.snapshot_pool[0]);
+ ctx.snapshot_pool_enabled=1;
+ a=(PS4GLRecordingResources){.snapshots=calloc(2048,sizeof(PS4GLSnapshot)),.snapshot_capacity=2048};
+ ps4glRetireRecordingResources(&ctx,&a);assert(cpu_frees==freed_before+3&&!a.snapshots&&!ctx.snapshot_pool[0]);
+ for(unsigned i=0;i<3;++i){a=(PS4GLRecordingResources){.snapshots=calloc(64,sizeof(PS4GLSnapshot)),.snapshot_capacity=64};ps4glRetireRecordingResources(&ctx,&a);}
+ assert(cpu_frees==freed_before+4&&ctx.snapshot_pool[0]&&ctx.snapshot_pool[1]);
+ ps4glClearSnapshotPool(&ctx);assert(cpu_frees==freed_before+6);
+ puts("PASS completed snapshot pool: active-owner isolation, cleared descriptors, bounded capacity/two slots, disable and teardown");
  puts("PASS explicit retirement: real descriptors, textures, pages, targets and queries retire A while active B and its counters stay intact");
  return 0;
 }

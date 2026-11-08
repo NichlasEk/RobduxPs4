@@ -1,3 +1,29 @@
+## 2026-11-08: completed CPU snapshot pool verified, FPS gate still unmet
+
+[SNAPSHOT_POOL.md](ports/orbis/graphics/SNAPSHOT_POOL.md) records opt-in
+`cordial-snapshot-pool`. Two idle arrays of at most 1024 records each; completed
+metadata only, all resources/pins retired before pooling. GPU pages unchanged.
+103 host tests + real retirement ASan/UBSan pass. Native run-9u7nlyc1 passes
+pixels, scheduled owners, readback/reset and normal cleanup. Cargo release and
+full serial workspace tests pass; initial parallel plugin-test hang documented.
+
+Game run-7djakzrv off/on/off/on: 19.735/19.795/19.641/19.897 FPS. Five new
+metadata arrays/frame fall to zero; draw time 25.495/23.035/26.093/22.560 ms,
+but queue-present wait grows. Do not claim a meaningful overall FPS gain.
+Keep opt-in for combination with a larger vertex-preparation change, not default.
+Rendering/W movement pass; all eight markers removed. Full 600-second
+observation/teardown, guest pass, exit zero and runner/display cleanup complete.
+Raw evidence/hashes in doc.
+
+NEXT: original-format immutable vertex snapshots/native fetch conversion to
+attack CPU packing. create_pipeline currently forces packed 32-bit formats/stride;
+draw selects pipeline early, validates source ranges then uploads packed data.
+Adapt the Cordial driver overlay's format-byte guard, never donor checkout.
+Preserve VertexID, defaults/constants/divisors, budget/failure and two-owner
+lifetime semantics; retain current packing as fallback. Validate native pixels
+before controlled game comparison. This larger path is not implemented yet.
+30 FPS remains unmet; no physical PS4 test.
+
 ## 2026-11-08: 4 MiB transient upload experiment rejected
 
 UPLOAD_PERFORMANCE.md records run-2nm1a0xq: 1/4/1/4 MiB windows measured

@@ -1,3 +1,4 @@
+#include "ps4gl-snapshot-pool.h"
 #include "ps4gl.h"
 #include "ps4gl-buffer-memory.h"
 #include <string.h>
@@ -305,6 +306,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   retire_packed_vertices(ctx,1);free(ctx->gpu_packed_cache);ctx->gpu_packed_cache=NULL;
   ctx->bind_packed_vertices=NULL;ctx->discard_packed_vertices=NULL;ctx->retire_packed_vertices=NULL;
   retire_upload_pages(ctx,&ctx->recording,1);
+  ps4glClearSnapshotPool(ctx);
   clear_descriptor_cache(ctx);
   retire_texture_cache(ctx,1);
   ps4glReleaseTextureUploader(ctx);
@@ -329,6 +331,7 @@ static int allocation_failure(PS4GLContext *ctx, const char *reason) {
   return 0;
 }
 static int reserve_snapshot(PS4GLContext *ctx) {
+  ps4glTakeSnapshotPool(ctx);
   if(ctx->recording.snapshot_count==PS4GL_MAX_SNAPSHOTS) return allocation_failure(ctx,"snapshot record limit");
   if(ctx->recording.snapshot_count<ctx->recording.snapshot_capacity) return 1;
   unsigned capacity=ctx->recording.snapshot_capacity ? ctx->recording.snapshot_capacity*2 : 64;
@@ -337,6 +340,7 @@ static int reserve_snapshot(PS4GLContext *ctx) {
   if(!records) return allocation_failure(ctx,"snapshot host allocation");
   if(ctx->recording.snapshot_count)memcpy(records,ctx->recording.snapshots,ctx->recording.snapshot_count*sizeof(*records));
   ps4glBufferFree(ctx->recording.snapshots);
+  ++ctx->snapshot_record_allocations;
   ctx->recording.snapshots=records; ctx->recording.snapshot_capacity=capacity;
   return 1;
 }
@@ -641,7 +645,7 @@ void ps4glRetireRecordingResources(PS4GLContext *ctx,PS4GLRecordingResources *r)
     r->snapshots[i]=(PS4GLSnapshot){0};
   }
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_RECORDS);
-   ps4glBufferFree(r->snapshots); r->snapshots=NULL; r->snapshot_capacity=0;}
+   ps4glPoolCompletedSnapshots(ctx,r);}
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_PAGES);
    retire_upload_pages(ctx,r,ctx->upload_pages_transient);
   }

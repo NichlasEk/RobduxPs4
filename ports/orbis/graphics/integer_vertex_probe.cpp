@@ -3,6 +3,7 @@ extern "C" {
 #include "ps4gl.h"
 #include "ps4gl-display.h"
 #include "ps4gl-buffer-memory.h"
+#include "ps4gl-snapshot-pool.h"
 #include "ps4gl-glsl.h"
 #include "ps4gl-thin-upload.h"
 #include "ps4gl-texture-lookup.h"
@@ -1791,7 +1792,7 @@ static int thin_upload_test(FILE* out){
 static int direct_vertex_upload_test(FILE* out){
  auto* ctx=ps4glCurrentContext();auto direct=ctx->map_vertices;CHECK(direct);
  const unsigned original_descriptor_limit=ctx->descriptor_cache_limit;
- const unsigned original_upload_policy=ctx->upload_pages_transient;
+ const unsigned original_upload_policy=ctx->upload_pages_transient,original_snapshot_pool=ctx->snapshot_pool_enabled;
  // End any frame inherited from the preceding fixture before counting acquires.
  CHECK(!cordial_gl_present());
  ctx->timing.enabled=1;const auto timing_before=ctx->timing;
@@ -1803,6 +1804,8 @@ static int direct_vertex_upload_test(FILE* out){
  glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);glDisableVertexAttribArray(1);
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
  for(unsigned round=0;round<6;++round){
+  ctx->snapshot_pool_enabled=round>=4;
+  const auto record_reuses=ctx->snapshot_record_reuses;
   ctx->upload_pages_transient=round<2||round>=4;
   const auto page_creates=ctx->upload_page_creates,page_reuses=ctx->upload_page_reuses;
   ctx->descriptor_cache_limit=round<2?512:128;
@@ -1825,6 +1828,7 @@ static int direct_vertex_upload_test(FILE* out){
   CHECK(glGetError()==0 && pixels[0][0]+1>=expected_red && pixels[0][0]<=expected_red+1 && pixels[0][1]==0 && pixels[1][0]==0 && pixels[1][1]==255 && pixels[0][3]+1>=expected_red && pixels[0][3]<=expected_red+1 && pixels[1][3]==255);
   CHECK(!cordial_gl_present());
   CHECK(ctx->upload_sample_count==0 && ctx->upload_sample_frame_bytes==0);
+  if(round==5)CHECK(ctx->snapshot_record_reuses>record_reuses);
   if(ctx->upload_pages_transient)CHECK(ctx->upload_memory_bytes==0&&ctx->recording.upload_page_count==0);
   else CHECK(ctx->upload_memory_bytes>0&&ctx->upload_memory_bytes<=PS4GL_UPLOAD_RETAIN_BUDGET);
   if(round==3)CHECK(ctx->upload_page_creates==page_creates&&ctx->upload_page_reuses>page_reuses);
@@ -1887,7 +1891,7 @@ static int direct_vertex_upload_test(FILE* out){
  CHECK(ctx->upload_probe_draws==probe_disabled);
  std::fprintf(out,"PASS bounded exact upload duplicate counts, retirement reset and disabled control\n");
  std::fprintf(out,"PASS frame phase timing counts, elapsed fence wait and disabled control\n");
- ctx->upload_pages_transient=original_upload_policy;
+ ctx->upload_pages_transient=original_upload_policy;ctx->snapshot_pool_enabled=original_snapshot_pool;
  ctx->descriptor_cache_limit=original_descriptor_limit;
  ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  return 0;
@@ -2324,6 +2328,10 @@ int main(){
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
  CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));CHECK(!overlap_recording_test(out));CHECK(!overlap_recording_test(out,true));CHECK(!cordial_gl_defer_flip(1));CHECK(!overlap_recording_test(out,true));CHECK(!cordial_gl_defer_flip(0));
+ ctx->snapshot_pool_enabled=1;const auto overlap_pool_reuses=ctx->snapshot_record_reuses;
+ CHECK(!overlap_recording_test(out,true));CHECK(ctx->snapshot_record_reuses>overlap_pool_reuses);
+ ctx->snapshot_pool_enabled=0;ps4glClearSnapshotPool(ctx);
+ std::fprintf(out,"PASS completed CPU snapshot metadata reuse with scheduled recording owners and pixel readback\n");
  ctx->texture_owned_transitions=1;auto owned_barriers_before=ctx->texture_owned_barriers;
  CHECK(!volume_attachment_test(out));CHECK(!cube_copy_test(out,false));CHECK(!cube_copy_test(out,true));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
@@ -2419,9 +2427,10 @@ int main(){
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);
  CHECK(!cordial_gl_pipeline(1));CHECK(!cordial_gl_pipeline(0));CHECK(!cordial_gl_pipeline(1));
+ ctx->snapshot_pool_enabled=1;
  glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
- CHECK(!cordial_gl_reset());CHECK(!cordial_gl_bind(1));CHECK(!ps4glCurrentContext()->detached_recordings);
+ CHECK(!cordial_gl_reset());CHECK(!cordial_gl_bind(1));CHECK(!ps4glCurrentContext()->detached_recordings);CHECK(!ps4glCurrentContext()->snapshot_pool[0]&&!ps4glCurrentContext()->snapshot_pool[1]);
  CHECK(!cordial_gl_pipeline(1));CHECK(!cordial_gl_defer_flip(1));glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  std::fprintf(out,"PASS pipeline empty toggles and reset with queued image; queued shutdown follows\n");
  // Retire a real GPU upload allocation, then reuse its address for a read-only

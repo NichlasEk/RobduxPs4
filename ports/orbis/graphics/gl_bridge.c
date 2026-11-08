@@ -1,5 +1,6 @@
 #include "gl_bridge.h"
 #include "flip-defer.h"
+#include "ps4gl/ps4gl-snapshot-pool.h"
 #include "ps4gl.h"
 #include "ps4gl-buffer-memory.h"
 #include "ps4gl-glsl.h"
@@ -146,6 +147,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," gpu_packed_recycle=%u gpu_packed_reuses=%llu",context->gpu_packed_recycle,(unsigned long long)context->gpu_packed_reuses);
     fprintf(frame_profile," gpu_packed=%u gpu_packed_bytes=%zu gpu_packed_hits=%llu gpu_packed_uploads=%llu gpu_packed_hit_bytes=%llu gpu_packed_upload_bytes=%llu gpu_packed_fallbacks=%llu",context->gpu_packed_cache_enabled,context->gpu_packed_bytes,(unsigned long long)context->gpu_packed_hits,(unsigned long long)context->gpu_packed_uploads,(unsigned long long)context->gpu_packed_hit_bytes,(unsigned long long)context->gpu_packed_upload_bytes,(unsigned long long)context->gpu_packed_fallbacks);
     fprintf(frame_profile," pack_cache=%u pack_cache_bytes=%zu pack_cache_hits=%llu pack_cache_misses=%llu pack_cache_hit_bytes=%llu pack_cache_invalidations=%llu",context->pack_cache_enabled,context->pack_cache_bytes,(unsigned long long)context->pack_cache_hits,(unsigned long long)context->pack_cache_misses,(unsigned long long)context->pack_cache_hit_bytes,(unsigned long long)context->pack_cache_invalidations);
+    fprintf(frame_profile," snapshot_pool=%u snapshot_record_allocations=%llu snapshot_record_reuses=%llu snapshot_pool_bytes=%zu",context->snapshot_pool_enabled,(unsigned long long)context->snapshot_record_allocations,(unsigned long long)context->snapshot_record_reuses,(size_t)(context->snapshot_pool_capacity[0]+context->snapshot_pool_capacity[1])*sizeof(PS4GLSnapshot));
     fprintf(frame_profile," upload_pages_transient=%u upload_pages=%u upload_reserved_bytes=%zu upload_page_creates=%llu upload_page_reuses=%llu",context->upload_pages_transient,context->recording.upload_page_count,context->upload_memory_bytes,(unsigned long long)context->upload_page_creates,(unsigned long long)context->upload_page_reuses);
     unsigned texture_entries=0,texture_unused=0;size_t texture_unused_bytes=0;
     for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)if(context->texture_cache[i].sampler){
@@ -410,6 +412,14 @@ int cordial_gl_present(void) {
             fprintf(frame_profile,"PACKED_CACHE_POLICY enabled=%u\n",packed_cache);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
+        }
+        unsigned snapshot_pool=access("/data/cordial-snapshot-pool",F_OK)==0;
+        if(snapshot_pool!=context->snapshot_pool_enabled){
+            context->snapshot_pool_enabled=snapshot_pool;
+            if(!snapshot_pool)ps4glClearSnapshotPool(context);
+            fprintf(frame_profile,"SNAPSHOT_POOL enabled=%u\n",snapshot_pool);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
         }
         unsigned transient_pages=access("/data/cordial-upload-pages-retain",F_OK)!=0;
