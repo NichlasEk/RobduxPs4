@@ -89,3 +89,9 @@ complete. The next frame-slot design needs submitted/completed serials per owner
 a drain operation for synchronous reads and active-query boundaries, and retirement
 that does not temporarily overwrite another active recording in the context.
 The donor queue epilogue and blocking presentation remain separate ownership work.
+
+Follow-up: the isolated display recovered and the combined query-ownership plus
+explicit-retirement build passed Horse Trials regression in run-96pzyhem. See
+EXPLICIT_RECORDING_RETIREMENT.md for the newer ELF hashes, rendering/movement,
+14.258 FPS single-window observation and successful normal cleanup. This clears
+the pending game check on the combined build, not on the earlier exact binary.

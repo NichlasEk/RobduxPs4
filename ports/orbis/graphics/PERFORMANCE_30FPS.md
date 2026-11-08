@@ -68,6 +68,13 @@ textures, queries or targets. Then introduce a second recording slot and defer
 presentation; the donor queue's shared epilogue buffer must remain owned until
 its submission completes. One additional command buffer is insufficient.
 
+Resource retirement now takes an explicit completed bundle
+(EXPLICIT_RECORDING_RETIREMENT.md), preserving an active second recording and
+its counters in production-code host tests. The frame scheduler remains serial.
+Texture layout transitions currently submit and wait on the same GPU queue;
+they must not drain the previous frame during pipelined preparation. Integrate
+owned barriers alongside independent frame slots and queue epilogues.
+
 The target-lifetime failure case is now covered: depth creation commits and pins
 its image before recording a barrier, so a later framebuffer failure cannot
 leave a command referring to freed storage. Color creation commits only after

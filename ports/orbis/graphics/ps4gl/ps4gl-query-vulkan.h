@@ -1,5 +1,10 @@
+static int destroy_query_pool(PS4GLContext *c,PS4GLQuery *q){
+  if(q->recorded || q->pending)return 0;
+  if(q->pool)vkDestroyQueryPool(c->program_device,q->pool,NULL);
+  q->pool=VK_NULL_HANDLE;return 1;
+}
 static int query_command(PS4GLContext *c, PS4GLQuery *q, int operation) {
-  if(operation==3) {if(q->recorded || q->pending)return 0;if(q->pool) vkDestroyQueryPool(c->program_device,q->pool,NULL);q->pool=VK_NULL_HANDLE;return 1;}
+  if(operation==3)return destroy_query_pool(c,q);
   if(!c->command || !c->managed_frame) return 0;
   unsigned slot=(unsigned)(q-c->queries);
   uint32_t bit=UINT32_C(1)<<(slot%32);
@@ -33,13 +38,15 @@ static void complete_queries(PS4GLContext *c,const PS4GLRecordingResources *r) {
   }
 }
 /* Called only after the owner resets/discards its command buffer. */
-static void release_queries(PS4GLContext *c) {
+static void release_query_recording(PS4GLContext *c,PS4GLRecordingResources *r) {
   for(unsigned i=0;i<PS4GL_MAX_QUERIES;++i) {
     uint32_t bit=UINT32_C(1)<<(i%32);
-    if(!(c->recording.query_pins[i/32]&bit))continue;
-    c->recording.query_pins[i/32]&=~bit;
+    if(!(r->query_pins[i/32]&bit))continue;
+    r->query_pins[i/32]&=~bit;
     PS4GLQuery *q=&c->queries[i];
     q->recorded=0;q->pending=0;
-    if(q->deleted) {query_command(c,q,3);*q=(PS4GLQuery){0};}
+    if(q->deleted) {destroy_query_pool(c,q);*q=(PS4GLQuery){0};}
   }
 }
+
+static void release_queries(PS4GLContext *c){release_query_recording(c,&c->recording);}

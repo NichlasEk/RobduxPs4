@@ -1,3 +1,37 @@
+## 2026-11-08: explicit retirement verified; isolated display recovered
+
+[EXPLICIT_RECORDING_RETIREMENT.md](ports/orbis/graphics/EXPLICIT_RECORDING_RETIREMENT.md)
+contains code contract, exact tested ELF hashes and evidence. Retirement now
+takes a completed bundle explicitly, preserving an active second recording and
+its upload/texture counters. Reusable pages remain in their owning bundle.
+The existing serial wrapper delegates to it; no frame overlap is enabled yet.
+
+99 host tests pass. The production-linked retirement test, also ASan/UBSan,
+checks descriptors, owned textures, shared packed/texture caches, targets/depth,
+queries and retained/transient upload pages while B remains active unchanged.
+Native run-ufbu5gq2 passes the full fixture with Vulkan validation and exit zero,
+runner/display cleanup. This is real serial GPU evidence plus host two-owner
+retirement evidence, not proof of concurrent GPU submission.
+
+The isolated GPU display recovered without stopping unrelated jobs. Combined
+query/retirement game run-96pzyhem passes rendering, W-key movement and release.
+45-second warmed window: 630 accepted frames, 14.258 FPS, 421.660 draws/frame.
+Spawn view is slightly forward/fewer draws than prior run; no attributed gain.
+All markers removed; full 360-second observation/finalizers complete, exit zero
+and runner/display cleanup. This supersedes the pending game check on the older
+query-only binary with evidence on this combined final build. Still below 30 FPS.
+
+NEXT: implement the opt-in two-slot frame experiment, not another global resource
+swap. Preserve per-owner completion plus bridge-wide sync serial/presentation
+counts, and drain earlier submissions for synchronous reads/finish and active
+queries. The texture uploader currently submits/waits on the same queue for each
+new image: integrate owned barriers outside render passes or it will drain A
+while preparing B. The donor's shared queue epilogue needs submission ownership;
+defer presentation while retaining native safe-render/image ownership rules.
+Published program/pipeline handles already remain stable until context teardown.
+After true overlap, CPU vertex preparation remains a major target. No physical
+PS4 testing until approximately 30 FPS is actually demonstrated with controls.
+
 ## 2026-11-08: exclusive query ownership; game regression pending display recovery
 
 [QUERY_RECORDING_PINS.md](ports/orbis/graphics/QUERY_RECORDING_PINS.md) documents

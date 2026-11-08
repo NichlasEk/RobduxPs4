@@ -255,29 +255,29 @@ fail:
 }
 /* Only destroy pages with completed GPU work. Retained unused pages have
  * used==0; every reservation marks its page before any further allocation. */
-static void destroy_upload_page(PS4GLContext *ctx, unsigned i) {
-  PS4GLUploadPage *p=&ctx->recording.upload_pages[i];
+static void destroy_upload_page(PS4GLContext *ctx, PS4GLRecordingResources *r, unsigned i) {
+  PS4GLUploadPage *p=&r->upload_pages[i];
   if(p->mapped)vkUnmapMemory(ctx->program_device,p->memory);
   vkDestroyBuffer(ctx->program_device,p->buffer,NULL);
   vkFreeMemory(ctx->program_device,p->memory,NULL);
   ctx->upload_memory_bytes-=p->allocation_bytes;
-  ctx->recording.upload_pages[i]=ctx->recording.upload_pages[--ctx->recording.upload_page_count];
-  ctx->recording.upload_pages[ctx->recording.upload_page_count]=(PS4GLUploadPage){0};
+  r->upload_pages[i]=r->upload_pages[--r->upload_page_count];
+  r->upload_pages[r->upload_page_count]=(PS4GLUploadPage){0};
 }
-static void retire_upload_pages(PS4GLContext *ctx, int all) {
+static void retire_upload_pages(PS4GLContext *ctx, PS4GLRecordingResources *r, int all) {
   size_t retained=0;
-  for(unsigned i=0;i<ctx->recording.upload_page_count;){
-    PS4GLUploadPage *p=&ctx->recording.upload_pages[i];
+  for(unsigned i=0;i<r->upload_page_count;){
+    PS4GLUploadPage *p=&r->upload_pages[i];
     if(!all && p->size==PS4GL_UPLOAD_PAGE_BYTES &&
        p->allocation_bytes<=PS4GL_UPLOAD_RETAIN_BUDGET-retained){
       retained+=p->allocation_bytes;p->used=0;++i;
-    }else destroy_upload_page(ctx,i);
+    }else destroy_upload_page(ctx,r,i);
   }
 }
 static void reclaim_unused_upload_pages(PS4GLContext *ctx,size_t required) {
   for(unsigned i=0;i<ctx->recording.upload_page_count &&
       (ctx->recording.upload_page_count==PS4GL_MAX_UPLOAD_PAGES || required>PS4GL_UPLOAD_BUDGET-ctx->upload_memory_bytes);){
-    if(!ctx->recording.upload_pages[i].used)destroy_upload_page(ctx,i);else ++i;
+    if(!ctx->recording.upload_pages[i].used)destroy_upload_page(ctx,&ctx->recording,i);else ++i;
   }
 }
 void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
@@ -304,7 +304,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   ps4glReleaseVertexSnapshots(ctx);
   retire_packed_vertices(ctx,1);free(ctx->gpu_packed_cache);ctx->gpu_packed_cache=NULL;
   ctx->bind_packed_vertices=NULL;ctx->discard_packed_vertices=NULL;ctx->retire_packed_vertices=NULL;
-  retire_upload_pages(ctx,1);
+  retire_upload_pages(ctx,&ctx->recording,1);
   clear_descriptor_cache(ctx);
   retire_texture_cache(ctx,1);
   ps4glReleaseTextureUploader(ctx);
@@ -615,40 +615,49 @@ void ps4glConfigureVertexDevice(VkPhysicalDevice physical, VkDevice device) {
   ctx->bind_packed_vertices=bind_packed_vertices;ctx->discard_packed_vertices=discard_packed_vertices;ctx->retire_packed_vertices=retire_packed_vertices;
   ctx->query_command=query_command; ctx->complete_queries=complete_queries; ctx->physical=physical; ctx->copy_texture=copy_texture; ctx->blit_color=blit_color; ctx->program_device=device; ctx->read_pixels=read_pixels; ctx->capture_texture=capture_texture; ctx->upload_vertices=upload_vertices; ctx->map_vertices=map_vertices; ctx->upload_uniforms=upload_uniforms; ctx->draw_uniform_bytes=draw_uniform_bytes; ctx->select_pipeline=select_pipeline; ctx->import_program=ps4glCreateProgramSPIRV;
 }
-void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
-  if(!ctx) return;
-  if(ctx->command || ctx->detached_recordings) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
-  complete_packed_vertices(ctx);
-  complete_texture_recording(ctx,&ctx->recording);
-  complete_target_recording(ctx,&ctx->recording);
-  reset_texture_frame_index(ctx);
-  ctx->upload_sample_count=0;ctx->upload_sample_frame_bytes=0;
-  release_queries(ctx);
+void ps4glRetireRecordingResources(PS4GLContext *ctx,PS4GLRecordingResources *r) {
+  if(!ctx || !r) return;
+  if(r==&ctx->recording && (ctx->command || ctx->detached_recordings)) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
+  complete_packed_recording(ctx,r);
+  complete_texture_recording(ctx,r);
+  complete_target_recording(ctx,r);
+  memset(r->texture_frame_heads,0,sizeof(r->texture_frame_heads));
+  memset(r->texture_frame_tails,0,sizeof(r->texture_frame_tails));
+  memset(r->texture_frame_hints,0,sizeof(r->texture_frame_hints));
+  r->texture_frame_indexed=0;
+  release_query_recording(ctx,r);
   trim_descriptor_cache(ctx,ctx->descriptor_cache_disabled?0:ctx->descriptor_cache_limit);
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_CACHE);retire_texture_cache(ctx,0);trim_texture_cache_budget(ctx);}
-  for(unsigned i=0;i<ctx->recording.snapshot_count;++i) {
+  for(unsigned i=0;i<r->snapshot_count;++i) {
     {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_DESCRIPTORS);
-     retire_descriptor_snapshot(ctx,&ctx->recording.snapshots[i]);}
+     retire_descriptor_snapshot(ctx,&r->snapshots[i]);}
     {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TEXTURES);
     for(unsigned t=0;t<PS4GL_MAX_SAMPLERS;++t) {
-      cache_retired_texture(ctx,&ctx->recording.snapshots[i].textures[t]);
-      destroy_texture_snapshot(ctx->program_device,&ctx->recording.snapshots[i].textures[t]);
+      cache_retired_texture(ctx,&r->snapshots[i].textures[t]);
+      destroy_texture_snapshot(ctx->program_device,&r->snapshots[i].textures[t]);
     }
     }
-    ctx->recording.snapshots[i]=(PS4GLSnapshot){0};
+    r->snapshots[i]=(PS4GLSnapshot){0};
   }
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_RECORDS);
-   ps4glBufferFree(ctx->recording.snapshots); ctx->recording.snapshots=NULL; ctx->recording.snapshot_capacity=0;}
+   ps4glBufferFree(r->snapshots); r->snapshots=NULL; r->snapshot_capacity=0;}
   {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_PAGES);
-   retire_upload_pages(ctx,ctx->upload_pages_transient);
+   retire_upload_pages(ctx,r,ctx->upload_pages_transient);
   }
-  ctx->allocation_failure=NULL;
-  ctx->recording.snapshot_count=0; ctx->recording.snapshot_bytes=0;
+  r->snapshot_count=0; r->snapshot_bytes=0;
+  ++ctx->texture_cache_epoch;
+  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TARGETS);collect_targets(ctx,0);}
+}
+
+/* Legacy serial entrypoint also closes the active frame's profiling window. */
+void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
+  if(!ctx)return;
+  if(ctx->command || ctx->detached_recordings){if(!ctx->error)ctx->error=GL_INVALID_OPERATION;return;}
+  ps4glRetireRecordingResources(ctx,&ctx->recording);
+  ctx->upload_sample_count=0;ctx->upload_sample_frame_bytes=0;ctx->allocation_failure=NULL;
   if(ctx->timing.enabled){
     ctx->texture_profile_builds+=ctx->texture_snapshot_uploads;
     ctx->texture_profile_reuses+=ctx->texture_snapshot_reuses;
   }
-  ++ctx->texture_cache_epoch;
   ctx->texture_snapshot_uploads=ctx->texture_snapshot_reuses=0;
-  {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TARGETS);collect_targets(ctx,0);}
 }

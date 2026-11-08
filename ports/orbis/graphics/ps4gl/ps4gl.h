@@ -902,6 +902,10 @@ void ps4glClearMapStaging(struct PS4GLContext *);
 void ps4glDestroyBuffers(PS4GLContext *);
 void ps4glConfigureVertexDevice(VkPhysicalDevice, VkDevice);
 /* Only after fences complete AND all referencing command buffers are reset. */
+/* Caller must prove this bundle completed and reset/discard its command buffer.
+ * Retains reusable pages in that bundle; never swaps the active recording.
+ * Does not alter frame-owner registration or enable overlapping submission. */
+void ps4glRetireRecordingResources(PS4GLContext *,PS4GLRecordingResources *);
 void ps4glReleaseVertexSnapshots(PS4GLContext *);
 void glUseProgram(GLuint);
 void glDeleteProgram(GLuint);
