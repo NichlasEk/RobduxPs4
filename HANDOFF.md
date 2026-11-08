@@ -1,3 +1,22 @@
+## 2026-11-08: 4 MiB transient upload experiment rejected
+
+UPLOAD_PERFORMANCE.md records run-2nm1a0xq: 1/4/1/4 MiB windows measured
+19.702/19.750/19.679/19.824 FPS. Creates fall 10 -> 3/frame, retirement falls
+about 2.60 -> 1.30 ms, but QueuePresent grows about 6.6–7.0 -> 9.0–9.4 ms.
+No meaningful overall gain; candidate removed and c341ae95 implementation
+restored. Local patch/ELFs and raw evidence remain under build/large-pages-*.
+103 host tests, Cargo checks and native candidate validation passed; restored
+source rebuilds and 103 restored host tests pass. Rendering/movement and full
+600-second observation/exit-zero/runner-display cleanup pass. Markers removed.
+
+NEXT: bounded reuse of completed CPU snapshot-record arrays, independently of
+GPU upload pages. A 2,399-sample user CPU profile implicates memory map/free
+cost; load-base-corrected guest stacks identify upload-page destruction and
+ps4glBufferFree. reserve_snapshot grows large CPU metadata and retirement frees
+it each frame. Inspect owner transfer/reset/destroy before changing retention.
+See latest UPLOAD_PERFORMANCE.md section for limitations. No new FPS gain and
+30 FPS still unmet; earlier 22–23 FPS measurements remain session-specific.
+
 ## 2026-11-08: deferred flip experiment reaches 22–23 FPS
 
 [DEFERRED_FLIP.md](ports/orbis/graphics/DEFERRED_FLIP.md) records the new opt-in

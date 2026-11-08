@@ -1726,3 +1726,78 @@ texture work), not uniform upload alone (~3.5 ms). Split its remaining costs.
 separate reservation (~1.1 ms) from copying (~1.56 ms). Existing page retention
 reduces reservation but increases copy cost to ~8 ms and loses 18-19% FPS in two
 same-process pairs on the GPU display. Keep transient pages as default.
+
+
+## 2026-11-08: larger transient upload pages rejected
+
+With the two-slot pipeline and deferred flips enabled, the prior detail profile
+showed roughly ten transient upload pages/frame. A local candidate raised the
+minimum fresh transient page from 1 MiB to 4 MiB, keeping retention unchanged,
+the 256 MiB reservation ceiling and a 1 MiB fallback near that ceiling. The
+profiling marker was `cordial-upload-pages-large`; it is not in the final source.
+
+103 host tests and Cargo release/workspace tests passed. Native run-uhstxsgk
+passed the extra copy/direct immutable-pixel rounds, then stopped on an old
+six-round timing assertion; changing the fixture to derive expectations from
+eight rounds corrected that test. Full Vulkan-validation run-elpdyg80 passed,
+including explicit 4 MiB page checks, red/green uniform pixels, 255 MiB plus
+1 MiB fallback, rejection above the reservation ceiling and complete retirement.
+Guest pass, exit zero and runner/display cleanup were verified.
+
+Game run-2nm1a0xq held pipeline, deferred flips, asynchronous fences, owned
+texture barriers, GPU packed caching, 128 MiB texture cache, sampler variants
+and uniform detail on. Four 45-second windows followed 15-second warmups with
+10 Hz input; first partial rows excluded, no captures/builds in accepted windows.
+
+| Page policy | Frames | FPS | Creates/frame | Page retirement ms/frame | Uniform reserve ms/frame | Queue present ms/frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB A1 | 840 | 19.702 | 10 | 2.596 | 1.541 | 6.988 |
+| 4 MiB B1 | 870 | 19.750 | 3 | 1.326 | 1.251 | 9.002 |
+| 1 MiB A2 | 840 | 19.679 | 10 | 2.598 | 1.609 | 6.580 |
+| 4 MiB B2 | 870 | 19.824 | 3 | 1.279 | 1.261 | 9.435 |
+
+The paired FPS differences are only about +0.24%/+0.74%. CPU allocation and
+retirement savings repeat, but queue-present wall time rises and the overall
+frame-time gain is negligible. Do not call this a meaningful FPS improvement.
+The precise cause of increased present wait is not established. Deferred event
+trace counters cannot correlate cross-scope waits. Reserved upload memory rises
+from about 10 to 12 MiB. Draw counts are about 433–435/frame in all windows;
+there are zero pending guards and no texture-budget rejects. Rendering and W
+movement with automatic key release pass. All eight policy markers are removed.
+
+Reject the candidate and restore the c341ae95 implementation, including its
+native fixture; do not retain another runtime policy for this negligible gain.
+Local evidence: `build/large-pages-*-measure.json`, `build/large-pages-series.log`,
+`build/frame-split-large-pages-before.png`, `build/frame-split-large-pages-after.png`,
+`build/large-pages-rejected.patch` and `build/large-pages-candidate-*.elf`.
+Candidate SHA-256:
+- client: `518027d6799a47c5efd69326310f742bcdc83522ad692addc66d18945cbd424b`
+- fixture: `895b47dc9978ac22ffbd493aceae8e2a56de690078c646b6bfa5f3a902b8ee38`
+
+The standalone Orbis probe has no MCP endpoint; existing private file controls
+supply input and captures. Proprietary inputs/runtime evidence stay local.
+30 FPS remains unmet; no package or physical-console test.
+
+The full 600-second observation and teardown completed: guest pass, emulator
+exit zero and runner/display cleanup complete. Restored source rebuilds and all
+103 restored host tests pass. Only this finding is committed.
+
+A separate post-movement 15-second `cpu-clock:u` sample with 10 Hz input and
+the large-page marker OFF collected 2,399 samples, none lost. This is a CPU
+profile, not a comparable FPS control or elapsed-time attribution. Local files:
+`build/large-pages-perf.data`, `build/large-pages-perf-report.txt`.
+Top self samples include RB-tree iteration (4.92%, with map/release callers),
+MemoryManager::Free (3.42%), NativeClock::GetTimeUS (2.63%) and SearchFree (1.21%).
+Guest stack mapping must subtract the actual 0x400000 eboot load base recorded
+in this run's emulator log. Mapping against the saved candidate ELF identifies
+`destroy_upload_page` through `vk_ps4_FreeMemory` and a separate
+`ps4glBufferFree` path. Initial unadjusted guest addresses are not valid symbols.
+This includes user CPU only, excludes kernel fault cost, and has incomplete
+guest stacks; do not infer percentage of total frame time from these samples.
+
+NEXT: investigate reuse of completed CPU snapshot-record arrays, separately
+from GPU-visible upload pages. `reserve_snapshot` repeatedly grows direct-backed
+metadata; retirement currently frees that array every frame. Any pool must
+remain bounded, follow each recording owner, clear all texture/descriptor pins
+before reuse and release fully on reset/destroy. This is a hypothesis to test,
+not an implemented optimization or established gain.
