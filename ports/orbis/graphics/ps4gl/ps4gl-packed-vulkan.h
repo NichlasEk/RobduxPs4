@@ -1,13 +1,13 @@
-/* Immutable packed vertices. Only the completed-command retirement gate may
- * clear used; invalidation never frees storage referenced by recorded draws. */
-#define GPU_PACKED_SLOTS 512
+/* Immutable packed vertices. Each recording pins a slot once; completion
+ * releases only that recording. Invalidation never frees a referenced slot. */
+#define GPU_PACKED_SLOTS PS4GL_GPU_PACKED_SLOTS
 #define GPU_PACKED_BUDGET (64u*1024u*1024u)
 typedef struct PS4GLGpuPackedEntry {
   uint64_t token,age;
   VkBuffer buffer;
   VkDeviceMemory memory;
   size_t bytes,allocation;
-  unsigned used,invalid;
+  unsigned used,invalid; /* used counts recording owners, not draw calls. */
 } PS4GLGpuPackedEntry;
 struct PS4GLGpuPackedCache { PS4GLGpuPackedEntry entries[GPU_PACKED_SLOTS]; uint64_t clock; };
 static void drop_gpu_packed(PS4GLContext *ctx,PS4GLGpuPackedEntry *entry) {
@@ -28,10 +28,24 @@ static void discard_packed_vertices(PS4GLContext *ctx,uint64_t token) {
   for(unsigned i=0;i<GPU_PACKED_SLOTS;++i)
     if(ctx->gpu_packed_cache->entries[i].token==token)ctx->gpu_packed_cache->entries[i].invalid=1;
 }
-static void complete_packed_vertices(PS4GLContext *ctx) {
+/* Caller must establish completion for this bundle. Other recordings may
+ * still pin these slots; slot identity cannot change while used is nonzero. */
+static void complete_packed_recording(PS4GLContext *ctx,PS4GLRecordingResources *recording) {
   if(!ctx->gpu_packed_cache)return;
-  for(unsigned i=0;i<GPU_PACKED_SLOTS;++i)ctx->gpu_packed_cache->entries[i].used=0;
+  for(unsigned word=0;word<GPU_PACKED_SLOTS/32;++word) {
+    uint32_t bits=recording->gpu_packed_pins[word];
+    while(bits) {
+      unsigned bit=(unsigned)__builtin_ctz(bits);
+      PS4GLGpuPackedEntry *entry=&ctx->gpu_packed_cache->entries[word*32+bit];
+      if(entry->used)--entry->used;
+      bits&=bits-1;
+    }
+    recording->gpu_packed_pins[word]=0;
+  }
   retire_packed_vertices(ctx,!ctx->gpu_packed_cache_enabled);
+}
+static void complete_packed_vertices(PS4GLContext *ctx) {
+  complete_packed_recording(ctx,&ctx->recording);
 }
 static int bind_packed_vertices(PS4GLContext *ctx,uint64_t token,const void *data,size_t bytes) {
   if(!ctx->command || !ctx->physical || !ctx->program_device || !token || !data || !bytes || bytes>GPU_PACKED_BUDGET)return 0;
@@ -95,8 +109,14 @@ fail:
     if(fresh.memory)vkFreeMemory(ctx->program_device,fresh.memory,NULL);
     ++ctx->gpu_packed_fallbacks;return 0;
   }
-bind:
-  entry->used=1;entry->age=++cache->clock;
+bind:;
+  unsigned slot=(unsigned)(entry-cache->entries),word=slot/32;
+  uint32_t bit=UINT32_C(1)<<(slot%32);
+  if(!(ctx->recording.gpu_packed_pins[word]&bit)) {
+    ctx->recording.gpu_packed_pins[word]|=bit;
+    ++entry->used;
+  }
+  entry->age=++cache->clock;
   VkBuffer buffers[PS4GL_MAX_ATTRIBS];VkDeviceSize offsets[PS4GL_MAX_ATTRIBS]={0};
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)buffers[i]=entry->buffer;
   vkCmdBindVertexBuffers(ctx->command,0,PS4GL_MAX_ATTRIBS,buffers,offsets);

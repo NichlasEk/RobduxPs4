@@ -1,3 +1,34 @@
+## 2026-11-08: GPU packed-cache references belong to recordings
+
+[Implementation and evidence](ports/orbis/graphics/PACKED_RECORDING_PINS.md).
+Each recording carries a 512-bit deduplicated cache-pin set. Cache usage counts
+owners; completion releases only its own pins, preserving another recording
+through invalidation, eviction pressure and recycle. Pins move with the existing
+resource bundle; a pin-only bundle cannot be overwritten. The serial scheduling
+guard remains. GPU cache remains optional; its budget/policy are unchanged.
+
+95 host tests pass, including real cache paths with simulated Vulkan storage;
+ASan/UBSan cache and frame-owner tests pass. Native run-uf2oopzt passes actual
+pin-transfer assertions and full graphics pixels/recycle/pressure coverage with
+Vulkan validation, exit zero and cleanup. Exact hashes are in the linked note.
+Initial game run-e5fzza1e exits status 1000/process 232 during client dlopen,
+before constructors-returned/JNI/activity rendering. Logs inspected and cleanup
+verified before an identical-artifact isolated retry; cause remains unresolved.
+Retry run-wf6bjonq renders Horse Trials and verifies forward movement/release.
+A warmed 45-second input window measures 14.167 FPS (425.91 draws/frame), with
+optional GPU cache/128 MiB textures and FIFO/60 Hz at 1280x720. Post-window
+captures show a slow-connection warning. This is a regression observation,
+not a controlled gain or acceptance result. Temporary markers are removed.
+Observation, teardown and finalizers complete, emulator exit zero and both
+runner/display cleanup complete.
+
+Next ownership dependency: persistent texture-cache borrows need per-recording
+pins and eviction/trim protection. Query flags, targets and queue/presentation
+resources also remain shared. Preserve serial guards until all dependencies are
+covered. CPU preparation must still drop substantially as well as overlapping
+work; the latest budget in PERFORMANCE_30FPS.md makes that explicit.
+30 FPS is the full active mission. No physical PS4 test or new PKG.
+
 ## 2026-11-08: submitted recording resources now have an explicit owner
 
 [Implementation and verification](ports/orbis/graphics/RECORDING_RESOURCES.md).

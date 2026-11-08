@@ -306,9 +306,14 @@ static int flat_varying_test(FILE* out){
  const auto old_recycle=ctx->gpu_packed_recycle;ctx->gpu_packed_recycle=1;
  ctx->pack_cache_enabled=1;ctx->gpu_packed_cache_enabled=1;const auto hits_before=ctx->pack_cache_hits;
  const auto gpu_hits_before=ctx->gpu_packed_hits,gpu_uploads_before=ctx->gpu_packed_uploads;
+ auto pin_count=[](const PS4GLRecordingResources* resources){unsigned count=0;for(auto word:resources->gpu_packed_pins)count+=(unsigned)__builtin_popcount(word);return count;};
  for(unsigned round=0;round<2;++round){
   glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
-  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
+  unsigned pins=pin_count(&ctx->recording);CHECK(pins>0);
+  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(pin_count(&ctx->recording)==pins);
+  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203&&pixel[3]==255);
+  CHECK(!pin_count(&ctx->recording)&&pin_count(cordial_gl_frame_resources())==pins);
+  CHECK(!cordial_gl_present());CHECK(!pin_count(&ctx->recording));
  }
  CHECK(ctx->pack_cache_hits>hits_before);
  CHECK(ctx->gpu_packed_hits>gpu_hits_before&&ctx->gpu_packed_uploads==gpu_uploads_before+1);

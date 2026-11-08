@@ -52,7 +52,7 @@ static PS4GLFrameOwner fresh(void){
  context.recording.snapshots=snapshots;context.recording.snapshot_capacity=5;context.recording.snapshot_bytes=4096;
  context.recording.upload_page_count=1;context.recording.upload_pages[0]=(PS4GLUploadPage){.buffer=HANDLE(VkBuffer,91),.memory=HANDLE(VkDeviceMemory,92),.mapped=snapshots,.size=8192,.used=4096,.allocation_bytes=8192};
  context.recording.texture_frame_indexed=4;context.recording.texture_frame_heads[17]=3;context.recording.texture_frame_tails[17]=9;
- context.recording.texture_frame_hints[17]=13;
+ context.recording.texture_frame_hints[17]=13;context.recording.gpu_packed_pins[15]=UINT32_C(0x80000000);
  context.program_device=HANDLE(VkDevice,1);context.program_pass=HANDLE(VkRenderPass,1);
  return (PS4GLFrameOwner){.device=context.program_device,.queue=HANDLE(VkQueue,1),.pass=context.program_pass,
   .command=context.command,.fence=HANDLE(VkFence,1),.context=&context,.state=1,.frames=1,.width=16,.height=16};
@@ -65,6 +65,7 @@ int main(void){
  assert(ps4glFrameBegin(&second)<0&&!second.failed&&pending&&!waits&&!resets);
  assert(!context.recording.snapshots&&!context.recording.upload_page_count&&!context.recording.texture_frame_indexed&&context.detached_recordings==1);
  assert(f.resources.snapshots==snapshots&&f.resources.upload_page_count==1&&f.resources.upload_pages[0].mapped==snapshots);
+ assert(!context.recording.gpu_packed_pins[15]&&f.resources.gpu_packed_pins[15]==UINT32_C(0x80000000));
  assert(f.resources.texture_frame_indexed==4&&f.resources.texture_frame_heads[17]==3&&f.resources.texture_frame_tails[17]==9&&f.resources.texture_frame_hints[17]==13);
  assert(!ps4glFrameSubmitPending(&f)&&submits==1&&f.submitted_serial==1);
  PS4GLContext other={0};other.program_device=context.program_device;other.program_pass=context.program_pass;
@@ -79,6 +80,7 @@ int main(void){
  assert(f.state==1&&waits==1&&resets==1&&releases==1&&queries==1);
  assert(!f.resources_detached&&!f.resources.snapshots&&!f.resources.upload_page_count);
  assert(released.snapshots==snapshots&&released.snapshot_count==5&&released.upload_pages[0].buffer==HANDLE(VkBuffer,91));
+ assert(released.gpu_packed_pins[15]==UINT32_C(0x80000000));
  f=fresh();assert(!ps4glFrameSubmitPending(&f));assert(!ps4glFramePresent(&f));
  assert(!f.state&&submits==1&&waits==1&&presents==1&&resets==1&&releases==1);
  f=fresh();assert(!ps4glFrameSubmitPending(&f));wait_result=VK_TIMEOUT;

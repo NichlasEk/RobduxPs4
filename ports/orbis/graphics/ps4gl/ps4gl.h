@@ -403,6 +403,7 @@ typedef struct PS4GLSnapshot {
   PS4GLTextureSnapshot textures[PS4GL_MAX_SAMPLERS];
 } PS4GLSnapshot;
 #define PS4GL_TEXTURE_LOOKUP_HINTS 256
+#define PS4GL_GPU_PACKED_SLOTS 512
 /* Owned by one recording or submitted command buffer. Persistent caches and
  * aggregate allocation accounting remain in the context; no overlap implied. */
 typedef struct PS4GLRecordingResources {
@@ -414,6 +415,7 @@ typedef struct PS4GLRecordingResources {
   uint32_t texture_frame_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
   uint32_t texture_frame_heads[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_tails[PS4GL_TEXTURE_LOOKUP_HINTS];
   unsigned texture_frame_indexed;
+  uint32_t gpu_packed_pins[PS4GL_GPU_PACKED_SLOTS/32];
 } PS4GLRecordingResources;
 #define GL_TRIANGLES 0x0004
 #define GL_TRIANGLE_STRIP 0x0005

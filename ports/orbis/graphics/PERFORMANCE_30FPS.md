@@ -51,8 +51,9 @@ overwritten. A detached-owner guard prevents context-wide retirement while
 submitted handles are elsewhere. Synchronous scheduling remains in force.
 This proves transfer and retention, not concurrent A/B retirement.
 
-Next isolate persistent dependencies: GPU packed-cache `used` is still cleared
-for all entries, queries use global `recorded/pending` flags, texture-cache
+GPU packed-cache usage now has per-recording pins and completion releases only
+that owner (PACKED_RECORDING_PINS.md). Next isolate the remaining dependencies:
+queries use global `recorded/pending` flags, texture-cache
 retirement can destroy owners borrowed by another recording, and target
 collection uses current GL references rather than in-flight references.
 Give each recording pins on these owners and release only its pins after its

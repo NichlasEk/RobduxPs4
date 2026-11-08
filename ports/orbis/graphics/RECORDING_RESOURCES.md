@@ -24,8 +24,9 @@ submitted resources. A failed idle or occupied restore destination retains them.
 
 This is not a two-frame renderer, an FPS optimization by itself, or proof that
 retiring completed frame A is safe while B is recording/in flight. Persistent
-texture owners, GPU packed-cache usage, query flags, framebuffer/target lifetime
-and the queue epilogue still need submission-specific ownership. Global cache
+texture owners, query flags, framebuffer/target lifetime and the queue epilogue
+still need submission-specific ownership. GPU packed-cache usage has since gained
+per-recording pins; see PACKED_RECORDING_PINS.md. Global cache
 retirement is unchanged behind the serial gate. A second slot must not bypass
 that gate merely because its snapshot pointer is now independent.
 
