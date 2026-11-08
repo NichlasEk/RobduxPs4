@@ -40,12 +40,14 @@ fail:
 int ps4glFrameBegin(void *data) {
   PS4GLFrameOwner *f=data; PS4GLContext *c=ps4glCurrentContext();
   if(!f || f->failed || !f->command || !c || c->command || c->program_device!=f->device || c->program_pass!=f->pass) return -1;
+  if(f->state && f->context!=c)return -1;
+  if(f->state==3)FRAME_TRY(ps4glFrameWait(f,5000000000ULL));
   if(f->state!=0 && f->state!=2) return -1;
   PS4GL_PROFILE(&c->timing,PS4GL_TIME_BEGIN);
   int resume=f->state==2;
   if(resume) {
     if(f->context!=c)return -1;
-    /* Submit already waited for completion. Reset before retiring resources
+    /* Completion is established before resetting or retiring resources
      * referenced by that recording, while retaining the acquired image. */
     FRAME_TRY(vkResetCommandBuffer(f->command,0));
     ps4glReleaseVertexSnapshots(c);
@@ -80,9 +82,9 @@ static void end_managed(PS4GLFrameOwner *f) {
     ps4glEndFrame(); ps4glMakeCurrent(previous);
   }
 }
-int ps4glFrameSubmit(PS4GLFrameOwner *f) {
+static int frame_enqueue(PS4GLFrameOwner *f, int replay) {
   if(!f || f->failed || !f->state || !f->context) return -1;
-  PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_SUBMIT);
+  if(f->state==3 || (f->state==2 && !replay))return 0;
   if(f->state==1) {
     PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_COMMAND_END);
     end_managed(f); frame_barrier(f,1,0);
@@ -92,18 +94,44 @@ int ps4glFrameSubmit(PS4GLFrameOwner *f) {
   VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&f->command};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_SUBMIT);
    FRAME_TRY(vkQueueSubmit(f->queue,1,&submit,f->fence));}
+  f->state=3;
   if(f->context->timing.enabled){
     VkResult status=vkGetFenceStatus(f->device,f->fence);
     if(status==VK_SUCCESS)++f->context->fence_ready_before_wait;
     else if(status==VK_NOT_READY)++f->context->fence_pending_before_wait;
     else ++f->context->fence_status_errors;
   }
-  {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_WAIT);
-   FRAME_TRY(vkWaitForFences(f->device,1,&f->fence,VK_TRUE,5000000000ULL));}
+  return 0;
+}
+int ps4glFrameSubmitPending(PS4GLFrameOwner *f) {
+  return frame_enqueue(f,0);
+}
+static void frame_complete(PS4GLFrameOwner *f) {
+  f->state=2;
   if(f->context->complete_queries) {
     PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUERY_COMPLETE);
     f->context->complete_queries(f->context);
   }
+}
+VkResult ps4glFrameWait(PS4GLFrameOwner *f,uint64_t timeout) {
+  if(!f || f->failed || !f->context || (f->state!=2 && f->state!=3))return VK_ERROR_INITIALIZATION_FAILED;
+  if(f->state==2)return VK_SUCCESS;
+  VkResult result;
+  {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_WAIT);
+   result=vkWaitForFences(f->device,1,&f->fence,VK_TRUE,timeout);}
+  /* Polling is not a failure and cannot retire anything. The owner keeps the
+   * recording, snapshots and fence intact until actual completion. */
+  f->last_result=result;
+  if(result==VK_TIMEOUT)return result;
+  if(frame_result(f,result))return result;
+  frame_complete(f);
+  return VK_SUCCESS;
+}
+int ps4glFrameSubmit(PS4GLFrameOwner *f) {
+  PS4GL_PROFILE(f&&f->context?&f->context->timing:NULL,PS4GL_TIME_SUBMIT);
+  /* Preserve the synchronous API's explicit completed-recording replay. */
+  if(frame_enqueue(f,1))return -1;
+  FRAME_TRY(ps4glFrameWait(f,5000000000ULL));
   return 0;
 }
 static int frame_discard(PS4GLFrameOwner *f) {
@@ -122,6 +150,7 @@ int ps4glFramePresent(void *data) {
     PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_PRESENT_SUBMIT);
     if(ps4glFrameSubmit(f)) return -1;
   }
+  if(f->state==3)FRAME_TRY(ps4glFrameWait(f,5000000000ULL));
   VkPresentInfoKHR present={.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,.swapchainCount=1,.pSwapchains=&f->swap,.pImageIndices=&f->image};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_PRESENT);
    PS4GLPresentTrace trace;ps4glPresentTraceBegin(&trace,f->context);
@@ -140,6 +169,7 @@ int ps4glFrameQuiesce(void *data) {
   PS4GLFrameOwner *f=data;
   if(!f || !f->device || !f->command) return -1;
   FRAME_TRY(vkDeviceWaitIdle(f->device));
+  if(f->state==3)frame_complete(f);
   if(f->state==1) end_managed(f);
   /* Discarding an acquired, unpresented image prevents further acquisition on
    * this swapchain. Parent recreation is needed after aborting a live frame. */

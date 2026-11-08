@@ -12,13 +12,18 @@ typedef struct PS4GLFrameOwner {
   VkCommandPool pool; VkCommandBuffer command; VkFence fence;
   PS4GLContext *context;
   uint32_t image; int width,height;
-  unsigned state,failed,frames; /* 0 idle, 1 recording, 2 completed submission */
+  unsigned state,failed,frames; /* 0 idle, 1 recording, 2 completed submission, 3 pending submission */
   VkResult last_result;
 } PS4GLFrameOwner;
 int ps4glFrameInit(PS4GLFrameOwner *, VkDevice, VkQueue, VkSwapchainKHR, VkRenderPass,
                    const VkImage[2], const VkFramebuffer[2], int, int);
-int ps4glFrameBegin(void *); /* Acquire when idle; resume the same image after a completed submit. */
+int ps4glFrameBegin(void *); /* Acquire when idle; wait if pending, then resume the same image. */
 int ps4glFrameSubmit(PS4GLFrameOwner *); /* May replay the completed recording before present. */
+/* Internal single-owner experiment. No resource mutation/reuse is permitted
+ * between SubmitPending and completion. This does not create a GL sync token.
+ * Repeated pending submits are idempotent; completed recordings are not replayed. */
+int ps4glFrameSubmitPending(PS4GLFrameOwner *);
+VkResult ps4glFrameWait(PS4GLFrameOwner *, uint64_t timeout); /* VK_TIMEOUT preserves pending ownership. */
 int ps4glFramePresent(void *);
 int ps4glFrameQuiesce(void *); /* Wait, discard recording, release snapshots; no presentation. */
 int ps4glFrameDestroy(PS4GLFrameOwner *); /* Failure retains resources for retry. */

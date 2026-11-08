@@ -10,6 +10,9 @@ int cordial_gl_bind(int active);
 int cordial_gl_reset(void);
 int cordial_gl_present(void);
 int cordial_gl_read_frame(void*,size_t);
+/* Internal probe: wait before resource mutation; not a public GLES sync API. */
+int cordial_gl_submit_pending(void);
+int cordial_gl_wait_pending(unsigned long long timeout); /* 0 complete, 1 timeout, -1 error */
 unsigned cordial_gl_present_count(void);
 int cordial_gl_diagnostic(int override_version); /* Explicit standalone experiment: 0 trace, 1 GLES3, 2 integer dialect. */
 void* cordial_gl_proc(const char* name);

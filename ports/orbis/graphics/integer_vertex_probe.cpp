@@ -1099,6 +1099,36 @@ static int finish_test(FILE* out){
   for(unsigned c=0;c<4;++c)CHECK(pixel[c]==static_cast<unsigned char>(colors[n][c]*255));
   CHECK(!cordial_gl_present());CHECK(cordial_gl_present_count()==presents+1&&!ctx->snapshot_count);
  }
+ // Exercise pending submission separately from GL sync tokens. The four
+ // consumers must complete before readback, presentation or recording reuse.
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ unsigned timed=ctx->timing.enabled;ctx->timing.enabled=1;
+ for(unsigned route=0;route<4;++route){
+  glUniform4fv(tint,1,colors[route%3]);glDrawArrays(GL_TRIANGLES,0,3);
+  CHECK(glGetError()==GL_NO_ERROR&&ctx->command&&ctx->snapshot_count);
+  unsigned snapshots=ctx->snapshot_count,presents=cordial_gl_present_count();
+  auto submits=ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT];
+  auto waits=ctx->timing.calls[PS4GL_TIME_WAIT];
+  CHECK(!cordial_gl_submit_pending()&&!ctx->command&&ctx->snapshot_count==snapshots);
+  CHECK(ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT]==submits+1&&ctx->timing.calls[PS4GL_TIME_WAIT]==waits);
+  CHECK(!cordial_gl_submit_pending()&&ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT]==submits+1);
+  unsigned char pixel[4]={};
+  if(route==0){
+   int poll=cordial_gl_wait_pending(0);CHECK(poll==0||poll==1);
+   CHECK(ctx->snapshot_count==snapshots&&cordial_gl_present_count()==presents);
+   CHECK(!cordial_gl_wait_pending(5000000000ULL));
+   CHECK(!cordial_gl_submit_pending()&&ctx->timing.calls[PS4GL_TIME_QUEUE_SUBMIT]==submits+1);
+   std::fprintf(out,"PENDING zero_timeout=%d snapshots=%u\n",poll,snapshots);
+  }else if(route==1){read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);}
+  else if(route==2){CHECK(!cordial_gl_present()&&!ctx->snapshot_count&&cordial_gl_present_count()==presents+1);}
+  else {glDrawArrays(GL_TRIANGLES,0,3);CHECK(ctx->command);glFinish();}
+  CHECK(!cordial_gl_wait_pending(0)||route==2);
+  glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR);
+  for(unsigned c=0;c<4;++c)CHECK(pixel[c]==static_cast<unsigned char>(colors[route%3][c]*255));
+  CHECK(!cordial_gl_present()&&!ctx->snapshot_count);
+ }
+ ctx->timing.enabled=timed;
+ std::fprintf(out,"PASS pending submission: no initial wait, idempotent enqueue, retained snapshots, poll, readback, present and resume\n");
  glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS Finish/Flush raw GPU readback/idle/repeat/no presentation/snapshot lifetime/missing owner/failure recovery\n");return 0;
 }

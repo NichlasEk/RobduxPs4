@@ -1,3 +1,24 @@
+## 2026-11-08: pending-submit lifetime foundation, not enabled for Roblox
+
+[Code contract, tests and exact artifacts](ports/orbis/graphics/PENDING_SUBMISSION.md).
+Frame owner state 3 retains a submitted command buffer and snapshots. Internal
+SubmitPending is idempotent; Wait preserves ownership on poll timeout. Resume,
+present, readback and teardown establish completion before reuse/release.
+Legacy synchronous Submit retains explicit completed-recording replay.
+Production GL sync tokens remain synchronous; multiple in-flight frames and
+resource mutation during pending work are not enabled. No FPS gain claimed.
+
+90 host tests pass, including deterministic timeout/device-failure/reuse tests.
+Native Vulkan runs run-9z91m55l/run-28phjq4_ pass and both actually observe a
+zero-timeout pending result with two snapshots before pixel validation. Final
+review adds a wrong-context guard before waiting; its focused host test passes.
+Client/integer targets build. Game run-tpwsg8hg uses the initial candidate before
+that final guard; world and movement/key release verified, no FPS comparison.
+Final native Vulkan run-xuaatpz5 passes with the guard. Game observation,
+activity teardown/finalizers and all display cleanups complete; exits zero.
+Next: GL fence submission identities plus resource mutation/deletion auditing,
+then opt-in same-process overlap measurements. No new PKG or physical PS4 test.
+
 ## 2026-11-07: GL wall time partitioned; synchronous fence creation identified
 
 [Implementation, measurements and next target](ports/orbis/graphics/API_TIMING_GROUPS.md).

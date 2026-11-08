@@ -153,7 +153,7 @@ static int begin_frame(PS4GLContext* ctx) {
 }
 static int finish_commands(PS4GLContext* ctx){
     if(ctx!=context || frames.failed)return 0;
-    if(frames.state==1){
+    if(frames.state==1 || frames.state==3){
         if(frames.context!=ctx || ps4glFrameSubmit(&frames))return 0;
     }
     /* State 2 has already passed the queue fence wait. Never replay its draws
@@ -162,7 +162,7 @@ static int finish_commands(PS4GLContext* ctx){
 }
 static int sync_texture(PS4GLContext* ctx,PS4GLTexture* texture){
     if(!texture->render_target || texture->cpu_contents_defined)return 1;
-    if(frames.state==1 && ps4glFrameSubmit(&frames))return 0;
+    if((frames.state==1 || frames.state==3) && ps4glFrameSubmit(&frames))return 0;
     if(ctx->command || !ctx->capture_texture)return 0;
     size_t bytes=(size_t)texture->width*texture->height*4;
     unsigned char* pixels=bytes?ps4glBufferAlloc(bytes):NULL;
@@ -175,7 +175,7 @@ static void read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, G
     PS4GL_PROFILE(context?&context->timing:NULL,PS4GL_TIME_READBACK);
     // GLES readback is synchronous: complete queued draws before the inherited
     // backend's completed-frame readback path. Keep snapshots until presentation.
-    if (frames.state == 1 && ps4glFrameSubmit(&frames)) {
+    if ((frames.state == 1 || frames.state == 3) && ps4glFrameSubmit(&frames)) {
         if (context && !context->error) context->error = GL_INVALID_OPERATION;
         return;
     }
@@ -223,14 +223,14 @@ int cordial_gl_start(FILE* log) {
     return 0;
 }
 int cordial_gl_bind(int active) {
-    if (!active && frames.state == 1 && ps4glFrameSubmit(&frames)) return 1;
+    if (!active && (frames.state == 1 || frames.state == 3) && ps4glFrameSubmit(&frames)) return 1;
     ps4glMakeCurrent(active ? context : NULL);
     return 0;
 }
 int cordial_gl_read_frame(void* pixels,size_t bytes){
     PS4GL_PROFILE(context?&context->timing:NULL,PS4GL_TIME_READBACK);
     if(!context || !frames.state || !pixels || bytes<(size_t)frames.width*frames.height*4)return 0;
-    if(frames.state==1 && ps4glFrameSubmit(&frames))return 0;
+    if((frames.state==1 || frames.state==3) && ps4glFrameSubmit(&frames))return 0;
     return ps4glReadNativeImage(context,frames.images[frames.image],frames.width,frames.height,pixels);
 }
 static void diagnostic_frame(void);
@@ -410,6 +410,13 @@ int cordial_gl_present(void) {
     }
     return result;
 }
+/* Internal probe entry points only; not registered as GLES procedures. Caller
+ * must wait before mutating resources. Production GL fences remain synchronous. */
+int cordial_gl_submit_pending(void) { return ps4glFrameSubmitPending(&frames); }
+int cordial_gl_wait_pending(unsigned long long timeout) {
+    VkResult result=ps4glFrameWait(&frames,timeout);
+    return result==VK_SUCCESS?0:result==VK_TIMEOUT?1:-1;
+}
 unsigned cordial_gl_present_count(void) { return frames.frames; }
 int cordial_gl_reset(void) {
     if (ps4glFrameQuiesce(&frames)) return 1;
@@ -490,7 +497,7 @@ static void diagnostic_frame(void){
     }
     int requested=unlink("/data/cordial-frame-request")==0;
     if(!requested && frames.frames>=4 && frames.frames!=7 && frames.frames!=15 && frames.frames!=31)return;
-    if(frames.state==1 && ps4glFrameSubmit(&frames))return;
+    if((frames.state==1 || frames.state==3) && ps4glFrameSubmit(&frames))return;
     size_t pixels=(size_t)frames.width*frames.height;
     unsigned char* data=malloc(pixels*4);
     if(!data)return;
