@@ -1,6 +1,7 @@
 #include "gl_bridge.h"
 extern "C" {
 #include "ps4gl.h"
+#include "ps4gl-display.h"
 #include "ps4gl-buffer-memory.h"
 #include "ps4gl-glsl.h"
 #include "ps4gl-thin-upload.h"
@@ -2087,8 +2088,43 @@ static int texture_cache_pressure_test(FILE* out,unsigned scan){
  CHECK(!ctx->command);ps4glReleaseVertexSnapshots(ctx);CHECK(ctx->texture_cache_bytes==0);ctx->texture_cache_large=original_budget;ctx->timing=timing;ctx->texture_lookup_scan=original_scan;
  std::fprintf(out,"PASS bounded texture eviction, stale working set recovery and live source reload scan=%u\n",scan);return 0;
 }
+static int swapchain_ownership_probe(FILE* out){
+ #define SWAP_CHECK(x) do{if(!(x)){std::fprintf(out,"FAIL swapchain ownership line=%d\n",__LINE__);return 1;}}while(0)
+ PS4GLDisplayOwner display={};SWAP_CHECK(!ps4glDisplayInit(&display));
+ VkFenceCreateInfo ci={};ci.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;VkFence fences[3]={};
+ for(auto& fence:fences)SWAP_CHECK(vkCreateFence(display.device,&ci,nullptr,&fence)==VK_SUCCESS);
+ VkSemaphoreCreateInfo si={};si.sType=VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;VkSemaphore semaphore={};
+ SWAP_CHECK(vkCreateSemaphore(display.device,&si,nullptr,&semaphore)==VK_SUCCESS);
+ for(auto fence:fences){
+  SWAP_CHECK(vkGetFenceStatus(display.device,fence)==VK_NOT_READY);
+  SWAP_CHECK(vkWaitForFences(display.device,1,&fence,VK_TRUE,0)==VK_TIMEOUT);
+  SWAP_CHECK(vkResetFences(display.device,1,&fence)==VK_SUCCESS);
+  SWAP_CHECK(vkGetFenceStatus(display.device,fence)==VK_NOT_READY);
+ }
+ uint32_t first=99,second=99,unavailable=99;
+ SWAP_CHECK(vkAcquireNextImageKHR(display.device,display.swap,0,VK_NULL_HANDLE,fences[0],&first)==VK_SUCCESS);
+ SWAP_CHECK(vkAcquireNextImageKHR(display.device,display.swap,0,semaphore,fences[1],&second)==VK_SUCCESS);
+ SWAP_CHECK(first<2&&second<2&&first!=second);
+ SWAP_CHECK(vkWaitForFences(display.device,2,fences,VK_TRUE,1000000000ULL)==VK_SUCCESS);
+ for(unsigned n=0;n<2;++n)SWAP_CHECK(vkGetFenceStatus(display.device,fences[n])==VK_SUCCESS);
+ // Completed acquisition fences may be destroyed while the images remain held.
+ vkDestroyFence(display.device,fences[0],nullptr);vkDestroyFence(display.device,fences[1],nullptr);
+ SWAP_CHECK(vkAcquireNextImageKHR(display.device,display.swap,0,VK_NULL_HANDLE,fences[2],&unavailable)==VK_NOT_READY);
+ SWAP_CHECK(unavailable==99&&vkGetFenceStatus(display.device,fences[2])==VK_NOT_READY);
+ auto start=ps4glProfileClock();
+ SWAP_CHECK(vkAcquireNextImageKHR(display.device,display.swap,1000000,VK_NULL_HANDLE,fences[2],&unavailable)==VK_TIMEOUT);
+ auto waited=ps4glProfileClock()-start;
+ SWAP_CHECK(unavailable==99&&vkGetFenceStatus(display.device,fences[2])==VK_NOT_READY);
+ vkDestroyFence(display.device,fences[2],nullptr);vkDestroySemaphore(display.device,semaphore,nullptr);
+ // No GPU commands used the acquired images; destroying this isolated display is valid.
+ SWAP_CHECK(!ps4glDisplayDestroy(&display));
+ std::fprintf(out,"PASS native swapchain: distinct held images %u/%u, destroyed acquisition fences, NOT_READY/TIMEOUT with unchanged output/signals, wait_us=%llu\n",first,second,(unsigned long long)waited);
+ #undef SWAP_CHECK
+ return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
+ if(swapchain_ownership_probe(out))return 1;
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
  CHECK(ctx->descriptor_cache_limit==PS4GL_DESCRIPTOR_CACHE_SLOTS);
  CHECK(ctx->texture_cache_large==1);

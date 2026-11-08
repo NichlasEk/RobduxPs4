@@ -1,3 +1,29 @@
+## 2026-11-08: swapchain ownership and fence completion prerequisite
+
+[Implementation, reproduced failures and verification](ports/orbis/graphics/SWAPCHAIN_OWNERSHIP.md).
+Pinned generated overlays fix early reuse of acquired images, propagate native
+flip failures, avoid duplicate flip-counter increments and respect pending GPU
+presentation semaphores. Fresh/reset fences no longer falsely report complete;
+CPU acquisition completion is respected by GetFenceStatus. Donor files and
+archive remain unchanged. Presentation is still blocking; no overlap enabled.
+
+94 host tests and both new ASan/UBSan tests pass. Native run-k9hcdj_y caught the
+fresh-fence defect; corrected run-y0k_ah61 passes the acquisition/timeout tests
+and the full graphics pixel suite with Vulkan validation, exit zero and display
+cleanup. Client/integer native targets build. See linked note for exact hashes.
+Game run-kmf_xwea verifies Horse Trials rendering and forward movement/release.
+After warmup, 18 complete windows measure 13.001 FPS at 429.82 draws/frame,
+with optional GPU packed cache and 128 MiB textures, FIFO/60 Hz at 1280x720.
+This is a single regression measurement, not a demonstrated FPS improvement.
+Temporary markers are removed. Observation, activity teardown and finalizers
+complete, emulator exit zero and both runner/display cleanup complete.
+
+30 FPS remains an active mission. Next: independent retirement bundles for
+recording resources, initially under synchronous scheduling, then a second
+recording slot and safe presentation/queue-epilogue ownership. See
+PERFORMANCE_30FPS.md for the specific context-wide retirement dependencies.
+No physical PS4 test or new PKG.
+
 ## 2026-11-08: frame texture index enabled; 30 FPS mission remains active
 
 [Implementation, controls, exact artifacts and all comparisons](ports/orbis/graphics/TEXTURE_FRAME_INDEX.md).

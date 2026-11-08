@@ -15,6 +15,34 @@ def replace(old, new):
     if text.count(old) != 1:
         raise SystemExit('donor source changed; review: ' + old[:80])
     text = text.replace(old, new)
+if source.name == 'vk_ps4_sync.c':
+    # A fresh/reset fence must not match its GPU completion label. Reserve
+    # an expected value even before its first submission; queue increments it.
+    replace('fence->signal_value = fence->signaled ? 1u : 0u;', 'fence->signal_value = 1u;')
+    replace('*fence->label = fence->signal_value;', '*fence->label = fence->signaled ? fence->signal_value : fence->signal_value - 1u;')
+    replace('*f->label = 0;', '*f->label = f->signal_value - 1u;')
+    replace('    if (f->label) {\n        done = (*f->label == f->signal_value);',
+            '    if (!done && f->label) {\n        done = (*f->label == f->signal_value);')
+    output.write_text(text)
+    raise SystemExit(0)
+if source.name == 'vk_ps4_swapchain.c':
+    replace('#include "vk_ps4_internal.h"', '#include "vk_ps4_internal.h"\n#include "swapchain-ownership.h"')
+    replace('VkPs4Swapchain *sc = vk_ps4_alloc_zero(alloc, sizeof(*sc), 16);',
+            'VkPs4Swapchain *sc = vk_ps4_alloc_zero(alloc, sizeof(CordialSwapchain), 16);')
+    begin = text.index('VKAPI_ATTR VkResult VKAPI_CALL\nvk_ps4_AcquireNextImageKHR(')
+    text = text[:begin] + """VKAPI_ATTR VkResult VKAPI_CALL
+vk_ps4_AcquireNextImageKHR(VkDevice device, VkSwapchainKHR swapchain, uint64_t timeout,
+                           VkSemaphore semaphore, VkFence fence, uint32_t *pImageIndex) {
+    return cordial_acquire_image(device, swapchain, timeout, semaphore, fence, pImageIndex);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL
+vk_ps4_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *info) {
+    return cordial_present_images(queue, info);
+}
+"""
+    output.write_text(text)
+    raise SystemExit(0)
 if source.name == 'vk_ps4_pipeline.c':
     # Keep UBO offsets in the original 256-byte bank. Textures may extend to
     # binding 31; table allocation and compiler validation must agree.

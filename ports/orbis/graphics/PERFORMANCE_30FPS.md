@@ -27,14 +27,15 @@ retirement set. Reusing either before completion is unsafe. Presentation calls
 the donor's blocking sceGnmVideoOutSubmitFlipAndWait. Moving the fence wait alone
 has already been measured: it moves to presentation with no established FPS gain.
 
-The donor swapchain acquisition path stores the acquisition fence in
-image_fences and signals that same fence immediately. A subsequent acquisition
-can treat that signal as permission to reclaim the still-acquired image, even
-before presentation. This is a SOURCE-AUDIT finding, not a reproduced native
-multi-frame test. Current serial operation does not exercise that path. Before
-multiple acquired frames, image ownership must distinguish acquisition, render
-completion, queued presentation and actual display completion. A GPU fence is
-not sufficient evidence that a displayed image is reusable.
+The donor acquisition bug is now reproduced and corrected in a pinned Cordial
+source overlay (see SWAPCHAIN_OWNERSHIP.md). Neither acquisition fences nor
+GPU idle can release held images. Successful presentation returns ownership;
+flip errors poison the swapchain. Fresh/reset fence labels no longer report
+false completion, and CPU acquisition signals are respected by status queries.
+Host tests and a native shadPS4 fixture verify the exhaustion/timeout boundary.
+This still uses blocking presentation and does not enable frame overlap.
+A GPU fence is not sufficient evidence that a displayed image is reusable;
+keep native safe-render waits when introducing independently owned frames.
 
 The next pipeline implementation needs independent command/resource slots,
 submission-specific completion, and presentation/image ownership. Validate
@@ -42,6 +43,19 @@ no reuse before completion, failure cleanup, old GL token semantics, readback,
 shared render-target dependencies and actual pixel output before enabling it
 for a game comparison. Snapshot retirement currently also updates texture,
 descriptor, query and packed-vertex caches; moving only its pointer is insufficient.
+
+The next bounded implementation should separate recording resources from the
+persistent GL state before changing scheduling. ps4glReleaseVertexSnapshots
+currently retires packed vertices and queries, trims texture/descriptor caches,
+releases descriptor and texture snapshots, frees upload pages and collects
+render targets in one context-wide operation. Its frame-index links must also
+follow the correct snapshot owner. First give a completed submission its own
+retirement bundle and prove that retiring A cannot touch B's pages, descriptors,
+borrowed texture owners or query state. Keep synchronous scheduling while
+validating that refactor. Only then introduce a second recording slot and defer
+presentation; the donor queue's shared epilogue buffer must also remain owned
+until its submission completes. One additional command buffer is insufficient.
+
 
 ## Measured CPU improvement
 

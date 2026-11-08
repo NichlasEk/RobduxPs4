@@ -61,6 +61,38 @@ else()
   set_tests_properties(reused_glsl_compiler PROPERTIES TIMEOUT 30)
 endif()
 
+if(NOT CORDIAL_ORBIS AND CORDIAL_VULKAN_HEADER_DIR)
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  set(_swapchain_donor "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
+  set(_swapchain_host_source "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host/vk_ps4_swapchain.c")
+  add_custom_command(OUTPUT "${_swapchain_host_source}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_swapchain_donor}/vulkan-ps4/src/vk_ps4_swapchain.c" "${_swapchain_host_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json swapchain-ownership.h "${_swapchain_donor}/vulkan-ps4/src/vk_ps4_swapchain.c" VERBATIM)
+  add_executable(swapchain_ownership_test swapchain_ownership_test.c "${_swapchain_host_source}")
+  target_include_directories(swapchain_ownership_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${_swapchain_donor}/vulkan-ps4/include" "${_swapchain_donor}/opengnm/include" "${_swapchain_donor}/Vulkan-Headers/include")
+  target_compile_options(swapchain_ownership_test PRIVATE -ffunction-sections -fdata-sections)
+  target_compile_definitions(swapchain_ownership_test PRIVATE clock_gettime=cordial_test_clock_gettime nanosleep=cordial_test_nanosleep)
+  target_link_options(swapchain_ownership_test PRIVATE -Wl,--gc-sections)
+  add_test(NAME swapchain_ownership COMMAND swapchain_ownership_test)
+  set_tests_properties(swapchain_ownership PROPERTIES TIMEOUT 10)
+  set(_sync_host_source "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host/vk_ps4_sync.c")
+  add_custom_command(OUTPUT "${_sync_host_source}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_swapchain_donor}/vulkan-ps4/src/vk_ps4_sync.c" "${_sync_host_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_swapchain_donor}/vulkan-ps4/src/vk_ps4_sync.c" VERBATIM)
+  add_executable(fence_state_test fence_state_test.c "${_sync_host_source}")
+  target_include_directories(fence_state_test PRIVATE "${_swapchain_donor}/vulkan-ps4/include"
+    "${_swapchain_donor}/opengnm/include" "${_swapchain_donor}/Vulkan-Headers/include")
+  target_compile_options(fence_state_test PRIVATE -ffunction-sections -fdata-sections)
+  target_link_options(fence_state_test PRIVATE -Wl,--gc-sections)
+  add_test(NAME fence_state COMMAND fence_state_test)
+  set_tests_properties(fence_state PROPERTIES TIMEOUT 10)
+endif()
+
 if(CORDIAL_ORBIS)
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
   set(_native "${CORDIAL_SCUMMVM_ROOT}/.tools/opengnm-stack")
@@ -73,7 +105,7 @@ if(CORDIAL_ORBIS)
     message(FATAL_ERROR "Vertex donor archive changed; review source/archive ABI before updating origin")
   endif()
   # Reuse donor command handling with a bounded integer-format addition.
-  # Keep both its source and archive untouched: replace two members in our copy.
+  # Keep both its source and archive untouched: replace selected members in our copy.
   set(_vertex_source "${CMAKE_CURRENT_BINARY_DIR}/vk_ps4_command.c")
   add_custom_command(OUTPUT "${_vertex_source}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
@@ -84,16 +116,26 @@ if(CORDIAL_ORBIS)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
       "${_native}/vulkan-ps4/src/vk_ps4_pipeline.c" "${_pipeline_source}"
     DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_native}/vulkan-ps4/src/vk_ps4_pipeline.c" VERBATIM)
-  add_library(cordial_vertex_driver OBJECT "${_vertex_source}" "${_pipeline_source}")
+  set(_swapchain_source "${CMAKE_CURRENT_BINARY_DIR}/vk_ps4_swapchain.c")
+  add_custom_command(OUTPUT "${_swapchain_source}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_native}/vulkan-ps4/src/vk_ps4_swapchain.c" "${_swapchain_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json swapchain-ownership.h "${_native}/vulkan-ps4/src/vk_ps4_swapchain.c" VERBATIM)
+  set(_sync_source "${CMAKE_CURRENT_BINARY_DIR}/vk_ps4_sync.c")
+  add_custom_command(OUTPUT "${_sync_source}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_native}/vulkan-ps4/src/vk_ps4_sync.c" "${_sync_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_native}/vulkan-ps4/src/vk_ps4_sync.c" VERBATIM)
+  add_library(cordial_vertex_driver OBJECT "${_vertex_source}" "${_pipeline_source}" "${_swapchain_source}" "${_sync_source}")
   target_compile_options(cordial_vertex_driver PRIVATE -O2)
   target_compile_definitions(cordial_vertex_driver PRIVATE ORBIS __ORBIS__ __PS4__ VK_USE_PLATFORM_PS4 VK_PS4_HAVE_PSBC=1)
-  target_include_directories(cordial_vertex_driver PRIVATE "${_native}/vulkan-ps4/include"
+  target_include_directories(cordial_vertex_driver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${_native}/vulkan-ps4/include"
     "${_native}/vulkan-ps4/src" "${_native}/opengnm/include" "${_native}/Vulkan-Headers/include"
     "${_native}/opengnm-psbc/libpsbc" "${_native}/opengnm-psbc/include")
   set(_vertex_archive "${CMAKE_CURRENT_BINARY_DIR}/libvulkan_vertex.a")
   add_custom_command(OUTPUT "${_vertex_archive}"
     COMMAND "${CMAKE_COMMAND}" -E copy "${_native}/vulkan-ps4/libvulkan_ps4.a" "${_vertex_archive}"
-    COMMAND "${CMAKE_AR}" d "${_vertex_archive}" vk_ps4_command.orbis.o vk_ps4_pipeline.orbis.o
+    COMMAND "${CMAKE_AR}" d "${_vertex_archive}" vk_ps4_command.orbis.o vk_ps4_pipeline.orbis.o vk_ps4_swapchain.orbis.o vk_ps4_sync.orbis.o
     COMMAND "${CMAKE_AR}" r "${_vertex_archive}" $<TARGET_OBJECTS:cordial_vertex_driver>
     DEPENDS cordial_vertex_driver $<TARGET_OBJECTS:cordial_vertex_driver> "${_native}/vulkan-ps4/libvulkan_ps4.a" COMMAND_EXPAND_LISTS VERBATIM)
   add_custom_target(cordial_vertex_archive DEPENDS "${_vertex_archive}")
