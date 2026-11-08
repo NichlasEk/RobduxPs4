@@ -32,5 +32,12 @@ int main(void){
  ctx.attribs[0].divisor=0;ctx.attribs[0].normalized=0;assert(ps4glNativeVertexFormat(&ctx,&p,0)==VK_FORMAT_UNDEFINED);
  p.input_types[0]=GL_UNSIGNED_INT;assert(ps4glNativeVertexFormat(&ctx,&p,0)==VK_FORMAT_R8G8B8A8_UINT);
  ctx.attribs[0].enabled=0;assert(ps4glNativeVertexFormat(&ctx,&p,0)==VK_FORMAT_UNDEFINED);
+ ctx.attribs[0].enabled=1;ctx.attribs[0].integer=0;ctx.attribs[0].size=3;
+ ctx.attribs[0].normalized=0;p.input_types[0]=GL_FLOAT;ctx.timing.enabled=1;
+ assert(ps4glPackVertices(&ctx,&p,3,out+1));assert(!ctx.pack_conversion_bytes[2]);
+ ctx.timing.detail_pack=1;assert(ps4glPackVertices(&ctx,&p,3,out+1));
+ assert(ctx.pack_conversion_bytes[2]==48&&ctx.pack_conversion_missing_rows[2]==3);
+ assert(ctx.timing.calls[PS4GL_TIME_PACK_NARROW_SCALED]==1);
+ assert(ctx.timing.calls[PS4GL_TIME_PACK_CONVERT]==1);
  puts("PASS native vertex snapshots: raw bytes/padding, bounds/canaries, policy-separated cache and fallback");return 0;
 }

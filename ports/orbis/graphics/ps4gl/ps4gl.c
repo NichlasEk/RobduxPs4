@@ -743,6 +743,19 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
     const struct PackSource *source=&sources[i];
     const PS4GLAttrib *a=source->attrib;
     PS4GL_PROFILE(&ctx->timing,a->enabled?PS4GL_TIME_PACK_CONVERT:PS4GL_TIME_PACK_CONSTANT);
+    /* Partition the existing conversion interval without extra clock reads.
+     * Output bytes include expanded/default components, not cache hits/prefix. */
+    if(a->enabled && ctx->timing.enabled && ctx->timing.detail_pack){
+      unsigned group=a->divisor?PS4GL_TIME_PACK_DIVISOR:
+        a->type==GL_FLOAT?PS4GL_TIME_PACK_FLOAT:
+        (source->component<4?PS4GL_TIME_PACK_NARROW_NORM:PS4GL_TIME_PACK_WIDE_NORM)+
+        (source->integer?2:a->normalized?0:1);
+      ps4gl_timing_scope.group=group;
+      unsigned index=group-PS4GL_TIME_PACK_FLOAT;
+      uint64_t written=rows-(a->divisor?0:first_used);
+      ctx->pack_conversion_bytes[index]+=written*source->components*4;
+      if(a->size<(GLint)source->components)ctx->pack_conversion_missing_rows[index]+=written;
+    }
     if(ctx->pack_unorm8 && !ctx->pack_scalar && a->enabled && !a->divisor &&
        !source->integer && a->type==GL_UNSIGNED_BYTE && a->normalized &&
        a->size==(GLint)source->components && rows==count) {

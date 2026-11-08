@@ -1,3 +1,26 @@
+## 2026-11-08: conversion partition identifies the next substantial path
+
+[VERTEX_PACK_SHAPES.md](ports/orbis/graphics/VERTEX_PACK_SHAPES.md) records a
+partition of existing detail clocks without extra clock reads. Native and host
+checks pass, including 104 host tests, ASan/UBSan, Cargo release/serial tests and
+Vulkan-validation run-q8xlop33 with normal cleanup.
+
+Game run-i_eja32m detail off/on/off/on: 19.625/19.705/19.633/19.741 FPS.
+Scaled narrow integer-to-float work takes 2.493/2.478 ms/frame, ~82% of conversion,
+writing 1.816/1.813 MB/frame with no missing components. Float expansion ~0.491
+ms; normalised narrow only ~0.05 ms. This explains the prior experiment's low
+coverage. No FPS improvement claimed. Rendering and W movement verified; a
+slow-connection warning appears in post-series captures. Markers removed.
+Full 600-second observation, guest finalizers/teardown, exit zero and runner/
+display cleanup pass.
+
+NEXT: extend native fetch to USCALED/SSCALED for unnormalised byte/short float
+inputs. Donor buffer compatibility supports channel types but Vulkan format table
+lacks entries. Add local mapping in prepare-vertex-driver.py command overlay,
+byte sizes and shared format selection; native pixel/fallback/cache/VertexID
+proof before game controls. Do not edit donor checkout. Goal remains ~30 FPS;
+this ~2.5 ms opportunity alone is insufficient to claim completion.
+
 ## 2026-11-08: native narrow vertex fetch validated, no FPS gain
 
 [NATIVE_VERTEX_FETCH.md](ports/orbis/graphics/NATIVE_VERTEX_FETCH.md) records the

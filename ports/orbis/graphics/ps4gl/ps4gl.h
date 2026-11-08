@@ -781,6 +781,7 @@ typedef struct PS4GLContext {
   size_t pack_cache_bytes;
   uint64_t pack_cache_hits,pack_cache_misses,pack_cache_hit_bytes,pack_cache_invalidations;
   uint64_t pack_exact_bytes,pack_prefix_bytes,pack_unorm8_bytes,pack_typed_bytes;
+  uint64_t pack_conversion_bytes[8],pack_conversion_missing_rows[8];
   uint64_t upload_probe_draws,upload_probe_bytes,upload_probe_checked,upload_probe_checked_bytes,upload_probe_matches,upload_probe_match_bytes;
   PS4GLRecordingResources recording;
   unsigned detached_recordings; /* Serial backend: at most one submitted owner. */

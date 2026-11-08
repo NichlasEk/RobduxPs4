@@ -119,7 +119,7 @@ static void report_frame_times(void){
     if(!frame_profile || !context || presented_frames-profile_frames<30 || profile_records>=4096)return;
     uint64_t now=ps4glProfileClock();
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",presented_frames,presented_frames-profile_frames,(unsigned long long)(now-profile_start));
-    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap","pack_invalidation","texture_persistent_lookup","texture_frame_lookup","flip_submit","flip_event_wait","flip_status","flip_to_complete","flip_wakeup","api_draw","api_buffer","api_uniform","api_texture","api_sync","api_other","pack_lookup","pack_allocate","pack_execute","pack_copy","pack_bind","pack_prefix","pack_exact","pack_constant","pack_convert","uniform_preflight","uniform_sources","uniform_layout","uniform_pack","descriptor_write","descriptor_bind","uniform_reserve","uniform_copy"};
+    static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap","pack_invalidation","texture_persistent_lookup","texture_frame_lookup","flip_submit","flip_event_wait","flip_status","flip_to_complete","flip_wakeup","api_draw","api_buffer","api_uniform","api_texture","api_sync","api_other","pack_lookup","pack_allocate","pack_execute","pack_copy","pack_bind","pack_prefix","pack_exact","pack_constant","pack_convert","pack_float","pack_narrow_norm","pack_narrow_scaled","pack_narrow_integer","pack_wide_norm","pack_wide_scaled","pack_wide_integer","pack_divisor","uniform_preflight","uniform_sources","uniform_layout","uniform_pack","descriptor_write","descriptor_bind","uniform_reserve","uniform_copy"};
     _Static_assert(sizeof(names)/sizeof(names[0])==PS4GL_TIME_COUNT,"frame timing names match phases");
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
         fprintf(frame_profile," %s_us=%llu %s_calls=%llu",names[i],(unsigned long long)context->timing.us[i],names[i],(unsigned long long)context->timing.calls[i]);
@@ -141,6 +141,9 @@ static void report_frame_times(void){
     fprintf(frame_profile," uniform_detail=%u",context->timing.detail_uniform);
     fprintf(frame_profile," native_vertex_fetch=%u native_vertex_bytes=%llu",context->native_vertex_fetch,(unsigned long long)context->native_vertex_bytes);
     fprintf(frame_profile," pack_detail=%u",context->timing.detail_pack);
+    for(unsigned i=0;i<8;++i)fprintf(frame_profile," %s_bytes=%llu %s_missing_rows=%llu",
+      names[PS4GL_TIME_PACK_FLOAT+i],(unsigned long long)context->pack_conversion_bytes[i],
+      names[PS4GL_TIME_PACK_FLOAT+i],(unsigned long long)context->pack_conversion_missing_rows[i]);
     fprintf(frame_profile," pack_typed=%u pack_typed_bytes=%llu",context->pack_typed,(unsigned long long)context->pack_typed_bytes);
     fprintf(frame_profile," pack_unorm8=%u pack_unorm8_bytes=%llu",context->pack_unorm8,(unsigned long long)context->pack_unorm8_bytes);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);

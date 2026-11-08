@@ -4,6 +4,15 @@ The target is approximately 30 FPS in the tested shadPS4 scene before moving
 to a physical PS4 test. This gate is not yet met. It is an emulator acceptance
 criterion, not a prediction of console performance.
 
+## Conversion cost partition (2026-11-08)
+
+VERTEX_PACK_SHAPES.md identifies scaled narrow integer-to-float conversion as
+2.493/2.478 ms/frame, about 82% of conversion time, in repeated detail windows.
+Normalised narrow costs only ~0.05 ms. Next implement and validate scaled GPU
+formats. Detail off/on/off/on rates 19.625/19.705/19.633/19.741 are diagnostic,
+not an optimisation gain. A slow-connection warning appears after the series.
+The 30 FPS gate remains unmet.
+
 ## Native narrow vertex fetch (2026-11-08)
 
 NATIVE_VERTEX_FETCH.md records a validated default-off GPU conversion path.
