@@ -779,6 +779,9 @@ typedef struct PS4GLContext {
   void (*discard_packed_vertices)(struct PS4GLContext *,uint64_t);
   void (*retire_packed_vertices)(struct PS4GLContext *,int);
   size_t pack_cache_bytes;
+  unsigned cpu_packed_recycle;
+  size_t pack_cache_pool_bytes;
+  uint64_t cpu_packed_allocations,cpu_packed_reuses;
   uint64_t pack_cache_hits,pack_cache_misses,pack_cache_hit_bytes,pack_cache_invalidations;
   uint64_t pack_exact_bytes,pack_prefix_bytes,pack_unorm8_bytes,pack_typed_bytes;
   uint64_t pack_conversion_bytes[8],pack_conversion_missing_rows[8];
@@ -909,6 +912,7 @@ void glDisableVertexAttribArray(GLuint);
 /* Pack active inputs into the imported program's canonical float layout. */
 int ps4glPackVertices(PS4GLContext *, const PS4GLProgram *, GLsizei, void *);
 void ps4glClearPackedCache(PS4GLContext *);
+void ps4glClearPackedPool(PS4GLContext *);
 void ps4glClearMapStaging(struct PS4GLContext *);
 void ps4glDestroyBuffers(PS4GLContext *);
 void ps4glConfigureVertexDevice(VkPhysicalDevice, VkDevice);

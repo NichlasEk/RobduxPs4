@@ -148,6 +148,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," pack_unorm8=%u pack_unorm8_bytes=%llu",context->pack_unorm8,(unsigned long long)context->pack_unorm8_bytes);
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
     fprintf(frame_profile," pack_skip_prefix_zero=%u pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_skip_prefix_zero,context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
+    fprintf(frame_profile," cpu_packed_recycle=%u cpu_packed_allocations=%llu cpu_packed_reuses=%llu pack_cache_pool_bytes=%zu",context->cpu_packed_recycle,(unsigned long long)context->cpu_packed_allocations,(unsigned long long)context->cpu_packed_reuses,context->pack_cache_pool_bytes);
     fprintf(frame_profile," gpu_packed_recycle=%u gpu_packed_reuses=%llu",context->gpu_packed_recycle,(unsigned long long)context->gpu_packed_reuses);
     fprintf(frame_profile," gpu_packed=%u gpu_packed_bytes=%zu gpu_packed_hits=%llu gpu_packed_uploads=%llu gpu_packed_hit_bytes=%llu gpu_packed_upload_bytes=%llu gpu_packed_fallbacks=%llu",context->gpu_packed_cache_enabled,context->gpu_packed_bytes,(unsigned long long)context->gpu_packed_hits,(unsigned long long)context->gpu_packed_uploads,(unsigned long long)context->gpu_packed_hit_bytes,(unsigned long long)context->gpu_packed_upload_bytes,(unsigned long long)context->gpu_packed_fallbacks);
     fprintf(frame_profile," pack_cache=%u pack_cache_bytes=%zu pack_cache_hits=%llu pack_cache_misses=%llu pack_cache_hit_bytes=%llu pack_cache_invalidations=%llu",context->pack_cache_enabled,context->pack_cache_bytes,(unsigned long long)context->pack_cache_hits,(unsigned long long)context->pack_cache_misses,(unsigned long long)context->pack_cache_hit_bytes,(unsigned long long)context->pack_cache_invalidations);
@@ -396,6 +397,14 @@ int cordial_gl_present(void) {
             fprintf(frame_profile,"DISPATCH_CACHE enabled=%u\n",dispatch_cache);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
+        }
+        unsigned cpu_recycle=access("/data/cordial-cpu-packed-recycle",F_OK)==0;
+        if(cpu_recycle!=context->cpu_packed_recycle){
+            context->cpu_packed_recycle=cpu_recycle;
+            if(!cpu_recycle)ps4glClearPackedPool(context);
+            fprintf(frame_profile,"CPU_PACKED_RECYCLE enabled=%u\n",cpu_recycle);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
         }
         unsigned recycle=access("/data/cordial-gpu-packed-recycle",F_OK)==0;

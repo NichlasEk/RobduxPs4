@@ -394,6 +394,7 @@ static int flat_varying_test(FILE* out){
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
  // Reuse across completed frames, then mutate after queuing a cached draw.
  const auto old_recycle=ctx->gpu_packed_recycle;ctx->gpu_packed_recycle=1;
+ const auto old_cpu_recycle=ctx->cpu_packed_recycle;ctx->cpu_packed_recycle=1;
  ctx->pack_cache_enabled=1;ctx->gpu_packed_cache_enabled=1;const auto hits_before=ctx->pack_cache_hits;
  const auto gpu_hits_before=ctx->gpu_packed_hits,gpu_uploads_before=ctx->gpu_packed_uploads;
  auto pin_count=[](const PS4GLRecordingResources* resources){unsigned count=0;for(auto word:resources->gpu_packed_pins)count+=(unsigned)__builtin_popcount(word);return count;};
@@ -409,11 +410,20 @@ static int flat_varying_test(FILE* out){
  CHECK(ctx->gpu_packed_hits>gpu_hits_before&&ctx->gpu_packed_uploads==gpu_uploads_before+1);
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  const auto reused_before=ctx->gpu_packed_reuses;
+ const auto cpu_reused_before=ctx->cpu_packed_reuses;
  const unsigned changed=41;glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferSubData(GL_ARRAY_BUFFER,(base+2)*sizeof(unsigned),sizeof(changed),&changed);
  CHECK(ctx->gpu_packed_reuses==reused_before);
+ CHECK(ctx->pack_cache_pool_bytes>0);
+ // Refill CPU storage before waiting for the already-queued GPU draw. Its
+ // old colour must survive even though the CPU copy now contains the update.
+ auto* refill_program=&ctx->programs[program-1];
+ std::vector<unsigned char> cpu_refill((base+3)*refill_program->vertex_stride);
+ CHECK(ps4glPackVertices(ctx,refill_program,base+3,cpu_refill.data()));
+ CHECK(ctx->cpu_packed_reuses==cpu_reused_before+1);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==203);
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  CHECK(ctx->gpu_packed_reuses==reused_before+1);
+ CHECK(ctx->cpu_packed_reuses==cpu_reused_before+1);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==41);CHECK(!cordial_gl_present());
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  ps4glClearPackedCache(ctx);CHECK(ctx->pack_cache_bytes==0&&ctx->gpu_packed_bytes>0);
@@ -469,6 +479,8 @@ static int flat_varying_test(FILE* out){
  ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==0);
  std::fprintf(out,"PASS packed GPU budget fallback and completed-entry eviction admitted=%u\n",admitted);
  ctx->gpu_packed_recycle=old_recycle;
+ ctx->cpu_packed_recycle=old_cpu_recycle;ps4glClearPackedPool(ctx);
+ CHECK(!ctx->pack_cache_pool_bytes);
 
  glDeleteBuffers(1,&ibo);
  std::fprintf(out,"PASS snapshot growth old_capacity=%u preserved queued draws/pixels\n",old_capacity);
@@ -2053,10 +2065,11 @@ static int divergent_texture_coordinate_test(FILE* out){
 }
 // Compare exact-copy and scalar packing byte for byte, including mixed
 // fallback attributes, unaligned offsets, padding and all component widths.
-static int packed_cache_test(FILE* out,unsigned scan){
+static int packed_cache_test(FILE* out,unsigned scan,unsigned recycle=0){
  auto* previous=ps4glCurrentContext();auto* ctx=(PS4GLContext*)std::calloc(1,sizeof(PS4GLContext));
  auto* p=(PS4GLProgram*)std::calloc(1,sizeof(PS4GLProgram));CHECK(ctx&&p&&ps4glInit(ctx,16,16));ps4glMakeCurrent(ctx);
  ctx->pack_invalidation_scan=scan;ctx->timing.enabled=1;ctx->timing.detail_pack=scan;
+ ctx->cpu_packed_recycle=recycle;
  unsigned count=8192;std::vector<float> source(count*4+4,0.25f),reference(count*8),cached(count*8);
  GLuint buffer;glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,source.size()*sizeof(float),source.data(),GL_STATIC_DRAW);
  glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,0,nullptr);glEnableVertexAttribArray(0);
@@ -2116,7 +2129,9 @@ static int packed_cache_test(FILE* out,unsigned scan){
   CHECK((ctx->timing.calls[phase]>0)==!!scan);
  for(unsigned phase=PS4GL_TIME_PACK_EXACT;phase<=PS4GL_TIME_PACK_CONVERT;++phase)
   CHECK((ctx->timing.calls[phase]>0)==!!scan);
- CHECK(ctx->pack_cache_invalidations>=6);ps4glClearPackedCache(ctx);CHECK(!ctx->pack_cache_bytes&&!ctx->packed_cache);
+ CHECK(ctx->pack_cache_invalidations>=6);
+ CHECK((ctx->cpu_packed_reuses>0)==!!recycle);
+ ps4glClearPackedCache(ctx);CHECK(!ctx->pack_cache_bytes&&!ctx->packed_cache&&!ctx->pack_cache_pool_bytes);
  for(const auto& b:ctx->buffers)CHECK(!b.packed_references);
  glDeleteBuffers(1,&other);glDeleteBuffers(1,&buffer);ps4glDestroyBuffers(ctx);ps4glMakeCurrent(previous);std::free(p);std::free(ctx);
  std::fprintf(out,"PASS packed cache byte controls, data/subdata/copy/map/flush/reused names/layout/constants/instance/mapped-source rejection/slot bound/cleanup scan=%u\n",scan);return 0;
@@ -2365,7 +2380,7 @@ int main(){
  CHECK(ctx->pack_typed==0);ctx->pack_typed=1;CHECK(!typed_pack_test(out));
  CHECK(ctx->pack_unorm8==1);CHECK(!unorm8_pack_test(out));
  CHECK(!exact_vertex_pack_test(out));
- CHECK(!packed_cache_test(out,0));CHECK(!packed_cache_test(out,1));
+ CHECK(!packed_cache_test(out,0));CHECK(!packed_cache_test(out,1));CHECK(!packed_cache_test(out,0,1));
  CHECK(!texture_lookup_hint_test(out));
  CHECK(ctx->texture_frame_index==1);ctx->texture_frame_index=0;CHECK(!texture_cache_pressure_test(out,0));
  ctx->texture_frame_index=1;CHECK(!texture_cache_pressure_test(out,1));

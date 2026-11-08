@@ -1841,3 +1841,15 @@ Rendering and one-second W movement with automatic release pass. Full
 cleanup pass; experimental markers are removed. No source or binary changes
 were required, so the prior host/native/Rust checks were not rerun for this
 configuration-only experiment. Raw data and captures remain local.
+
+## 2026-11-08: CPU packed-storage recycling reaches approximately 30 FPS
+
+See [CPU_PACKED_RECYCLE.md](CPU_PACKED_RECYCLE.md). Default-off exact-size
+CPU recycling with oldest-idle replacement retains the existing 64 MiB
+live+idle budget. Full off/on/off/on control run-u32rldi_ measures
+28.340/29.048/27.979/30.639 FPS (on windows combined 29.850); earlier corrected
+run-pypwk7sl completed one 26.981/29.754 pair before normal observation end.
+Seven fresh allocations/frame become seven reuses and zero allocations in both
+on windows. Rendering/movement, 105 host tests, sanitizers, Cargo and native
+Vulkan lifetime/byte/cleanup tests pass. Approximately 30 FPS is scene-specific
+shadPS4 evidence, not a locked floor or physical PS4 validation.

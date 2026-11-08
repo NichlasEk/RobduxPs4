@@ -1,3 +1,39 @@
+## 2026-11-08: repeated approximately 30 FPS with CPU packed-storage reuse
+
+[CPU_PACKED_RECYCLE.md](ports/orbis/graphics/CPU_PACKED_RECYCLE.md) records the
+new default-off `cordial-cpu-packed-recycle` policy, exact-size CPU storage
+reuse, 32-slot oldest-idle replacement and unchanged shared 64 MiB budget.
+Removing the marker restores fresh allocation/free and clears idle blocks.
+GPU allocation ownership and pending-draw lifetimes are unchanged.
+
+All 105 host tests, ASan/UBSan/leak checking, Cargo release/full serial
+workspace tests and native Vulkan fixture run-2b7c7bpx pass. The native test
+refills CPU storage before waiting for an old GPU draw and verifies both old
+and updated pixels. Full-pool replacement has a forced-allocation-failure test.
+
+Complete game run-u32rldi_ off/on/off/on: 28.340/29.048/27.979/30.639 FPS;
+on windows combined 29.850 FPS. Seven fresh CPU allocations/frame become
+seven reuses with zero fresh allocations in both on windows. Pack falls
+5.295/5.243 to 4.194/4.172 ms, invalidation 1.896/1.970 to 0.069/0.067 ms.
+Rendering and W movement pass. CPU live+idle peak 57.871 MiB; GPU fallbacks
+zero, actual native deferred flip=1 and synchronous waits=0 throughout.
+All experiment markers removed. Full API clocks remained enabled.
+Full 600-second observation, guest finalisers/teardown, exit zero and
+runner/display cleanup pass.
+
+Earlier corrected run-pypwk7sl gives 26.981/29.754 FPS but ends normally
+at its 480-second deadline during the second off measurement; do not claim
+that incomplete series as repeated evidence. First candidate run-133ietu6
+exposed obsolete pool sizes excluding new hot sizes; corrected before the
+final tests/measurements. Details and exact ELF hashes are in the document.
+
+The approximately-30-FPS emulator milestone is reached for this scene, not a
+locked 30 FPS floor or a physical-console result. No PKG/default policy was
+switched. The next phase is to prepare a reviewable PS4 test candidate with
+the verified combined policies and rollback, then validate hardware separately.
+Further performance margin can target measured uniform and texture retirement
+work; post-movement 31.005 FPS is a changed view, not milestone evidence.
+
 ## 2026-11-08: API clocks cost only 1.6–2.4%; real allocation work remains
 
 Unchanged 70e2e604 binary, run-gc0ki0zh: full/count-only/full/count-only API clocks

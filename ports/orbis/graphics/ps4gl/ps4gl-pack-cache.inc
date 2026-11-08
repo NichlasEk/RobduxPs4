@@ -14,8 +14,38 @@ typedef struct PackedKey {
 } PackedKey;
 struct PS4GLPackedCache {
   struct { PackedKey key; void *data; size_t bytes; uint64_t age,token; } entries[PACK_CACHE_SLOTS];
+  struct { void *data; size_t bytes; uint64_t age; } idle[32];
   uint64_t clock;
 };
+static unsigned oldest_packed_pool(const struct PS4GLPackedCache *cache){
+  unsigned oldest=32;
+  for(unsigned i=0;i<32;++i)if(cache->idle[i].data &&
+      (oldest==32 || cache->idle[i].age<cache->idle[oldest].age))oldest=i;
+  return oldest;
+}
+static void drop_packed_pool(PS4GLContext *ctx,unsigned i){
+  struct PS4GLPackedCache *cache=ctx->packed_cache;
+  ctx->pack_cache_pool_bytes-=cache->idle[i].bytes;
+  ps4glBufferFree(cache->idle[i].data);memset(&cache->idle[i],0,sizeof(cache->idle[i]));
+}
+static void trim_packed_pool(PS4GLContext *ctx,size_t limit){
+  while(ctx->pack_cache_pool_bytes>limit){
+    unsigned i=oldest_packed_pool(ctx->packed_cache);if(i==32)break;
+    drop_packed_pool(ctx,i);
+  }
+}
+void ps4glClearPackedPool(PS4GLContext *ctx){
+  if(ctx && ctx->packed_cache)trim_packed_pool(ctx,0);
+}
+static void *take_packed_pool(PS4GLContext *ctx,size_t bytes){
+  if(!ctx->cpu_packed_recycle)return NULL;
+  struct PS4GLPackedCache *cache=ctx->packed_cache;
+  for(unsigned i=0;i<32;++i)if(cache->idle[i].data && cache->idle[i].bytes==bytes){
+    void *data=cache->idle[i].data;memset(&cache->idle[i],0,sizeof(cache->idle[i]));
+    ctx->pack_cache_pool_bytes-=bytes;++ctx->cpu_packed_reuses;return data;
+  }
+  return NULL;
+}
 static void drop_packed_entry(PS4GLContext *ctx,unsigned i) {
   struct PS4GLPackedCache *cache=ctx->packed_cache;
   if(cache->entries[i].token && ctx->discard_packed_vertices)
@@ -25,12 +55,25 @@ static void drop_packed_entry(PS4GLContext *ctx,unsigned i) {
     if(attrib->enabled && attrib->object)--attrib->object->packed_references;
   }
   ctx->pack_cache_bytes-=cache->entries[i].bytes;
-  ps4glBufferFree(cache->entries[i].data);
+  void *data=cache->entries[i].data;size_t bytes=cache->entries[i].bytes;
+  /* CPU snapshots are copied synchronously into separate GPU allocations.
+   * Invalidation can retain this storage, never the GPU owner's payload. */
+  if(data && ctx->cpu_packed_recycle){
+    unsigned slot=32;
+    for(unsigned j=0;j<32;++j)if(!cache->idle[j].data){slot=j;break;}
+    /* Changing mesh sizes filled the first pool with obsolete blocks and
+     * permanently excluded hot sizes. Replace its oldest idle entry. */
+    if(slot==32){slot=oldest_packed_pool(cache);drop_packed_pool(ctx,slot);}
+    cache->idle[slot].data=data;cache->idle[slot].bytes=bytes;cache->idle[slot].age=++cache->clock;
+    ctx->pack_cache_pool_bytes+=bytes;data=NULL;
+  }
+  ps4glBufferFree(data);
   memset(&cache->entries[i],0,sizeof(cache->entries[i]));
 }
 void ps4glClearPackedCache(PS4GLContext *ctx) {
   if(!ctx || !ctx->packed_cache)return;
   for(unsigned i=0;i<PACK_CACHE_SLOTS;++i)drop_packed_entry(ctx,i);
+  ps4glClearPackedPool(ctx);
   free(ctx->packed_cache);ctx->packed_cache=NULL;
 }
 static void invalidate_packed_buffer(PS4GLContext *ctx,const PS4GLBuffer *buffer) {
@@ -84,7 +127,12 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
   unsigned slot=PACK_CACHE_SLOTS;void *copy;
   {
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_ALLOCATE);
-    while(slot==PACK_CACHE_SLOTS || bytes>PACK_CACHE_BUDGET-ctx->pack_cache_bytes) {
+    copy=take_packed_pool(ctx,bytes);
+    for(;;) {
+      /* Idle and live CPU payloads share the original budget. A miss may
+       * release idle storage, then evict live entries under the existing LRU. */
+      trim_packed_pool(ctx,bytes<=PACK_CACHE_BUDGET-ctx->pack_cache_bytes?
+          PACK_CACHE_BUDGET-ctx->pack_cache_bytes-bytes:0);
       unsigned oldest=PACK_CACHE_SLOTS;
       for(unsigned i=0;i<PACK_CACHE_SLOTS;++i) {
         if(!cache->entries[i].data){if(slot==PACK_CACHE_SLOTS)slot=i;continue;}
@@ -93,8 +141,9 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
       if(slot!=PACK_CACHE_SLOTS && bytes<=PACK_CACHE_BUDGET-ctx->pack_cache_bytes)break;
       if(oldest==PACK_CACHE_SLOTS)break;
       drop_packed_entry(ctx,oldest);if(slot==PACK_CACHE_SLOTS)slot=oldest;
+      if(!copy)copy=take_packed_pool(ctx,bytes);
     }
-    copy=ps4glBufferAlloc(bytes);
+    if(!copy){copy=ps4glBufferAlloc(bytes);if(copy)++ctx->cpu_packed_allocations;}
     if(!copy || slot==PACK_CACHE_SLOTS) {
       ps4glBufferFree(copy);return NULL;
     }
