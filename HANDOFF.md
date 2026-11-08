@@ -1,3 +1,32 @@
+## 2026-11-08: combined GPU reuse saves another 1.5 ms, FPS still ~20
+
+[COMBINED_GPU_REUSE.md](ports/orbis/graphics/COMBINED_GPU_REUSE.md) records
+run-mxpb261s with scaled native fetch held on and allocation recycle off/on/off/on.
+FPS 19.855/19.756/19.936/19.748, pack 9.155/7.638/9.151/7.679 ms. Ten new
+GPU-cache allocations/frame become ten reuses, zero fallbacks and 41.967 MiB
+peak retained. Draw cost falls, present wait grows; no FPS gain claimed.
+Rendering/W movement pass. Full 720-second observation, finalizers/teardown,
+exit zero and runner/display cleanup pass; all eleven markers removed.
+
+Fixed the actual test bounds: CLI and guest observation now 1–900 seconds;
+CLI emulator timeout 1–1200. Defaults unchanged. First two launches rejected
+arguments before any guest and cleaned up; final 720/810 run succeeds. Client
+probe rebuild, packed-recording two-owner host test, Cargo release/serial tests
+pass. This harness change is not a rendering optimisation.
+
+Audit: typed CPU packing was OFF throughout recent native-fetch controls;
+`cordial-pack-typed` remains opt-in. Do not call the tested configuration every
+previous optimisation combined. Full post-movement detail: prefix 1.240 ms,
+float fallback 0.386, page retirement 2.568, uniforms 7.154, queue present 14.946;
+see doc for nested timing limitations.
+
+NEXT: combine typed fallback + prefix-zero suppression with native fetch and
+GPU recycle, using repeated same-view controls. Reassess the bounded 4 MiB
+upload-page candidate if necessary under accumulated savings (old patch remains
+build/large-pages-rejected.patch); its earlier rejection was FPS-only, not an
+ownership failure. Preserve native validation/owner pins/budgets. 30 FPS remains
+unmet; no physical PS4 test.
+
 ## 2026-11-08: scaled native fetch plus fixed copies saves CPU time
 
 [SCALED_VERTEX_FETCH.md](ports/orbis/graphics/SCALED_VERTEX_FETCH.md) extends

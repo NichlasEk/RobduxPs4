@@ -388,7 +388,7 @@ int main(int argc, char** argv) {
                     unsigned observation_seconds=5;
                     if(FILE* duration=std::fopen("/app0/client-observation-seconds","r")){
                         int read=std::fscanf(duration,"%u",&observation_seconds);std::fclose(duration);
-                        if(read!=1 || observation_seconds<1 || observation_seconds>600){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
+                        if(read!=1 || observation_seconds<1 || observation_seconds>900){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
                     }
                     bool pad_enabled=false,scripted_click=false,scripted_text=false,control_enabled=false;
                     if(FILE* marker=std::fopen("/app0/client-control","r")){control_enabled=true;std::fclose(marker);}

@@ -4,6 +4,15 @@ The target is approximately 30 FPS in the tested shadPS4 scene before moving
 to a physical PS4 test. This gate is not yet met. It is an emulator acceptance
 criterion, not a prediction of console performance.
 
+## Combined completed GPU reuse (2026-11-08)
+
+COMBINED_GPU_REUSE.md holds native fetch on and tests allocation recycle:
+19.855/19.756/19.936/19.748 FPS, with 1.517/1.472 ms packing savings but no
+FPS gain. Ten fresh GPU-cache allocations/frame become reuse, with no budget
+or fallback growth. Rendering/movement and full 720-second teardown pass.
+Typed fallback and prefix suppression remain off; the next candidate combines
+these existing CPU-saving options. Do not claim 30 FPS from component timings.
+
 ## Scaled native fetch with fixed copies (2026-11-08)
 
 SCALED_VERTEX_FETCH.md records repeated packing savings of 2.156/1.896 ms in
