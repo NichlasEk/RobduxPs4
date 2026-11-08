@@ -13,6 +13,7 @@ typedef struct PS4GLFrameOwner {
   PS4GLContext *context;
   uint32_t image; int width,height;
   unsigned state,failed,frames; /* 0 idle, 1 recording, 2 completed submission, 3 pending submission */
+  uint64_t submitted_serial,completed_serial;
   VkResult last_result;
 } PS4GLFrameOwner;
 int ps4glFrameInit(PS4GLFrameOwner *, VkDevice, VkQueue, VkSwapchainKHR, VkRenderPass,

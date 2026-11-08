@@ -15,6 +15,8 @@ static PS4GLDisplayOwner display;
 static PS4GLFrameOwner frames;
 static PS4GLContext* context;
 static FILE* frame_profile;
+static unsigned diagnostic_raw_issued;
+static int diagnostic_fd=-1;
 static uint64_t profile_start;
 static unsigned profile_frames,profile_records;
 static unsigned omit_until_frame;
@@ -121,6 +123,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," texture_lookup_scan=%u texture_persistent_probes=%llu texture_frame_probes=%llu texture_persistent_hint_hits=%llu texture_frame_hint_hits=%llu",context->texture_lookup_scan,(unsigned long long)context->texture_persistent_probes,(unsigned long long)context->texture_frame_probes,(unsigned long long)context->texture_persistent_hint_hits,(unsigned long long)context->texture_frame_hint_hits);
     fprintf(frame_profile," last_flip_argument=%lld",(long long)context->last_flip_argument);
     fprintf(frame_profile," present_trace_errors=%llu fence_ready=%llu fence_pending=%llu fence_status_errors=%llu",(unsigned long long)context->present_trace_errors,(unsigned long long)context->fence_ready_before_wait,(unsigned long long)context->fence_pending_before_wait,(unsigned long long)context->fence_status_errors);
+    fprintf(frame_profile," async_sync=%u async_fences=%llu async_guards=%llu",context->diagnostic_async_sync,(unsigned long long)context->async_sync_fences,(unsigned long long)context->async_sync_guards);
     fprintf(frame_profile," api_timing=%u",!context->timing.suppress_api_time);
     fprintf(frame_profile," map_staging_transient=%u map_staging_bytes=%zu map_staging_allocations=%llu map_staging_reuses=%llu",context->map_staging_transient,context->map_staging_bytes,(unsigned long long)context->map_staging_allocations,(unsigned long long)context->map_staging_reuses);
     fprintf(frame_profile," descriptor_keep_first=%u",context->descriptor_cache_keep_first);
@@ -159,6 +162,32 @@ static int finish_commands(PS4GLContext* ctx){
     /* State 2 has already passed the queue fence wait. Never replay its draws
        on repeated Finish/Flush calls, and leave presentation to the owner. */
     return !ctx->command;
+}
+static int insert_sync(PS4GLContext* ctx,uint64_t* serial){
+    if(ctx!=context || frames.failed)return 0;
+    if(frames.state && ps4glFrameSubmitPending(&frames))return 0;
+    *serial=frames.submitted_serial;return 1;
+}
+static int wait_sync(PS4GLContext* ctx,uint64_t serial,uint64_t timeout){
+    if(ctx!=context || frames.failed || serial>frames.submitted_serial)return -1;
+    if(serial<=frames.completed_serial)return 0;
+    VkResult result=ps4glFrameWait(&frames,0);
+    if(result==VK_SUCCESS)return 0;
+    if(result!=VK_TIMEOUT)return -1;
+    if(!timeout)return 1;
+    result=ps4glFrameWait(&frames,timeout);
+    return result==VK_SUCCESS?2:result==VK_TIMEOUT?1:-1;
+}
+/* Every non-sync diagnostic entry point must complete pending work before it
+ * can mutate/delete resources. GetError only consumes CPU error state. */
+static int diagnostic_pending_guard(void){
+    if(frames.state!=3)return 1;
+    if(context)++context->async_sync_guards;
+    if(!context || !finish_commands(context)){
+        if(context && !context->error)context->error=GL_INVALID_OPERATION;
+        return 0;
+    }
+    return 1;
 }
 static int sync_texture(PS4GLContext* ctx,PS4GLTexture* texture){
     if(!texture->render_target || texture->cpu_contents_defined)return 1;
@@ -216,7 +245,7 @@ int cordial_gl_start(FILE* log) {
         context->timing.enabled=frame_profile!=NULL;profile_start=ps4glProfileClock();profile_frames=profile_records=0;
     }
     context->default_depth_stencil=1;
-    context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
+    context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands; context->insert_sync=insert_sync; context->wait_sync=wait_sync;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
@@ -239,6 +268,14 @@ int cordial_gl_present(void) {
     int result=ps4glFramePresent(&frames);report_frame_times();
     diagnostic_draw_isolation();
     if(frame_profile && context){
+        unsigned async_sync=diagnostic_fd>=0 && !diagnostic_raw_issued && access("/data/cordial-async-sync",F_OK)==0;
+        if(async_sync!=context->diagnostic_async_sync){
+            context->diagnostic_async_sync=async_sync;
+            fprintf(frame_profile,"ASYNC_SYNC enabled=%u raw_issued=%u\n",async_sync,diagnostic_raw_issued);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
         unsigned recycle=access("/data/cordial-gpu-packed-recycle",F_OK)==0;
         if(recycle!=context->gpu_packed_recycle){
             context->gpu_packed_recycle=recycle;
@@ -426,7 +463,7 @@ int cordial_gl_reset(void) {
     if (!ps4glInit(context,display.width,display.height)) return 1;
     context->timing.enabled=frame_profile!=NULL && profile_records<4096;
     profile_start=ps4glProfileClock();profile_frames=frames.frames;
-    context->default_depth_stencil=1; context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands;
+    context->default_depth_stencil=1; context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands; context->insert_sync=insert_sync; context->wait_sync=wait_sync;
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
@@ -461,7 +498,7 @@ static void* cordial_gl_raw_proc(const char* name) {
 /* Private raw-fd trace avoids the shared FILE used by concurrent JNI logging.
  * Configure once before publishing providers. First failed shader sources are
  * captured separately in private diagnostic files, never in normal mode. */
-static int diagnostic_fd=-1,diagnostic_link_fd=-1,diagnostic_override;
+static int diagnostic_link_fd=-1,diagnostic_override;
 static unsigned diagnostic_links;
 static unsigned char diagnostic_lock;
 static unsigned diagnostic_lines;
@@ -607,8 +644,13 @@ static void diagnostic_program(GLuint name){
 void* cordial_gl_proc(const char* name){
     if(!name)return NULL;
     void* raw=cordial_gl_raw_proc(name);
-    if(diagnostic_fd<0)return raw;
+    if(diagnostic_fd<0){if(raw)diagnostic_raw_issued=1;return raw;}
     void* traced=raw?diagnostic_proc(name):NULL;
     diagnostic_log("LOOKUP %s available=%d traced=%d\n",name,raw!=NULL,traced!=NULL);
+    if(raw && !traced){
+        diagnostic_raw_issued=1;
+        if(context)context->diagnostic_async_sync=0;
+        if(!diagnostic_pending_guard())return NULL;
+    }
     return traced?traced:raw;
 }

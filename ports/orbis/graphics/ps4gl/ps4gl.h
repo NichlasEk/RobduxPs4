@@ -51,6 +51,9 @@ typedef uint64_t GLuint64;
 #define GL_SYNC_CONDITION 0x9113
 #define GL_SYNC_STATUS 0x9114
 #define GL_SYNC_FLAGS 0x9115
+#define GL_UNSIGNALED 0x9118
+#define GL_TIMEOUT_EXPIRED 0x911B
+#define GL_CONDITION_SATISFIED 0x911C
 #define GL_SIGNALED 0x9119
 #define GL_ALREADY_SIGNALED 0x911A
 #define GL_WAIT_FAILED 0x911D
@@ -766,6 +769,12 @@ typedef struct PS4GLContext {
   int (*capture_texture)(struct PS4GLContext *, PS4GLTexture *, void *);
   int (*finish_commands)(struct PS4GLContext *);
   uintptr_t sync_tokens[PS4GL_SYNC_OBJECTS];
+  uint64_t sync_serials[PS4GL_SYNC_OBJECTS];
+  unsigned diagnostic_async_sync;
+  uint64_t async_sync_fences,async_sync_guards;
+  int (*insert_sync)(struct PS4GLContext *,uint64_t *);
+  /* 0 already complete, 1 timeout, 2 completed during wait, -1 failure. */
+  int (*wait_sync)(struct PS4GLContext *,uint64_t,uint64_t);
   int (*sync_texture)(struct PS4GLContext *, PS4GLTexture *);
   int (*read_pixels)(struct PS4GLContext *, GLint, GLint, GLsizei, GLsizei, void *);
   /* Reserve immutable upload storage and record bindings. Writable only until

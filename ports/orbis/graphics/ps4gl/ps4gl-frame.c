@@ -85,6 +85,7 @@ static void end_managed(PS4GLFrameOwner *f) {
 static int frame_enqueue(PS4GLFrameOwner *f, int replay) {
   if(!f || f->failed || !f->state || !f->context) return -1;
   if(f->state==3 || (f->state==2 && !replay))return 0;
+  if(f->submitted_serial==UINT64_MAX){f->failed=1;return -1;}
   if(f->state==1) {
     PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_COMMAND_END);
     end_managed(f); frame_barrier(f,1,0);
@@ -94,7 +95,7 @@ static int frame_enqueue(PS4GLFrameOwner *f, int replay) {
   VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&f->command};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_SUBMIT);
    FRAME_TRY(vkQueueSubmit(f->queue,1,&submit,f->fence));}
-  f->state=3;
+  ++f->submitted_serial;f->state=3;
   if(f->context->timing.enabled){
     VkResult status=vkGetFenceStatus(f->device,f->fence);
     if(status==VK_SUCCESS)++f->context->fence_ready_before_wait;
@@ -107,7 +108,7 @@ int ps4glFrameSubmitPending(PS4GLFrameOwner *f) {
   return frame_enqueue(f,0);
 }
 static void frame_complete(PS4GLFrameOwner *f) {
-  f->state=2;
+  f->completed_serial=f->submitted_serial;f->state=2;
   if(f->context->complete_queries) {
     PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUERY_COMPLETE);
     f->context->complete_queries(f->context);

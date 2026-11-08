@@ -1074,6 +1074,44 @@ static int sync_test(FILE* out){
  CHECK(glGetError()==GL_NO_ERROR&&!cordial_gl_present()&&cordial_gl_present_count()==presents+1);
  std::fprintf(out,"PASS sync fences raw red/green GPU pixels/old fence ordering/no implicit present/owner failures/queries/invalid handles/context reset/capacity\n");return 0;
 }
+static int async_sync_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();CHECK(ctx&&ctx->insert_sync&&ctx->wait_sync);
+ CHECK(!cordial_gl_diagnostic(2));
+ auto fence=reinterpret_cast<GLsync(*)(GLenum,GLbitfield)>(cordial_gl_proc("glFenceSync"));
+ auto wait=reinterpret_cast<GLenum(*)(GLsync,GLbitfield,GLuint64)>(cordial_gl_proc("glClientWaitSync"));
+ auto server=reinterpret_cast<void(*)(GLsync,GLbitfield,GLuint64)>(cordial_gl_proc("glWaitSync"));
+ auto query=reinterpret_cast<void(*)(GLsync,GLenum,GLsizei,GLsizei*,GLint*)>(cordial_gl_proc("glGetSynciv"));
+ auto destroy=reinterpret_cast<void(*)(GLsync)>(cordial_gl_proc("glDeleteSync"));
+ auto delete_buffers=reinterpret_cast<void(*)(GLsizei,const GLuint*)>(cordial_gl_proc("glDeleteBuffers"));
+ CHECK(fence&&wait&&server&&query&&destroy&&delete_buffers);
+ ctx->timing.enabled=1;ctx->diagnostic_async_sync=1;
+ GLuint buffer;glGenBuffers(1,&buffer);
+ glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ auto waits=ctx->timing.calls[PS4GL_TIME_WAIT];
+ GLsync first=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(first&&!ctx->command&&ctx->timing.calls[PS4GL_TIME_WAIT]==waits);
+ GLint status=-7;GLsizei length=-1;query(first,GL_SYNC_STATUS,1,&length,&status);
+ CHECK(glGetError()==GL_NO_ERROR&&length==1&&(status==GL_SIGNALED||status==GL_UNSIGNALED));
+ ctx->diagnostic_async_sync=0; // Old pending tokens retain their semantics after mode-off.
+ GLenum result=wait(first,0,5000000000ULL);CHECK(result==GL_ALREADY_SIGNALED||result==GL_CONDITION_SATISFIED);
+ unsigned char pixel[4]={};glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==255&&pixel[1]==0);
+ ctx->diagnostic_async_sync=1;glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);
+ GLsync second=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);GLsync third=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(second&&third&&second!=third);
+ waits=ctx->timing.calls[PS4GL_TIME_WAIT];CHECK(wait(first,0,0)==GL_ALREADY_SIGNALED&&ctx->timing.calls[PS4GL_TIME_WAIT]==waits);
+ auto callback=ctx->wait_sync;ctx->wait_sync=[](PS4GLContext*,uint64_t,uint64_t){return -1;};
+ status=-7;length=-9;query(third,GL_SYNC_STATUS,1,&length,&status);CHECK(glGetError()==GL_INVALID_OPERATION&&status==-7&&length==-9);
+ CHECK(wait(third,0,0)==GL_WAIT_FAILED&&glGetError()==GL_INVALID_OPERATION);ctx->wait_sync=callback;
+ destroy(second);auto guards=ctx->async_sync_guards;
+ delete_buffers(1,&buffer);CHECK(ctx->async_sync_guards==guards+1&&glGetError()==GL_NO_ERROR);
+ CHECK(wait(second,0,0)==GL_WAIT_FAILED&&glGetError()==GL_INVALID_VALUE);
+ CHECK(wait(third,0,0)==GL_ALREADY_SIGNALED);
+ glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==0&&pixel[1]==255);
+ glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);GLsync fourth=fence(GL_SYNC_GPU_COMMANDS_COMPLETE,0);CHECK(fourth);
+ server(fourth,0,GL_TIMEOUT_IGNORED);CHECK(glGetError()==GL_NO_ERROR&&wait(fourth,0,0)==GL_ALREADY_SIGNALED);
+ glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[2]==255);
+ destroy(first);destroy(third);destroy(fourth);ctx->diagnostic_async_sync=0;
+ CHECK(!cordial_gl_present());
+ std::fprintf(out,"PASS guarded async GL sync: pending tokens, old/new serials, mode-off, status/error, deletion guard, server wait and pixels\n");return 0;
+}
 static int finish_test(FILE* out){
  auto finish=reinterpret_cast<void(*)()>(cordial_gl_proc("glFinish"));auto flush=reinterpret_cast<void(*)()>(cordial_gl_proc("glFlush"));CHECK(finish&&flush);
  auto* ctx=ps4glCurrentContext();CHECK(ctx&&ctx->finish_commands);
@@ -2148,6 +2186,7 @@ int main(){
  CHECK(!sync_test(out));
  CHECK(!finish_test(out));
  CHECK(!continuation_test(out));
+ CHECK(!async_sync_test(out));
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&framebuffer);glDeleteTextures(1,&target);
  glDeleteBuffers(2,buffers);
  // Retire a real GPU upload allocation, then reuse its address for a read-only

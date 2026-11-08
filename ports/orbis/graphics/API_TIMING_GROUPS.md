@@ -91,3 +91,7 @@ build/api-groups-call-counts.json and build/frame-split-api-groups-*.png.
 Game observation and activity teardown complete, guest finalizers complete,
 emulator exit zero and isolated display cleanup complete. All added policy
 and trace-reset markers are removed. Physical PS4 validation remains pending.
+
+Follow-up: [guarded asynchronous fence experiment](ASYNC_SYNC.md) separates
+submission from completion and checks whether the sync cost is removed or
+merely attributed to a later boundary.

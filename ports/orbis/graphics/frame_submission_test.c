@@ -53,14 +53,16 @@ static PS4GLFrameOwner fresh(void){
 int main(void){
  PS4GLFrameOwner f=fresh();assert(!ps4glFrameSubmitPending(&f));
  assert(f.state==3&&submits==1&&!waits&&!resets&&!releases&&context.snapshot_count==5&&!context.command);
- assert(!ps4glFrameSubmitPending(&f)&&submits==1);
+ assert(f.submitted_serial==1&&f.completed_serial==0);
+ assert(!ps4glFrameSubmitPending(&f)&&submits==1&&f.submitted_serial==1);
  PS4GLContext other={0};other.program_device=context.program_device;other.program_pass=context.program_pass;
  current=&other;assert(ps4glFrameBegin(&f)<0&&!waits&&!queries&&!f.failed&&pending);current=&context;
  wait_result=VK_TIMEOUT;assert(ps4glFrameWait(&f,0)==VK_TIMEOUT&&!f.failed&&f.state==3&&pending);
  assert(!queries&&!releases&&context.snapshot_count==5);
  wait_result=VK_SUCCESS;assert(ps4glFrameWait(&f,1)==VK_SUCCESS&&f.state==2&&queries==1);
+ assert(f.completed_serial==1);
  unsigned before=waits;assert(ps4glFrameWait(&f,0)==VK_SUCCESS&&waits==before&&queries==1);
- assert(!ps4glFrameSubmitPending(&f)&&submits==1);assert(!ps4glFrameSubmit(&f)&&submits==2&&queries==2);
+ assert(!ps4glFrameSubmitPending(&f)&&submits==1);assert(!ps4glFrameSubmit(&f)&&submits==2&&queries==2&&f.submitted_serial==2&&f.completed_serial==2);
  f=fresh();assert(!ps4glFrameSubmitPending(&f));assert(!ps4glFrameBegin(&f));
  assert(f.state==1&&waits==1&&resets==1&&releases==1&&queries==1);
  f=fresh();assert(!ps4glFrameSubmitPending(&f));assert(!ps4glFramePresent(&f));
@@ -74,6 +76,8 @@ int main(void){
  assert(!ps4glFrameQuiesce(&f)&&!pending&&releases==1);
  f=fresh();submit_result=VK_ERROR_DEVICE_LOST;assert(ps4glFrameSubmitPending(&f)<0&&f.failed&&!pending&&!releases);
  assert(!ps4glFrameQuiesce(&f)&&releases==1);
+ f=fresh();f.submitted_serial=f.completed_serial=UINT64_MAX;assert(ps4glFrameSubmitPending(&f)<0&&f.failed&&!submits&&!pending);
+ assert(!ps4glFrameQuiesce(&f));
  puts("PASS pending owner: timeout, idempotence, replay, completion, reuse/present guards and failure cleanup");
  return 0;
 }

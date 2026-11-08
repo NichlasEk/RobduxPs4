@@ -1,3 +1,27 @@
+## 2026-11-08: guarded async GL fences tested; wait moves to presentation
+
+[Implementation, exact artifacts and evidence](ports/orbis/graphics/ASYNC_SYNC.md).
+Opt-in `/data/cordial-async-sync` uses submission identities for pending GL
+tokens. Default remains synchronous. All diagnostic entries except sync/GetError
+wait before resource use/mutation; 31 legacy/alias entries now have wrappers.
+Any raw procedure issuance disables the creation policy. Old tokens retain
+semantics after mode-off, and token deletion does not retire GPU resources.
+
+91 host tests pass; native Vulkan run-atev39sv/run-wsyerp29 pass token/status/
+error/deletion/pixel checks, with normal emulator/display cleanup.
+Game run-7g8b7seq has a short partial pair; run-bgv1va5p completes three
+25-second off/on/off windows at 10 Hz: 11.483/11.419/11.410 FPS. Final on
+window is cut off by the normal observation deadline and excluded. Do not call
+this a completed two-pair FPS benchmark.
+Sync time 17.119->0.162->16.567 ms/frame; present 12.160->28.639->12.256.
+Fence wait remains ~16–17 ms. On creates one async fence/frame, zero API guards.
+The wait is at presentation, so widening the API guard exemptions is not the
+next measured target. No FPS gain established; keep the mode off by default.
+Both games finish normal observation/teardown/finalizers and display cleanup.
+Markers removed; no successful async-on world movement capture (deadline).
+Next: separate frame command/resource ownership and presentation completion
+if pursuing CPU/GPU overlap. No new PKG or physical PS4 result.
+
 ## 2026-11-08: pending-submit lifetime foundation, not enabled for Roblox
 
 [Code contract, tests and exact artifacts](ports/orbis/graphics/PENDING_SUBMISSION.md).

@@ -78,3 +78,7 @@ Final native Vulkan run-xuaatpz5 passes with the context guard included.
 Game run-tpwsg8hg finishes observation, activity teardown and guest finalizers.
 Both emulator exits are zero and their isolated display wrappers clean up.
 No diagnostic/cache policy markers were added to this game run.
+
+Follow-up: [guarded asynchronous GL tokens and game comparison](ASYNC_SYNC.md).
+The default remains synchronous; the explicit diagnostic now exercises the
+GL-token connection built on this ownership layer.
