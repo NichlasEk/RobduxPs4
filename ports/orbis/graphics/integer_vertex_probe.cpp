@@ -56,13 +56,40 @@ static int target_inventory_test(FILE* out){
   CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
   glClearColor(float(i)/255.0f,0,1,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(glGetError()==GL_NO_ERROR);
  }
+ auto* ctx=ps4glCurrentContext();unsigned pins=0;
+ for(auto word:ctx->recording.target_pins)pins+=(unsigned)__builtin_popcount(word);
+ CHECK(pins>=40);
  for(int i=39;i>=0;--i){
   glBindFramebuffer(GL_FRAMEBUFFER,fbos[i]);unsigned char pixel[4]={};read(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
   std::fprintf(out,"TARGET index=%d rgba=%u,%u,%u,%u\n",i,pixel[0],pixel[1],pixel[2],pixel[3]);
   CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==i&&pixel[1]==0&&pixel[2]==255&&pixel[3]==255);
  }
  glBindFramebuffer(GL_FRAMEBUFFER,previous);glDeleteFramebuffers(40,fbos);glDeleteTextures(40,textures);CHECK(glGetError()==GL_NO_ERROR);
+ CHECK(!cordial_gl_present());
+ for(auto refs:ctx->target_refs)CHECK(!refs);
  std::fprintf(out,"PASS forty live render targets retain independent pixels\n");return 0;
+}
+static int target_recording_test(FILE* out){
+ GLuint tex,fbo,depth;glGenTextures(1,&tex);glGenFramebuffers(1,&fbo);glGenRenderbuffers(1,&depth);
+ glBindTexture(GL_TEXTURE_2D,tex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,4,4,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glBindRenderbuffer(GL_RENDERBUFFER,depth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,4,4);
+ glBindFramebuffer(GL_FRAMEBUFFER,fbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
+ glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
+ glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_STENCIL_ATTACHMENT,GL_RENDERBUFFER,depth);
+ CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+ auto* ctx=ps4glCurrentContext();auto count=[](const PS4GLRecordingResources* r){unsigned n=0;
+  for(auto w:r->target_pins)n+=__builtin_popcount(w);for(auto w:r->depth_pins)n+=__builtin_popcount(w);
+  for(auto w:r->attachment_pins)n+=__builtin_popcount(w);return n;};
+ unsigned pins=count(&ctx->recording);CHECK(pins>=3);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ unsigned char pixel[4]={};read(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+ CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==0&&pixel[1]==255&&pixel[2]==0&&pixel[3]==255);
+ CHECK(!count(&ctx->recording)&&count(cordial_gl_frame_resources())==pins);
+ CHECK(!cordial_gl_present());CHECK(!count(&ctx->recording));
+ for(auto refs:ctx->target_refs)CHECK(!refs);for(auto refs:ctx->depth_refs)CHECK(!refs);for(auto refs:ctx->attachment_refs)CHECK(!refs);
+ glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&tex);glDeleteRenderbuffers(1,&depth);
+ CHECK(glGetError()==GL_NO_ERROR);std::fprintf(out,"PASS target/depth/attachment pins transfer on submit and release after presentation\n");return 0;
 }
 static int sixteen_sampler_test(FILE* out,bool cube,bool large_array=false,bool integer_mix=false,bool short_range=false){
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);gl_PointSize=7.0;}";
@@ -2234,7 +2261,7 @@ int main(){
  CHECK(!fragment_output_width_test(out));
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
- CHECK(!target_inventory_test(out));
+ CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
  CHECK(!normalized_vertex_test(out));
  CHECK(!native_frame_capture_test(out));

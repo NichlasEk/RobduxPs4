@@ -50,6 +50,7 @@ static int uncached_texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *sour
     return ok;
   }
   if(source->render_target) {
+    pin_render_target(ctx,source->render_target);
     t->view=ctx->targets[source->render_target-1].view; t->borrowed_view=1;
     goto sampler;
   }
@@ -100,7 +101,7 @@ sampler:;
 static int texture_snapshot(PS4GLContext *ctx,const PS4GLTexture *source,PS4GLTextureSnapshot *t) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_TEXTURE);
   const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
-  if(cached){borrow_texture_snapshot(ctx,cached,t);return 1;}
+  if(cached){if(cached->borrowed_view)pin_render_target(ctx,cached->source_target);borrow_texture_snapshot(ctx,cached,t);return 1;}
   unsigned trace=ctx->texture_build_trace_remaining;
   uint64_t start=trace?ps4glProfileClock():0;
   unsigned uploads=ctx->texture_snapshot_uploads;

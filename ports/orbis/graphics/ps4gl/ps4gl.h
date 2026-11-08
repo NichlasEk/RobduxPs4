@@ -418,6 +418,9 @@ typedef struct PS4GLRecordingResources {
   unsigned texture_frame_indexed;
   uint32_t gpu_packed_pins[PS4GL_GPU_PACKED_SLOTS/32];
   uint32_t texture_cache_pins[PS4GL_TEXTURE_CACHE_SLOTS/32];
+  uint32_t target_pins[PS4GL_MAX_TARGETS/32];
+  uint32_t depth_pins[PS4GL_MAX_DEPTH_STORES/32];
+  uint32_t attachment_pins[PS4GL_MAX_ATTACHMENT_TARGETS/32];
 } PS4GLRecordingResources;
 #define GL_TRIANGLES 0x0004
 #define GL_TRIANGLE_STRIP 0x0005
@@ -702,6 +705,8 @@ typedef struct PS4GLContext {
   PS4GLRenderTarget targets[PS4GL_MAX_TARGETS];
   PS4GLDepthStore depth_stores[PS4GL_MAX_DEPTH_STORES];
   PS4GLAttachmentTarget attachment_targets[PS4GL_MAX_ATTACHMENT_TARGETS];
+  unsigned target_refs[PS4GL_MAX_TARGETS],depth_refs[PS4GL_MAX_DEPTH_STORES];
+  unsigned attachment_refs[PS4GL_MAX_ATTACHMENT_TARGETS];
   size_t target_bytes;
   GLboolean default_draw_disabled;
   VkRenderPass offscreen_pass, offscreen_depth_pass, rgb10_pass, rgb10_depth_pass, active_pass, default_pass;

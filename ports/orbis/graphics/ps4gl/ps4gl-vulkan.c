@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "ps4gl-reflect.h"
+#include "ps4gl-target-recording.h"
 #include "ps4gl-texture-vulkan.h"
 #include "ps4gl-descriptor-cache.h"
 #include "ps4gl-packed-vulkan.h"
@@ -619,6 +620,7 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(ctx->command || ctx->detached_recordings) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
   complete_packed_vertices(ctx);
   complete_texture_recording(ctx,&ctx->recording);
+  complete_target_recording(ctx,&ctx->recording);
   reset_texture_frame_index(ctx);
   ctx->upload_sample_count=0;ctx->upload_sample_frame_bytes=0;
   release_queries(ctx);

@@ -1,5 +1,6 @@
 /* Managed color targets, with optional private 3D depth/stencil storage. */
 static void target_barrier(PS4GLContext *c, PS4GLRenderTarget *t, VkImageLayout layout) {
+  pin_render_target(c,(unsigned)(t-c->targets)+1);
   VkImageMemoryBarrier b={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
     .srcAccessMask=t->layout==VK_IMAGE_LAYOUT_UNDEFINED ? 0 : VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,
     .dstAccessMask=VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,
@@ -20,14 +21,15 @@ static void destroy_target(PS4GLContext *c, PS4GLRenderTarget *t) {
 }
 static void collect_depth_stores(PS4GLContext*,int);
 static void collect_targets(PS4GLContext *c, int all) {
-  // Called only after frame completion: cached framebuffers may now be retired.
+  // Drop framebuffers before images, retaining anything another recording uses.
   for(unsigned i=0;i<PS4GL_MAX_ATTACHMENT_TARGETS;++i){
+    if(c->attachment_refs[i])continue;
     if(c->attachment_targets[i].framebuffer)vkDestroyFramebuffer(c->program_device,c->attachment_targets[i].framebuffer,NULL);
     c->attachment_targets[i]=(PS4GLAttachmentTarget){0};
   }
   collect_depth_stores(c,all);
   for(unsigned i=0;i<PS4GL_MAX_TARGETS;++i) if(c->targets[i].image) {
-    int keep=0;
+    int keep=c->target_refs[i]!=0;
     if(!all) for(unsigned j=0;j<PS4GL_MAX_TEXTURES;++j) if(c->textures[j].render_target==i+1) keep=1;
     if(!all)for(unsigned j=0;j<PS4GL_MAX_RENDERBUFFERS;++j)if(c->renderbuffers[j].storage.render_target==i+1)keep=1;
     if(!all)for(unsigned j=0;j<PS4GL_MAX_FRAMEBUFFERS;++j)if(c->framebuffers[j].slice&&c->framebuffers[j].slice->render_target==i+1)keep=1;
@@ -132,9 +134,14 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
   /* glTexImage2D(NULL) leaves contents undefined. No CPU import is needed
    * until client texels were supplied; partial uploads conservatively import
    * their full CPU shadow. A complete clear also makes prior contents dead. */
-  if(texture->cpu_contents_defined && !c->discard_target_contents) {
-    if(!upload_vertices(c,texture->pixels,bytes,0,0)) goto cleanup;
-    target_barrier(c,&t,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  int import=texture->cpu_contents_defined && !c->discard_target_contents;
+  if(import && !upload_vertices(c,texture->pixels,bytes,0,0))goto cleanup;
+  /* Commit only after fallible allocation/upload. From the first barrier onward
+   * the recording owns the slot, including the target's private depth image. */
+  c->targets[slot]=t;c->target_bytes+=bytes+t.depth_bytes;texture->render_target=slot+1;
+  PS4GLRenderTarget* target=&c->targets[slot];pin_render_target(c,slot+1);
+  if(import) {
+    target_barrier(c,target,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkBufferImageCopy copy={.bufferOffset=c->recording.snapshots[c->recording.snapshot_count-1].offset,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},.imageExtent={(uint32_t)t.width,(uint32_t)t.height,1}};
     vkCmdCopyBufferToImage(c->command,c->recording.snapshots[c->recording.snapshot_count-1].buffer,t.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
   }
@@ -146,8 +153,7 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
       .image=t.depth_image,.subresourceRange={VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT,0,1,0,1}};
     vkCmdPipelineBarrier(c->command,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,0,NULL,1,&barrier);
   }
-  target_barrier(c,&t,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-  c->targets[slot]=t; c->target_bytes+=bytes+t.depth_bytes; texture->render_target=slot+1;
+  target_barrier(c,target,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
   return 1;
 cleanup:
   destroy_target(c,&t);

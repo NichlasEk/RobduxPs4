@@ -54,26 +54,24 @@ This proves transfer and retention, not concurrent A/B retirement.
 GPU packed-cache usage now has per-recording pins and completion releases only
 that owner (PACKED_RECORDING_PINS.md). Persistent texture-cache borrows now also
 carry recording pins; eviction and trim protect referenced slots
-(TEXTURE_RECORDING_PINS.md). Next isolate the remaining dependencies: queries
-still use global `recorded/pending` flags, and target collection uses current GL
-references rather than in-flight references.
+(TEXTURE_RECORDING_PINS.md). Color/depth/attachment resources now carry recording
+pins too (TARGET_RECORDING_PINS.md), including sampling, barriers and transfers.
+Next isolate the remaining query dependencies: queries still use global
+`recorded/pending` flags. Synchronous readback and program/pipeline mutation
+must also be guarded across all owners before overlap is enabled.
 Give each recording pins on these owners and release only its pins after its
 completion. Prove retiring A cannot touch B's pages, descriptors, borrowed
 textures, queries or targets. Then introduce a second recording slot and defer
 presentation; the donor queue's shared epilogue buffer must remain owned until
 its submission completes. One additional command buffer is insufficient.
 
-The target-lifetime audit has a concrete extra edge: create_depth_store records
-an image barrier before attachment framebuffer creation can fail. Recording pins
-must therefore cover image barriers/transfers and partially prepared targets,
-not only successful render-pass binds or texture sampling. Attachment framebuffers
-must be released before their color/depth images; currently collect_targets
-unconditionally destroys all attachment framebuffers before collecting images.
-Preserve that dependency order while skipping owners referenced by another
-recording. Tests should include shared color/depth pairs, GL storage replacement,
-framebuffer-creation failure and completion in either order.
-
-
+The target-lifetime failure case is now covered: depth creation commits and pins
+its image before recording a barrier, so a later framebuffer failure cannot
+leave a command referring to freed storage. Color creation commits only after
+fallible allocation/upload preparation. Collection skips pinned owners and
+preserves framebuffer-before-image destruction. Tests cover shared color/depth
+pairs, removed GL references, failed framebuffer/upload creation and completion
+in either order. These pins do not enable concurrent recordings on their own.
 
 ## Measured CPU improvement
 

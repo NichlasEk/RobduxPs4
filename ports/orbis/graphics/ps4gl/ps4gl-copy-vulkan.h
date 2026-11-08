@@ -23,6 +23,7 @@ static int copy_texture(PS4GLContext *c, PS4GLTexture *texture, GLint dx, GLint 
   PS4GLRenderTarget *dest=&c->targets[texture->render_target-1];
   if(dest->image==source || !upload_vertices(c,texture->pixels,bytes,0,0)) {ps4glBufferFree(rows);return 0;}
   PS4GLSnapshot *staging=&c->recording.snapshots[c->recording.snapshot_count-1];
+  pin_render_target(c,source_target);
   VkImageMemoryBarrier barrier={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
     .srcAccessMask=VK_ACCESS_MEMORY_WRITE_BIT|VK_ACCESS_MEMORY_READ_BIT,.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT,
     .oldLayout=VK_IMAGE_LAYOUT_GENERAL,.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,

@@ -1,3 +1,32 @@
+## 2026-11-08: target/depth/attachment recording ownership
+
+[TARGET_RECORDING_PINS.md](ports/orbis/graphics/TARGET_RECORDING_PINS.md)
+describes the new per-recording references and partial-creation failure cases.
+Collection now retains native generations referenced by any recording, even
+when GL storage names have changed, and retires framebuffers before their images.
+Creation commits/pins before commands; copy/blit and sampled target views also pin.
+The serial/detached-owner guards remain: this does not yet enable overlap.
+
+97 host tests and ASan/UBSan ownership tests pass. Native run-kv2ti8ae passes the
+full fixture with Vulkan validation, including 40 live target pixels and real
+submit/present transfer/release of color/depth/attachment pins. Exit zero and
+runner/display cleanup complete. An earlier new fixture's direct backend
+readback missed bridge synchronization; corrected to the actual dispatch path.
+
+Game regression run-2xrruhpe: warmed 45-second window accepts 600 frames at
+14.046 FPS and 432.903 draws/frame. Rendering, movement and key release verified;
+all temporary markers removed. Single observation only, no attributed speedup.
+Full 480-second observation, teardown/finalizers and runner/display cleanup
+complete with exit zero. Exact ELF hashes and local evidence paths are in the note.
+
+NEXT: queries still use global recorded/pending flags and completion. Their
+reset command is recorded before target preparation can fail, so pin the pool
+before reset, not only on successful query begin. Resolve/release only the
+specific recording's query set. Keep serial scheduling until query ownership,
+program/pipeline mutation, synchronous readback, donor shared queue epilogue
+and deferred presentation are all covered. CPU packing still needs substantial
+savings; 30 FPS remains the active mission, with no physical PS4 test yet.
+
 ## 2026-11-08: slice-major volume packing is now default
 
 [Implementation and controls](ports/orbis/graphics/VOLUME_SLICE_PACKING.md).

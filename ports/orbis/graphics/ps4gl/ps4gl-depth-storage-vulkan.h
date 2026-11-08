@@ -1,5 +1,5 @@
 /* Independent renderbuffer depth/stencil images, retained across color changes.
- * Old image generations are collected only at the existing frame fence boundary. */
+ * Old generations survive until both GL references and recording pins are gone. */
 static void destroy_depth_store(PS4GLContext* c,PS4GLDepthStore* s){
   if(s->view)vkDestroyImageView(c->program_device,s->view,NULL);
   if(s->image)vkDestroyImage(c->program_device,s->image,NULL);
@@ -8,7 +8,7 @@ static void destroy_depth_store(PS4GLContext* c,PS4GLDepthStore* s){
 }
 static void collect_depth_stores(PS4GLContext* c,int all){
   for(unsigned i=0;i<PS4GL_MAX_DEPTH_STORES;++i)if(c->depth_stores[i].image){
-    int keep=0;
+    int keep=c->depth_refs[i]!=0;
     if(!all)for(unsigned j=0;j<PS4GL_MAX_RENDERBUFFERS;++j)if(c->renderbuffers[j].depth_storage==i+1)keep=1;
     if(!keep){c->target_bytes-=c->depth_stores[i].bytes;destroy_depth_store(c,&c->depth_stores[i]);}
   }
@@ -34,18 +34,20 @@ static int create_depth_store(PS4GLContext* c,PS4GLRenderbuffer* r){
   VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=s.image,.viewType=VK_IMAGE_VIEW_TYPE_2D,
     .format=ci.format,.subresourceRange={VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT,0,1,0,1}};
   if(vkCreateImageView(c->program_device,&vi,NULL,&s.view)!=VK_SUCCESS)goto fail;
+  s.bytes=req.size;c->depth_stores[slot]=s;c->target_bytes+=s.bytes;r->depth_storage=slot+1;
+  pin_depth_store(c,slot+1); /* The barrier survives a later framebuffer failure. */
   VkImageMemoryBarrier barrier={.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
     .dstAccessMask=VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
     .oldLayout=VK_IMAGE_LAYOUT_UNDEFINED,.newLayout=VK_IMAGE_LAYOUT_GENERAL,
     .srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
     .image=s.image,.subresourceRange={VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT,0,1,0,1}};
   vkCmdPipelineBarrier(c->command,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,0,NULL,1,&barrier);
-  s.bytes=req.size;c->depth_stores[slot]=s;c->target_bytes+=s.bytes;r->depth_storage=slot+1;return 1;
+  return 1;
 fail:destroy_depth_store(c,&s);return 0;
 }
 static VkFramebuffer attachment_framebuffer(PS4GLContext* c,unsigned color,unsigned depth){
   for(unsigned i=0;i<PS4GL_MAX_ATTACHMENT_TARGETS;++i){PS4GLAttachmentTarget* t=&c->attachment_targets[i];
-    if(t->framebuffer && t->color==color && t->depth==depth)return t->framebuffer;
+    if(t->framebuffer && t->color==color && t->depth==depth){pin_attachment_target(c,i);return t->framebuffer;}
   }
   unsigned slot;for(slot=0;slot<PS4GL_MAX_ATTACHMENT_TARGETS;++slot)if(!c->attachment_targets[slot].framebuffer)break;
   if(slot==PS4GL_MAX_ATTACHMENT_TARGETS)return VK_NULL_HANDLE;
@@ -54,5 +56,5 @@ static VkFramebuffer attachment_framebuffer(PS4GLContext* c,unsigned color,unsig
   VkFramebufferCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,.renderPass=*target_pass(c,1,target->format),
     .attachmentCount=2,.pAttachments=views,.width=target->width,.height=target->height,.layers=1};
   if(vkCreateFramebuffer(c->program_device,&fi,NULL,&fb)!=VK_SUCCESS)return VK_NULL_HANDLE;
-  c->attachment_targets[slot]=(PS4GLAttachmentTarget){color,depth,fb};return fb;
+  c->attachment_targets[slot]=(PS4GLAttachmentTarget){color,depth,fb};pin_attachment_target(c,slot);return fb;
 }
