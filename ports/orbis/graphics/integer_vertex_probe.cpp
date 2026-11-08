@@ -91,6 +91,28 @@ static int target_recording_test(FILE* out){
  glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&tex);glDeleteRenderbuffers(1,&depth);
  CHECK(glGetError()==GL_NO_ERROR);std::fprintf(out,"PASS target/depth/attachment pins transfer on submit and release after presentation\n");return 0;
 }
+static int query_recording_test(FILE* out){
+ CHECK(!cordial_gl_present());GLuint name=0;glGenQueries(1,&name);CHECK(name);
+ auto* ctx=ps4glCurrentContext();unsigned slot=0;
+ while(slot<PS4GL_MAX_QUERIES&&ctx->queries[slot].name!=name)++slot;CHECK(slot<PS4GL_MAX_QUERIES);
+ const uint32_t bit=UINT32_C(1)<<(slot%32);
+ glBeginQuery(GL_SAMPLES_PASSED,name);glEndQuery(GL_SAMPLES_PASSED);
+ CHECK(glGetError()==GL_NO_ERROR&&ctx->queries[slot].recorded&&ctx->queries[slot].pending);
+ CHECK(ctx->recording.query_pins[slot/32]&bit);
+ auto finish=reinterpret_cast<void(*)()>(cordial_gl_proc("glFinish"));CHECK(finish);finish();
+ CHECK(glGetError()==GL_NO_ERROR&&!ctx->recording.query_pins[slot/32]);
+ CHECK(cordial_gl_frame_resources()->query_pins[slot/32]&bit);
+ uint64_t native[2]={0,0};VkResult status=vkGetQueryPoolResults(ctx->program_device,ctx->queries[slot].pool,0,1,sizeof(native),native,sizeof(native),VK_QUERY_RESULT_64_BIT|VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+ GLuint available=0,result=999;glGetQueryObjectuiv(name,GL_QUERY_RESULT_AVAILABLE,&available);CHECK(glGetError()==GL_NO_ERROR);
+ CHECK(available==(status==VK_SUCCESS&&native[1]!=0));
+ glGetQueryObjectuiv(name,GL_QUERY_RESULT,&result);
+ if(available)CHECK(glGetError()==GL_NO_ERROR&&result==0);
+ else CHECK(status==VK_NOT_READY&&glGetError()==GL_INVALID_OPERATION&&result==999);
+ std::fprintf(out,"QUERY native_status=%d available=%u result=%u (unavailable preserves output)\n",(int)status,available,result);
+ glDeleteQueries(1,&name);CHECK(ctx->queries[slot].name==name&&ctx->queries[slot].pool&&ctx->queries[slot].deleted);
+ CHECK(!cordial_gl_present());CHECK(!ctx->queries[slot].name&&!ctx->queries[slot].pool);
+ std::fprintf(out,"PASS query recording: native availability, submit transfer and deferred deletion after presentation\n");return 0;
+}
 static int sixteen_sampler_test(FILE* out,bool cube,bool large_array=false,bool integer_mix=false,bool short_range=false){
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);gl_PointSize=7.0;}";
  std::string fs="#version 300 es\nprecision highp float;layout(std140) uniform Gain{vec4 factor;} gain;layout(location=0) out vec4 result;\n";
@@ -2261,7 +2283,7 @@ int main(){
  CHECK(!fragment_output_width_test(out));
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
- CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));
+ CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
  CHECK(!normalized_vertex_test(out));
  CHECK(!native_frame_capture_test(out));

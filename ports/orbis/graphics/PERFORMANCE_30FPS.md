@@ -56,9 +56,12 @@ that owner (PACKED_RECORDING_PINS.md). Persistent texture-cache borrows now also
 carry recording pins; eviction and trim protect referenced slots
 (TEXTURE_RECORDING_PINS.md). Color/depth/attachment resources now carry recording
 pins too (TARGET_RECORDING_PINS.md), including sampling, barriers and transfers.
-Next isolate the remaining query dependencies: queries still use global
-`recorded/pending` flags. Synchronous readback and program/pipeline mutation
-must also be guarded across all owners before overlap is enabled.
+Query pools now have exclusive recording pins too (QUERY_RECORDING_PINS.md):
+completion resolves the submitted bundle and retirement clears only its own
+query state. Pinning precedes reset, including failed begin preparation.
+Synchronous readback and program/pipeline mutation must still be guarded across
+all owners before overlap is enabled. The emulator does not yet provide the
+ZPASS result used by the donor; unavailable results remain unavailable.
 Give each recording pins on these owners and release only its pins after its
 completion. Prove retiring A cannot touch B's pages, descriptors, borrowed
 textures, queries or targets. Then introduce a second recording slot and defer

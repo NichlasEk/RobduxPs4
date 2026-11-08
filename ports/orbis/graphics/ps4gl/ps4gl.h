@@ -405,6 +405,7 @@ typedef struct PS4GLSnapshot {
 #define PS4GL_TEXTURE_LOOKUP_HINTS 256
 #define PS4GL_GPU_PACKED_SLOTS 512
 #define PS4GL_TEXTURE_CACHE_SLOTS 128
+#define PS4GL_MAX_QUERIES 128
 /* Owned by one recording or submitted command buffer. Persistent caches and
  * aggregate allocation accounting remain in the context; no overlap implied. */
 typedef struct PS4GLRecordingResources {
@@ -421,6 +422,7 @@ typedef struct PS4GLRecordingResources {
   uint32_t target_pins[PS4GL_MAX_TARGETS/32];
   uint32_t depth_pins[PS4GL_MAX_DEPTH_STORES/32];
   uint32_t attachment_pins[PS4GL_MAX_ATTACHMENT_TARGETS/32];
+  uint32_t query_pins[PS4GL_MAX_QUERIES/32];
 } PS4GLRecordingResources;
 #define GL_TRIANGLES 0x0004
 #define GL_TRIANGLE_STRIP 0x0005
@@ -450,7 +452,6 @@ typedef struct PS4GLShader {
 #define GL_SAMPLES_PASSED 0x8914
 #define GL_QUERY_RESULT 0x8866
 #define GL_QUERY_RESULT_AVAILABLE 0x8867
-#define PS4GL_MAX_QUERIES 128
 typedef struct PS4GLQuery {
   GLuint name;
   VkQueryPool pool;
@@ -677,7 +678,7 @@ typedef struct PS4GLContext {
   GLuint next_query;
   unsigned active_query;
   int (*query_command)(struct PS4GLContext *, PS4GLQuery *, int);
-  void (*complete_queries)(struct PS4GLContext *);
+  void (*complete_queries)(struct PS4GLContext *, const PS4GLRecordingResources *);
   PS4GLProgram *programs;
   unsigned program_capacity;
   PS4GLShader *shaders;

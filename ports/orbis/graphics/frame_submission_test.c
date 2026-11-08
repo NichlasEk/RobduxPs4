@@ -23,7 +23,7 @@ void ps4glEndFrame(void){context.command=VK_NULL_HANDLE;context.managed_frame=0;
 void ps4glReleaseVertexSnapshots(PS4GLContext* c){assert(!pending&&!c->detached_recordings);++releases;released=c->recording;memset(&c->recording,0,sizeof(c->recording));}
 void ps4glPresentTraceBegin(PS4GLPresentTrace* t,PS4GLContext* c){(void)t;(void)c;}
 void ps4glPresentTraceEnd(void){}
-static void complete(PS4GLContext* c){(void)c;assert(!pending);++queries;}
+static void complete(PS4GLContext* c,const PS4GLRecordingResources* r){(void)c;assert(!pending&&r->query_pins[3]==UINT32_C(0x80000000));++queries;}
 VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit(VkQueue q,uint32_t n,const VkSubmitInfo* s,VkFence f){
  (void)q;(void)n;(void)s;(void)f;assert(!pending);++submits;if(submit_result==VK_SUCCESS)pending=1;return submit_result;
 }
@@ -54,6 +54,7 @@ static PS4GLFrameOwner fresh(void){
  context.recording.texture_frame_indexed=4;context.recording.texture_frame_heads[17]=3;context.recording.texture_frame_tails[17]=9;
  context.recording.texture_frame_hints[17]=13;context.recording.gpu_packed_pins[15]=UINT32_C(0x80000000);context.recording.texture_cache_pins[3]=UINT32_C(0x80000000);
  context.recording.target_pins[3]=context.recording.depth_pins[1]=context.recording.attachment_pins[1]=UINT32_C(0x80000000);
+ context.recording.query_pins[3]=UINT32_C(0x80000000);
  context.program_device=HANDLE(VkDevice,1);context.program_pass=HANDLE(VkRenderPass,1);
  return (PS4GLFrameOwner){.device=context.program_device,.queue=HANDLE(VkQueue,1),.pass=context.program_pass,
   .command=context.command,.fence=HANDLE(VkFence,1),.context=&context,.state=1,.frames=1,.width=16,.height=16};
@@ -70,6 +71,7 @@ int main(void){
  assert(!context.recording.gpu_packed_pins[15]&&f.resources.gpu_packed_pins[15]==UINT32_C(0x80000000));
  assert(!context.recording.target_pins[3]&&!context.recording.depth_pins[1]&&!context.recording.attachment_pins[1]);
  assert(f.resources.target_pins[3]==UINT32_C(0x80000000)&&f.resources.depth_pins[1]==UINT32_C(0x80000000)&&f.resources.attachment_pins[1]==UINT32_C(0x80000000));
+ assert(!context.recording.query_pins[3]&&f.resources.query_pins[3]==UINT32_C(0x80000000));
  assert(f.resources.texture_frame_indexed==4&&f.resources.texture_frame_heads[17]==3&&f.resources.texture_frame_tails[17]==9&&f.resources.texture_frame_hints[17]==13);
  assert(!ps4glFrameSubmitPending(&f)&&submits==1&&f.submitted_serial==1);
  PS4GLContext other={0};other.program_device=context.program_device;other.program_pass=context.program_pass;
@@ -86,6 +88,7 @@ int main(void){
  assert(released.snapshots==snapshots&&released.snapshot_count==5&&released.upload_pages[0].buffer==HANDLE(VkBuffer,91));
  assert(released.gpu_packed_pins[15]==UINT32_C(0x80000000));
  assert(released.target_pins[3]==UINT32_C(0x80000000)&&released.depth_pins[1]==UINT32_C(0x80000000)&&released.attachment_pins[1]==UINT32_C(0x80000000));
+ assert(released.query_pins[3]==UINT32_C(0x80000000));
  assert(released.texture_cache_pins[3]==UINT32_C(0x80000000));
  f=fresh();assert(!ps4glFrameSubmitPending(&f));assert(!ps4glFramePresent(&f));
  assert(!f.state&&submits==1&&waits==1&&presents==1&&resets==1&&releases==1);

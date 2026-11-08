@@ -131,7 +131,7 @@ static void frame_complete(PS4GLFrameOwner *f) {
   f->completed_serial=f->submitted_serial;f->state=2;
   if(f->context->complete_queries) {
     PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUERY_COMPLETE);
-    f->context->complete_queries(f->context);
+    f->context->complete_queries(f->context,&f->resources);
   }
 }
 VkResult ps4glFrameWait(PS4GLFrameOwner *f,uint64_t timeout) {

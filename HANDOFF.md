@@ -1,3 +1,31 @@
+## 2026-11-08: exclusive query ownership; game regression pending display recovery
+
+[QUERY_RECORDING_PINS.md](ports/orbis/graphics/QUERY_RECORDING_PINS.md) documents
+exclusive per-recording query pins, resolution of the submitted bundle, scoped
+retirement and the reset-before-failed-begin case. All 98 host tests and query
+ASan/UBSan pass. Native run-mnkke79r passes the full fixture with Vulkan validation,
+exit zero and runner/display cleanup. Exact ELF hashes are in the note.
+
+The existing emulator does not supply the donor's ZPASS result. The fixture
+verifies real VK_NOT_READY -> unavailable, GL_INVALID_OPERATION and untouched
+result output, plus real submit/present lifetime. No fabricated query values.
+
+GAME REGRESSION IS PENDING for this binary. Two isolated display starts crashed
+in Xwayland/glxinfo with GL_OUT_OF_MEMORY before run-emulator or Roblox began.
+Both owned compositor cleanups completed. Host GPU snapshot: 21014/24564 MiB used
+with unrelated AI/graphics processes left untouched. Retain logs under
+build/query-pins-game-display and build/query-pins-game-retry-display. Do not count
+these as game failures or game tests. Latest valid game evidence is still the
+previous target-pin commit (14.046 FPS, single regression window).
+
+NEXT: recheck available GPU display state and run the pending game regression.
+Then design two frame/resource slots with per-owner serials and explicit drain
+for synchronous readback and active queries; retirement must not overwrite an
+active context recording. Program relink is already rejected and published native
+pipeline handles remain until context teardown; preserve these existing guarantees.
+The shared donor queue epilogue and deferred presentation still need ownership.
+No actual overlap enabled; 30 FPS is still the active mission, no physical PS4.
+
 ## 2026-11-08: target/depth/attachment recording ownership
 
 [TARGET_RECORDING_PINS.md](ports/orbis/graphics/TARGET_RECORDING_PINS.md)
