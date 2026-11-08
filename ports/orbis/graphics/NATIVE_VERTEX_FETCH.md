@@ -1,5 +1,9 @@
 # Native narrow vertex fetch experiment
 
+SCALED_VERTEX_FETCH.md records the later extension to unnormalised byte/short
+float inputs and fixed-width raw snapshot copies. The initial measurements
+and narrower implementation described below remain historical evidence.
+
 The profiled Orbis marker `/data/cordial-native-vertex-fetch` enables GPU
 conversion for normalized byte/short float inputs and byte/short integer
 inputs. Default is off. Removing the marker restores CPU conversion and clears

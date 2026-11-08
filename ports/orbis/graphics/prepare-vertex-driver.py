@@ -143,8 +143,27 @@ if text.count(old) != 1:
     raise SystemExit('donor vertex format switch changed; review adaptation')
 for bits,width in [(8,1),(16,2)]:
     for components,name in [(1,f'R{bits}'),(2,f'R{bits}G{bits}'),(4,f'R{bits}G{bits}B{bits}A{bits}')]:
-        new += '\n' + '\n'.join(f'        case VK_FORMAT_{name}_{kind}:' for kind in ['UNORM','SNORM','UINT','SINT']) + f' bytes = {width*components}; break;'
+        new += '\n' + '\n'.join(f'        case VK_FORMAT_{name}_{kind}:' for kind in ['UNORM','SNORM','UINT','SINT','USCALED','SSCALED']) + f' bytes = {width*components}; break;'
 replace(old, new)
+# Only the command overlay needs scaled vertex formats; keep donor image tables.
+scaled_cases=[]
+for bits in (8,16):
+    for shape in (f'R{bits}',f'R{bits}G{bits}',f'R{bits}G{bits}B{bits}A{bits}'):
+        for kind in ('U','S'):
+            scaled_cases.append(f'    case VK_FORMAT_{shape}_{kind}SCALED: base=VK_FORMAT_{shape}_UNORM; channel=GNM_IMG_NUM_FORMAT_{kind}SCALED; break;')
+helper="""static GnmDataFormat cordial_vertex_format(VkFormat format) {
+    VkFormat base; unsigned channel;
+    switch(format) {
+"""+'\n'.join(scaled_cases)+"""
+    default:return vk_ps4_vk_format_to_gnm_buffer(format);
+    }
+    GnmDataFormat result=vk_ps4_vk_format_to_gnm_buffer(base);
+    result.chantype=channel;
+    return result;
+}
+"""
+replace('static bool vk_ps4_emit_vertex_table(',helper+'static bool vk_ps4_emit_vertex_table(')
+replace('vk_ps4_vk_format_to_gnm_buffer(attr->format)','cordial_vertex_format(attr->format)')
 replace('binding->inputRate != VK_VERTEX_INPUT_RATE_VERTEX ||', '(binding->inputRate != VK_VERTEX_INPUT_RATE_VERTEX && binding->inputRate != VK_VERTEX_INPUT_RATE_INSTANCE) ||')
 replace('(firstVertex || firstInstance || instanceCount != 1)', '(firstVertex || firstInstance)')
 replace('(vertexOffset || firstInstance || instanceCount != 1)', '(vertexOffset || firstInstance)')

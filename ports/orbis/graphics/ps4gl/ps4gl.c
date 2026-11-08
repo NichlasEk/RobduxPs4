@@ -616,6 +616,23 @@ static void pack_exact_attribute(unsigned char *out, size_t out_stride,
     case 12:COPY_ROWS(12);break;case 16:COPY_ROWS(16);break; }
 #undef COPY_ROWS
 }
+/* Native fetch still needs immutable padded rows. Specialise both copies once
+ * per attribute: variable memcpy sizes emitted two libc calls for every vertex. */
+static void pack_native_attribute(unsigned char *out,size_t out_stride,
+    const unsigned char *in,size_t in_stride,GLsizei vertices,GLsizei rows,
+    unsigned components,unsigned component){
+#define NATIVE_ROWS(N,M) do { \
+  for(GLsizei v=0;v<vertices;++v){uint32_t raw[4]={0};memcpy(raw,in,N);memcpy(out,raw,M);out+=out_stride;in+=in_stride;} \
+  for(GLsizei v=vertices;v<rows;++v){uint32_t raw[4]={0};memcpy(out,raw,M);out+=out_stride;} \
+} while(0)
+  switch(component*8+components){
+    case 9:NATIVE_ROWS(1,4);break;case 10:NATIVE_ROWS(2,8);break;
+    case 11:NATIVE_ROWS(3,12);break;case 12:NATIVE_ROWS(4,16);break;
+    case 17:NATIVE_ROWS(2,4);break;case 18:NATIVE_ROWS(4,8);break;
+    case 19:NATIVE_ROWS(6,12);break;case 20:NATIVE_ROWS(8,16);break;
+  }
+#undef NATIVE_ROWS
+}
 /* Same double division and final float rounding as the generic GL path. */
 static const GLfloat unorm8_values[256]={
   (GLfloat)(0.0/255.0),(GLfloat)(1.0/255.0),(GLfloat)(2.0/255.0),(GLfloat)(3.0/255.0),(GLfloat)(4.0/255.0),(GLfloat)(5.0/255.0),(GLfloat)(6.0/255.0),(GLfloat)(7.0/255.0),
@@ -718,10 +735,8 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
     if(ps4glNativeVertexFormat(ctx,p,i)!=VK_FORMAT_UNDEFINED){
       PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_EXACT);
       unsigned raw_bytes=source->components*component;
-      for(GLsizei v=first_used;v<rows;++v){
-        uint32_t raw[4]={0};if(v<count)memcpy(raw,source->base+(size_t)v*source->stride,raw_bytes);
-        memcpy((unsigned char *)dest+(size_t)v*p->vertex_stride+source->output_offset,raw,source->components*4);
-      }
+      pack_native_attribute((unsigned char *)dest+(size_t)first_used*p->vertex_stride+source->output_offset,p->vertex_stride,
+        source->base+(size_t)first_used*source->stride,source->stride,count-first_used,rows-first_used,source->components,component);
       if(ctx->timing.enabled)ctx->native_vertex_bytes+=(uint64_t)(count-first_used)*raw_bytes;
       --active;continue;
     }

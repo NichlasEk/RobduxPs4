@@ -4,6 +4,14 @@ The target is approximately 30 FPS in the tested shadPS4 scene before moving
 to a physical PS4 test. This gate is not yet met. It is an emulator acceptance
 criterion, not a prediction of console performance.
 
+## Scaled native fetch with fixed copies (2026-11-08)
+
+SCALED_VERTEX_FETCH.md records repeated packing savings of 2.156/1.896 ms in
+run-t6g5yqgo. FPS off/on/off/on is 19.893/19.961/19.831/19.893; present wait
+grows. Native, host and movement checks pass, but this is a component-time
+saving, not a meaningful FPS gain. Keep opt-in and test combination with
+completed GPU-cache allocation reuse. The 30 FPS gate remains unmet.
+
 ## Conversion cost partition (2026-11-08)
 
 VERTEX_PACK_SHAPES.md identifies scaled narrow integer-to-float conversion as

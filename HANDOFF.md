@@ -1,3 +1,30 @@
+## 2026-11-08: scaled native fetch plus fixed copies saves CPU time
+
+[SCALED_VERTEX_FETCH.md](ports/orbis/graphics/SCALED_VERTEX_FETCH.md) extends
+`cordial-native-vertex-fetch` to USCALED/SSCALED and specialises immutable raw
+copies by width. Default off; donor unchanged. 104 host tests, ASan/UBSan,
+Cargo release/serial workspace and native Vulkan run-7sx6dmfk pass. Native
+pixel controls include signed/unsigned extremes, widths, cache switches,
+VertexID, fallback and extra instance rows. Normal native cleanup verified.
+
+Game run-t6g5yqgo off/on/off/on: 19.893/19.961/19.831/19.893 FPS, 870 frames
+per window. Pack 10.777/8.622/10.045/8.149 ms: saves 2.156/1.896 ms, but
+present wait grows. Rendering and W movement pass. Full 600-second observation,
+normal finalizers/teardown, exit zero and runner/display cleanup pass; markers
+removed. Optional post-movement detail window was interrupted by normal stop
+and is not a complete control. No meaningful FPS gain or
+30 FPS claim. First generic-copy candidate run-c8or4hye completed its four
+windows but the optional detail/movement script ran into normal observation
+shutdown; that limitation and final replacement run are documented explicitly.
+
+NEXT: combined controls with existing completed GPU packed allocation recycle
+under current two-owner pipeline, then prefix-zero suppression. Initial
+candidate made ~9 new GPU cache allocations/frame. Do not reuse old single-
+owner measurements as current proof. Keep all pending-resource ownership
+checks, normal rollback and repeated controls. If adding a post-series detail
+window, budget at least 720 observation seconds or omit it; two 600-second
+runs reached normal stop during the optional fifth window. No physical PS4 test.
+
 ## 2026-11-08: conversion partition identifies the next substantial path
 
 [VERTEX_PACK_SHAPES.md](ports/orbis/graphics/VERTEX_PACK_SHAPES.md) records a
