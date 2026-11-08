@@ -349,7 +349,13 @@ static PS4GLUploadPage *create_upload_page(PS4GLContext *ctx, size_t bytes) {
   if(bytes>PS4GL_UPLOAD_BUDGET) {
     allocation_failure(ctx,"upload page limit"); return NULL;
   }
-  size_t size=bytes<PS4GL_UPLOAD_PAGE_BYTES ? PS4GL_UPLOAD_PAGE_BYTES : (bytes+65535u)&~(size_t)65535u;
+  size_t page_bytes=PS4GL_UPLOAD_PAGE_BYTES;
+  /* Only fresh transient pages grow. Keep the existing reservation ceiling and
+   * fall back to the standard size near it; retained-page policy is unchanged. */
+  if(ctx->upload_pages_large && ctx->upload_pages_transient &&
+     4u*PS4GL_UPLOAD_PAGE_BYTES<=PS4GL_UPLOAD_BUDGET-ctx->upload_memory_bytes)
+    page_bytes=4u*PS4GL_UPLOAD_PAGE_BYTES;
+  size_t size=bytes<page_bytes ? page_bytes : (bytes+65535u)&~(size_t)65535u;
   PS4GLUploadPage page={.size=size}; VkDevice device=ctx->program_device;
   VkBufferCreateInfo ci={.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,.size=size,
     .usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT};

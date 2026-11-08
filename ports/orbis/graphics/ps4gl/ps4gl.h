@@ -789,7 +789,7 @@ typedef struct PS4GLContext {
   PS4GLSnapshot *snapshot_pool[2];
   unsigned snapshot_pool_capacity[2];
   uint64_t snapshot_record_allocations,snapshot_record_reuses;
-  unsigned upload_pages_transient;
+  unsigned upload_pages_transient,upload_pages_large;
   uint64_t upload_page_creates,upload_page_reuses;
   size_t upload_memory_bytes;
   const char *allocation_failure;

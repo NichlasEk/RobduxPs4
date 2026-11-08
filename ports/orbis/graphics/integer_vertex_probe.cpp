@@ -1842,7 +1842,7 @@ static int thin_upload_test(FILE* out){
 static int direct_vertex_upload_test(FILE* out){
  auto* ctx=ps4glCurrentContext();auto direct=ctx->map_vertices;CHECK(direct);
  const unsigned original_descriptor_limit=ctx->descriptor_cache_limit;
- const unsigned original_upload_policy=ctx->upload_pages_transient,original_snapshot_pool=ctx->snapshot_pool_enabled;
+ const unsigned original_upload_policy=ctx->upload_pages_transient,original_snapshot_pool=ctx->snapshot_pool_enabled,original_large=ctx->upload_pages_large;
  // End any frame inherited from the preceding fixture before counting acquires.
  CHECK(!cordial_gl_present());
  ctx->timing.enabled=1;const auto timing_before=ctx->timing;
@@ -1853,7 +1853,9 @@ static int direct_vertex_upload_test(FILE* out){
  glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
  glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);const GLfloat positions[]={-1,-1,3,-1,-1,3};glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);glDisableVertexAttribArray(1);
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
- for(unsigned round=0;round<6;++round){
+ constexpr unsigned rounds=8;
+ for(unsigned round=0;round<rounds;++round){
+  ctx->upload_pages_large=round>=6;
   ctx->snapshot_pool_enabled=round>=4;
   const auto record_reuses=ctx->snapshot_record_reuses;
   ctx->upload_pages_transient=round<2||round>=4;
@@ -1863,7 +1865,9 @@ static int direct_vertex_upload_test(FILE* out){
   const auto reuses_before=ctx->descriptor_cache_reuses;
   const auto checked_before=ctx->upload_probe_checked, matches_before=ctx->upload_probe_matches;
   ctx->map_vertices=(round&1)?direct:nullptr;
-  glViewport(0,0,8,16);glVertexAttrib4f(1,1,0,0,1);glDrawArrays(GL_TRIANGLES,0,3);glFinish();
+  glViewport(0,0,8,16);glVertexAttrib4f(1,1,0,0,1);glDrawArrays(GL_TRIANGLES,0,3);
+  if(round>=6){CHECK(ctx->recording.upload_page_count>0);CHECK(ctx->recording.upload_pages[0].size==4u*PS4GL_UPLOAD_PAGE_BYTES);}
+  glFinish();
   timespec start{},end{};clock_gettime(CLOCK_MONOTONIC,&start);
   for(unsigned i=0;i<512;++i){
    glUniform1f(glGetUniformLocation(program,"gain"),(i&1)?1.f:((round&1)?0.25f:0.75f));
@@ -1892,16 +1896,16 @@ static int direct_vertex_upload_test(FILE* out){
   double ms=(end.tv_sec-start.tv_sec)*1000.0+(end.tv_nsec-start.tv_nsec)/1e6;
   std::fprintf(out,"PASS vertex upload path=%s round=%u immutable pixels 512 draws recording_ms=%.3f\n",(round&1)?"direct":"copy",round,ms);
  }
- CHECK(ctx->timing.calls[PS4GL_TIME_DRAW]-timing_before.calls[PS4GL_TIME_DRAW]==3078);
- CHECK(ctx->timing.calls[PS4GL_TIME_PACK]-timing_before.calls[PS4GL_TIME_PACK]==3078);
- CHECK(ctx->timing.calls[PS4GL_TIME_PRESENT]-timing_before.calls[PS4GL_TIME_PRESENT]==6);
+ CHECK(ctx->timing.calls[PS4GL_TIME_DRAW]-timing_before.calls[PS4GL_TIME_DRAW]==rounds*513);
+ CHECK(ctx->timing.calls[PS4GL_TIME_PACK]-timing_before.calls[PS4GL_TIME_PACK]==rounds*513);
+ CHECK(ctx->timing.calls[PS4GL_TIME_PRESENT]-timing_before.calls[PS4GL_TIME_PRESENT]==rounds);
  CHECK(ctx->timing.us[PS4GL_TIME_WAIT]>timing_before.us[PS4GL_TIME_WAIT]);
  auto phase_calls=[&](unsigned phase){return ctx->timing.calls[phase]-timing_before.calls[phase];};
- CHECK(phase_calls(PS4GL_TIME_QUEUE_PRESENT)==6);
- CHECK(phase_calls(PS4GL_TIME_FLIP_SUBMIT)==6&&phase_calls(PS4GL_TIME_FLIP_EVENT_WAIT)==6);
- CHECK(phase_calls(PS4GL_TIME_FLIP_TO_COMPLETE)==6&&phase_calls(PS4GL_TIME_FLIP_WAKEUP)==6);
+ CHECK(phase_calls(PS4GL_TIME_QUEUE_PRESENT)==rounds);
+ CHECK(phase_calls(PS4GL_TIME_FLIP_SUBMIT)==rounds&&phase_calls(PS4GL_TIME_FLIP_EVENT_WAIT)==rounds);
+ CHECK(phase_calls(PS4GL_TIME_FLIP_TO_COMPLETE)==rounds&&phase_calls(PS4GL_TIME_FLIP_WAKEUP)==rounds);
  CHECK(!ctx->present_trace_errors&&!ctx->fence_status_errors);
- CHECK(phase_calls(PS4GL_TIME_ACQUIRE)==6&&phase_calls(PS4GL_TIME_ACQUIRE_WAIT)==6);
+ CHECK(phase_calls(PS4GL_TIME_ACQUIRE)==rounds&&phase_calls(PS4GL_TIME_ACQUIRE_WAIT)==rounds);
  CHECK(phase_calls(PS4GL_TIME_QUEUE_SUBMIT)==phase_calls(PS4GL_TIME_WAIT));
  CHECK(phase_calls(PS4GL_TIME_COMMAND_END)<=phase_calls(PS4GL_TIME_QUEUE_SUBMIT));
  CHECK(phase_calls(PS4GL_TIME_QUERY_COMPLETE)==phase_calls(PS4GL_TIME_QUEUE_SUBMIT));
@@ -1941,7 +1945,7 @@ static int direct_vertex_upload_test(FILE* out){
  CHECK(ctx->upload_probe_draws==probe_disabled);
  std::fprintf(out,"PASS bounded exact upload duplicate counts, retirement reset and disabled control\n");
  std::fprintf(out,"PASS frame phase timing counts, elapsed fence wait and disabled control\n");
- ctx->upload_pages_transient=original_upload_policy;ctx->snapshot_pool_enabled=original_snapshot_pool;
+ ctx->upload_pages_transient=original_upload_policy;ctx->snapshot_pool_enabled=original_snapshot_pool;ctx->upload_pages_large=original_large;
  ctx->descriptor_cache_limit=original_descriptor_limit;
  ctx->map_vertices=direct;glDisableVertexAttribArray(0);glUseProgram(0);glDeleteProgram(program);glDeleteBuffers(1,&buffer);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&texture);
  return 0;
@@ -1994,7 +1998,16 @@ static int upload_page_budget_test(FILE* out){
  CHECK(!ctx->map_vertices(ctx,1,0,0));CHECK(glGetError()==GL_OUT_OF_MEMORY);
  CHECK(ctx->upload_memory_bytes==PS4GL_UPLOAD_BUDGET);
  CHECK(!cordial_gl_present());CHECK(ctx->upload_memory_bytes==0&&ctx->recording.upload_page_count==0);
- ctx->upload_pages_transient=original_policy;
+ const auto original_large=ctx->upload_pages_large;ctx->upload_pages_large=1;ctx->upload_pages_transient=1;
+ CHECK(ctx->begin_frame(ctx));
+ CHECK(ctx->map_vertices(ctx,PS4GL_UPLOAD_BUDGET-PS4GL_UPLOAD_PAGE_BYTES,0,0));
+ CHECK(ctx->map_vertices(ctx,1,0,0));
+ CHECK(ctx->recording.upload_page_count==2 && ctx->recording.upload_pages[1].size==PS4GL_UPLOAD_PAGE_BYTES);
+ CHECK(ctx->upload_memory_bytes==PS4GL_UPLOAD_BUDGET);
+ CHECK(!ctx->map_vertices(ctx,PS4GL_UPLOAD_PAGE_BYTES,0,0));CHECK(glGetError()==GL_OUT_OF_MEMORY);
+ CHECK(!cordial_gl_present());CHECK(ctx->upload_memory_bytes==0&&ctx->recording.upload_page_count==0);
+ ctx->upload_pages_large=original_large;ctx->upload_pages_transient=original_policy;
+ std::fprintf(out,"PASS transient 4MiB policy falls back to 1MiB at reservation ceiling and preserves budget failure\n");
  std::fprintf(out,"PASS upload retention32MiB, reclaim unused pages for256MiB, active budget guard, large-page retirement\n");return 0;
 }
 // Analytic derivatives and smooth coverage across every quad parity.

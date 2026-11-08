@@ -1,3 +1,38 @@
+## 2026-11-08: larger transient pages now improve FPS with corrected flips
+
+[LARGE_UPLOAD_PAGES.md](ports/orbis/graphics/LARGE_UPLOAD_PAGES.md) records the
+re-evaluation. Opt-in `cordial-upload-pages-large` raises fresh transient pages
+to a 4 MiB minimum; default/rollback remains 1 MiB, retained pages unchanged,
+256 MiB aggregate ceiling preserved with a standard-size fallback near it.
+The old rejected patch was adapted without dropping CPU snapshot-pool coverage.
+
+All 104 host tests, Cargo release/full serial tests and native Vulkan-validation
+run-oqsv5vmg pass. Native coverage includes copy/direct immutable pixels,
+4 MiB sizing, 255+1 MiB fallback, over-budget failure, complete retirement and
+display recreation. Native guest/exit/runner/display cleanup pass.
+
+Game run-bozr8re9 holds the working combined policies on, including typed
+packing and prefix suppression. Four warmed same-view 1/4/1/4 MiB controls:
+25.135/26.025/24.836/26.446 FPS. Page creates ~10.9/3/~10.9/3 per frame;
+retirement 3.248/1.526/3.228/1.587 ms. Both FPS gains repeat (+3.54%, +6.48%).
+Every accepted row has native deferred=1 and zero synchronous flip waits.
+Uniform copying stays ~1.44 ms; sampled reservations grow 10–11 to 12 MiB.
+Rendering and W movement pass. Full 600-second observation, guest finalisers/
+teardown, exit zero and runner/display cleanup pass; all fourteen markers
+removed. The ~30 FPS goal is still open.
+
+Post-movement detail completes: 1230 frames/28.070 FPS, changed view only.
+Pack 4.029 ms; page retirement 1.486, texture retirement 2.694, uniforms 6.628,
+API buffer calls 4.788 and pack invalidation 1.243 ms (nested scopes).
+
+NEXT: repeat the existing `cordial-profile-no-api-time` off/on/off/on control
+with the combined fast policies including large pages. Earlier API clock
+controls at ~8 FPS did not show a repeatable gain, but are not evidence of cost
+under the current ~26 FPS configuration. Keep API call counts and frame timing;
+do not interpret unmeasured API durations as zero or call instrumentation savings
+a rendering optimisation. Then address remaining measured texture retirement or
+buffer/packing costs. No physical PS4 test or PKG before the goal is verified.
+
 ## 2026-11-08: recreated-display flip bug fixed; repeated ~25 FPS
 
 [DEFERRED_FLIP.md](ports/orbis/graphics/DEFERRED_FLIP.md) records the lifecycle

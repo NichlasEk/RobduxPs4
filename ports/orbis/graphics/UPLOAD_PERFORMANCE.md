@@ -1730,6 +1730,11 @@ same-process pairs on the GPU display. Keep transient pages as default.
 
 ## 2026-11-08: larger transient upload pages rejected
 
+> Follow-up: after fixing the stale deferred-flip flag, repeated controls show
+> an FPS gain. The opt-in candidate is now retained; see
+> [LARGE_UPLOAD_PAGES.md](LARGE_UPLOAD_PAGES.md). The rejection below describes
+> the earlier build and synchronous-wait measurements.
+
 With the two-slot pipeline enabled and deferred flips requested, the prior detail profile
 showed roughly ten transient upload pages/frame. A local candidate raised the
 minimum fresh transient page from 1 MiB to 4 MiB, keeping retention unchanged,
