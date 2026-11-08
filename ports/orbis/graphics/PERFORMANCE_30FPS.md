@@ -52,15 +52,27 @@ submitted handles are elsewhere. Synchronous scheduling remains in force.
 This proves transfer and retention, not concurrent A/B retirement.
 
 GPU packed-cache usage now has per-recording pins and completion releases only
-that owner (PACKED_RECORDING_PINS.md). Next isolate the remaining dependencies:
-queries use global `recorded/pending` flags, texture-cache
-retirement can destroy owners borrowed by another recording, and target
-collection uses current GL references rather than in-flight references.
+that owner (PACKED_RECORDING_PINS.md). Persistent texture-cache borrows now also
+carry recording pins; eviction and trim protect referenced slots
+(TEXTURE_RECORDING_PINS.md). Next isolate the remaining dependencies: queries
+still use global `recorded/pending` flags, and target collection uses current GL
+references rather than in-flight references.
 Give each recording pins on these owners and release only its pins after its
 completion. Prove retiring A cannot touch B's pages, descriptors, borrowed
 textures, queries or targets. Then introduce a second recording slot and defer
 presentation; the donor queue's shared epilogue buffer must remain owned until
 its submission completes. One additional command buffer is insufficient.
+
+The target-lifetime audit has a concrete extra edge: create_depth_store records
+an image barrier before attachment framebuffer creation can fail. Recording pins
+must therefore cover image barriers/transfers and partially prepared targets,
+not only successful render-pass binds or texture sampling. Attachment framebuffers
+must be released before their color/depth images; currently collect_targets
+unconditionally destroys all attachment framebuffers before collecting images.
+Preserve that dependency order while skipping owners referenced by another
+recording. Tests should include shared color/depth pairs, GL storage replacement,
+framebuffer-creation failure and completion in either order.
+
 
 
 ## Measured CPU improvement
@@ -104,6 +116,34 @@ Reaching 33.33 ms/frame still needs roughly 14 ms less work beyond such ideal
 hiding. Draw preparation is 30.54 ms (packing 9.10 and uniforms 12.65 nested),
 retirement 4.35 ms. Preserve these remaining CPU targets alongside ownership
 work; enabling two slots alone is not sufficient evidence for the 30 FPS gate.
+
+## Remaining texture construction investigation
+
+The complete packed-pin regression window (run-wf6bjonq, before this texture-pin
+change) has about 3.002 new texture builds/frame. Endpoint deltas of cumulative
+budget rejects, slot rejects and evictions are all zero. The last sample has
+50 persistent entries, 133,554,688 cached bytes and 15 unused entries occupying
+29,018,112 bytes under the optional 128 MiB policy. These counters do not support
+another cache-budget increase as the immediate solution to those three builds.
+Identify source kind, dimensions, revision changes and upload bytes with bounded
+profiling before choosing a reuse/copy optimization. Render-target borrowed views
+without mip construction do not increment texture_snapshot_uploads in the current
+path; mip/volume/cube/ordinary uploads do. This source audit narrows the diagnostic
+but does not identify the actual game textures or prove which path dominates.
+
+## Current packing detail and next CPU experiment
+
+The separate pack-detail window in run-bmkn9g_r measures 6.144 ms/frame in
+packing execution: 1.436 ms prefix zero-fill, 1.200 ms exact copies and 3.406 ms
+conversion (nested timings). The skipped-prefix conversion counter is about
+3.045 MB/frame. The source explicitly keeps zero-fill for deterministic
+diagnostics while preserving original vertex addresses. A bounded next CPU
+experiment can test omitting that unused-prefix memset, without rebasing indices
+or changing gl_VertexID. First prove that every fetched vertex/instance/constant
+row remains initialized, range errors still reject before use, and cache keys/
+diagnostic consumers do not rely on unused bytes. Keep a rollback marker and
+compare complete warmed off/on/off/on game windows. This is a hypothesis, not an
+implemented optimization or a claim that all prefix traffic can be removed.
 
 ## Acceptance
 

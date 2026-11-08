@@ -1,4 +1,32 @@
 #include "ps4gl-texture-lookup.h"
+/* Pin persistent owners once per recording. Frame-local borrows already share
+ * their recording's pin; they must not be mistaken for persistent slots. */
+static void borrow_texture_snapshot(PS4GLContext *ctx,const PS4GLTextureSnapshot *cached,PS4GLTextureSnapshot *out) {
+  uintptr_t address=(uintptr_t)cached,base=(uintptr_t)ctx->texture_cache;
+  if(address>=base && address-base<sizeof(ctx->texture_cache) &&
+     (address-base)%sizeof(*cached)==0) {
+    unsigned slot=(unsigned)((address-base)/sizeof(*cached)),word=slot/32;
+    uint32_t bit=UINT32_C(1)<<(slot%32);
+    if(!(ctx->recording.texture_cache_pins[word]&bit)) {
+      ctx->recording.texture_cache_pins[word]|=bit;
+      ++ctx->texture_cache_refs[slot];
+    }
+  }
+  *out=*cached;out->borrowed_snapshot=1;++ctx->texture_snapshot_reuses;
+}
+/* Call only after completion of this recording. Slot identity stays stable
+ * while any owner holds a pin; eviction never moves live entries. */
+static void complete_texture_recording(PS4GLContext *ctx,PS4GLRecordingResources *recording) {
+  for(unsigned word=0;word<PS4GL_TEXTURE_CACHE_SLOTS/32;++word) {
+    uint32_t bits=recording->texture_cache_pins[word];
+    while(bits) {
+      unsigned slot=word*32+(unsigned)__builtin_ctz(bits);
+      if(ctx->texture_cache_refs[slot])--ctx->texture_cache_refs[slot];
+      bits&=bits-1;
+    }
+    recording->texture_cache_pins[word]=0;
+  }
+}
 /* A sampler still needs a valid native descriptor when its shader branch is
  * inactive. Texture name zero is reserved for this opaque-black 2D fallback. */
 static const PS4GLTexture *unbound_texture_2d(void) {
@@ -26,7 +54,7 @@ static void trim_texture_cache_budget(PS4GLContext *ctx) {
   while(ctx->texture_cache_bytes>texture_cache_budget(ctx)){
     unsigned oldest=PS4GL_TEXTURE_CACHE_SLOTS;
     for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)
-      if(ctx->texture_cache[i].sampler && (oldest==PS4GL_TEXTURE_CACHE_SLOTS ||
+      if(ctx->texture_cache[i].sampler && !ctx->texture_cache_refs[i] && (oldest==PS4GL_TEXTURE_CACHE_SLOTS ||
          ctx->texture_cache_used[i]<ctx->texture_cache_used[oldest]))oldest=i;
     if(oldest==PS4GL_TEXTURE_CACHE_SLOTS)break;
     ctx->texture_cache_bytes-=ctx->texture_cache[oldest].allocation_bytes;
@@ -37,7 +65,7 @@ static void trim_texture_cache_budget(PS4GLContext *ctx) {
 static void retire_texture_cache(PS4GLContext *ctx, int all) {
   for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i) {
     PS4GLTextureSnapshot *t=&ctx->texture_cache[i];
-    if(t->sampler && (all || !texture_snapshot_current(ctx,t))) {
+    if(t->sampler && !ctx->texture_cache_refs[i] && (all || !texture_snapshot_current(ctx,t))) {
       ctx->texture_cache_bytes-=t->allocation_bytes;
       destroy_texture_snapshot(ctx->program_device,t);
     }
@@ -54,7 +82,7 @@ static int texture_cache_room(PS4GLContext *ctx,size_t bytes) {
   size_t reclaimable=0;
   for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i){
     if(!ctx->texture_cache[i].sampler)++free_slots;
-    else if(!ctx->texture_cache_keep_first && ctx->texture_cache_used[i]<ctx->texture_cache_epoch){
+    else if(!ctx->texture_cache_refs[i] && !ctx->texture_cache_keep_first && ctx->texture_cache_used[i]<ctx->texture_cache_epoch){
       ++eligible;reclaimable+=ctx->texture_cache[i].allocation_bytes;
     }
   }
@@ -69,7 +97,7 @@ static int texture_cache_room(PS4GLContext *ctx,size_t bytes) {
   while(bytes>available || !free_slots){
     unsigned oldest=PS4GL_TEXTURE_CACHE_SLOTS;
     for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS;++i)
-      if(ctx->texture_cache[i].sampler && ctx->texture_cache_used[i]<ctx->texture_cache_epoch &&
+      if(ctx->texture_cache[i].sampler && !ctx->texture_cache_refs[i] && ctx->texture_cache_used[i]<ctx->texture_cache_epoch &&
          (oldest==PS4GL_TEXTURE_CACHE_SLOTS || ctx->texture_cache_used[i]<ctx->texture_cache_used[oldest]))oldest=i;
     if(oldest==PS4GL_TEXTURE_CACHE_SLOTS)return 0;
     PS4GLTextureSnapshot *old=&ctx->texture_cache[oldest];

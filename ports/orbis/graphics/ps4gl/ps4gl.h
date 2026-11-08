@@ -404,6 +404,7 @@ typedef struct PS4GLSnapshot {
 } PS4GLSnapshot;
 #define PS4GL_TEXTURE_LOOKUP_HINTS 256
 #define PS4GL_GPU_PACKED_SLOTS 512
+#define PS4GL_TEXTURE_CACHE_SLOTS 128
 /* Owned by one recording or submitted command buffer. Persistent caches and
  * aggregate allocation accounting remain in the context; no overlap implied. */
 typedef struct PS4GLRecordingResources {
@@ -416,6 +417,7 @@ typedef struct PS4GLRecordingResources {
   uint32_t texture_frame_heads[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_tails[PS4GL_TEXTURE_LOOKUP_HINTS];
   unsigned texture_frame_indexed;
   uint32_t gpu_packed_pins[PS4GL_GPU_PACKED_SLOTS/32];
+  uint32_t texture_cache_pins[PS4GL_TEXTURE_CACHE_SLOTS/32];
 } PS4GLRecordingResources;
 #define GL_TRIANGLES 0x0004
 #define GL_TRIANGLE_STRIP 0x0005
@@ -716,7 +718,6 @@ typedef struct PS4GLContext {
   unsigned active_texture, unpack_alignment, pack_alignment;
   size_t texture_bytes;
   uint64_t next_texture_revision;
-#define PS4GL_TEXTURE_CACHE_SLOTS 128
 #define PS4GL_TEXTURE_CACHE_BUDGET (32u*1024u*1024u)
   uint32_t texture_persistent_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
   unsigned texture_lookup_scan,texture_frame_index;
@@ -725,6 +726,7 @@ typedef struct PS4GLContext {
   uint64_t present_trace_errors,fence_ready_before_wait,fence_pending_before_wait,fence_status_errors;
   uint64_t texture_persistent_probes,texture_frame_probes,texture_persistent_hint_hits,texture_frame_hint_hits;
   PS4GLTextureSnapshot texture_cache[PS4GL_TEXTURE_CACHE_SLOTS];
+  unsigned texture_cache_refs[PS4GL_TEXTURE_CACHE_SLOTS];
   size_t texture_cache_bytes;
   uint64_t texture_cache_epoch,texture_cache_used[PS4GL_TEXTURE_CACHE_SLOTS];
   uint64_t texture_profile_hits,texture_profile_builds,texture_profile_reuses;

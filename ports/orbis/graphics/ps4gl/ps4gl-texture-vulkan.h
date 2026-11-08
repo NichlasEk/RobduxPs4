@@ -21,7 +21,7 @@ static void texture_snapshot_key(PS4GLTextureSnapshot *t, const PS4GLTexture *so
 static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GLTextureSnapshot *t) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_TEXTURE);
   const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
-  if(cached) { *t=*cached; t->borrowed_snapshot=1; ++ctx->texture_snapshot_reuses; return 1; }
+  if(cached) { borrow_texture_snapshot(ctx,cached,t); return 1; }
   VkDevice device=ctx->program_device;
   if(source->target==GL_TEXTURE_CUBE_MAP)return cube_texture_snapshot(ctx,source,t);
   if(source->internal_format==GL_RGB10_A2 && !source->render_target){

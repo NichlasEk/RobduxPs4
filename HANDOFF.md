@@ -1,3 +1,37 @@
+## 2026-11-08: persistent texture-cache references belong to recordings
+
+[Implementation and evidence](ports/orbis/graphics/TEXTURE_RECORDING_PINS.md).
+Persistent texture-cache borrows pin each slot once per recording. Frame-local
+copies share the existing reference. Pins move with the submitted bundle and
+completion drops only that owner's references. Stale/full retirement, admission
+eviction and budget shrink preserve referenced entries; admission cannot count
+them as reclaimable. Shrinking can defer cleanup until the last owner completes.
+The serial frame guard remains; this is not an enabled overlapping pipeline.
+
+96 host tests and ASan/UBSan texture policy tests pass. Native run-j01cg8i3
+passes 33-texture pin/transfer/release assertions at both working-set sizes,
+all pressure/reload pixel tests and the full fixture with Vulkan validation,
+exit zero and display cleanup. Client/integer native targets build; exact hashes
+are in the linked note.
+First game run-bksan5a6 ends normally but its last control window exceeds the
+observation period; that incomplete window is excluded. Final run-bmkn9g_r uses
+600 seconds and verifies rendering/movement/release. A warmed 45-second window
+measures 12.771 FPS, 435.73 draws/frame, optional GPU cache and 128 MiB textures.
+A separate pack-detail window identifies 6.144 ms execution (3.406 conversion,
+1.436 prefix zeroing, 1.200 exact copies), plus 3.245 ms binding. These are nested
+timings, not an FPS improvement. Markers are removed. Observation, teardown
+and finalizers complete with emulator exit zero and runner/display cleanup.
+
+Next: render-target, attachment and depth-store references currently depend on
+context-wide collection. Preserve GPU objects used by each recording across
+GL deletion/reallocation. Audit query reuse/results and rare mutation paths for
+completion guards before enabling a second frame slot. Queue epilogue and
+presentation ownership remain outstanding. A concrete CPU candidate is unused-prefix zero-fill (1.436 ms/frame in the new
+detail window): validate referenced vertex/instance rows and gl_VertexID before
+a guarded off/on experiment. See PERFORMANCE_30FPS.md for conditions and why
+ideal overlap alone cannot reach 30 FPS.
+30 FPS remains the full active mission. No physical PS4 test or new PKG.
+
 ## 2026-11-08: GPU packed-cache references belong to recordings
 
 [Implementation and evidence](ports/orbis/graphics/PACKED_RECORDING_PINS.md).

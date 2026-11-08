@@ -12,6 +12,8 @@ static inline int ps4glMoveRecordingResources(PS4GLRecordingResources *dst,
      dst->texture_frame_indexed) return 0;
   for(unsigned i=0;i<PS4GL_GPU_PACKED_SLOTS/32;++i)
     if(dst->gpu_packed_pins[i])return 0;
+  for(unsigned i=0;i<PS4GL_TEXTURE_CACHE_SLOTS/32;++i)
+    if(dst->texture_cache_pins[i])return 0;
   *dst=*src;
   memset(src,0,sizeof(*src));
   return 1;

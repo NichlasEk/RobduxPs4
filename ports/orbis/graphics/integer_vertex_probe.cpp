@@ -2065,8 +2065,15 @@ static int texture_cache_pressure_test(FILE* out,unsigned scan){
   if(round==2)ctx->texture_cache_large=0;
   const auto before=ctx->texture_profile_builds;
   for(unsigned i=0;i<33;++i){glBindTexture(GL_TEXTURE_2D,images[i]);glDrawArrays(GL_TRIANGLES,0,3);}
+  unsigned refs=0,pins=0;for(auto count:ctx->texture_cache_refs){CHECK(count<=1);refs+=count;}
+  for(auto word:ctx->recording.texture_cache_pins)pins+=(unsigned)__builtin_popcount(word);
+  CHECK(refs==pins);if(round==1)CHECK(refs==33);
   glFinish();unsigned char sample[4]={};glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);
+  unsigned submitted_pins=0;for(auto word:cordial_gl_frame_resources()->texture_cache_pins)submitted_pins+=(unsigned)__builtin_popcount(word);
+  CHECK(submitted_pins==pins);for(auto word:ctx->recording.texture_cache_pins)CHECK(!word);
   CHECK(!std::memcmp(sample,green,4));CHECK(!cordial_gl_present());CHECK(glGetError()==GL_NO_ERROR);
+  for(auto count:ctx->texture_cache_refs)CHECK(!count);
+  for(auto word:ctx->recording.texture_cache_pins)CHECK(!word);
   if(round<2)CHECK(ctx->texture_cache_bytes>PS4GL_TEXTURE_CACHE_BUDGET&&ctx->texture_cache_bytes<=2*PS4GL_TEXTURE_CACHE_BUDGET);
   else CHECK(ctx->texture_cache_bytes<=PS4GL_TEXTURE_CACHE_BUDGET);
   if(round==1)CHECK(ctx->texture_profile_builds==before);
@@ -2081,8 +2088,15 @@ static int texture_cache_pressure_test(FILE* out,unsigned scan){
   if(round==2)ctx->texture_cache_extended=0;
   const auto before=ctx->texture_profile_builds;
   for(unsigned i=0;i<33;++i){glBindTexture(GL_TEXTURE_2D,images[i]);glDrawArrays(GL_TRIANGLES,0,3);}
+  unsigned refs=0,pins=0;for(auto count:ctx->texture_cache_refs){CHECK(count<=1);refs+=count;}
+  for(auto word:ctx->recording.texture_cache_pins)pins+=(unsigned)__builtin_popcount(word);
+  CHECK(refs==pins);if(round==1)CHECK(refs==33);
   glFinish();unsigned char sample[4]={};glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,sample);
+  unsigned submitted_pins=0;for(auto word:cordial_gl_frame_resources()->texture_cache_pins)submitted_pins+=(unsigned)__builtin_popcount(word);
+  CHECK(submitted_pins==pins);for(auto word:ctx->recording.texture_cache_pins)CHECK(!word);
   CHECK(!std::memcmp(sample,green,4));CHECK(!cordial_gl_present());CHECK(glGetError()==GL_NO_ERROR);
+  for(auto count:ctx->texture_cache_refs)CHECK(!count);
+  for(auto word:ctx->recording.texture_cache_pins)CHECK(!word);
   if(round<2)CHECK(ctx->texture_cache_bytes>2*PS4GL_TEXTURE_CACHE_BUDGET&&ctx->texture_cache_bytes<=4*PS4GL_TEXTURE_CACHE_BUDGET);
   else CHECK(ctx->texture_cache_bytes<=2*PS4GL_TEXTURE_CACHE_BUDGET);
   if(round==1)CHECK(ctx->texture_profile_builds==before);
