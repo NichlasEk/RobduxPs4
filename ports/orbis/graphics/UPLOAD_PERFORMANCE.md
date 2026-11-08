@@ -1809,3 +1809,35 @@ metadata; retirement currently frees that array every frame. Any pool must
 remain bounded, follow each recording owner, clear all texture/descriptor pins
 before reuse and release fully on reset/destroy. This is a hypothesis to test,
 not an implemented optimization or established gain.
+
+
+## API clock recheck with combined policies, 2026-11-08
+
+Run `run-gc0ki0zh` uses the unchanged `70e2e604` client ELF (SHA-256
+`389a40ec5c78b51db08539f114dd412223f489c2d9a2024306eb76f95ad4346b`).
+Native fetch, GPU recycle, snapshot pooling, typed packing, prefix suppression,
+4 MiB transient pages, pipeline, effective deferred flips, owned transitions,
+128 MiB texture cache, sampler variants and uniform detail remain enabled.
+Only `cordial-profile-no-api-time` changes. Full/count-only/full/count-only
+windows each last 45 seconds after 15 seconds of 10 Hz pointer warmup, first
+partial rows excluded; no builds or captures overlap accepted windows.
+
+| API clocks | Frames | FPS | GL calls/frame |
+| --- | ---: | ---: | ---: |
+| On A1 | 1170 | 26.658194 | 19866.96 |
+| Off B1 | 1200 | 27.297590 | 20095.85 |
+| On A2 | 1020 | 23.407421 | 20081.89 |
+| Off B2 | 1050 | 23.783503 | 19905.70 |
+
+Count-only gains are +2.40% and +1.61%, not enough to reach approximately
+30 FPS. Both modes slow down in the second pair; the cause is not established.
+Do not turn the first count-only window into a new stable FPS baseline or
+attribute the between-pair decline to the marker. API time is zero by design
+when clocks are disabled; API call counts remain active. This is a diagnostic
+cost control, not a rendering optimisation. Full timing remains the default.
+
+Rendering and one-second W movement with automatic release pass. Full
+480-second observation, guest finalisers/teardown, exit zero and runner/display
+cleanup pass; experimental markers are removed. No source or binary changes
+were required, so the prior host/native/Rust checks were not rerun for this
+configuration-only experiment. Raw data and captures remain local.

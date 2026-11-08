@@ -1,3 +1,23 @@
+## 2026-11-08: API clocks cost only 1.6–2.4%; real allocation work remains
+
+Unchanged 70e2e604 binary, run-gc0ki0zh: full/count-only/full/count-only API clocks
+with all combined policies (including 4 MiB pages) gives
+26.658/27.298/23.407/23.784 FPS, ~19.9–20.1k GL calls/frame. Both modes slow
+during the second pair; cause unestablished. Do not claim a stable 27 FPS
+baseline or a rendering improvement. Full API timing remains the default.
+Rendering/W movement and full 480-second normal teardown/runner/display cleanup
+pass. Configuration-only run: no source changes or repeated builds/tests.
+Details are appended to ports/orbis/graphics/UPLOAD_PERFORMANCE.md.
+
+NEXT: bounded reuse of invalidated CPU packed-cache payloads. Source review:
+ps4gl-pack-cache.inc frees CPU copies on invalidation and allocates them again
+on misses; ps4gl-packed-vulkan.h copies them synchronously into separate owned
+GPU allocations. Keep CPU cache plus idle retained payloads inside the existing
+64 MiB budget, exact-size reuse only, and clear all idle storage on disable/
+reset. Verify actual source updates, cache eviction/refcounts, allocation
+failure and independent queued GPU owners before repeated game controls.
+This is a candidate, not implemented or proven yet. The ~30 FPS goal stays open.
+
 ## 2026-11-08: larger transient pages now improve FPS with corrected flips
 
 [LARGE_UPLOAD_PAGES.md](ports/orbis/graphics/LARGE_UPLOAD_PAGES.md) records the
