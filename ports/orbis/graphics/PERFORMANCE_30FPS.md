@@ -59,6 +59,20 @@ remain targets for reducing preparation cost before safe pipeline overlap.
 See DISPATCH_CACHE.md for controls and final-build verification. The 30 FPS
 gate remains unmet.
 
+## Frame lookup improvement
+
+TEXTURE_FRAME_INDEX.md records a default-on index with full-key checks and
+safe retirement. Repeated heavy frame lookup drops from 7–10 ms to ~0.13 ms.
+The final 128 MiB/GPU-packed-cache configuration measures 12.34/13.41 FPS with
+indexing enabled; other timing groups fluctuate, so raw FPS pair differences
+are not all attributable to the index. 64 MiB pressure controls also repeat a
+positive change, but repeated texture builds still dominate that configuration.
+
+Remaining work must address draw/packing and safe frame overlap. Earlier
+snapshot search is no longer the next large CPU target. Keep the tested cache
+and presentation policies explicit; the optional 128 MiB and GPU cache settings
+are not both production defaults. The 30 FPS mission remains active.
+
 ## Acceptance
 
 Use complete, warmed same-process control windows with input throughout; keep

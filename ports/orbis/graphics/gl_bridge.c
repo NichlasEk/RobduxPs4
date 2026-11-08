@@ -122,6 +122,7 @@ static void report_frame_times(void){
     reset_upload_profile();
     fprintf(frame_profile," pack_invalidation_scan=%u pack_invalidation_scans=%llu pack_invalidation_skips=%llu",context->pack_invalidation_scan,(unsigned long long)context->pack_invalidation_scans,(unsigned long long)context->pack_invalidation_skips);
     fprintf(frame_profile," texture_lookup_scan=%u texture_persistent_probes=%llu texture_frame_probes=%llu texture_persistent_hint_hits=%llu texture_frame_hint_hits=%llu",context->texture_lookup_scan,(unsigned long long)context->texture_persistent_probes,(unsigned long long)context->texture_frame_probes,(unsigned long long)context->texture_persistent_hint_hits,(unsigned long long)context->texture_frame_hint_hits);
+    fprintf(frame_profile," texture_frame_index=%u texture_frame_index_build_probes=%llu",context->texture_frame_index,(unsigned long long)context->texture_frame_index_build_probes);
     fprintf(frame_profile," last_flip_argument=%lld",(long long)context->last_flip_argument);
     fprintf(frame_profile," present_trace_errors=%llu fence_ready=%llu fence_pending=%llu fence_status_errors=%llu",(unsigned long long)context->present_trace_errors,(unsigned long long)context->fence_ready_before_wait,(unsigned long long)context->fence_pending_before_wait,(unsigned long long)context->fence_status_errors);
     fprintf(frame_profile," dispatch_cache=%u dispatch_lookups=%llu",__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED),(unsigned long long)context->diagnostic_dispatch_lookups);
@@ -323,6 +324,14 @@ int cordial_gl_present(void) {
         if(full_prefix!=context->pack_full_prefix){
             context->pack_full_prefix=full_prefix;
             fprintf(frame_profile,"VERTEX_PREFIX_POLICY full=%u\n",full_prefix);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned texture_frame_index=access("/data/cordial-texture-frame-index-disable",F_OK)!=0;
+        if(texture_frame_index!=context->texture_frame_index){
+            context->texture_frame_index=texture_frame_index;
+            fprintf(frame_profile,"TEXTURE_FRAME_INDEX enabled=%u\n",texture_frame_index);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;

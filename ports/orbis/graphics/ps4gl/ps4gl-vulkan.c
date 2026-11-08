@@ -618,6 +618,7 @@ void ps4glReleaseVertexSnapshots(PS4GLContext *ctx) {
   if(!ctx) return;
   if(ctx->command) { if(!ctx->error) ctx->error=GL_INVALID_OPERATION; return; }
   complete_packed_vertices(ctx);
+  reset_texture_frame_index(ctx);
   ctx->upload_sample_count=0;ctx->upload_sample_frame_bytes=0;
   release_queries(ctx);
   trim_descriptor_cache(ctx,ctx->descriptor_cache_disabled?0:ctx->descriptor_cache_limit);

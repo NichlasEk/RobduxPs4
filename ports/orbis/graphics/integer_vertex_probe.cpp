@@ -2110,7 +2110,9 @@ int main(){
  CHECK(!exact_vertex_pack_test(out));
  CHECK(!packed_cache_test(out,0));CHECK(!packed_cache_test(out,1));
  CHECK(!texture_lookup_hint_test(out));
- CHECK(!texture_cache_pressure_test(out,0));CHECK(!texture_cache_pressure_test(out,1));
+ CHECK(ctx->texture_frame_index==1);ctx->texture_frame_index=0;CHECK(!texture_cache_pressure_test(out,0));
+ ctx->texture_frame_index=1;CHECK(!texture_cache_pressure_test(out,1));
+ std::fprintf(out,"PASS texture frame index off/on pressure pixels; enabled throughout remaining GPU fixture\n");
  CHECK(!divergent_texture_coordinate_test(out));
  CHECK(!fragment_derivative_test(out));
  CHECK(!direct_vertex_upload_test(out));CHECK(!descriptor_replacement_test(out));

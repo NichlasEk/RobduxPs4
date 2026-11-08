@@ -301,6 +301,7 @@ typedef struct PS4GLTextureSnapshot {
   GLboolean borrowed_view, borrowed_snapshot;
   size_t allocation_bytes;
   GLuint source_name;
+  uint32_t frame_index_next; /* Index only; survives snapshot-array relocation. */
   uint64_t source_revision;
   unsigned source_target;
   GLenum min_filter,mag_filter,wrap_s,wrap_t,wrap_r;
@@ -704,7 +705,10 @@ typedef struct PS4GLContext {
 #define PS4GL_TEXTURE_CACHE_BUDGET (32u*1024u*1024u)
 #define PS4GL_TEXTURE_LOOKUP_HINTS 256
   uint32_t texture_persistent_hints[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_hints[PS4GL_TEXTURE_LOOKUP_HINTS];
-  unsigned texture_lookup_scan;
+  unsigned texture_lookup_scan,texture_frame_index;
+  uint32_t texture_frame_heads[PS4GL_TEXTURE_LOOKUP_HINTS],texture_frame_tails[PS4GL_TEXTURE_LOOKUP_HINTS];
+  unsigned texture_frame_indexed;
+  uint64_t texture_frame_index_build_probes;
   int64_t last_flip_argument;
   uint64_t present_trace_errors,fence_ready_before_wait,fence_pending_before_wait,fence_status_errors;
   uint64_t texture_persistent_probes,texture_frame_probes,texture_persistent_hint_hits,texture_frame_hint_hits;

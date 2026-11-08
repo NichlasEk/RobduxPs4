@@ -1,3 +1,33 @@
+## 2026-11-08: frame texture index enabled; 30 FPS mission remains active
+
+[Implementation, controls, exact artifacts and all comparisons](ports/orbis/graphics/TEXTURE_FRAME_INDEX.md).
+An index of immutable earlier snapshot records replaces repeated full-frame
+sampler scans. Current growing record stays directly searched. Full keys and
+persistent-owner priority preserved; index-based links survive relocation;
+retirement resets the index. Default on; /data/cordial-texture-frame-index-disable
+under frame profiling restores the legacy path. No GPU lifetime change.
+
+92 host tests and ASan/UBSan differential index tests pass. Native Vulkan
+run-akgf9i7_ and final run-zfdztd9l pass texture pressure/pixel off/on and full
+remaining graphics fixtures. Client/integer targets build.
+Initial game run-rhcm65ep has complete 128 MiB 45-second and 64 MiB 25-second
+off/on/off/on series. At 64 MiB paired gains +4.20%/+4.07%, lookup ~4 -> 0.13 ms.
+Final artifact run-8hexxi21 repeats both: 128 MiB enabled 12.337/13.406 FPS,
+lookup 7–8 -> 0.13 ms. Off2 also slows in unrelated timing groups; do not claim
+the raw +41% pair as the optimisation gain. Final 64 MiB pairs +8.53%/+5.21%,
+lookup ~10.4 -> 0.13 ms, draws ~405/frame. Enabled movement/key release verified
+after both budgets in both game runs. Both observations/teardowns/finalizers
+complete with exit zero and display cleanup; temporary markers are removed.
+GPU packed cache was enabled throughout
+comparisons; 128 MiB textures remain an explicit optional test configuration.
+
+30 FPS in the established shadPS4 scene is an active mission and is not met.
+Next major work: safe independent frame/resource and presentation ownership
+for overlap (see PERFORMANCE_30FPS.md), plus remaining draw/packing costs.
+Repeated texture construction remains costly under 64 MiB pressure; 128 MiB
+and GPU-cache policies must be retained explicitly when comparing the target.
+No physical PS4 test or new PKG.
+
 ## 2026-11-08: typed GL dispatch cache enabled; 30 FPS gate still unmet
 
 [Measurements and exact artifacts](ports/orbis/graphics/DISPATCH_CACHE.md).
