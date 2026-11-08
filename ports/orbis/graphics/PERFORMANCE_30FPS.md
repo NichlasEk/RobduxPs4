@@ -162,6 +162,28 @@ Recording-specific target/depth/attachment ownership remains the next overlap
 prerequisite in parallel with this CPU investigation.
 
 
+
+## Slice-major volume packing
+
+VOLUME_SLICE_PACKING.md records default-on byte-identical slice-major traversal
+and contiguous row copies, retaining the per-texel oracle and old-path rollback.
+Candidate off/on/off/on windows are 12.826/13.333/12.882/13.433 FPS, with texture
+work 5.286/3.950/5.219/3.928 ms/frame. The two paired gains repeat (+3.95/+4.28%).
+The current path still clears newly allocated destination backing; separate
+traces reduce median pack time from 3.941 to 3.097 ms. That phase includes
+first-write costs, so low explicit allocation time does not rule out future
+benefit from backing reuse. Do not assume all remaining pack time is conversion.
+
+At 13.433 FPS the measured frame is about 74.45 ms. Even hypothetically hiding
+all 16.47 ms fence wait and 12.58 ms present time leaves 45.40 ms (~22 FPS),
+still about 12.1 ms above the 33.33 ms target. This is a counterfactual budget,
+not an achieved overlap gain; some present work may not be hideable. Vertex
+packing remains about 11.46 ms/frame in this window and is a larger CPU target
+than uniform layout. Continue the target/depth/attachment lifetime work needed
+for actual overlap while evaluating further packing reductions. All completion,
+query, mutation and queue-epilogue guards must survive a second recording slot.
+
+
 ## Acceptance
 
 Use complete, warmed same-process control windows with input throughout; keep

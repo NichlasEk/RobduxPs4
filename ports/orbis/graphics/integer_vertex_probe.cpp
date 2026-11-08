@@ -1648,8 +1648,9 @@ static int native_frame_capture_test(FILE* out){
  std::free(pixels);CHECK(glGetError()==0 && !cordial_gl_present());std::fprintf(out,"PASS full native frame readback and top-left orientation %dx%d\n",width,height);return 0;
 }
 static int thin_upload_test(FILE* out){
- for(unsigned width:{1u,7u,8u,9u,31u,64u,257u,1024u})for(unsigned depth:{1u,3u}){
-  unsigned height=width==1024?1024:width+2;
+ for(unsigned width:{1u,7u,8u,9u,31u,64u,128u,257u,1024u})for(unsigned depth:{1u,3u,64u}){
+  if(depth==64 && width!=128)continue;
+  unsigned height=(width==1024||width==128)?width:width+2;
   GpaSurfaceContext c={};c.tilemode=GNM_TM_DISPLAY_1D_THIN;
   c.bitsperelement=32;c.numfragsperpixel=1;c.paddeddepth=1;
   c.paddedwidth=(width+7)&~7u;c.paddedheight=(height+7)&~7u;
@@ -1670,6 +1671,13 @@ static int thin_upload_test(FILE* out){
    double optimized=(end.tv_sec-middle.tv_sec)*1000.0+(end.tv_nsec-middle.tv_nsec)/1e6;
    std::fprintf(out,"THIN upload 1024x1024 depth=%u reference_ms=%.3f fast_ms=%.3f\n",depth,ref,optimized);
   }
+  std::fill(fast.begin(),fast.end(),0xa5);
+  timespec candidate_start={},candidate_end={};clock_gettime(CLOCK_MONOTONIC,&candidate_start);
+  CHECK(ps4glPackThin32Mode(&c,width,height,depth,source.data(),fast.data()+16,bytes,1)==1);
+  clock_gettime(CLOCK_MONOTONIC,&candidate_end);CHECK(fast==reference);
+  if(width==128 && depth==64)std::fprintf(out,"THIN volume 128x128x64 old_ms=%.3f candidate_ms=%.3f\n",
+    (end.tv_sec-middle.tv_sec)*1000.0+(end.tv_nsec-middle.tv_nsec)/1e6,
+    (candidate_end.tv_sec-candidate_start.tv_sec)*1000.0+(candidate_end.tv_nsec-candidate_start.tv_nsec)/1e6);
   // Unsupported contexts and undersized destinations must remain untouched.
   std::fill(fast.begin(),fast.end(),0xa5);
   for(unsigned invalid=0;invalid<6;++invalid){
@@ -1683,6 +1691,7 @@ static int thin_upload_test(FILE* out){
     case 5:w=c.paddedwidth+1;break;
    }
    CHECK(ps4glPackThin32(&bad,w,height,depth,source.data(),fast.data()+16,capacity)==0);
+   CHECK(ps4glPackThin32Mode(&bad,w,height,depth,source.data(),fast.data()+16,capacity,1)==0);
    for(auto b:fast)CHECK(b==0xa5);
   }
  }
@@ -2214,7 +2223,8 @@ int main(){
  CHECK(!upload_rollover_test(out));
  CHECK(!cull_test(out));
  CHECK(!etc2_texture_test(out));
- CHECK(!volume_attachment_test(out));
+ CHECK(ctx->volume_slice_major==1);ctx->volume_slice_major=0;CHECK(!volume_attachment_test(out));
+ ctx->volume_slice_major=1;CHECK(!volume_attachment_test(out));
  CHECK(!cube_copy_test(out,false));
  CHECK(!cube_copy_test(out,true));
  CHECK(!projective_target_test(out));CHECK(!projective_target_test(out,1));CHECK(!projective_target_test(out,2));CHECK(!projective_target_test(out,3));

@@ -44,3 +44,15 @@ samples remain ignored/local. No credentials or account state are committed.
 
 Next: isolate the gameplay-key delivery separately from rendering performance;
 allocator, mutex/TLS lookup and memory copies remain useful profiling leads.
+
+## 2026-11-08: slice-major volumes
+
+[VOLUME_SLICE_PACKING.md](VOLUME_SLICE_PACKING.md) records the newer default-on
+volume path, checked against this same per-texel oracle. Bounded XY planes
+precompute tile origins and finish one depth slice at a time, with 16-byte row
+chunks only when the local permutation permits them. Two-dimensional and large
+plane fallback paths retain the original traversal. The actual 128x128x64 volume,
+edge tiles, padding and GPU volume pixels are covered. Repeated Horse Trials
+candidate controls measure about +4.1% aggregate FPS and 1.3 ms/frame less
+texture work; physical PS4 remains untested. The private rollback marker is
+`/data/cordial-volume-slice-major-disable`.

@@ -735,7 +735,7 @@ typedef struct PS4GLContext {
   unsigned texture_cache_keep_first,texture_cache_large,texture_cache_extended;
   unsigned texture_snapshot_uploads, texture_snapshot_reuses;
   unsigned texture_build_trace,texture_build_trace_remaining;
-  unsigned texture_sampler_variants;
+  unsigned texture_sampler_variants,volume_slice_major;
   VkPhysicalDevice physical;
 #define PS4GL_DESCRIPTOR_CACHE_SLOTS 512
   unsigned descriptor_cache_keep_first;

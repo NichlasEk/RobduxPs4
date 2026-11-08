@@ -1,3 +1,40 @@
+## 2026-11-08: slice-major volume packing is now default
+
+[Implementation and controls](ports/orbis/graphics/VOLUME_SLICE_PACKING.md).
+The thin uploader precomputes checked origins for at most 1024 XY tiles,
+finishes one independent depth slice at a time, and uses 16-byte row groups
+only where the oracle proves contiguous addressing. The old path remains for
+unsupported/large planes; destination clear and output format are unchanged.
+`/data/cordial-volume-slice-major-disable` restores the old traversal.
+
+96 host tests pass on candidate and final builds. Native run-94h5p5sj compares
+complete output/guards/padding against the per-texel oracle, including the real
+128x128x64 shape; old/candidate microbenchmark 2.017/0.626 ms excludes clearing.
+Final run-7km98ldx verifies default-on plus off/on GPU volume pixels and the full
+fixture with Vulkan validation. Both exit zero with runner/display cleanup.
+
+Candidate game run-xjwffwm_ off/on/off/on: 12.826/13.333/12.882/13.433 FPS;
+texture work 5.286/3.950/5.219/3.928 ms/frame. Aggregate +4.11%, paired gains
+3.95%/4.28%. Separate same-position trace medians: pack 3.941 to 3.097 ms,
+allocation/finishing nearly unchanged. This includes clear/first-write cost.
+Final default game run-izrg9j85 on/off/on: 12.996/12.716/13.053 FPS;
+texture work 3.815/5.201/3.946 ms/frame. Policy and rollback proven on final ELF.
+Both verify rendering/movement/release, remove all markers, complete observation,
+teardown/finalizers with exit zero and runner/display cleanup. Exact final ELF
+hashes and artefact paths are in the linked note. No new PKG or physical PS4.
+
+NEXT: resume target/depth/attachment recording ownership to enable actual frame
+overlap safely. Packed-buffer and persistent-texture pins already exist; target
+collection still relies on current GL references and unconditionally destroys
+attachment framebuffers. Cover barriers/transfers and partial creation failures,
+not just render-pass binds, before any second frame slot. Query mutation guards,
+shared queue epilogue and deferred presentation also remain. Production is serial.
+Even hiding all measured wait/present in the latest candidate leaves ~45.4 ms
+(~22 FPS), so roughly 12 ms more CPU preparation savings are also needed.
+Vertex packing (~11.5 ms) remains a large target; residual volume packing includes
+clear/first-write cost, so allocation-phase timings alone do not dismiss reuse.
+30 FPS remains the full active mission.
+
 ## 2026-11-08: texture sampler variants and volume bottleneck identified
 
 [Controls and evidence](ports/orbis/graphics/TEXTURE_SAMPLER_VARIANTS.md).

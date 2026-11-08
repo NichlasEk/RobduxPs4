@@ -10,7 +10,7 @@
 #include <stdio.h>
 
 static int pack_levels(VkImage image,unsigned levels,const unsigned char*const* pixels,
-                       void* mapped,size_t capacity){
+                       void* mapped,size_t capacity,unsigned slice_major){
   VkPs4Image* img=(VkPs4Image*)image;
   GpaTextureInfo info=sceGnmTexBuildInfo(&img->gnm_texture);
   uint64_t end=0;
@@ -42,7 +42,7 @@ static int pack_levels(VkImage image,unsigned levels,const unsigned char*const* 
      * uploads address independent thin slices and add their Z stride below. */
     GpaSurfaceContext address=context;
     if(volume)address.paddeddepth=1;
-    int packed=ps4glPackThin32(&address,w,h,d,pixels[mip],(char*)mapped+base,size);
+    int packed=ps4glPackThin32Mode(&address,w,h,d,pixels[mip],(char*)mapped+base,size,slice_major);
     if(packed<0)return 0;
     if(packed){end=base+size;continue;}
     for(unsigned z=0;z<d;++z)for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
@@ -102,7 +102,7 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
   void *mapped;
   if(vkMapMemory(device,t->memory,0,VK_WHOLE_SIZE,0,&mapped)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
   uint64_t pack_start=trace?ps4glProfileClock():0;
-  int packed=pack_levels(t->image,levels,pixels,mapped,(size_t)req.size);
+  int packed=pack_levels(t->image,levels,pixels,mapped,(size_t)req.size,ctx->volume_slice_major);
   uint64_t pack_end=trace?ps4glProfileClock():0;
   vkUnmapMemory(device,t->memory);
   if(!packed)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);

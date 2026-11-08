@@ -38,6 +38,7 @@ int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
   ctx->texture_lookup_scan=1;
   ctx->texture_frame_index=1; /* Bound repeated misses without scanning all prior sampler slots. */
   ctx->pack_unorm8=1;
+  ctx->volume_slice_major=1; /* Finish each independent volume slice before the next. */
   ctx->next_vertex_array=1; ctx->next_buffer=1; ctx->next_texture=1; ctx->unpack_alignment=ctx->pack_alignment=4;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) {
     ctx->attribs[i].size=4; ctx->attribs[i].type=GL_FLOAT; ctx->attribs[i].iconstant[3]=1; ctx->attribs[i].constant[3]=1;
