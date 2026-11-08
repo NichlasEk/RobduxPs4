@@ -2323,7 +2323,7 @@ int main(){
  CHECK(!fragment_output_width_test(out));
  CHECK(!bulk_texture_backing_test(out));
  CHECK(!shader_growth_test(out));
- CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));CHECK(!overlap_recording_test(out));CHECK(!overlap_recording_test(out,true));
+ CHECK(!target_inventory_test(out));CHECK(!target_recording_test(out));CHECK(!query_recording_test(out));CHECK(!overlap_recording_test(out));CHECK(!overlap_recording_test(out,true));CHECK(!cordial_gl_defer_flip(1));CHECK(!overlap_recording_test(out,true));CHECK(!cordial_gl_defer_flip(0));
  ctx->texture_owned_transitions=1;auto owned_barriers_before=ctx->texture_owned_barriers;
  CHECK(!volume_attachment_test(out));CHECK(!cube_copy_test(out,false));CHECK(!cube_copy_test(out,true));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
@@ -2422,7 +2422,7 @@ int main(){
  glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  CHECK(!cordial_gl_reset());CHECK(!cordial_gl_bind(1));CHECK(!ps4glCurrentContext()->detached_recordings);
- CHECK(!cordial_gl_pipeline(1));glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
+ CHECK(!cordial_gl_pipeline(1));CHECK(!cordial_gl_defer_flip(1));glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  std::fprintf(out,"PASS pipeline empty toggles and reset with queued image; queued shutdown follows\n");
  // Retire a real GPU upload allocation, then reuse its address for a read-only
  // file. Buffer-cache invalidation must not upgrade this CPU-only mapping.

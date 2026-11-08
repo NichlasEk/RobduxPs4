@@ -125,3 +125,5 @@ int main(void){
  puts("PASS pending owner: timeout, idempotence, replay, completion, reuse/present guards and failure cleanup");
  return 0;
 }
+
+VkResult cordialSwapchainPrepareRender(VkSwapchainKHR swap,uint32_t image){(void)swap;(void)image;return VK_SUCCESS;}

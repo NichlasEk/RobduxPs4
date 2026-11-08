@@ -1,3 +1,32 @@
+## 2026-11-08: deferred flip experiment reaches 22–23 FPS
+
+[DEFERRED_FLIP.md](ports/orbis/graphics/DEFERRED_FLIP.md) records the new opt-in
+`cordial-defer-flip` marker, effective with `cordial-frame-pipeline`. One pending
+CPU flip can overlap CPU recording; matching-image GPU submission, later flips,
+mode changes and shutdown explicitly drain it. Native safe-render packets stay.
+Failures poison ownership rather than permitting reuse. Default is unchanged.
+
+103 host tests, frame/swapchain ASan/UBSan, Cargo release/workspace tests pass.
+Native run-yvbh6fxo passes with Vulkan validation, guest pass, exit zero and
+runner/display cleanup. Horse Trials run-n1fckbvo gives off/on/off/on
+19.103/22.116/19.558/23.049 FPS, 810/960/870/1020 accepted frames, paired gains
+15.77%/17.85%. Combined rates 19.336 off/22.587 on. Rendering and W movement
+pass. Existing event-duration counters cannot correlate waits across deferred
+QueuePresent scopes; do not interpret their zero as zero flip latency.
+
+NEXT: post-movement diagnostic (not comparable fifth FPS window) finds packing
+7.500 ms, uniforms 8.119 ms and retirement 5.487 ms. Pack conversion is 2.781,
+prefix zeroing 1.066, binding 1.607; uniform reserve 1.832/upload 3.069; retirement
+pages 2.799/textures 2.178 ms. Preserve nested timing relationships. Review
+historical upload-page reuse regressions before trying retention. All eight
+measurement/policy markers have been removed.
+
+Full 600-second observation and teardown complete: guest pass, emulator exit
+zero and runner/display cleanup complete.
+
+30 FPS remains unmet. Candidate hashes, rollback and local evidence paths are
+in DEFERRED_FLIP.md. No physical PS4 or package test.
+
 ## 2026-11-08: two-slot bridge measured at 18.1 FPS; still below target
 
 [FRAME_PIPELINE.md](ports/orbis/graphics/FRAME_PIPELINE.md) documents the opt-in

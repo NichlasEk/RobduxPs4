@@ -189,7 +189,7 @@ if(CORDIAL_ORBIS)
     third_party/detex/decompress-eac.c third_party/detex/clamp.c)
   target_compile_options(cordial_etc2 PRIVATE -O2)
   add_library(cordial_gl STATIC gl_bridge.c egl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
-    ps4gl/ps4gl-frame.c ps4gl/ps4gl-present-trace.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c ps4gl/ps4gl-offset-vulkan.c)
+    flip-defer.c ps4gl/ps4gl-frame.c ps4gl/ps4gl-present-trace.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c ps4gl/ps4gl-offset-vulkan.c)
   add_dependencies(cordial_gl cordial_vertex_archive)
   target_link_options(cordial_gl INTERFACE "-Wl,--wrap=sceVideoOutSubmitFlip,--wrap=sceKernelWaitEqueue")
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)

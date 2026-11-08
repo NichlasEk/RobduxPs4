@@ -52,6 +52,7 @@ if source.name == 'vk_ps4_swapchain.c':
     replace('#include "vk_ps4_internal.h"', '#include "vk_ps4_internal.h"\n#include "swapchain-ownership.h"')
     replace('VkPs4Swapchain *sc = vk_ps4_alloc_zero(alloc, sizeof(*sc), 16);',
             'VkPs4Swapchain *sc = vk_ps4_alloc_zero(alloc, sizeof(CordialSwapchain), 16);')
+    replace('    vk_ps4_DeviceWaitIdle(device);\n\n    if (sc->images)', '    if(cordial_drain_flip((CordialSwapchain *)sc)!=VK_SUCCESS)return;\n    vk_ps4_DeviceWaitIdle(device);\n\n    if (sc->images)')
     begin = text.index('VKAPI_ATTR VkResult VKAPI_CALL\nvk_ps4_AcquireNextImageKHR(')
     text = text[:begin] + """VKAPI_ATTR VkResult VKAPI_CALL
 vk_ps4_AcquireNextImageKHR(VkDevice device, VkSwapchainKHR swapchain, uint64_t timeout,
@@ -62,6 +63,17 @@ vk_ps4_AcquireNextImageKHR(VkDevice device, VkSwapchainKHR swapchain, uint64_t t
 VKAPI_ATTR VkResult VKAPI_CALL
 vk_ps4_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *info) {
     return cordial_present_images(queue, info);
+}
+VkResult cordialSwapchainDrainFlip(VkSwapchainKHR swap){return cordial_drain_flip((CordialSwapchain *)swap);}
+VkResult cordialSwapchainDeferredFlip(VkSwapchainKHR swap,unsigned enabled){
+    CordialSwapchain *sc=(CordialSwapchain *)swap;
+    VkResult result=cordial_drain_flip(sc);if(result!=VK_SUCCESS)return result;
+    sc->defer_flip=enabled!=0;return VK_SUCCESS;
+}
+VkResult cordialSwapchainPrepareRender(VkSwapchainKHR swap,uint32_t image){
+    CordialSwapchain *sc=(CordialSwapchain *)swap;
+    if(!sc || sc->lost || image>=sc->base.image_count || !sc->base.image_in_flight[image])return VK_ERROR_SURFACE_LOST_KHR;
+    return sc->flip_pending && sc->pending_index==image?cordial_drain_flip(sc):VK_SUCCESS;
 }
 """
     output.write_text(text)

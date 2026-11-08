@@ -8,12 +8,14 @@
 #include <string.h>
 #include "vk_ps4_internal.h"
 #include "swapchain-ownership.h"
+#include "flip-defer.h"
 static VkPs4Device device;
 static VkPs4Queue queue;
 static uint64_t now_ns;
 static unsigned sleeps,flips,idles,fence_waits,fail_flip;
 static volatile uint32_t *pending_label,*required_label;
 static uint32_t required_value;
+static unsigned deferred_submits,deferred_waits,fail_deferred_submit,fail_deferred_wait;
 int cordial_test_clock_gettime(clockid_t clock,struct timespec *t) {
     assert(clock==CLOCK_MONOTONIC);t->tv_sec=now_ns/1000000000ULL;t->tv_nsec=now_ns%1000000000ULL;return 0;
 }
@@ -33,10 +35,19 @@ GnmError PS4_SYSV_ABI sceGnmVideoOutSubmitFlipAndWait(GnmVideoOut *vo,uint32_t i
     ++flips;if(flips==fail_flip)return GNM_ERROR_INVALID_ARGS;
     ++vo->frame;return GNM_ERROR_OK;
 }
+GnmError cordial_flip_submit(GnmVideoOut *vo,uint32_t image,int64_t arg){
+    assert(image<2 && arg==(int64_t)vo->frame);++deferred_submits;
+    return fail_deferred_submit?GNM_ERROR_INVALID_ARGS:GNM_ERROR_OK;
+}
+GnmError cordial_flip_wait(GnmVideoOut *vo,uint32_t image,int64_t arg){
+    assert(image<2 && arg==(int64_t)vo->frame-1);++deferred_waits;
+    return fail_deferred_wait?GNM_ERROR_INVALID_ARGS:GNM_ERROR_OK;
+}
 static CordialSwapchain fresh(void) {
+    deferred_submits=deferred_waits=fail_deferred_submit=fail_deferred_wait=0;
     queue.device=&device;now_ns=0;sleeps=flips=idles=fence_waits=fail_flip=0;
     pending_label=required_label=NULL;required_value=0;
-    CordialSwapchain sc={0};sc.base.device=&device;sc.base.image_count=2;return sc;
+    CordialSwapchain sc={0};sc.base.device=&device;sc.base.image_count=2;sc.base.video_out.numbuffers=2;return sc;
 }
 static VkResult acquire(CordialSwapchain *sc,uint64_t timeout,VkPs4Semaphore *s,VkPs4Fence *f,uint32_t *index) {
     return vk_ps4_AcquireNextImageKHR((VkDevice)&device,(VkSwapchainKHR)sc,timeout,(VkSemaphore)s,(VkFence)f,index);
@@ -88,6 +99,25 @@ int main(void) {
     fail_flip=1;assert(vk_ps4_QueuePresentKHR((VkQueue)&queue,&info)==VK_ERROR_SURFACE_LOST_KHR);
     assert(results[0]==VK_ERROR_SURFACE_LOST_KHR&&results[1]==VK_SUCCESS&&a.lost&&!b.lost);
     assert(a.base.image_in_flight[indices[0]]&&!b.base.image_in_flight[indices[1]]&&flips==2);
+    sc=fresh();assert(cordialSwapchainDeferredFlip((VkSwapchainKHR)&sc,1)==VK_SUCCESS);
+    assert(acquire(&sc,0,NULL,&f,&index)==VK_SUCCESS&&index==0);
+    uint32_t other;assert(acquire(&sc,0,NULL,&f,&other)==VK_SUCCESS&&other==1);
+    assert(present(&sc,index,NULL,&one)==VK_SUCCESS&&sc.flip_pending&&!sc.base.image_in_flight[index]);
+    assert(deferred_submits==1&&!deferred_waits&&sc.base.video_out.frame==1);
+    assert(acquire(&sc,0,NULL,&f,&index)==VK_SUCCESS&&index==0&&!deferred_waits);
+    assert(cordialSwapchainPrepareRender((VkSwapchainKHR)&sc,other)==VK_SUCCESS&&!deferred_waits);
+    assert(cordialSwapchainPrepareRender((VkSwapchainKHR)&sc,index)==VK_SUCCESS&&deferred_waits==1&&!sc.flip_pending&&sc.base.image_in_flight[index]);
+    assert(present(&sc,other,NULL,&one)==VK_SUCCESS&&deferred_submits==2&&deferred_waits==1);
+    assert(present(&sc,index,NULL,&one)==VK_SUCCESS&&deferred_submits==3&&deferred_waits==2);
+    assert(cordialSwapchainDeferredFlip((VkSwapchainKHR)&sc,0)==VK_SUCCESS&&deferred_waits==3&&!sc.flip_pending&&!sc.defer_flip);
+    sc=fresh();assert(cordialSwapchainDeferredFlip((VkSwapchainKHR)&sc,1)==VK_SUCCESS);
+    assert(acquire(&sc,0,NULL,&f,&index)==VK_SUCCESS);fail_deferred_submit=1;
+    assert(present(&sc,index,NULL,&one)==VK_ERROR_SURFACE_LOST_KHR&&sc.lost&&sc.base.image_in_flight[index]&&!sc.flip_pending&&sc.base.video_out.frame==0);
+    sc=fresh();assert(cordialSwapchainDeferredFlip((VkSwapchainKHR)&sc,1)==VK_SUCCESS);
+    assert(acquire(&sc,0,NULL,&f,&index)==VK_SUCCESS);assert(present(&sc,index,NULL,&one)==VK_SUCCESS);
+    fail_deferred_wait=1;assert(cordialSwapchainDrainFlip((VkSwapchainKHR)&sc)==VK_ERROR_SURFACE_LOST_KHR&&sc.lost&&sc.flip_pending);
+    assert(cordialSwapchainDeferredFlip((VkSwapchainKHR)&sc,0)==VK_ERROR_SURFACE_LOST_KHR&&sc.defer_flip);
+    puts("PASS deferred flip: CPU reacquire, wait before matching GPU reuse, ordered single pending flip, disable drain and error retention");
     puts("PASS swapchain ownership: no early reuse, exact timeout/signals, fence lifetime, GPU wait, presentation failure and per-swapchain results");
     return 0;
 }

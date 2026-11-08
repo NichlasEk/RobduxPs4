@@ -9,6 +9,7 @@ int cordial_gl_geometry(int* width,int* height);
 int cordial_gl_bind(int active);
 int cordial_gl_reset(void);
 int cordial_gl_present(void);
+int cordial_gl_defer_flip(int enabled); /* Internal experiment; drains on mode change. */
 int cordial_gl_pipeline(int enabled); /* Internal opt-in; ordered drain on mode changes. */
 int cordial_gl_overlap_probe(FILE*,void (*draw)(unsigned,unsigned,unsigned)); /* Standalone fixture, no game policy change. */
 int cordial_gl_read_frame(void*,size_t);

@@ -9,7 +9,7 @@
 static PS4GLContext ctx;
 static unsigned pending[3],retired[3],resolved[3],presents,timeout_fence;
 static PS4GLSnapshot snapshots[3];
-static VkResult idle_result=VK_SUCCESS;
+static VkResult idle_result=VK_SUCCESS,prepare_result=VK_SUCCESS;
 PS4GLContext* ps4glCurrentContext(void){return &ctx;}
 void ps4glMakeCurrent(PS4GLContext* c){assert(c==&ctx);}
 void ps4glBeginFrame(VkCommandBuffer b,VkRenderPass p,VkFramebuffer f,GLint w,GLint h){(void)p;(void)f;(void)w;(void)h;assert(!ctx.command);ctx.command=b;ctx.managed_frame=1;}
@@ -58,5 +58,10 @@ int main(void){
  assert(ps4glFrameQuiesce(&a)<0&&pending[1]&&pending[2]&&ctx.detached_recordings==2&&retired[1]==old_a&&retired[2]==old_b);
  idle_result=VK_SUCCESS;assert(!ps4glFrameQuiesce(&a)&&ctx.detached_recordings==1&&retired[1]==old_a+1&&retired[2]==old_b);
  assert(!ps4glFrameQuiesce(&b)&&!ctx.detached_recordings&&retired[2]==old_b+1);assert(!ps4glFrameDestroy(&a)&&!ps4glFrameDestroy(&b));
+ a=owner(1);assert(!ps4glFrameBegin(&a));record(1);prepare_result=VK_ERROR_SURFACE_LOST_KHR;
+ assert(ps4glFrameSubmitPending(&a)<0&&a.failed&&a.resources_detached&&ctx.detached_recordings==1&&!pending[1]);
+ prepare_result=VK_SUCCESS;assert(!ps4glFrameQuiesce(&a)&&!ctx.detached_recordings);assert(!ps4glFrameDestroy(&a));
  puts("PASS two frame owners: pending A with active B, scoped retirement, retained pages, independent fences, reverse completion and query guard");return 0;
 }
+
+VkResult cordialSwapchainPrepareRender(VkSwapchainKHR swap,uint32_t image){(void)swap;(void)image;return prepare_result;}

@@ -9,9 +9,21 @@
 #endif
 typedef struct CordialSwapchain {
     VkPs4Swapchain base;
-    bool lost;
+    bool lost, defer_flip, flip_pending;
+    uint32_t pending_index;
+    int64_t pending_argument;
 } CordialSwapchain;
 
+GnmError cordial_flip_submit(GnmVideoOut *,uint32_t,int64_t);
+GnmError cordial_flip_wait(GnmVideoOut *,uint32_t,int64_t);
+static VkResult cordial_drain_flip(CordialSwapchain *sc){
+    if(!sc || sc->lost)return VK_ERROR_SURFACE_LOST_KHR;
+    if(!sc->flip_pending)return VK_SUCCESS;
+    if(cordial_flip_wait(&sc->base.video_out,sc->pending_index,sc->pending_argument)!=GNM_ERROR_OK){
+        sc->lost=true;return VK_ERROR_SURFACE_LOST_KHR;
+    }
+    sc->flip_pending=false;return VK_SUCCESS;
+}
 static uint64_t cordial_swapchain_now_ns(void) {
 #ifdef __ORBIS__
     return sceKernelGetProcessTime() * 1000ULL;
@@ -63,8 +75,7 @@ static VkResult cordial_acquire_image(VkDevice device, VkSwapchainKHR swapchain,
             if (elapsed >= timeout) return VK_TIMEOUT;
             if (sleep_ns > timeout - elapsed) sleep_ns = timeout - elapsed;
         }
-        /* The current backend presents synchronously. No GPU fence or idle
-         * operation is evidence that an unpresented image was returned. */
+        /* No GPU fence or idle operation is evidence that an unpresented image was returned. */
         cordial_swapchain_sleep(sleep_ns);
     }
 }
@@ -94,8 +105,8 @@ static VkResult cordial_present_images(VkQueue queue, const VkPresentInfoKHR *in
             for (uint32_t i=0; i<info->swapchainCount; ++i) info->pResults[i] = result;
         return result;
     }
-    /* QueueSubmit returns before GPU signal writes complete. This backend is
-     * still synchronous: establish readiness before submitting the CPU flip. */
+    /* QueueSubmit returns before GPU signal writes complete. Establish
+     * readiness before submitting the CPU flip in either mode. */
     for (uint32_t i=0; i<info->waitSemaphoreCount; ++i) {
         VkPs4Semaphore *sem = (VkPs4Semaphore *)info->pWaitSemaphores[i];
         while (!sem->signaled && (!sem->label || *sem->label != sem->signal_value))
@@ -106,8 +117,19 @@ static VkResult cordial_present_images(VkQueue queue, const VkPresentInfoKHR *in
         VkPs4Swapchain *sc = (VkPs4Swapchain *)info->pSwapchains[i];
         uint32_t index = info->pImageIndices[i];
         vk_ps4_log("QueuePresent: flip img=%u frame=%lld", index, (long long)sc->video_out.frame);
-        GnmError flip = sceGnmVideoOutSubmitFlipAndWait(&sc->video_out, index,
-            (int64_t)sc->video_out.frame, GNM_VIDEO_OUT_FLIP_VSYNC);
+        CordialSwapchain *owned=(CordialSwapchain *)sc;
+        GnmError flip=GNM_ERROR_INVALID_ARGS;
+        if(cordial_drain_flip(owned)==VK_SUCCESS){
+            if(owned->defer_flip){
+                int64_t argument=(int64_t)sc->video_out.frame;
+                flip=cordial_flip_submit(&sc->video_out,index,argument);
+                if(flip==GNM_ERROR_OK){
+                    owned->flip_pending=true;owned->pending_index=index;owned->pending_argument=argument;
+                    ++sc->video_out.frame;sc->video_out.currentbuffer=(index+1)%sc->video_out.numbuffers;
+                }
+            }else flip=sceGnmVideoOutSubmitFlipAndWait(&sc->video_out,index,
+                (int64_t)sc->video_out.frame,GNM_VIDEO_OUT_FLIP_VSYNC);
+        }
         VkResult one = VK_SUCCESS;
         if (flip != GNM_ERROR_OK) {
             /* Submit or completion may have failed. Ownership is unknown;
@@ -116,8 +138,9 @@ static VkResult cordial_present_images(VkQueue queue, const VkPresentInfoKHR *in
             one = VK_ERROR_SURFACE_LOST_KHR;
             result = one;
         } else {
-            /* The helper advances frame once and retains native safe-render
-             * waits. Flip completion does not itself prove scanout has ended. */
+            /* CPU ownership returns after acceptance. The frame submission path
+             * drains a pending flip for this image before GPU reuse; native
+             * safe-render packets still protect scanout. */
             sc->image_in_flight[index] = false;
             sc->image_fences[index] = VK_NULL_HANDLE;
         }

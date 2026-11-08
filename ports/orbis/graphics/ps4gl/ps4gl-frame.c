@@ -1,4 +1,5 @@
 #include "ps4gl-frame.h"
+#include "../flip-defer.h"
 #include "ps4gl-recording.h"
 #include "ps4gl-present-trace.h"
 #include <string.h>
@@ -121,6 +122,7 @@ static int frame_enqueue(PS4GLFrameOwner *f, int replay) {
     FRAME_TRY(vkEndCommandBuffer(f->command)); f->state=2;
   }
   if(frame_detach_resources(f))return -1;
+  FRAME_TRY(cordialSwapchainPrepareRender(f->swap,f->image));
   FRAME_TRY(vkResetFences(f->device,1,&f->fence));
   VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&f->command};
   {PS4GL_PROFILE(&f->context->timing,PS4GL_TIME_QUEUE_SUBMIT);

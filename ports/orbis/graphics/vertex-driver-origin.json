@@ -18,7 +18,8 @@
     "Forward Vulkan front/back culling bits into GNM primitive setup at both pipeline bind and transfer-state restore.",
     "Acquired swapchain images remain owned until successful presentation; acquisition signals and GPU idle cannot reclaim them, and flip failures poison the swapchain.",
     "Fresh and reset fences have unmatched GPU labels; CPU acquisition completion is respected by fence status.",
-    "Fence completion packets live in their own label allocation instead of the shared device epilogue; failed EOP submission does not fabricate completion."
+    "Fence completion packets live in their own label allocation instead of the shared device epilogue; failed EOP submission does not fabricate completion.",
+    "Opt-in deferred CPU VideoOut flip with one pending event, checked image/argument completion, same-image pre-submit drain and shutdown/mode-change drain; native safe-render packets remain."
   ],
   "license": "MIT; OpenGNM contributors 2026; see LICENSE.vertex-driver",
   "donor_sources": {

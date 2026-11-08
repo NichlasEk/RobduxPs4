@@ -1,4 +1,5 @@
 #include "gl_bridge.h"
+#include "flip-defer.h"
 #include "ps4gl.h"
 #include "ps4gl-buffer-memory.h"
 #include "ps4gl-glsl.h"
@@ -18,7 +19,7 @@ static PS4GLPipeline pipeline={.queued=-1};
 #define frames (pipeline.slots[pipeline.current])
 #define presented_frames ps4glPipelinePresents(&pipeline)
 static PS4GLContext* context;
-static unsigned pipeline_saved_owned;
+static unsigned pipeline_saved_owned,deferred_flip;
 static FILE* frame_profile;
 static unsigned diagnostic_raw_issued;
 static unsigned diagnostic_dispatch_cache=1;
@@ -151,7 +152,7 @@ static void report_frame_times(void){
         ++texture_entries;
         if(context->texture_cache_epoch-context->texture_cache_used[i]>1){++texture_unused;texture_unused_bytes+=context->texture_cache[i].allocation_bytes;}
     }
-    fprintf(frame_profile," frame_pipeline=%u",pipeline.enabled);
+    fprintf(frame_profile," frame_pipeline=%u deferred_flip=%u",pipeline.enabled,deferred_flip);
     fprintf(frame_profile," texture_owned_transitions=%u texture_owned_barriers=%llu",context->texture_owned_transitions,(unsigned long long)context->texture_owned_barriers);
     fprintf(frame_profile," texture_sampler_variants=%u volume_slice_major=%u",context->texture_sampler_variants,context->volume_slice_major);
     fprintf(frame_profile," texture_entries=%u texture_cache_bytes=%zu texture_unused=%u texture_unused_bytes=%zu texture_cache_hits=%llu texture_builds=%llu texture_reuses=%llu texture_budget_rejects=%llu texture_slot_rejects=%llu",texture_entries,context->texture_cache_bytes,texture_unused,texture_unused_bytes,(unsigned long long)context->texture_profile_hits,(unsigned long long)context->texture_profile_builds,(unsigned long long)context->texture_profile_reuses,(unsigned long long)context->texture_profile_budget_rejects,(unsigned long long)context->texture_profile_slot_rejects);
@@ -344,6 +345,10 @@ int cordial_gl_pipeline(int enabled){
     }
     return 0;
 }
+int cordial_gl_defer_flip(int enabled){
+    if(!context || cordialSwapchainDeferredFlip(display.swap,enabled!=0)!=VK_SUCCESS)return 1;
+    deferred_flip=enabled!=0;return 0;
+}
 static void diagnostic_frame(void);
 int cordial_gl_present(void) {
     diagnostic_frame();
@@ -357,6 +362,13 @@ int cordial_gl_present(void) {
             fprintf(frame_profile,"FRAME_PIPELINE enabled=%u\n",enabled);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
+        }
+        unsigned defer=pipeline.enabled && access("/data/cordial-defer-flip",F_OK)==0;
+        if(defer!=deferred_flip){
+            if(cordial_gl_defer_flip(defer))return 1;
+            fprintf(frame_profile,"DEFERRED_FLIP enabled=%u\n",defer);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
         }
         unsigned async_sync=diagnostic_fd>=0 && !diagnostic_raw_issued && (pipeline.enabled || access("/data/cordial-async-sync",F_OK)==0);
@@ -611,7 +623,9 @@ int cordial_gl_wait_pending(unsigned long long timeout) {
 unsigned cordial_gl_present_count(void) { return presented_frames; }
 const PS4GLRecordingResources *cordial_gl_frame_resources(void) { return frames.resources_detached ? &frames.resources : context ? &context->recording : NULL; }
 int cordial_gl_reset(void) {
+    if(cordialSwapchainDrainFlip(display.swap)!=VK_SUCCESS)return 1;
     if(pipeline.enabled && ps4glPipelineDrain(&pipeline))return 1;
+    if(cordialSwapchainDrainFlip(display.swap)!=VK_SUCCESS)return 1;
     for(unsigned i=0;i<2;++i)if(pipeline.slots[i].device){
         if(ps4glFrameQuiesce(&pipeline.slots[i]))return 1;
         if(pipeline.slots[i].allow_overlap && pipeline.slots[i].resources.upload_page_count)ps4glDiscardRecordingResources(context,&pipeline.slots[i].resources);
@@ -637,6 +651,7 @@ int cordial_gl_geometry(int* width,int* height) {
 }
 int cordial_gl_stop(void) {
     if(ps4glPipelineDrain(&pipeline))return 1;
+    if(cordialSwapchainDrainFlip(display.swap)!=VK_SUCCESS)return 1;
     for(unsigned i=0;i<2;++i)if(pipeline.slots[i].device && ps4glFrameDestroy(&pipeline.slots[i]))return 2;
     ps4glReleaseVertexSnapshots(context);
     ps4glDestroyFramebuffers(context); ps4glDestroyRenderbuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);

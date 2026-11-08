@@ -4,6 +4,18 @@ The target is approximately 30 FPS in the tested shadPS4 scene before moving
 to a physical PS4 test. This gate is not yet met. It is an emulator acceptance
 criterion, not a prediction of console performance.
 
+## Current result: deferred flips with two recording owners (2026-11-08)
+
+The earlier single-owner audit below is historical. FRAME_PIPELINE.md records
+independent recording owners and ordered sync, validated at about 18.1 FPS.
+DEFERRED_FLIP.md adds an opt-in CPU flip/event split, with a same-image GPU
+submission gate and unchanged native safe-render waits. The new comparison is
+19.103/22.116/19.558/23.049 FPS (off/on/off/on); aggregate 22.587 FPS on.
+Native pixels, ownership/error tests and game movement pass. Both changes
+remain opt-in. The target is still unmet; about 44.27 ms/frame remains versus
+33.33 ms. The next focus is CPU preparation and resource retirement, preserving
+all existing ownership guards. Do not add nested draw/pack/uniform timings.
+
 ## Budget before dispatch caching
 
 The last complete off/on/off windows in Horse Trials were
