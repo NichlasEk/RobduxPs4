@@ -1,5 +1,6 @@
 #include "ps4gl-snapshot-pool.h"
 #include "ps4gl.h"
+#include "ps4gl-native-vertex.h"
 #include "ps4gl-buffer-memory.h"
 #include <string.h>
 #include <stdlib.h>
@@ -100,7 +101,7 @@ static VkResult create_pipeline(VkDevice device, VkRenderPass pass, const PS4GLP
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i) if(components[i]) {
     const VkFormat* selected=p->input_types[i]==GL_INT?sint:p->input_types[i]==GL_UNSIGNED_INT?uint:formats;
     bindings[attribute_count]=(VkVertexInputBindingDescription){i,p->vertex_stride,(raster->instance_mask&(1u<<i))?VK_VERTEX_INPUT_RATE_INSTANCE:VK_VERTEX_INPUT_RATE_VERTEX};
-    attributes[attribute_count++]=(VkVertexInputAttributeDescription){i,i,selected[components[i]],stride};
+    attributes[attribute_count++]=(VkVertexInputAttributeDescription){i,i,raster->native_vertex_formats[i]?raster->native_vertex_formats[i]:selected[components[i]],stride};
     stride+=components[i]*4;
   }
   if(attribute_count) {
@@ -580,6 +581,7 @@ static VkPipeline select_pipeline(PS4GLContext *ctx, PS4GLProgram *p) {
   if(!ctx->active_target)raster.front_clockwise^=1;
   if(!raster.cull_enabled)raster.cull_face=GL_BACK;
   for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)if(p->components[i]&&ctx->attribs[i].divisor)raster.instance_mask|=1u<<i;
+  for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)raster.native_vertex_formats[i]=p->components[i]?ps4glNativeVertexFormat(ctx,p,i):VK_FORMAT_UNDEFINED;
   PS4GLTexture* color=ps4glFramebufferTextureObject(ctx);
   if(color)raster.color_mask&=color->rgb_storage?7:ps4glFormatMask(color->internal_format);
   if(!ps4glColorDrawEnabled(ctx))raster.color_mask=0;

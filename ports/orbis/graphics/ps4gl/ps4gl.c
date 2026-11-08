@@ -1,5 +1,6 @@
 #include "ps4gl-buffer-memory.h"
 #include "ps4gl.h"
+#include "ps4gl-native-vertex.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -714,6 +715,16 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
     source->component=component;
     source->stride=a->stride?(size_t)a->stride:(size_t)a->size*component;
     source->base=a->enabled?a->object->data+a->offset:NULL;
+    if(ps4glNativeVertexFormat(ctx,p,i)!=VK_FORMAT_UNDEFINED){
+      PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_EXACT);
+      unsigned raw_bytes=source->components*component;
+      for(GLsizei v=first_used;v<rows;++v){
+        uint32_t raw[4]={0};if(v<count)memcpy(raw,source->base+(size_t)v*source->stride,raw_bytes);
+        memcpy((unsigned char *)dest+(size_t)v*p->vertex_stride+source->output_offset,raw,source->components*4);
+      }
+      if(ctx->timing.enabled)ctx->native_vertex_bytes+=(uint64_t)(count-first_used)*raw_bytes;
+      --active;continue;
+    }
     if(!ctx->pack_scalar && a->enabled && !a->divisor && rows==count &&
        a->size==(GLint)source->components &&
        ((!source->integer && a->type==GL_FLOAT) || (source->integer && component==4))) {
@@ -999,7 +1010,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   VkRect2D sc={{(int32_t)x0,(int32_t)(current->active_target ? y0 : current->height-y1)},
               {(uint32_t)(x1-x0),(uint32_t)(y1-y0)}};
   VkPipeline pipeline=p->pipeline;
-  if(current->blend.enabled || current->managed_frame || current->default_depth_stencil || current->raster.color_mask!=15) {
+  if(current->native_vertex_fetch || current->blend.enabled || current->managed_frame || current->default_depth_stencil || current->raster.color_mask!=15) {
     if(!current->select_pipeline) { error(GL_INVALID_OPERATION); return; }
     pipeline=current->select_pipeline(current,p); if(!pipeline) return;
   }

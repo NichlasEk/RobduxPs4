@@ -141,6 +141,9 @@ old = '\n'.join(f'        case VK_FORMAT_{name}_SFLOAT: bytes = {width}; break;'
 new = '\n'.join(f'        case VK_FORMAT_{name}_SINT:\n        case VK_FORMAT_{name}_UINT:\n        case VK_FORMAT_{name}_SFLOAT: bytes = {width}; break;' for name, width in [('R32',4),('R32G32',8),('R32G32B32',12),('R32G32B32A32',16)])
 if text.count(old) != 1:
     raise SystemExit('donor vertex format switch changed; review adaptation')
+for bits,width in [(8,1),(16,2)]:
+    for components,name in [(1,f'R{bits}'),(2,f'R{bits}G{bits}'),(4,f'R{bits}G{bits}B{bits}A{bits}')]:
+        new += '\n' + '\n'.join(f'        case VK_FORMAT_{name}_{kind}:' for kind in ['UNORM','SNORM','UINT','SINT']) + f' bytes = {width*components}; break;'
 replace(old, new)
 replace('binding->inputRate != VK_VERTEX_INPUT_RATE_VERTEX ||', '(binding->inputRate != VK_VERTEX_INPUT_RATE_VERTEX && binding->inputRate != VK_VERTEX_INPUT_RATE_INSTANCE) ||')
 replace('(firstVertex || firstInstance || instanceCount != 1)', '(firstVertex || firstInstance)')

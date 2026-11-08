@@ -4,6 +4,14 @@ The target is approximately 30 FPS in the tested shadPS4 scene before moving
 to a physical PS4 test. This gate is not yet met. It is an emulator acceptance
 criterion, not a prediction of console performance.
 
+## Native narrow vertex fetch (2026-11-08)
+
+NATIVE_VERTEX_FETCH.md records a validated default-off GPU conversion path.
+Four warmed windows yield 19.474/19.361/19.795/19.802 FPS (off/on/off/on),
+with only about 40 kB/frame handled by native conversion. No measurable FPS or
+packing gain; 104 host tests, sanitizer, native pixels and game movement pass.
+The larger remaining conversion/copy workload is the next investigation.
+
 ## Subsequent CPU experiments (2026-11-08)
 
 Larger transient GPU upload pages were rejected (UPLOAD_PERFORMANCE.md).

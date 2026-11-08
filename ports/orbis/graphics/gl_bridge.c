@@ -139,6 +139,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," descriptor_keep_first=%u",context->descriptor_cache_keep_first);
     fprintf(frame_profile," descriptor_limit=%u descriptor_entries=%u descriptor_reuses=%llu descriptor_misses=%llu descriptor_evictions=%llu",context->descriptor_cache_limit,context->descriptor_cache_count,(unsigned long long)context->descriptor_cache_reuses,(unsigned long long)context->descriptor_cache_misses,(unsigned long long)context->descriptor_cache_evictions);
     fprintf(frame_profile," uniform_detail=%u",context->timing.detail_uniform);
+    fprintf(frame_profile," native_vertex_fetch=%u native_vertex_bytes=%llu",context->native_vertex_fetch,(unsigned long long)context->native_vertex_bytes);
     fprintf(frame_profile," pack_detail=%u",context->timing.detail_pack);
     fprintf(frame_profile," pack_typed=%u pack_typed_bytes=%llu",context->pack_typed,(unsigned long long)context->pack_typed_bytes);
     fprintf(frame_profile," pack_unorm8=%u pack_unorm8_bytes=%llu",context->pack_unorm8,(unsigned long long)context->pack_unorm8_bytes);
@@ -404,6 +405,13 @@ int cordial_gl_present(void) {
             fprintf(frame_profile,"GPU_PACKED_CACHE_POLICY enabled=%u\n",gpu_packed);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
+        }
+        unsigned native_vertex=access("/data/cordial-native-vertex-fetch",F_OK)==0;
+        if(native_vertex!=context->native_vertex_fetch){
+            ps4glClearPackedCache(context);context->native_vertex_fetch=native_vertex;
+            fprintf(frame_profile,"NATIVE_VERTEX_FETCH enabled=%u\n",native_vertex);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
         }
         unsigned packed_cache=access("/data/cordial-packed-cache-disable",F_OK)!=0;

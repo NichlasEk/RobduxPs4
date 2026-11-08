@@ -1409,6 +1409,49 @@ static int continuation_test(FILE* out){
  }
  glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glStencilMask(255);glBindFramebuffer(GL_FRAMEBUFFER,original);glDeleteFramebuffers(2,fbos);glDeleteRenderbuffers(1,&ds);glDeleteTextures(2,textures);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);return 0;
 }
+static int native_vertex_fetch_test(FILE* out){
+ auto* ctx=ps4glCurrentContext();const auto saved=ctx->native_vertex_fetch,saved_gpu=ctx->gpu_packed_cache_enabled;
+ CHECK(!cordial_gl_present());ctx->gpu_packed_cache_enabled=1;
+ GLuint tex,fb,buf[2];glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+ glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
+ glGenBuffers(2,buf);std::vector<float> positions(8192*2,0);const float triangle[]={-1,-1,3,-1,-1,3};std::memcpy(positions.data()+8189*2,triangle,sizeof(triangle));
+ glBindBuffer(GL_ARRAY_BUFFER,buf[0]);glBufferData(GL_ARRAY_BUFFER,positions.size()*4,positions.data(),GL_STATIC_DRAW);glVertexAttribPointer(0,2,GL_FLOAT,0,0,nullptr);glEnableVertexAttribArray(0);glEnableVertexAttribArray(1);
+ glViewport(0,0,16,16);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);
+ auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
+ const GLenum types[]={GL_BYTE,GL_UNSIGNED_BYTE,GL_SHORT,GL_UNSIGNED_SHORT};
+ for(unsigned t=0;t<4;++t)for(unsigned width:{1u,2u,3u,4u})for(unsigned integer=0;integer<2;++integer){
+  bool sign=!(t&1);unsigned bytes=t<2?1:2,maximum=sign?(bytes==1?127u:32767u):(bytes==1?255u:65535u);
+  uint32_t raw[4]={sign?~maximum:0u,maximum/2,maximum,1};float expected[4]={0,0,0,1};
+  for(unsigned c=0;c<width;++c){int32_t v=sign?(bytes==1?(int8_t)raw[c]:(int16_t)raw[c]):(int32_t)raw[c];expected[c]=integer?(float)v:std::max(-1.f,(float)((double)v/maximum));}
+  char input[24],vs[1400];if(width==1)std::snprintf(input,sizeof(input),"%s",integer?(sign?"int":"uint"):"float");else std::snprintf(input,sizeof(input),"%svec%u",integer?(sign?"i":"u"):"",width);
+  const char* expand=width==1?"vec4(float(value),0,0,1)":width==2?"vec4(vec2(value),0,1)":width==3?"vec4(vec3(value),1)":"vec4(value)";
+  std::snprintf(vs,sizeof(vs),"#version 300 es\nprecision highp float;precision highp int;layout(location=0) in vec2 position;layout(location=1) in %s value;uniform vec4 expected;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=gl_VertexID>=8189&&gl_VertexID<=8191&&all(lessThan(abs(%s-expected),vec4(.00001)))?vec4(0,1,0,1):vec4(1,0,0,1);}",input,expand);
+  const char* fs="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
+  GLuint program=compile_program(out,vs,fs);CHECK(program);glUseProgram(program);CHECK(ctx->programs[program-1].components[1]==width);
+  glUniform4f(glGetUniformLocation(program,"expected"),expected[0],expected[1],expected[2],expected[3]);
+  unsigned supplied=width==3?4:width;unsigned stride=supplied*bytes+1;std::vector<unsigned char> data(1+8192*stride,0xa5);
+  for(unsigned v=0;v<8192;++v)for(unsigned c=0;c<supplied;++c)std::memcpy(data.data()+1+v*stride+c*bytes,&raw[c],bytes);
+  glBindBuffer(GL_ARRAY_BUFFER,buf[1]);glBufferData(GL_ARRAY_BUFFER,data.size(),data.data(),GL_STATIC_DRAW);
+  if(integer)glVertexAttribIPointer(1,supplied,types[t],stride,(void*)1);else glVertexAttribPointer(1,supplied,types[t],1,stride,(void*)1);
+  auto before=ctx->native_vertex_bytes;
+  for(unsigned mode:{0u,1u,0u,1u}){
+   ctx->native_vertex_fetch=mode;glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,8189,3);
+   unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+   std::fprintf(out,"NATIVE FETCH type=%x components=%u integer=%u mode=%u rgba=%u,%u,%u,%u\n",types[t],width,integer,mode,pixel[0],pixel[1],pixel[2],pixel[3]);
+   CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==0&&pixel[1]==255&&pixel[2]==0&&pixel[3]==255);CHECK(!cordial_gl_present());
+  }
+  if(ctx->timing.enabled)CHECK(ctx->native_vertex_bytes>before);
+  // Divisors must retain the widened path even while native fetch is enabled.
+  glVertexAttribDivisor(1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArraysInstanced(GL_TRIANGLES,8189,3,2);
+  unsigned char fallback_pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,fallback_pixel);
+  CHECK(glGetError()==GL_NO_ERROR&&fallback_pixel[0]==0&&fallback_pixel[1]==255&&fallback_pixel[2]==0&&fallback_pixel[3]==255);
+  CHECK(!cordial_gl_present());glVertexAttribDivisor(1,0);
+  glUseProgram(0);glDeleteProgram(program);
+ }
+ ctx->native_vertex_fetch=saved;ctx->gpu_packed_cache_enabled=saved_gpu;ps4glClearPackedCache(ctx);
+ glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fb);glDeleteTextures(1,&tex);glDeleteBuffers(2,buf);
+ std::fprintf(out,"PASS native fetch 8/16-bit signed/unsigned normalized/integer widths1/2/3/4, extra-source truncation, unaligned input, firstVertex IDs and policy/cache controls\n");return 0;
+}
 static int normalized_vertex_test(FILE* out){
  const char* vs="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;layout(location=1) in vec4 value;uniform vec4 expected;out vec4 color;void main(){gl_Position=vec4(position,0,1);color=all(lessThan(abs(value-expected),vec4(.00001)))?vec4(0,1,0,1):vec4(1,0,0,1);}";
  const char* fs="#version 300 es\nprecision highp float;in vec4 color;out vec4 result;void main(){result=color;}";
@@ -2335,7 +2378,8 @@ int main(){
  ctx->texture_owned_transitions=1;auto owned_barriers_before=ctx->texture_owned_barriers;
  CHECK(!volume_attachment_test(out));CHECK(!cube_copy_test(out,false));CHECK(!cube_copy_test(out,true));
  CHECK(!sixteen_sampler_test(out,false));CHECK(!sixteen_sampler_test(out,true));CHECK(!sixteen_sampler_test(out,false,true));CHECK(!sixteen_sampler_test(out,false,false,true));CHECK(!sixteen_sampler_test(out,false,false,true,true));
- CHECK(!normalized_vertex_test(out));
+ CHECK(!native_vertex_fetch_test(out));
+ ctx->native_vertex_fetch=1;CHECK(!normalized_vertex_test(out));ctx->native_vertex_fetch=0;
  CHECK(!native_frame_capture_test(out));
  for(const char* name:{"glGetUniformIndices","glGetActiveUniformsiv","glGetActiveUniform","glVertexAttribIPointer","glVertexAttribI4i","glVertexAttribI4ui","glVertexAttribI4iv","glVertexAttribI4uiv","glVertexAttribDivisor","glDrawArraysInstanced","glDrawElementsInstanced"})CHECK(cordial_gl_proc(name));
  auto pointer=reinterpret_cast<void(*)(GLuint,GLint,GLenum,GLsizei,const void*)>(cordial_gl_proc("glVertexAttribIPointer"));

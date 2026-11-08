@@ -1,3 +1,20 @@
+## 2026-11-08: native narrow vertex fetch validated, no FPS gain
+
+[NATIVE_VERTEX_FETCH.md](ports/orbis/graphics/NATIVE_VERTEX_FETCH.md) records the
+new default-off `cordial-native-vertex-fetch` experiment. Native conversion for
+normalized/integer byte/short inputs retains immutable snapshots and widened
+stride; unsupported/default/divisor cases use CPU fallback. No donor edits.
+104 host tests, real-packer ASan/UBSan, Cargo release/serial workspace tests and
+native Vulkan-validation run-5xma50g1 pass, including cleanup.
+
+Horse Trials run-zzmq8ydt off/on/off/on: 19.474/19.361/19.795/19.802 FPS.
+Only about 40 kB/frame uses native conversion; pack time remains about 8 ms.
+No FPS gain claimed. Rendering and W movement pass; markers removed. Full 600-second observation,
+guest finalizers/teardown, exit zero and runner/display cleanup pass.
+NEXT: remaining format/conversion and copy-volume diagnosis, then consider
+scaled native formats or compact snapshots. Keep this opt-in, not default.
+30 FPS remains unmet; no physical PS4 test.
+
 ## 2026-11-08: completed CPU snapshot pool verified, FPS gate still unmet
 
 [SNAPSHOT_POOL.md](ports/orbis/graphics/SNAPSHOT_POOL.md) records opt-in
