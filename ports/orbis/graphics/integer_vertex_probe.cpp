@@ -596,7 +596,9 @@ static int ubo_types_test(FILE* out){
  glDeleteVertexArrays(1,&vao);glDeleteBuffers(2,buffers);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
  std::fprintf(out,"PASS UBO scalar/vector signed/unsigned exact bits/vec3 tail/array strides/32 corruption controls/GPU pixels\n");return 0;
 }
-static int sampler_test(FILE* out){
+static int sampler_test(FILE* out,bool variants=false){
+ auto* cache_ctx=ps4glCurrentContext();auto old_variants=cache_ctx->texture_sampler_variants;
+ auto old_timing=cache_ctx->timing;cache_ctx->texture_sampler_variants=variants;cache_ctx->timing.enabled=1;
  auto read=reinterpret_cast<void(*)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*)>(cordial_gl_proc("glReadPixels"));CHECK(read);
  const char* vertex="#version 300 es\nprecision highp float;layout(location=0) in vec2 position;void main(){gl_Position=vec4(position,0,1);}";
  const char* fragment="#version 300 es\nprecision highp float;uniform sampler2D first;uniform sampler2D second;uniform float coord;layout(location=0) out vec4 result;void main(){result=vec4(texture(first,vec2(coord,0.5)).r,texture(second,vec2(coord,0.5)).g,0,1);}";
@@ -634,6 +636,17 @@ static int sampler_test(FILE* out){
  glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,ps4glFramebufferTextureObject(ps4glCurrentContext())->name);
  glDrawArrays(GL_TRIANGLES,0,3);CHECK(glGetError()==GL_INVALID_OPERATION);
  glBindTexture(GL_TEXTURE_2D,texture);
+ // The clamp sampler differs from the texture's repeat state. Its immutable
+ // snapshot must survive completion without aliasing the repeat sampler.
+ glUniform1f(coord,1.25f);
+ for(unsigned frame=0;frame<3;++frame){
+  auto builds=cache_ctx->texture_profile_builds;
+  glViewport(0,0,16,16);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);glDrawArrays(GL_TRIANGLES,0,3);
+  unsigned char pixel[4]={};read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+  CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==255&&pixel[1]==255&&pixel[2]==0&&pixel[3]==255);
+  CHECK(!cordial_gl_present());
+  if(frame)CHECK(cache_ctx->texture_profile_builds-builds==(variants?0u:1u));
+ }
  const unsigned char expected[][2]={{255,255},{0,0},{0,255},{255,255},{255,0},{128,255}};
  for(unsigned mode=0;mode<6;++mode){
   glUniform1f(coord,mode==5?0.5f:1.25f);
@@ -653,7 +666,8 @@ static int sampler_test(FILE* out){
  GLuint all[PS4GL_SAMPLER_OBJECTS];glGenSamplers(PS4GL_SAMPLER_OBJECTS,all);GLuint sentinel=0xdeadbeef;
  glGenSamplers(1,&sentinel);CHECK(glGetError()==GL_OUT_OF_MEMORY&&sentinel==0xdeadbeef);glDeleteSamplers(PS4GL_SAMPLER_OBJECTS,all);
  glDeleteTextures(1,&texture);glDeleteBuffers(1,&buffer);glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);CHECK(glGetError()==GL_NO_ERROR);
- std::fprintf(out,"PASS sampler objects two units/filter/wrap/mutation/deletion/snapshots/capacity\n");return 0;
+ cache_ctx->texture_sampler_variants=old_variants;cache_ctx->timing=old_timing;
+ std::fprintf(out,"PASS sampler objects two units/filter/wrap/mutation/deletion/snapshots/capacity variants=%u\n",variants);return 0;
 }
 static int integer_uniform_test(FILE* out){
  FILE* control=std::fopen("/app0/cordial-uniform-varying-control","r");bool varying_control=control!=nullptr;if(control)std::fclose(control);
@@ -2286,7 +2300,7 @@ int main(){
  CHECK(!ubo_test(out,508)); // mat4 + 508 vec4s exercises the full 8 KiB buffer.
  CHECK(!ubo_types_test(out));
  CHECK(!six_ubo_test(out));
- CHECK(!sampler_test(out));
+ CHECK(!sampler_test(out));CHECK(!sampler_test(out,true));
  CHECK(!integer_uniform_test(out));
  CHECK(!integer_abs_test(out));
  CHECK(!buffer_copy_test(out));

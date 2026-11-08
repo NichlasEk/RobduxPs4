@@ -18,10 +18,7 @@ static void texture_snapshot_key(PS4GLTextureSnapshot *t, const PS4GLTexture *so
   t->wrap_s=source->wrap_s; t->wrap_t=source->wrap_t;t->wrap_r=source->wrap_r;
 }
 #include "ps4gl-cube-vulkan.h"
-static int texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GLTextureSnapshot *t) {
-  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_TEXTURE);
-  const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
-  if(cached) { borrow_texture_snapshot(ctx,cached,t); return 1; }
+static int uncached_texture_snapshot(PS4GLContext *ctx, const PS4GLTexture *source, PS4GLTextureSnapshot *t) {
   VkDevice device=ctx->program_device;
   if(source->target==GL_TEXTURE_CUBE_MAP)return cube_texture_snapshot(ctx,source,t);
   if(source->internal_format==GL_RGB10_A2 && !source->render_target){
@@ -95,5 +92,27 @@ sampler:;
   if(t->borrowed_view) { texture_snapshot_key(t,source); return 1; }
   int ok=ps4glTransitionTexture(ctx,t->image,1);
   if(ok) { texture_snapshot_key(t,source); ++ctx->texture_snapshot_uploads; }
+  return ok;
+}
+
+/* Bounded metadata only: trace cache misses after warming without dumping
+ * pixels or changing cache policy. Logging windows are diagnostic, not FPS controls. */
+static int texture_snapshot(PS4GLContext *ctx,const PS4GLTexture *source,PS4GLTextureSnapshot *t) {
+  PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_TEXTURE);
+  const PS4GLTextureSnapshot *cached=find_texture_snapshot(ctx,source);
+  if(cached){borrow_texture_snapshot(ctx,cached,t);return 1;}
+  unsigned trace=ctx->texture_build_trace_remaining;
+  uint64_t start=trace?ps4glProfileClock():0;
+  unsigned uploads=ctx->texture_snapshot_uploads;
+  int ok=uncached_texture_snapshot(ctx,source,t);
+  if(trace){
+    --ctx->texture_build_trace_remaining;
+    fprintf(stderr,"PS4GL_TEXTURE_BUILD remaining=%u name=%u revision=%llu target=%u format=%u width=%d height=%d depth=%u mips=%u mip_bytes=%zu rt=%u min_filter=%u ok=%d uploaded=%u borrowed_view=%u allocation=%zu elapsed_us=%llu\n",
+      ctx->texture_build_trace_remaining,source->name,(unsigned long long)source->revision,
+      source->target,source->internal_format,source->width,source->height,source->volume_depth,
+      source->mip_count,source->mip_bytes,source->render_target,source->min_filter,ok,
+      ctx->texture_snapshot_uploads-uploads,t->borrowed_view,t->allocation_bytes,
+      (unsigned long long)(ps4glProfileClock()-start));
+  }
   return ok;
 }

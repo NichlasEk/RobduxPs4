@@ -149,9 +149,15 @@ In this session the first on window attributes 5.806 ms/frame to texture
 snapshot work, 1.258 ms to uniform source preparation and only 0.054 ms to
 uniform layout (nested timings). The second off window still creates exactly
 3 textures/frame with no eviction/budget/slot rejection counter increments.
-Prioritise bounded texture-build category/size/revision diagnostics over uniform
-layout caching or another texture-budget increase. Do not assume these three
-builds are ordinary 2D textures or that immutable cache entries can be overwritten.
+Bounded diagnosis now identifies one changing 128x128x64 GL_RG8 volume (4 MiB
+native allocation) and two unchanged 1x1 textures. The optional sampler-variant
+retention policy removes the two redundant uploads; repeated controls are
+12.730/13.250/12.000/13.437 FPS (presentation and outliers also vary). See
+TEXTURE_SAMPLER_VARIANTS.md. The volume still changes each frame; phase medians
+are 0.270 ms setup/allocation, 3.876 ms packing, 0.173 ms finishing. Prioritise
+thin volume packing traversal/copy granularity and its destination clear over
+allocator reuse, uniform layout caching or more texture budget. Keep oracle
+byte comparisons and volume pixel tests; never reuse stale revisions.
 Recording-specific target/depth/attachment ownership remains the next overlap
 prerequisite in parallel with this CPU investigation.
 

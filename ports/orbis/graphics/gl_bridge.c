@@ -146,6 +146,7 @@ static void report_frame_times(void){
         ++texture_entries;
         if(context->texture_cache_epoch-context->texture_cache_used[i]>1){++texture_unused;texture_unused_bytes+=context->texture_cache[i].allocation_bytes;}
     }
+    fprintf(frame_profile," texture_sampler_variants=%u",context->texture_sampler_variants);
     fprintf(frame_profile," texture_entries=%u texture_cache_bytes=%zu texture_unused=%u texture_unused_bytes=%zu texture_cache_hits=%llu texture_builds=%llu texture_reuses=%llu texture_budget_rejects=%llu texture_slot_rejects=%llu",texture_entries,context->texture_cache_bytes,texture_unused,texture_unused_bytes,(unsigned long long)context->texture_profile_hits,(unsigned long long)context->texture_profile_builds,(unsigned long long)context->texture_profile_reuses,(unsigned long long)context->texture_profile_budget_rejects,(unsigned long long)context->texture_profile_slot_rejects);
     fprintf(frame_profile," texture_extended=%u texture_rejected_bytes=%llu texture_largest_reject=%llu",context->texture_cache_extended,(unsigned long long)context->texture_profile_rejected_bytes,(unsigned long long)context->texture_profile_largest_reject);
     fprintf(frame_profile," texture_large=%u texture_keep_first=%u texture_evictions=%llu",context->texture_cache_large,context->texture_cache_keep_first,(unsigned long long)context->texture_profile_evictions);
@@ -380,6 +381,23 @@ int cordial_gl_present(void) {
         unsigned uniform_detail=access("/data/cordial-profile-uniform-detail",F_OK)==0;
         if(uniform_detail!=context->timing.detail_uniform){
             context->timing.detail_uniform=uniform_detail;
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned sampler_variants=access("/data/cordial-texture-sampler-variants",F_OK)==0;
+        if(sampler_variants!=context->texture_sampler_variants){
+            context->texture_sampler_variants=sampler_variants;
+            fprintf(frame_profile,"TEXTURE_SAMPLER_VARIANTS enabled=%u\n",sampler_variants);fflush(frame_profile);
+            memset(context->timing.us,0,sizeof(context->timing.us));
+            memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;
+        }
+        unsigned texture_build_trace=access("/data/cordial-trace-texture-builds",F_OK)==0;
+        if(texture_build_trace!=context->texture_build_trace){
+            context->texture_build_trace=texture_build_trace;
+            context->texture_build_trace_remaining=texture_build_trace?64:0;
+            fprintf(frame_profile,"TEXTURE_BUILD_TRACE enabled=%u limit=64\n",texture_build_trace);fflush(frame_profile);
             memset(context->timing.us,0,sizeof(context->timing.us));
             memset(context->timing.calls,0,sizeof(context->timing.calls));
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=frames.frames;

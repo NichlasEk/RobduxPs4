@@ -29,7 +29,33 @@ static void borrow(unsigned slot){
   /* A frame-local copy does not create another reference or another owner. */
   borrow_texture_snapshot(&ctx,&out,&again);assert(again.sampler==out.sampler);
 }
+static void sampler_variants(void){
+  setup(0,0);ctx.textures[0].min_filter=GL_NEAREST;
+  PS4GLTextureSnapshot first={.sampler=(VkSampler)(uintptr_t)1,.source_name=7,.source_revision=1,
+    .min_filter=GL_LINEAR,.allocation_bytes=4096};
+  cache_retired_texture(&ctx,&first);assert(!ctx.texture_cache_bytes&&!first.borrowed_snapshot);
+  ctx.texture_sampler_variants=1;cache_retired_texture(&ctx,&first);
+  assert(ctx.texture_cache_bytes==4096&&first.borrowed_snapshot);
+  PS4GLTexture effective=ctx.textures[0];effective.min_filter=GL_LINEAR;
+  assert(find_texture_snapshot(&ctx,&effective)==&ctx.texture_cache[0]);
+  assert(!find_texture_snapshot(&ctx,&ctx.textures[0]));
+  PS4GLTextureSnapshot second=ctx.texture_cache[0];second.min_filter=GL_NEAREST;
+  cache_retired_texture(&ctx,&second);assert(ctx.texture_cache_bytes==8192);
+  assert(find_texture_snapshot(&ctx,&ctx.textures[0])==&ctx.texture_cache[1]);
+  borrow(0);assert(ps4glMoveRecordingResources(&a,&ctx.recording));
+  ctx.textures[0].revision=2;retire_texture_cache(&ctx,0);
+  assert(destroyed==1&&ctx.texture_cache_refs[0]==1&&ctx.texture_cache[0].sampler);
+  effective.revision=2;assert(!find_texture_snapshot(&ctx,&effective));
+  complete_texture_recording(&ctx,&a);retire_texture_cache(&ctx,0);
+  assert(destroyed==2&&!ctx.texture_cache_bytes);
+  setup(1,4096);ctx.texture_sampler_variants=1;ctx.textures[0].deleted=1;
+  retire_texture_cache(&ctx,0);assert(destroyed==1&&!ctx.texture_cache_bytes);
+  setup(1,4096);ctx.texture_sampler_variants=1;ctx.texture_cache[0].min_filter=GL_LINEAR;
+  retire_texture_cache(&ctx,0);assert(!destroyed);
+  ctx.texture_sampler_variants=0;retire_texture_cache(&ctx,0);assert(destroyed==1);
+}
 int main(void){
+  sampler_variants();
   for(unsigned reverse=0;reverse<2;++reverse){
     setup(128,1024*1024);ctx.texture_cache_large=ctx.texture_cache_extended=1;
     unsigned slots[]={31,32,127};

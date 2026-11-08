@@ -67,6 +67,8 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
   while(w>1 || h>1 || d>1){w=w>1?w/2:1;h=h>1?h/2:1;d=d>1?d/2:1;++max_levels;}
   if(levels>max_levels)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
   for(unsigned i=0;i<levels;++i)if(!pixels[i])do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
+  const unsigned trace=ctx->texture_build_trace_remaining;
+  uint64_t started=trace?ps4glProfileClock():0;
   VkDevice device=ctx->program_device;
   VkImageCreateInfo ci={.sType=VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,.imageType=source->target==GL_TEXTURE_3D?VK_IMAGE_TYPE_3D:VK_IMAGE_TYPE_2D,
     .format=ps4glColorFormat(source->internal_format),.extent={(uint32_t)source->width,(uint32_t)source->height,depth},
@@ -99,7 +101,9 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
   t->allocation_bytes=(size_t)req.size;
   void *mapped;
   if(vkMapMemory(device,t->memory,0,VK_WHOLE_SIZE,0,&mapped)!=VK_SUCCESS) do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
+  uint64_t pack_start=trace?ps4glProfileClock():0;
   int packed=pack_levels(t->image,levels,pixels,mapped,(size_t)req.size);
+  uint64_t pack_end=trace?ps4glProfileClock():0;
   vkUnmapMemory(device,t->memory);
   if(!packed)do{fprintf(stderr,"MIP upload failed line %d\n",__LINE__);return 0;}while(0);
   VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=t->image,
@@ -120,5 +124,9 @@ int ps4glCreateMipSnapshot(PS4GLContext* ctx,const PS4GLTexture* source,unsigned
     t->min_filter=source->min_filter;t->mag_filter=source->mag_filter;
     t->wrap_s=source->wrap_s;t->wrap_t=source->wrap_t;t->wrap_r=source->wrap_r;
   }
+  if(trace)fprintf(stderr,"PS4GL_TEXTURE_PHASE name=%u revision=%llu depth=%u allocation_us=%llu pack_us=%llu finish_us=%llu\n",
+    source->name,(unsigned long long)source->revision,depth,
+    (unsigned long long)(pack_start-started),(unsigned long long)(pack_end-pack_start),
+    (unsigned long long)(ps4glProfileClock()-pack_end));
   return ok;
 }

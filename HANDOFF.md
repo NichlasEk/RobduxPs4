@@ -1,3 +1,40 @@
+## 2026-11-08: texture sampler variants and volume bottleneck identified
+
+[Controls and evidence](ports/orbis/graphics/TEXTURE_SAMPLER_VARIANTS.md).
+Bounded `/data/cordial-trace-texture-builds` emits 64 cache-miss metadata records
+per toggle plus tiled-build phases, without pixels. Diagnostic run-qak56k7_
+identifies one changing GL_RG8 volume (128x128x64, 4 MiB native backing) and two
+unchanged 1x1 textures rebuilt each frame. Full observation/teardown/finalizers
+complete, exit zero and runner/display cleanup; movement/release verified.
+
+The cache admission/retirement predicate mistakenly requires sampler overrides
+to match the base texture's filters/wraps. Optional
+`/data/cordial-texture-sampler-variants` retains snapshots by live content
+identity; full-key lookup, pins, budget, deletion and revision guards remain.
+96 host tests, ASan/UBSan policy tests and native run-_6de74dt with Vulkan
+validation pass. Native repeated sampler frames prove one redundant variant
+build/frame with old policy and zero after warming with the new policy.
+
+Game run-wqujzv4z repeated off/on/off/on: 12.730/13.250/12.000/13.437 FPS;
+texture builds 3.004/1/3.004/1 per frame. Aggregate observed +7.93%, but present
+time varies and an off window has an outlier; do not attribute the whole change
+to this policy. Rendering/movement/release verified with variants enabled.
+The world capture has a slow-connection warning. Keep opt-in for now.
+All markers removed; 600-second observation/teardown/finalizers complete,
+exit zero and runner/display cleanup complete.
+A post-window trace confirms the two unchanged textures no longer upload.
+Volume phase medians: allocation 0.270 ms, packing 3.876 ms, finish 0.173 ms.
+Exact tested ELF hashes and raw paths are in the linked note.
+
+NEXT CPU WORK: thin volume packing, including the full-allocation memset.
+`ps4gl-thin-upload.h` traverses tile then depth, jumping across 64 slices;
+try slice-major traversal/contiguous row chunks, oracle byte comparison at the
+actual 128x128x64 shape, edge/padding/guard cases and native volume pixels,
+then repeated game controls. Do not replace changing revisions with stale data.
+Default production scheduling is still serial; target/depth/attachment pins,
+query mutation guards, queue epilogue and deferred present remain outstanding.
+30 FPS remains the active mission. No new PKG or physical PS4 test.
+
 ## 2026-11-08: unused vertex prefix zero-fill experiment measured
 
 [Implementation, controls and evidence](ports/orbis/graphics/VERTEX_PREFIX_ZERO.md).

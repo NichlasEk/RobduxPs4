@@ -40,9 +40,13 @@ static const PS4GLTexture *unbound_texture_2d(void) {
 /* Call retirement helpers only after the frame's GPU work has completed. */
 static int texture_snapshot_current(const PS4GLContext *ctx, const PS4GLTextureSnapshot *t) {
   if(t->source_target || t->borrowed_view) return 0;
-  if(!t->source_name) return texture_snapshot_matches(t,unbound_texture_2d());
+  /* A sampler override changes the immutable native sampler, not texel lifetime.
+   * Retain those variants by content identity; lookup still checks the full key. */
+  if(!t->source_name) return ctx->texture_sampler_variants?
+    texture_snapshot_content_matches(t,unbound_texture_2d()):texture_snapshot_matches(t,unbound_texture_2d());
   for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i)
-    if(ctx->textures[i].pixels && texture_snapshot_matches(t,&ctx->textures[i])) return 1;
+    if(ctx->textures[i].pixels && (ctx->texture_sampler_variants?
+       texture_snapshot_content_matches(t,&ctx->textures[i]):texture_snapshot_matches(t,&ctx->textures[i]))) return 1;
   return 0;
 }
 static size_t texture_cache_budget(const PS4GLContext *ctx) {
