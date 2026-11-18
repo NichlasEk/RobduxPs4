@@ -144,6 +144,7 @@ def main():
     parser.add_argument("--client-cordial-identity-diagnostic", metavar="ENGINE_VERSION", help="replay Linux pc-windows-11 JNI identity parameters; diagnostic only")
     parser.add_argument("--client-android-api-diagnostic", type=int, choices=[26,33], help="explicit API-level parameter experiment; no Android conformance claim")
     parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,901), metavar="1..900", help="bounded Activity observation window (1-900 seconds)")
+    parser.add_argument("--client-horse-trials-profile", action="store_true", help="stage the measured Horse Trials graphics settings in this emulator run and record frame intervals")
     parser.add_argument("--client-frame-profile", action="store_true", help="measure inclusive native graphics phase wall times")
     parser.add_argument("--client-native-allocation-profile", action="store_true", help="sample owned native malloc/new callsites during observation")
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
@@ -197,8 +198,11 @@ def main():
         parser.error("client_probe requires --client-library; client inputs are never staged by default")
     if args.client_jni_onload and args.probe != "client_probe":
         parser.error("--client-jni-onload requires --probe client_probe")
+    horse_trials_frame_times_only = args.client_horse_trials_profile and not args.client_frame_profile
+    if args.client_horse_trials_profile:
+        args.client_frame_profile = True
     if args.client_frame_profile and (args.probe != "client_probe" or not args.client_activity):
-        parser.error("--client-frame-profile requires --probe client_probe --client-activity")
+        parser.error("client frame profiling requires --probe client_probe --client-activity")
     if args.client_native_allocation_profile and (args.probe != "client_probe" or not args.client_activity):
         parser.error("--client-native-allocation-profile requires --probe client_probe --client-activity")
     if args.client_direct_memory and (args.probe != "client_probe" or not args.client_activity):
@@ -474,6 +478,7 @@ def main():
     emulator_hash = hashlib.sha256(emulator.read_bytes()).hexdigest()
     def checkpoint():
         report = dict(loader_fixture=args.loader_fixture, emulator=str(emulator), client_external_data=args.client_external_data,
+                      client_horse_trials_profile=args.client_horse_trials_profile,
                       emulator_sha256=emulator_hash, physical_ps4_tested=False, client_gl_diagnostic=args.client_gl_diagnostic, client_android_api_diagnostic=args.client_android_api_diagnostic, client_cordial_identity_diagnostic=args.client_cordial_identity_diagnostic,
                       integer_uniform_varying_control=args.integer_uniform_varying_control, requested_probes=requested, stack_corruption_requested=args.stack_corrupt, fd_readonly_requested=args.fd_readonly,
                       completed=len(results) == len(requested),
@@ -642,7 +647,10 @@ def main():
             if args.client_tls_trace:(stage / "client-tls-trace").write_text("1\n")
             if args.client_file_trace:(stage / "client-file-trace").write_text("1\n")
             if args.client_control:(stage / "client-control").write_text("1\n")
-            if args.client_pad:(stage / "client-pad").write_text("1\n")
+            if args.client_pad:
+                (stage / "client-pad").write_text("1\n")
+                if args.client_horse_trials_profile:
+                    (stage / "client-direct-pad").touch(mode=0o600)
             if args.client_text_roundtrip_test:(stage / "client-text-roundtrip-test").write_text("1\n")
             if args.client_text_dialog_test:(stage / "client-text-dialog-test").write_text("1\n")
             if args.client_input_click_test:(stage / "client-input-click-test").write_text("1\n")
@@ -690,6 +698,19 @@ def main():
             cert_target.parent.mkdir(parents=True)
             shutil.copy2(cert, cert_target)
 
+        if name == "client_probe" and args.client_horse_trials_profile:
+            data = profile / "shadPS4/data"
+            for setting in (
+                "upload-pages-large", "pack-typed", "pack-skip-prefix-zero",
+                "gpu-packed-recycle", "native-vertex-fetch", "gpu-packed-cache",
+                "profile-uniform-detail", "texture-cache-128", "texture-sampler-variants",
+                "texture-owned-transitions", "frame-pipeline", "defer-flip",
+                "snapshot-pool", "cpu-packed-recycle", "cpu-packed-96m", "cpu-packed-page-pool",
+                "gpu-packed-fit", "index-range-cache", "batch-policy-poll",
+            ):
+                (data / f"cordial-{setting}").touch(mode=0o600)
+            if horse_trials_frame_times_only:
+                (data / "cordial-frame-times-only").touch(mode=0o600)
         if name == "client_probe" and args.client_external_data:
             data = profile / "shadPS4/data"
             bundle = data / "robdux/clients/staged-test"
@@ -924,7 +945,7 @@ def main():
                                              for path in sorted(stage.glob("*.so"))},
                             webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, vulkan_validation_requested=args.vulkan_validation, emulator_present_mode=args.emulator_present_mode, emulator_vblank_hz=args.emulator_vblank_hz, emulator_videoout_timing=args.emulator_videoout_timing, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, client_tls_trace_requested=args.client_tls_trace, client_jni_call_trace_requested=args.client_jni_call_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-native-allocation-profile"), *stage.glob("client-frame-profile"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-cordial-identity-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-tls-trace"), *stage.glob("client-jni-call-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-native-allocation-profile"), *stage.glob("client-frame-profile"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-cordial-identity-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-direct-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-tls-trace"), *stage.glob("client-jni-call-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         label="DIAGNOSTIC ONLY " if args.client_gl_diagnostic else ""

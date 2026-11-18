@@ -55,8 +55,26 @@ int main(void){
  glBufferSubData(GL_ARRAY_BUFFER,0,4,&value);bounded();assert(!ctx.pack_cache_bytes&&ctx.pack_cache_pool_bytes);
  assert(!ctx.attribs[0].object->packed_references);
  for(unsigned i=0;i<10;++i){assert(ps4glPackVertices(&ctx,&program,rows-32-i,out));bounded();}
- ps4glClearPackedCache(&ctx);assert(!ctx.pack_cache_bytes&&!ctx.pack_cache_pool_bytes&&!ctx.packed_cache);
+ ps4glClearPackedCache(&ctx);
+ ctx.cpu_packed_large=1;
+ for(unsigned i=0;i<15;++i){
+   assert(ps4glPackVertices(&ctx,&program,rows-i,out));
+   assert(ctx.pack_cache_bytes+ctx.pack_cache_pool_bytes<=96u*1024u*1024u);
+ }
+ assert(ctx.pack_cache_bytes>64u*1024u*1024u);
+ ps4glClearPackedCache(&ctx);ctx.cpu_packed_large=0;
+ assert(!ctx.pack_cache_bytes&&!ctx.pack_cache_pool_bytes&&!ctx.packed_cache);
  assert(!ctx.attribs[0].object->packed_references);
+ /* Adjacent logical sizes reuse the same backing page; keys and copy lengths remain exact. */
+ ctx.cpu_packed_page_pool=1;
+ assert(ps4glPackVertices(&ctx,&program,8192,out));
+ glBufferSubData(GL_ARRAY_BUFFER,0,4,&value);
+ before=allocations;reuses=ctx.cpu_packed_reuses;fail_alloc=1;
+ out[8193*2]=999;
+ assert(ps4glPackVertices(&ctx,&program,8193,out));
+ assert(ctx.cpu_packed_reuses==reuses+1 && allocations==before && out[0]==value);
+ assert(!memcmp(out+1,source+1,8193*8-4) && out[8193*2]==999);
+ fail_alloc=0;bounded();ps4glClearPackedCache(&ctx);
  glDeleteBuffers(1,&buffer);ps4glDestroyBuffers(&ctx);assert(allocations==frees);
  free(source);free(out);puts("PASS CPU packed reuse: updated bytes, independent copies, exact-size/failure fallback, shared budget and complete cleanup");
  return 0;

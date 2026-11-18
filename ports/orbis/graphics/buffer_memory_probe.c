@@ -12,6 +12,14 @@ int main(void){
 #endif
     if(!out)return 2;
     setvbuf(out,NULL,_IONBF,0);
+    size_t capacity=ps4glBufferPageCapacity(65536);
+    CHECK(capacity>=65536 && ps4glBufferPageCapacity(capacity)==capacity);
+    CHECK(ps4glBufferPageCapacity(capacity+1)==capacity+PS4GL_BUFFER_PAGE_BYTES);
+    CHECK(!ps4glBufferPageCapacity(SIZE_MAX));
+    unsigned char *rounded=ps4glBufferAlloc(capacity);CHECK(rounded);
+    CHECK(ps4glBufferDirectBytes()==capacity+PS4GL_BUFFER_HEADER_BYTES);
+    rounded[capacity-1]=23;CHECK(rounded[capacity-1]==23);
+    ps4glBufferFree(rounded);CHECK(!ps4glBufferDirectBytes());
     unsigned char *zero=ps4glBufferAllocZero(131071);CHECK(zero);
     for(size_t i=0;i<131071;++i)CHECK(zero[i]==0);
     zero[131070]=23;ps4glBufferFree(zero);CHECK(!ps4glBufferDirectBytes());

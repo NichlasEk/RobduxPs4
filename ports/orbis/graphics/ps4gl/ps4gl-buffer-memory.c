@@ -11,13 +11,14 @@
  * flexible pool. Header is owned by this allocator and preserves 16-byte alignment. */
 typedef union Header {
     struct { size_t mapped; int64_t physical; } value;
-    unsigned char alignment[32];
+    unsigned char alignment[PS4GL_BUFFER_HEADER_BYTES];
 } Header;
+_Static_assert(sizeof(Header)==PS4GL_BUFFER_HEADER_BYTES,"direct allocation header size");
 static size_t direct_bytes;
 size_t ps4glBufferDirectBytes(void){return __atomic_load_n(&direct_bytes,__ATOMIC_RELAXED);}
 void *ps4glBufferAlloc(size_t bytes){
-    const size_t page=16384;
-    if(bytes>SIZE_MAX-sizeof(Header)-(page-1)){errno=ENOMEM;return NULL;}
+    size_t capacity=ps4glBufferPageCapacity(bytes);
+    if(!capacity){errno=ENOMEM;return NULL;}
     Header *h;
     if(bytes<65536){
         h=malloc(sizeof(*h)+bytes);
@@ -25,12 +26,12 @@ void *ps4glBufferAlloc(size_t bytes){
         /* A depleted flexible heap must not block small drawing scratch space
          * when real direct backing is still available. */
     }
-    size_t mapped=(bytes+sizeof(*h)+page-1)&~(page-1);
+    size_t mapped=capacity+sizeof(*h);
 #ifdef __ORBIS__
     off_t physical=0;
-    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),mapped,page,3,&physical)){errno=ENOMEM;return NULL;}
+    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),mapped,PS4GL_BUFFER_PAGE_BYTES,3,&physical)){errno=ENOMEM;return NULL;}
     void *base=NULL;
-    if(sceKernelMapDirectMemory(&base,mapped,3,0,physical,page)){
+    if(sceKernelMapDirectMemory(&base,mapped,3,0,physical,PS4GL_BUFFER_PAGE_BYTES)){
         if(sceKernelReleaseDirectMemory(physical,mapped))abort();
         errno=ENOMEM;return NULL;
     }

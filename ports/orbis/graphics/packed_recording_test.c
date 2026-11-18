@@ -13,7 +13,7 @@ static VkDeviceSize allocation_size=64;
 static VkBuffer last_bound;
 static uint64_t next_buffer=10;
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateBuffer(VkDevice d,const VkBufferCreateInfo *i,const VkAllocationCallbacks *a,VkBuffer *b){
-  (void)d;(void)a;assert(i->size==16);*b=H(VkBuffer,++next_buffer);++creates;return VK_SUCCESS;
+  (void)d;(void)a;assert(i->size>0 && i->size<=32);*b=H(VkBuffer,++next_buffer);++creates;return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL vkDestroyBuffer(VkDevice d,VkBuffer b,const VkAllocationCallbacks *a){(void)d;(void)a;assert(b);++destroys;}
 VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements(VkDevice d,VkBuffer b,VkMemoryRequirements *r){(void)d;(void)b;*r=(VkMemoryRequirements){.size=allocation_size,.alignment=16,.memoryTypeBits=1};}
@@ -47,12 +47,12 @@ static void cleanup(void){
 }
 int main(void){
   for(unsigned reverse=0;reverse<2;++reverse){
-    setup();assert(bind_packed_vertices(&ctx,11,payload,sizeof(payload)));
-    VkBuffer shared=last_bound;assert(bind_packed_vertices(&ctx,11,payload,sizeof(payload)));
+    setup();assert(bind_packed_vertices(&ctx,11,payload,sizeof(payload),0));
+    VkBuffer shared=last_bound;assert(bind_packed_vertices(&ctx,11,payload,sizeof(payload),0));
     assert(ctx.gpu_packed_cache->entries[0].used==1&&creates==1&&maps==1);
     assert(ps4glMoveRecordingResources(&a,&ctx.recording));
     assert(!ctx.recording.gpu_packed_pins[0]&&a.gpu_packed_pins[0]==1);
-    assert(bind_packed_vertices(&ctx,11,payload,sizeof(payload))&&last_bound==shared);
+    assert(bind_packed_vertices(&ctx,11,payload,sizeof(payload),0)&&last_bound==shared);
     assert(ctx.gpu_packed_cache->entries[0].used==2&&creates==1);
     assert(ps4glMoveRecordingResources(&b,&ctx.recording));
     assert(!ps4glMoveRecordingResources(&b,&a)); /* Pins alone make a destination occupied. */
@@ -67,10 +67,10 @@ int main(void){
   }
   /* Exercise word boundaries and the last slot through the real bind path. */
   setup();
-  for(unsigned i=0;i<GPU_PACKED_SLOTS;++i)assert(bind_packed_vertices(&ctx,1000+i,payload,sizeof(payload)));
+  for(unsigned i=0;i<GPU_PACKED_SLOTS;++i)assert(bind_packed_vertices(&ctx,1000+i,payload,sizeof(payload),0));
   assert(ps4glMoveRecordingResources(&a,&ctx.recording));
   unsigned shared_slots[]={31,32,GPU_PACKED_SLOTS-1};
-  for(unsigned i=0;i<3;++i)assert(bind_packed_vertices(&ctx,1000+shared_slots[i],payload,sizeof(payload)));
+  for(unsigned i=0;i<3;++i)assert(bind_packed_vertices(&ctx,1000+shared_slots[i],payload,sizeof(payload),0));
   assert(ctx.recording.gpu_packed_pins[0]==UINT32_C(0x80000000)&&ctx.recording.gpu_packed_pins[1]==1&&ctx.recording.gpu_packed_pins[15]==UINT32_C(0x80000000));
   assert(ps4glMoveRecordingResources(&b,&ctx.recording));
   for(unsigned i=0;i<GPU_PACKED_SLOTS;++i)discard_packed_vertices(&ctx,1000+i);
@@ -79,23 +79,40 @@ int main(void){
   complete_packed_recording(&ctx,&b);assert(frees==GPU_PACKED_SLOTS&&!ctx.gpu_packed_bytes);cleanup();
   /* Invalidation cannot recycle or evict storage held by either recording. */
   setup();ctx.gpu_packed_recycle=1;allocation_size=GPU_PACKED_BUDGET;
-  memset(payload,0x35,sizeof(payload));assert(bind_packed_vertices(&ctx,21,payload,sizeof(payload)));
+  memset(payload,0x35,sizeof(payload));assert(bind_packed_vertices(&ctx,21,payload,sizeof(payload),0));
   VkBuffer original=last_bound;void *memory=(void*)(uintptr_t)ctx.gpu_packed_cache->entries[0].memory;
   assert(ps4glMoveRecordingResources(&a,&ctx.recording));
-  assert(bind_packed_vertices(&ctx,21,payload,sizeof(payload)));
+  assert(bind_packed_vertices(&ctx,21,payload,sizeof(payload),0));
   assert(ps4glMoveRecordingResources(&b,&ctx.recording));discard_packed_vertices(&ctx,21);
   memset(payload,0x79,sizeof(payload));unsigned before_maps=maps;
-  assert(!bind_packed_vertices(&ctx,22,payload,sizeof(payload))&&maps==before_maps);
+  assert(!bind_packed_vertices(&ctx,22,payload,sizeof(payload),0)&&maps==before_maps);
   assert(((unsigned char*)memory)[0]==0x35&&ctx.gpu_packed_cache->entries[0].buffer==original&&!frees);
   complete_packed_recording(&ctx,&a);
-  assert(!bind_packed_vertices(&ctx,22,payload,sizeof(payload))&&maps==before_maps&&!frees);
+  assert(!bind_packed_vertices(&ctx,22,payload,sizeof(payload),0)&&maps==before_maps&&!frees);
   complete_packed_recording(&ctx,&b);
-  assert(bind_packed_vertices(&ctx,22,payload,sizeof(payload))&&last_bound==original&&maps==before_maps+1);
+  assert(bind_packed_vertices(&ctx,22,payload,sizeof(payload),0)&&last_bound==original&&maps==before_maps+1);
   assert(((unsigned char*)memory)[0]==0x79&&ctx.gpu_packed_reuses==1);
   /* Disabling the cache retires completed owners, while another remains pinned. */
   assert(ps4glMoveRecordingResources(&a,&ctx.recording));ctx.gpu_packed_cache_enabled=0;
   complete_packed_vertices(&ctx);assert(!frees);
   complete_packed_recording(&ctx,&a);assert(frees==1&&!ctx.gpu_packed_bytes);
+  cleanup();
+  setup();ctx.gpu_packed_recycle=1;ctx.gpu_packed_fit=1;
+  unsigned char vertices[32]={0};
+  assert(bind_packed_vertices(&ctx,31,vertices,32,0));VkBuffer large=last_bound;
+  discard_packed_vertices(&ctx,31);
+  assert(bind_packed_vertices(&ctx,32,vertices,24,0)&&last_bound!=large);
+  VkBuffer medium=last_bound;discard_packed_vertices(&ctx,32);complete_packed_vertices(&ctx);
+  memset(vertices,0x74,sizeof(vertices));
+  assert(bind_packed_vertices(&ctx,33,vertices,16,4)&&last_bound==medium&&creates==2);
+  unsigned char *backing=(unsigned char*)(uintptr_t)ctx.gpu_packed_cache->entries[1].memory;
+  assert(backing[3]==0 && backing[4]==0x74 && backing[15]==0x74);
+  assert(ctx.gpu_packed_skipped_bytes==4);
+  assert(ctx.gpu_packed_fit_reuses==1&&ctx.gpu_packed_bytes==128);
+  assert(bind_packed_vertices(&ctx,33,vertices,16,4)&&ctx.gpu_packed_hits==1);
+  discard_packed_vertices(&ctx,33);complete_packed_vertices(&ctx);
+  assert(bind_packed_vertices(&ctx,34,vertices,24,0)&&last_bound==medium);
+  assert(!memcmp((void*)(uintptr_t)ctx.gpu_packed_cache->entries[1].memory,vertices,24));
   cleanup();
   puts("PASS packed recording pins: deduplication, transfer, completion order, invalidation, budget, recycle and disable");
   return 0;

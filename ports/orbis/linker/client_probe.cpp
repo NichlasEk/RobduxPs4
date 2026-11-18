@@ -396,6 +396,7 @@ int main(int argc, char** argv) {
                     if(FILE* marker=std::fopen("/app0/client-pad","r")){pad_enabled=true;std::fclose(marker);}
                     if(FILE* marker=std::fopen("/app0/client-input-click-test","r")){scripted_click=true;std::fclose(marker);}
                     std::array<void*,3> input_exports{};
+                    const bool direct_pad=pad_enabled && access("/app0/client-direct-pad",F_OK)==0;
                     int pad_handle=-1;
                     if(pad_enabled||scripted_click||control_enabled){
                         const char* names[]={"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseMove","Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseButton","Java_com_roblox_engine_jni_NativeGLInterface_nativePassKeyEvent"};
@@ -404,7 +405,7 @@ int main(int argc, char** argv) {
                             sceUserServiceInitialize(nullptr);int user=-1;
                             int init=scePadInit(),usr=sceUserServiceGetInitialUser(&user);
                             if(init<0||usr<0||(pad_handle=scePadOpen(user,0,0,nullptr))<0){cordial::diagnostic_report(out,"FAIL pad setup init=%d user=%d handle=%d\n",init,usr,pad_handle);return 1;}
-                            cordial::diagnostic_report(out,"INPUT pad opened; left stick/dpad=pointer cross=click circle=back; initial pointer=640,397\n");
+                            cordial::diagnostic_report(out,"INPUT pad opened direct=%d; dpad=pointer cross=click circle=back\n",direct_pad);
                         }
                     }
                     bool text_roundtrip=false;
@@ -421,6 +422,18 @@ int main(int argc, char** argv) {
                     auto previous_input=cordial::MonotonicClock::now(),test_pressed=previous_input;
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
                     bool diagnostic_key_keepalive=false,control_pointer_known=false;float control_pointer_x=0,control_pointer_y=0;
+                    cordial::GameplayPad gameplay;
+                    bool looking=false;
+                    auto send_pad_key=[&](bool down,int code){
+                        if(!activity->key_input(input_exports[2],down,code))return false;
+                        cordial::diagnostic_report(out,"INPUT gameplay key=%d down=%d\n",code,down);
+                        ++input_events;return true;
+                    };
+                    auto stop_gameplay=[&]{
+                        if(!gameplay.keys(0,128,128,send_pad_key))return false;
+                        if(looking && !activity->pointer_input(input_exports,pointer.x,pointer.y,0,0,false,-1,-1,0))return false;
+                        looking=false;return true;
+                    };
                     unsigned key_keepalive_events=0;
                     int diagnostic_key=0;auto key_release_time=cordial::MonotonicClock::time_point{};
                     auto release_diagnostic_key=[&]{
@@ -501,7 +514,7 @@ int main(int argc, char** argv) {
                         if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed))return 1;
                         if(was_editing&&!text_dialog.active())pointer_rearmed=false;
                         if(text_dialog.active()){
-                            if(!was_editing)dialog_open_since=cordial::MonotonicClock::now();
+                            if(!was_editing){if(!stop_gameplay())return 1;dialog_open_since=cordial::MonotonicClock::now();}
                             if(cordial::MonotonicClock::now()-dialog_open_since>=std::chrono::seconds(2))dialog_sustained=true;
                         }
                         if(text_roundtrip){
@@ -551,6 +564,24 @@ int main(int argc, char** argv) {
                                 if(result>=0&&data.connected&&!data.buttons)pointer_rearmed=true;
                                 data.buttons=0;data.leftStick.x=data.leftStick.y=128;
                             }
+                            if(direct_pad){
+                                const bool active=result>=0 && data.connected && pointer_rearmed;
+                                if(!gameplay.keys(active?data.buttons:0,active?data.leftStick.x:128,
+                                                  active?data.leftStick.y:128,send_pad_key))return 1;
+                                data.leftStick.x=data.leftStick.y=128; // D-pad still moves the UI pointer.
+                                const float scale=500.f*std::clamp(dt,0.f,.1f);
+                                const float dx=active?cordial::GameplayPad::look(data.rightStick.x)*scale:0;
+                                const float dy=active?cordial::GameplayPad::look(data.rightStick.y)*scale:0;
+                                const bool turn=dx!=0 || dy!=0;
+                                if(turn || looking){
+                                    if(!activity->pointer_input(input_exports,pointer.x,pointer.y,dx,dy,turn,-1,-1,
+                                                                turn==looking?-1:int(turn)))return 1;
+                                    if(turn!=looking)cordial::diagnostic_report(out,"INPUT gameplay camera=%d\n",turn);
+                                    looking=turn;
+                                }else if(gameplay.held && pointer_sent){
+                                    if(!activity->pointer_input(input_exports,pointer.x,pointer.y,0,0,true,-1,-1))return 1;
+                                }
+                            }
                             auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
                             if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
                                 if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\n",activity->error());return 1;}
@@ -590,6 +621,7 @@ int main(int argc, char** argv) {
                         }
                     }
                     cordial::set_looper_idle_backoff(false);
+                    if(!stop_gameplay())return 1;
                     if(!release_diagnostic_key()){cordial::diagnostic_report(out,"FAIL final key release\n");return 1;}
                     if(pad_enabled||scripted_click){
                         auto release=pointer.update(false,0,128,128,0);

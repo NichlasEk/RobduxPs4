@@ -182,6 +182,14 @@ int test_activity_boundary(){
      CHECK(slow.due(1,1,130000));CHECK(!slow.due(1,1,250250));}
 
     {
+        GameplayPad pad;
+        int keys[10]={},count=0;
+        auto send=[&](bool down,int code){keys[count++]=down?code:-code;return true;};
+        CHECK(pad.keys(0x100,255,0,send)&&count==3&&keys[0]==17&&keys[1]==32&&keys[2]==18);
+        CHECK(pad.keys(0x100,255,0,send)&&count==3);
+        CHECK(pad.keys(0x8000,128,128,send)&&count==7&&keys[3]==-17&&keys[4]==-32&&keys[5]==57&&keys[6]==-18);
+        CHECK(pad.keys(0,128,128,send)&&count==8&&keys[7]==-57);
+        CHECK(GameplayPad::look(128)==0&&GameplayPad::look(200)>.5f&&GameplayPad::look(0)==-1);
         PadPointer p;auto c=p.update(true,0,128,128,.1f);CHECK(!c.moved&&!c.click_changed);
         c=p.update(true,0x4000,128,128,.1f);CHECK(c.click_changed&&c.click);
         c=p.update(true,0x4000,128,128,.1f);CHECK(!c.click_changed);

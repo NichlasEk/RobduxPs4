@@ -357,6 +357,13 @@ typedef struct { unsigned char* data; size_t capacity; } PS4GLMapStaging;
 #define PS4GL_UPLOAD_BUDGET (256u*1024u*1024u)
 #define PS4GL_MAX_UPLOAD_PAGES 256
 #define PS4GL_MAX_BUFFER_BYTES (16u*1024u*1024u)
+typedef struct PS4GLIndexRange {
+  uint64_t generation;
+  size_t offset;
+  GLsizei count;
+  GLenum type;
+  uint32_t low,high;
+} PS4GLIndexRange;
 typedef struct PS4GLBuffer {
   GLuint name;
   unsigned char *data;
@@ -364,6 +371,7 @@ typedef struct PS4GLBuffer {
   GLenum usage;
   unsigned char *map_data;
   size_t map_offset,map_length,map_capacity;
+  uint64_t index_generation;
   unsigned packed_references; /* Attribute references in live CPU cache entries. */
   GLbitfield map_access;
   GLboolean created, deleted;
@@ -771,15 +779,22 @@ typedef struct PS4GLContext {
   uint64_t pack_invalidation_scans,pack_invalidation_skips;
   struct PS4GLPackedCache *packed_cache;
   uint64_t next_packed_token;
-  unsigned gpu_packed_cache_enabled,gpu_packed_recycle;
+  unsigned gpu_packed_cache_enabled,gpu_packed_recycle,gpu_packed_fit;
+  unsigned gpu_packed_suffix,index_range_cache;
+  uint64_t next_index_generation;
+  struct { PS4GLIndexRange ways[2]; unsigned replace; } index_ranges[512];
+  uint64_t issued_draws,gpu_packed_skipped_bytes,index_range_hits,index_range_scanned,index_range_saved;
+  uint64_t gpu_packed_fit_reuses,gpu_packed_reuploads;
   struct PS4GLGpuPackedCache *gpu_packed_cache;
   size_t gpu_packed_bytes;
   uint64_t gpu_packed_reuses,gpu_packed_hits,gpu_packed_uploads,gpu_packed_hit_bytes,gpu_packed_upload_bytes,gpu_packed_fallbacks;
-  int (*bind_packed_vertices)(struct PS4GLContext *,uint64_t,const void *,size_t);
+  int (*bind_packed_vertices)(struct PS4GLContext *,uint64_t,const void *,size_t,size_t);
   void (*discard_packed_vertices)(struct PS4GLContext *,uint64_t);
   void (*retire_packed_vertices)(struct PS4GLContext *,int);
   size_t pack_cache_bytes;
-  unsigned cpu_packed_recycle;
+  unsigned cpu_packed_recycle,cpu_packed_large,cpu_packed_page_pool;
+  uint64_t cpu_packed_slot_evictions,cpu_packed_budget_evictions;
+  uint64_t cpu_packed_size_allocations[4];
   size_t pack_cache_pool_bytes;
   uint64_t cpu_packed_allocations,cpu_packed_reuses;
   uint64_t pack_cache_hits,pack_cache_misses,pack_cache_hit_bytes,pack_cache_invalidations;

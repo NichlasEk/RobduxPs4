@@ -1,3 +1,65 @@
+## Horse Trials keyboard playtest in shadPS4
+
+The user played Horse Trials on the PC with the direct keyboard controls and reported it playable. The Horse Trials launcher enables movement and camera input alongside the menu pointer. The Swedish controls and launch command are in [TANGENTER.md](TANGENTER.md). In a separate isolated shadPS4 run, `run-a5m9flli`, the client received movement presses and releases, including diagonal movement, interaction, jump and camera transitions. The emulator exited zero. The direct-input eboot SHA256 is `13a93af7dec6cc4c3ffe2f212c548b7b570ad5b17809490e1fdb2ce4dc184c00`. The timing measurements below used the preceding graphics build. Physical PS4 validation is pending.
+
+## 2026-11-18 Horse Trials GPU uploads and frame pacing
+
+The default `ports/orbis/play-input.sh --horse-trials` profile now combines capacity-aware GPU vertex buffer reuse, a two-way index-bounds cache, five graphics policy polls per second and frame-interval-only reporting. Add `--client-frame-profile` for full graphics diagnostics. The new markers are local to the run. To reproduce the previous configuration in a control-enabled run, remove `cordial-gpu-packed-fit`, `cordial-index-range-cache`, `cordial-batch-policy-poll` and `cordial-frame-times-only` from its isolated guest data directory. The prior eboot is retained in `build/orbis-loader-opt/emulator-runs/run-tdmtcxq1/client_probe/eboot.bin`.
+
+Run `run-rd2ky4dt` compared four configurations in one live Horse Trials session, twice each in mirrored order. Each observation followed 15 seconds of warm-up and used four W/D/S/A circuits. Measurements are individual guest presentation intervals. The courtyard and avatar were confirmed in the captured game frame. Online scene complexity varied from 391 to 399 issued draws/frame.
+
+| Geometry and configuration polling | Graphics diagnostics | Frames | FPS | P95 ms | P99 ms | Frames over 33.33 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Previous | Full | 1380 | 29.32 | 39.25 | 46.23 | 53.55% |
+| New | Full | 1620 | 33.62 | 35.96 | 44.98 | 11.54% |
+| Previous | Intervals only | 1530 | 32.04 | 35.94 | 43.85 | 14.77% |
+| New | Intervals only | 1680 | 35.18 | 34.97 | 40.69 | 8.99% |
+
+The new full-profile run skipped approximately 830,000 index examinations per frame and scanned 207,450. All four configurations recorded zero packed GPU fallbacks. The 33.33 ms P95 goal remains open. The summary is in `build/frameplay-summary.jsonl`. All 105 host tests passed and the PS4-targeted index invalidation and pixel readback fixture passed in shadPS4 run `run-_mim76fd`. The tested client eboot SHA256 is `19d68405bdd4b19a8b0ccd0ca364d38527ec39f12738f4427b850faf83babb53`. The interactive launcher smoke test used a 40-second observation in run `run-y5ad4od8`. All four new settings, pipelining and deferred flip were active in the guest frame report. Pad mode was requested, the guest completed teardown and shadPS4 exited zero. Physical-console performance and physical pad feel are pending.
+
+In shadPS4 run `run-55cz5oh7`, allowing a retired Vulkan vertex buffer to hold a smaller payload within its original buffer capacity improved the paired moving result from 27.41 to 28.09 FPS and P95 from 45.68 to 42.30 ms. Only 0.15 out of 9.06 uploads per frame repeated the same CPU cache ID. Comparing the old bytes before invalidating a CPU entry reduced uploads but increased P95 to 46.62 ms with capacity reuse enabled. That comparison was removed.
+
+Run `run-xy10ghhi` reduced copied vertex bytes from 918 to 557 kB/frame by skipping unused prefixes. FPS went from 28.93 to 28.45. Caching only the most recent index range on each buffer avoided approximately 1% of index scanning. The following four movement windows held the geometry settings fixed. Checking live graphics configuration files at 5 Hz improved 27.49 to 30.94 FPS and P95 from 40.87 to 37.72 ms. Each variant was sampled twice in mirrored order. See `build/gpucompare-summary.jsonl`, `build/indexsuffix-summary.jsonl` and `build/policybatch-summary.jsonl` for measurements.
+
+## 2026-11-18: Horse Trials moving from 25.85 to 29.00 FPS in shadPS4
+
+The emulator launcher now accepts `ports/orbis/play-input.sh --horse-trials`. It selects the optimized client, API 33 and the tested graphics settings, including a 96 MiB CPU vertex cache and page-capacity reuse. It stages the settings in the new emulator profile. The bounded interactive run defaults to 15 minutes. On this workstation the benchmark used a 13 GiB systemd memory limit. The launcher accepts the existing observation and timeout overrides.
+
+The CPU allocator already maps bulk data in 16 KiB pages. Adjacent logical sizes now optionally share idle storage when they fit the same mapping, including its allocator header. Cache keys and GPU uploads retain the exact vertex count. The shared live and idle CPU budget charges full retained capacity. New frame timing fields record individual guest presentation intervals in continuous 30-frame windows. Four size counters track fresh allocations by requested payload (upper limits 128 KiB, 512 KiB, 2 MiB, then larger).
+
+Final run `run-tdmtcxq1` measured eight movement windows in one online session in order A/B/C/D/D/C/B/A, with 15 seconds of warm-up and four 1.5-second W/D/S/A circuits per window. The first partial timing row was excluded. Both observations for each policy are pooled below. P95 and P99 are individual presentation intervals, and FPS is total frames divided by their total elapsed time. The live scene varied from 407.5 to 411.8 draw calls per frame across configurations.
+
+| CPU cache | Frames | FPS | P95 ms | P99 ms | Frames over 50 ms | Fresh allocations/frame | Pack ms/frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A: 64 MiB, exact size | 1230 | 25.85 | 44.78 | 54.50 | 1.95% | 8.38 | 9.290 |
+| B: 96 MiB, exact size | 1320 | 27.60 | 42.35 | 50.30 | 1.14% | 4.52 | 6.959 |
+| C: 96 MiB, page capacity | 1380 | 29.00 | 39.46 | 48.27 | 0.72% | 1.59 | 6.325 |
+| D: 64 MiB, page capacity | 1260 | 27.31 | 40.63 | 45.77 | 0.48% | 6.38 | 8.541 |
+
+The launcher selects C for the highest measured throughput and lowest P95. D had the lowest P99 in this series. C peaked at 79.69 MiB of charged CPU payload and recorded zero GPU fallbacks. The existing experimental texture-retirement filter was fixed across all configurations. Graphics settings also match across windows except for the two CPU markers. Camera and avatar pose can drift between circuits. These results apply to this emulator scene.
+
+Earlier control runs: `run-lbydhfzh` measured 26.60 / 26.66 FPS for 64 / 96 MiB exact-size recycling, with 8.42 / 4.33 fresh allocations per frame. In the stationary control both budgets reached zero fresh allocations. `run-esel_kon` measured 28.63 / 29.57 FPS for the same two configurations. At 96 MiB the 512-entry cache hit its slot limit under movement. Increasing to 1,024 slots instead hit the byte limit and slowed the scene to 26.66 FPS. The final implementation retains 512 slots.
+
+Reproduce with the graphics markers in `--client-horse-trials-profile` in `ports/orbis/run-emulator.py`. For A, remove `cordial-cpu-packed-96m` and `cordial-cpu-packed-page-pool` from the isolated guest data directory with recycling enabled. B and D each enable one of those markers. Changes clear the CPU cache before applying the new policy. The GPU cache remains at its original 64 MiB limit. For detailed results see `build/packedpages-summary.json`, `build/packedpages-route-0.json` through `-7.json`, and `build/packedpages-aggregate.txt`.
+
+Final gameplay eboot SHA256 is `0c68fbd341bba1c590bf97e4a8cbfe1ffefef63dcc1250052381b5e5c251745d`. All 105 host tests passed. The native vertex/pixel fixture passed in `run-yhs4eei4`, and the direct-memory boundary/readback fixture passed in `run-8a3tdeen`. The actual `play-input.sh --horse-trials` entry point reached authenticated Home in an isolated display with a 40-second observation override (`run-_blt922n`). All three gameplay benchmarks and the launcher smoke test completed guest teardown and exited zero. Earlier host runs inside a systemd test service with a 1,024 soft file-descriptor limit failed the unrelated 65,535-descriptor poll test. It passed with the appropriate limit, including the final full suite. The next measured cost to investigate is the GPU vertex upload path (8.64 uploads/frame in C). No physical console or pad test was performed.
+
+## 2026-11-18: Horse Trials movement benchmark after NVIDIA reboot
+
+The loaded NVIDIA module and userspace both report 620.70.06. Direct rendering on the isolated RTX 4090 display at 1280x720/60 passes. The local texture-retirement change in ps4gl-vulkan.c passed the integer vertex GPU fixture in run-_g7y4xi6. The retained host test log records 105 passes.
+
+Compared the local candidate (run-mcv55r3s, eboot SHA256 809ff54916313543cff5ece79585e8b620b0c1715624b995bb7a8a4d0db7c8f1) with the archived run-u32rldi_ binary (rerun in build/texture-reboot-old/emulator-runs/run-s_vqhp3y, SHA256 d9436ac5b304906287966b0eca98294f36818d7354c793b4a3a8f8af8f08d60b). Both used the combined policies documented in CPU_PACKED_RECYCLE.md, deferred flip, a private session, and a 13 GiB memory limit. Candidate ran first. One session per build, camera/spawn and online scene varied slightly.
+
+| Segment | Previous FPS | Candidate FPS | Previous / candidate texture retirement ms per frame |
+| --- | ---: | ---: | ---: |
+| Spawn, final 600 stationary frames before movement | 29.014 | 30.920 | 2.526 / 2.526 |
+| Stationary after a one-second W press | 32.481 | 32.150 | 2.671 / 2.580 |
+| Four W/D/S/A circuits, 1.5 seconds per key | 30.884 | 29.802 | 1.974 / 1.907 |
+
+Both clients rendered the yard and acknowledged all movement key releases. On the circuit, draw counts averaged 366.03 / 366.90 per frame and the slowest 30-frame blocks averaged 26.53 / 23.94 FPS. Profiles aggregate 30 frames and cannot establish individual-frame percentiles. The texture change has no demonstrated gameplay gain. It remains an uncommitted experiment.
+
+Candidate vertex packing reached 8.86 ms/frame in its slowest circuit block. An additional detailed circuit on the previous build, after both comparison windows, measured 720 frames and 5.898 ms/frame packing, including 1.923 allocation, 1.874 execution and 1.771 binding. For the next experiment, trace which vertex sizes miss the existing recycling pool during movement and measure frame intervals individually. Raw comparisons are in build/texture-reboot-summary.json and build/texture-reboot-{base-,}{stationary,post,route}.json. The extra trace is build/texture-reboot-base-detail-route.json. Physical PS4 remains untested for this candidate.
+
 ## 2026-11-08: repeated approximately 30 FPS with CPU packed-storage reuse
 
 [CPU_PACKED_RECYCLE.md](ports/orbis/graphics/CPU_PACKED_RECYCLE.md) records the

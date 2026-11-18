@@ -646,8 +646,12 @@ void ps4glRetireRecordingResources(PS4GLContext *ctx,PS4GLRecordingResources *r)
      retire_descriptor_snapshot(ctx,&r->snapshots[i]);}
     {PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_RETIRE_TEXTURES);
     for(unsigned t=0;t<PS4GL_MAX_SAMPLERS;++t) {
-      cache_retired_texture(ctx,&r->snapshots[i].textures[t]);
-      destroy_texture_snapshot(ctx->program_device,&r->snapshots[i].textures[t]);
+      PS4GLTextureSnapshot *texture=&r->snapshots[i].textures[t];
+      /* The enclosing snapshot is cleared below. Only native owners need retirement. */
+      if(texture->borrowed_snapshot ||
+         !(texture->sampler || texture->image || texture->view || texture->memory)) continue;
+      cache_retired_texture(ctx,texture);
+      destroy_texture_snapshot(ctx->program_device,texture);
     }
     }
     r->snapshots[i]=(PS4GLSnapshot){0};

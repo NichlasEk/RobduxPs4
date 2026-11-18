@@ -380,6 +380,28 @@ static int flat_varying_test(FILE* out){
  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,(base+3)*sizeof(float)*2,nullptr,GL_STATIC_DRAW);glBufferSubData(GL_ARRAY_BUFFER,base*sizeof(float)*2,sizeof(positions),positions);
  glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,(base+3)*sizeof(unsigned),nullptr,GL_STATIC_DRAW);glBufferSubData(GL_ARRAY_BUFFER,base*sizeof(unsigned),sizeof(values),values);
  GLuint ibo;glGenBuffers(1,&ibo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ibo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
+ auto* range_ctx=ps4glCurrentContext();
+ const auto old_range=range_ctx->index_range_cache;
+ range_ctx->index_range_cache=1;
+ const uint32_t ranges[]={base,base+1,base+2,base+2,base,base+1};
+ glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(ranges),ranges,GL_STATIC_DRAW);
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_NO_ERROR);
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,reinterpret_cast<void*>(sizeof(indices)));
+ read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(pixel[0]==79&&glGetError()==GL_NO_ERROR);
+ const auto range_hits=range_ctx->index_range_hits;
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(range_ctx->index_range_hits==range_hits+1);
+ const uint32_t invalid_index=UINT32_MAX;
+ glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,8,4,&invalid_index);
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_NO_ERROR);
+ auto* mapped_index=glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER,8,4,GL_MAP_WRITE_BIT|GL_MAP_FLUSH_EXPLICIT_BIT);
+ CHECK(mapped_index);memcpy(mapped_index,&invalid_index,4);
+ glFlushMappedBufferRange(GL_ELEMENT_ARRAY_BUFFER,0,4);CHECK(glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER));
+ glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(glGetError()==GL_INVALID_OPERATION);
+ glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,8,4,indices+2);
+ range_ctx->index_range_cache=old_range;
+ CHECK(!cordial_gl_present());ps4glClearPackedCache(range_ctx);
  size_t backing_before=ps4glBufferDirectBytes();
  glClear(GL_COLOR_BUFFER_BIT);glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[1]==0&&pixel[2]==0&&pixel[3]==255);
@@ -394,6 +416,8 @@ static int flat_varying_test(FILE* out){
  read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(glGetError()==GL_NO_ERROR&&pixel[0]==203&&pixel[3]==255);CHECK(!cordial_gl_present());
  // Reuse across completed frames, then mutate after queuing a cached draw.
  const auto old_recycle=ctx->gpu_packed_recycle;ctx->gpu_packed_recycle=1;
+ const auto old_suffix=ctx->gpu_packed_suffix;ctx->gpu_packed_suffix=1;
+ const auto skipped_before=ctx->gpu_packed_skipped_bytes;
  const auto old_cpu_recycle=ctx->cpu_packed_recycle;ctx->cpu_packed_recycle=1;
  ctx->pack_cache_enabled=1;ctx->gpu_packed_cache_enabled=1;const auto hits_before=ctx->pack_cache_hits;
  const auto gpu_hits_before=ctx->gpu_packed_hits,gpu_uploads_before=ctx->gpu_packed_uploads;
@@ -408,6 +432,7 @@ static int flat_varying_test(FILE* out){
  }
  CHECK(ctx->pack_cache_hits>hits_before);
  CHECK(ctx->gpu_packed_hits>gpu_hits_before&&ctx->gpu_packed_uploads==gpu_uploads_before+1);
+ CHECK(ctx->gpu_packed_skipped_bytes>skipped_before);ctx->gpu_packed_suffix=old_suffix;
  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);
  const auto reused_before=ctx->gpu_packed_reuses;
  const auto cpu_reused_before=ctx->cpu_packed_reuses;
@@ -443,16 +468,16 @@ static int flat_varying_test(FILE* out){
  ctx->gpu_packed_cache_enabled=1;glClear(GL_COLOR_BUFFER_BIT);
  std::vector<unsigned char> recycle_payload(4096,0x5a);
  auto recycled=ctx->gpu_packed_reuses;
- CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-20,recycle_payload.data(),4096));
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-20,recycle_payload.data(),4096,0));
  ctx->discard_packed_vertices(ctx,UINT64_MAX-20);
- CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-21,recycle_payload.data(),4096));
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-21,recycle_payload.data(),4096,0));
  CHECK(ctx->gpu_packed_reuses==recycled);
  CHECK(!cordial_gl_present());glClear(GL_COLOR_BUFFER_BIT);
- CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-22,recycle_payload.data(),4096));
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-22,recycle_payload.data(),4096,0));
  CHECK(ctx->gpu_packed_reuses==recycled+1);
  ctx->discard_packed_vertices(ctx,UINT64_MAX-22);
  CHECK(!cordial_gl_present());glClear(GL_COLOR_BUFFER_BIT);
- CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-23,recycle_payload.data(),2048));
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-23,recycle_payload.data(),2048,0));
  CHECK(ctx->gpu_packed_reuses==recycled+1); // different-size storage must not match
  CHECK(!cordial_gl_present());
  auto before_disable=ctx->gpu_packed_bytes;ctx->gpu_packed_recycle=0;
@@ -466,14 +491,14 @@ static int flat_varying_test(FILE* out){
  std::vector<unsigned char> payload(8u*1024u*1024u,0);
  unsigned admitted=0;
  for(unsigned i=0;i<9;++i){
-  if(!ctx->bind_packed_vertices(ctx,UINT64_MAX-i,payload.data(),payload.size()))break;
+  if(!ctx->bind_packed_vertices(ctx,UINT64_MAX-i,payload.data(),payload.size(),0))break;
   ++admitted;CHECK(ctx->gpu_packed_bytes<=64u*1024u*1024u);
  }
  CHECK(admitted>0&&admitted<=8&&ctx->gpu_packed_fallbacks>0&&glGetError()==GL_NO_ERROR);
  const size_t retained=ctx->gpu_packed_bytes;
  ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==retained);
  CHECK(!cordial_gl_present());glClear(GL_COLOR_BUFFER_BIT);
- CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-9,payload.data(),payload.size()));
+ CHECK(ctx->bind_packed_vertices(ctx,UINT64_MAX-9,payload.data(),payload.size(),0));
  CHECK(ctx->gpu_packed_bytes<=64u*1024u*1024u&&glGetError()==GL_NO_ERROR);
  CHECK(!cordial_gl_present());ctx->gpu_packed_cache_enabled=0;
  ctx->retire_packed_vertices(ctx,1);CHECK(ctx->gpu_packed_bytes==0);

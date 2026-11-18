@@ -6,7 +6,7 @@ typedef struct PS4GLGpuPackedEntry {
   uint64_t token,age;
   VkBuffer buffer;
   VkDeviceMemory memory;
-  size_t bytes,allocation;
+  size_t bytes,capacity,allocation;
   unsigned used,invalid; /* used counts recording owners, not draw calls. */
 } PS4GLGpuPackedEntry;
 struct PS4GLGpuPackedCache { PS4GLGpuPackedEntry entries[GPU_PACKED_SLOTS]; uint64_t clock; };
@@ -47,8 +47,8 @@ static void complete_packed_recording(PS4GLContext *ctx,PS4GLRecordingResources 
 static void complete_packed_vertices(PS4GLContext *ctx) {
   complete_packed_recording(ctx,&ctx->recording);
 }
-static int bind_packed_vertices(PS4GLContext *ctx,uint64_t token,const void *data,size_t bytes) {
-  if(!ctx->command || !ctx->physical || !ctx->program_device || !token || !data || !bytes || bytes>GPU_PACKED_BUDGET)return 0;
+static int bind_packed_vertices(PS4GLContext *ctx,uint64_t token,const void *data,size_t bytes,size_t skip) {
+  if(!ctx->command || !ctx->physical || !ctx->program_device || !token || !data || skip>=bytes || bytes>GPU_PACKED_BUDGET)return 0;
   if(!ctx->gpu_packed_cache)ctx->gpu_packed_cache=calloc(1,sizeof(*ctx->gpu_packed_cache));
   if(!ctx->gpu_packed_cache){++ctx->gpu_packed_fallbacks;return 0;}
   struct PS4GLGpuPackedCache *cache=ctx->gpu_packed_cache;
@@ -56,23 +56,29 @@ static int bind_packed_vertices(PS4GLContext *ctx,uint64_t token,const void *dat
   for(unsigned i=0;i<GPU_PACKED_SLOTS;++i)if(cache->entries[i].token==token && !cache->entries[i].invalid && cache->entries[i].bytes==bytes) {
     entry=&cache->entries[i];++ctx->gpu_packed_hits;ctx->gpu_packed_hit_bytes+=bytes;break;
   }
-  /* Refill only invalid, completed entries of exactly the requested size.
+  /* Refill only invalid, completed buffers within the VkBuffer creation size.
    * The existing used gate protects recorded commands and the same 64 MiB
    * budget includes retained allocations. Never overwrite a live cache hit. */
   if(!entry && ctx->gpu_packed_recycle) {
+    PS4GLGpuPackedEntry *best=NULL;
     for(unsigned i=0;i<GPU_PACKED_SLOTS;++i) {
       PS4GLGpuPackedEntry *candidate=&cache->entries[i];
-      if(candidate->used || !candidate->invalid || candidate->bytes!=bytes)continue;
+      if(candidate->used || !candidate->invalid || candidate->capacity<bytes)continue;
+      if(candidate->capacity==bytes){best=candidate;break;}
+      if(ctx->gpu_packed_fit && (!best || candidate->capacity<best->capacity))best=candidate;
+    }
+    if(best){
       void *mapped=NULL;
-      if(vkMapMemory(ctx->program_device,candidate->memory,0,VK_WHOLE_SIZE,0,&mapped)!=VK_SUCCESS)continue;
-      memcpy(mapped,data,bytes);vkUnmapMemory(ctx->program_device,candidate->memory);
-      candidate->token=token;candidate->invalid=0;entry=candidate;
-      ++ctx->gpu_packed_reuses;++ctx->gpu_packed_uploads;ctx->gpu_packed_upload_bytes+=bytes;
-      break;
+      if(vkMapMemory(ctx->program_device,best->memory,0,VK_WHOLE_SIZE,0,&mapped)==VK_SUCCESS){
+        memcpy((unsigned char*)mapped+skip,(const unsigned char*)data+skip,bytes-skip);vkUnmapMemory(ctx->program_device,best->memory);
+        best->token=token;best->bytes=bytes;best->invalid=0;entry=best;
+        if(best->capacity!=bytes)++ctx->gpu_packed_fit_reuses;
+        ++ctx->gpu_packed_reuses;++ctx->gpu_packed_uploads;ctx->gpu_packed_upload_bytes+=bytes-skip;ctx->gpu_packed_skipped_bytes+=skip;
+      }
     }
   }
   if(!entry) {
-    PS4GLGpuPackedEntry fresh={.token=token,.bytes=bytes};
+    PS4GLGpuPackedEntry fresh={.token=token,.bytes=bytes,.capacity=bytes};
     VkBufferCreateInfo ci={.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,.size=bytes,.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
     if(vkCreateBuffer(ctx->program_device,&ci,NULL,&fresh.buffer)!=VK_SUCCESS)goto fail;
     VkMemoryRequirements req;vkGetBufferMemoryRequirements(ctx->program_device,fresh.buffer,&req);
@@ -100,9 +106,9 @@ static int bind_packed_vertices(PS4GLContext *ctx,uint64_t token,const void *dat
     if(vkAllocateMemory(ctx->program_device,&ai,NULL,&fresh.memory)!=VK_SUCCESS ||
        vkBindBufferMemory(ctx->program_device,fresh.buffer,fresh.memory,0)!=VK_SUCCESS ||
        vkMapMemory(ctx->program_device,fresh.memory,0,VK_WHOLE_SIZE,0,&mapped)!=VK_SUCCESS)goto fail;
-    memcpy(mapped,data,bytes);vkUnmapMemory(ctx->program_device,fresh.memory);
+    memcpy((unsigned char*)mapped+skip,(const unsigned char*)data+skip,bytes-skip);vkUnmapMemory(ctx->program_device,fresh.memory);
     fresh.allocation=(size_t)req.size;ctx->gpu_packed_bytes+=fresh.allocation;
-    *entry=fresh;++ctx->gpu_packed_uploads;ctx->gpu_packed_upload_bytes+=bytes;
+    *entry=fresh;++ctx->gpu_packed_uploads;ctx->gpu_packed_upload_bytes+=bytes-skip;ctx->gpu_packed_skipped_bytes+=skip;
     goto bind;
 fail:
     if(fresh.buffer)vkDestroyBuffer(ctx->program_device,fresh.buffer,NULL);

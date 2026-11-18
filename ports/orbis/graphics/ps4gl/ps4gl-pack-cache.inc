@@ -13,7 +13,7 @@ typedef struct PackedKey {
   size_t stride;
 } PackedKey;
 struct PS4GLPackedCache {
-  struct { PackedKey key; void *data; size_t bytes; uint64_t age,token; } entries[PACK_CACHE_SLOTS];
+  struct { PackedKey key; void *data; size_t capacity; uint64_t age,token; unsigned uploaded; } entries[PACK_CACHE_SLOTS];
   struct { void *data; size_t bytes; uint64_t age; } idle[32];
   uint64_t clock;
 };
@@ -54,8 +54,8 @@ static void drop_packed_entry(PS4GLContext *ctx,unsigned i) {
     const PS4GLAttrib *attrib=&cache->entries[i].key.attribs[a];
     if(attrib->enabled && attrib->object)--attrib->object->packed_references;
   }
-  ctx->pack_cache_bytes-=cache->entries[i].bytes;
-  void *data=cache->entries[i].data;size_t bytes=cache->entries[i].bytes;
+  ctx->pack_cache_bytes-=cache->entries[i].capacity;
+  void *data=cache->entries[i].data;size_t bytes=cache->entries[i].capacity;
   /* CPU snapshots are copied synchronously into separate GPU allocations.
    * Invalidation can retain this storage, never the GPU owner's payload. */
   if(data && ctx->cpu_packed_recycle){
@@ -94,8 +94,9 @@ static void invalidate_packed_buffer(PS4GLContext *ctx,const PS4GLBuffer *buffer
     }
 }
 static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *p,
-    GLsizei count,GLsizei instances,GLint first,uint64_t *token) {
+    GLsizei count,GLsizei instances,GLint first,uint64_t *token,unsigned **uploaded) {
   size_t bytes=(size_t)(count>instances?count:instances)*p->vertex_stride;
+  size_t capacity;
   PackedKey key;struct PS4GLPackedCache *cache;
   {
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_LOOKUP);
@@ -107,6 +108,9 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
     }
     if(!ctx->packed_cache)ctx->packed_cache=calloc(1,sizeof(*ctx->packed_cache));
     if(!ctx->packed_cache)return NULL;
+    /* Adjacent mesh sizes may share backing capacity. The key, packing and
+     * GPU upload still use the exact logical vertex count. */
+    capacity=ctx->cpu_packed_page_pool ? ps4glBufferPageCapacity(bytes) : bytes;
     memset(&key,0,sizeof(key));
     key.count=count;key.instances=instances;key.first=first;key.stride=p->vertex_stride;
     key.skip_prefix_zero=ctx->pack_skip_prefix_zero;key.native_vertex_fetch=ctx->native_vertex_fetch;
@@ -117,33 +121,48 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
     }
     cache=ctx->packed_cache;
     for(unsigned i=0;i<PACK_CACHE_SLOTS;++i)if(cache->entries[i].data &&
-        cache->entries[i].bytes==bytes && !memcmp(&cache->entries[i].key,&key,sizeof(key))) {
+        cache->entries[i].capacity==capacity && !memcmp(&cache->entries[i].key,&key,sizeof(key))) {
       cache->entries[i].age=++cache->clock;
       ++ctx->pack_cache_hits;ctx->pack_cache_hit_bytes+=bytes;
+      if(uploaded)*uploaded=&cache->entries[i].uploaded;
       *token=cache->entries[i].token;return cache->entries[i].data;
     }
   }
   ++ctx->pack_cache_misses;
+  const size_t budget=ctx->cpu_packed_large ? PACK_CACHE_BUDGET + PACK_CACHE_BUDGET/2 : PACK_CACHE_BUDGET;
   unsigned slot=PACK_CACHE_SLOTS;void *copy;
   {
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_ALLOCATE);
-    copy=take_packed_pool(ctx,bytes);
+    copy=take_packed_pool(ctx,capacity);
     for(;;) {
       /* Idle and live CPU payloads share the original budget. A miss may
        * release idle storage, then evict live entries under the existing LRU. */
-      trim_packed_pool(ctx,bytes<=PACK_CACHE_BUDGET-ctx->pack_cache_bytes?
-          PACK_CACHE_BUDGET-ctx->pack_cache_bytes-bytes:0);
+      trim_packed_pool(ctx,capacity<=budget-ctx->pack_cache_bytes?
+          budget-ctx->pack_cache_bytes-capacity:0);
       unsigned oldest=PACK_CACHE_SLOTS;
       for(unsigned i=0;i<PACK_CACHE_SLOTS;++i) {
         if(!cache->entries[i].data){if(slot==PACK_CACHE_SLOTS)slot=i;continue;}
         if(oldest==PACK_CACHE_SLOTS || cache->entries[i].age<cache->entries[oldest].age)oldest=i;
       }
-      if(slot!=PACK_CACHE_SLOTS && bytes<=PACK_CACHE_BUDGET-ctx->pack_cache_bytes)break;
+      if(slot!=PACK_CACHE_SLOTS && capacity<=budget-ctx->pack_cache_bytes)break;
       if(oldest==PACK_CACHE_SLOTS)break;
+      if(ctx->timing.enabled){
+        if(slot==PACK_CACHE_SLOTS)++ctx->cpu_packed_slot_evictions;
+        else ++ctx->cpu_packed_budget_evictions;
+      }
       drop_packed_entry(ctx,oldest);if(slot==PACK_CACHE_SLOTS)slot=oldest;
-      if(!copy)copy=take_packed_pool(ctx,bytes);
+      if(!copy)copy=take_packed_pool(ctx,capacity);
     }
-    if(!copy){copy=ps4glBufferAlloc(bytes);if(copy)++ctx->cpu_packed_allocations;}
+    if(!copy){
+      copy=ps4glBufferAlloc(capacity);
+      if(copy){
+        ++ctx->cpu_packed_allocations;
+        if(ctx->timing.enabled){
+          unsigned bin=bytes<=128u*1024 ? 0 : bytes<=512u*1024 ? 1 : bytes<=2u*1024*1024 ? 2 : 3;
+          ++ctx->cpu_packed_size_allocations[bin];
+        }
+      }
+    }
     if(!copy || slot==PACK_CACHE_SLOTS) {
       ps4glBufferFree(copy);return NULL;
     }
@@ -152,16 +171,17 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
   cache->entries[slot].key=key;cache->entries[slot].data=copy;
   for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a)
     if(key.attribs[a].enabled && key.attribs[a].object)++key.attribs[a].object->packed_references;
-  cache->entries[slot].bytes=bytes;cache->entries[slot].age=++cache->clock;
+  cache->entries[slot].capacity=capacity;cache->entries[slot].age=++cache->clock;
   cache->entries[slot].token=ctx->next_packed_token==UINT64_MAX?0:++ctx->next_packed_token;
-  ctx->pack_cache_bytes+=bytes;
+  ctx->pack_cache_bytes+=capacity;
+  if(uploaded)*uploaded=&cache->entries[slot].uploaded;
   *token=cache->entries[slot].token;return copy;
 }
 static void pack_validated_instances(PS4GLContext *ctx,const PS4GLProgram *p,
     GLsizei count,GLsizei instances,GLint first,void *dest) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
   uint64_t token=0;
-  const void *copy=cached_packed_vertices(ctx,p,count,instances,first,&token);
+  const void *copy=cached_packed_vertices(ctx,p,count,instances,first,&token,NULL);
   if(copy){
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_COPY);
     memcpy(dest,copy,(size_t)(count>instances?count:instances)*p->vertex_stride);
@@ -172,11 +192,26 @@ static int bind_validated_vertices(PS4GLContext *ctx,const PS4GLProgram *p,
     GLsizei count,GLsizei instances,GLint first) {
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK);
   uint64_t token=0;
-  const void *copy=cached_packed_vertices(ctx,p,count,instances,first,&token);
+  unsigned *uploaded=NULL;
+  const void *copy=cached_packed_vertices(ctx,p,count,instances,first,&token,&uploaded);
   if(!copy || !token)return 0;
   {
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_BIND);
-    return ctx->bind_packed_vertices(ctx,token,copy,
-      (size_t)(count>instances?count:instances)*p->vertex_stride);
+    uint64_t before=ctx->gpu_packed_uploads;
+    /* Keep absolute GPU vertex IDs. Instance-rate attributes can consume
+     * rows before the first vertex, so they require the full payload. */
+    size_t skip=0;
+    if(ctx->gpu_packed_suffix && first>0){
+      skip=(size_t)first*p->vertex_stride;
+      for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)
+        if(p->components[i] && ctx->attribs[i].divisor){skip=0;break;}
+    }
+    int bound=ctx->bind_packed_vertices(ctx,token,copy,
+      (size_t)(count>instances?count:instances)*p->vertex_stride,skip);
+    if(bound && ctx->gpu_packed_uploads!=before){
+      if(*uploaded)++ctx->gpu_packed_reuploads;
+      *uploaded=1;
+    }
+    return bound;
   }
 }

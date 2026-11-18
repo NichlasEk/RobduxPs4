@@ -22,6 +22,8 @@ static PS4GLPipeline pipeline={.queued=-1};
 static PS4GLContext* context;
 static unsigned pipeline_saved_owned;
 static FILE* frame_profile;
+static uint64_t next_policy_poll,policy_polls;
+static unsigned frame_times_only;
 static unsigned diagnostic_raw_issued;
 static unsigned diagnostic_dispatch_cache=1;
 static int diagnostic_fd=-1;
@@ -115,10 +117,45 @@ static void diagnostic_draw_isolation(void){
 static void reset_upload_profile(void){
     context->upload_probe_draws=context->upload_probe_bytes=context->upload_probe_checked=context->upload_probe_checked_bytes=context->upload_probe_matches=context->upload_probe_match_bytes=0;
 }
+static void finish_frame_report(uint64_t now){
+    fputc('\n',frame_profile);fflush(frame_profile);
+    profile_start=now;profile_frames=presented_frames;++profile_records;
+    if(profile_records==4096)context->timing.enabled=0;
+}
 static void report_frame_times(void){
-    if(!frame_profile || !context || presented_frames-profile_frames<30 || profile_records>=4096)return;
+    if(!frame_profile || !context || profile_records>=4096)return;
+    unsigned count=presented_frames-profile_frames;
+    if(!count)return;
+    static uint64_t timestamps[30];
     uint64_t now=ps4glProfileClock();
+    if(count<=30)timestamps[count-1]=now;
+    if(count<30)return;
     fprintf(frame_profile,"FRAME_TIMING end_frame=%u frames=%u elapsed_us=%llu",presented_frames,presented_frames-profile_frames,(unsigned long long)(now-profile_start));
+    /* Draining the pipeline may present outside this call. Omit intervals
+     * from discontinuous windows, retaining their aggregate timing. */
+    int contiguous=count==30;
+    for(unsigned i=0;contiguous && i<30;++i)
+        contiguous=timestamps[i]>(i ? timestamps[i-1] : profile_start);
+    if(contiguous){
+        uint64_t previous=profile_start;
+        for(unsigned i=0;i<30;++i){
+            fprintf(frame_profile," interval_%u_us=%llu",i,(unsigned long long)(timestamps[i]-previous));
+            previous=timestamps[i];
+        }
+    }
+    fprintf(frame_profile," frame_times_only=%u issued_draws=%llu",frame_times_only,(unsigned long long)context->issued_draws);
+    if(frame_times_only){
+        fprintf(frame_profile," gpu_packed_fit=%u gpu_packed_suffix=%u index_range_cache=%u policy_poll_batched=%u index_range_hits=%llu index_range_saved=%llu",
+                context->gpu_packed_fit,context->gpu_packed_suffix,context->index_range_cache,next_policy_poll!=0,
+                (unsigned long long)context->index_range_hits,(unsigned long long)context->index_range_saved);
+        fprintf(frame_profile," frame_pipeline=%u deferred_flip=%d gpu_packed_uploads=%llu gpu_packed_fallbacks=%llu",
+                pipeline.enabled,cordial_gl_defer_flip_state(),(unsigned long long)context->gpu_packed_uploads,(unsigned long long)context->gpu_packed_fallbacks);
+        finish_frame_report(now);return;
+    }
+    fprintf(frame_profile," cpu_packed_large=%u cpu_packed_page_pool=%u cpu_packed_slot_evictions=%llu cpu_packed_budget_evictions=%llu",
+            context->cpu_packed_large,context->cpu_packed_page_pool,(unsigned long long)context->cpu_packed_slot_evictions,(unsigned long long)context->cpu_packed_budget_evictions);
+    for(unsigned i=0;i<4;++i)
+        fprintf(frame_profile," cpu_packed_alloc_bin%u=%llu",i,(unsigned long long)context->cpu_packed_size_allocations[i]);
     static const char* names[]={"draw","pack","uniforms","begin","submit","wait","present","retire","readback","gl","texture_lookup","texture","texture_wait","descriptor_alloc","uniform_upload","retire_cache","retire_descriptors","retire_textures","retire_records","retire_pages","retire_targets","upload_probe","acquire","acquire_wait","command_end","queue_submit","query_complete","present_submit","queue_present","buffer_map","buffer_unmap","pack_invalidation","texture_persistent_lookup","texture_frame_lookup","flip_submit","flip_event_wait","flip_status","flip_to_complete","flip_wakeup","api_draw","api_buffer","api_uniform","api_texture","api_sync","api_other","pack_lookup","pack_allocate","pack_execute","pack_copy","pack_bind","pack_prefix","pack_exact","pack_constant","pack_convert","pack_float","pack_narrow_norm","pack_narrow_scaled","pack_narrow_integer","pack_wide_norm","pack_wide_scaled","pack_wide_integer","pack_divisor","uniform_preflight","uniform_sources","uniform_layout","uniform_pack","descriptor_write","descriptor_bind","uniform_reserve","uniform_copy"};
     _Static_assert(sizeof(names)/sizeof(names[0])==PS4GL_TIME_COUNT,"frame timing names match phases");
     for(unsigned i=0;i<PS4GL_TIME_COUNT;++i){
@@ -149,6 +186,12 @@ static void report_frame_times(void){
     fprintf(frame_profile," pack_scalar=%u pack_exact_bytes=%llu",context->pack_scalar,(unsigned long long)context->pack_exact_bytes);
     fprintf(frame_profile," pack_skip_prefix_zero=%u pack_full_prefix=%u pack_prefix_bytes=%llu",context->pack_skip_prefix_zero,context->pack_full_prefix,(unsigned long long)context->pack_prefix_bytes);
     fprintf(frame_profile," cpu_packed_recycle=%u cpu_packed_allocations=%llu cpu_packed_reuses=%llu pack_cache_pool_bytes=%zu",context->cpu_packed_recycle,(unsigned long long)context->cpu_packed_allocations,(unsigned long long)context->cpu_packed_reuses,context->pack_cache_pool_bytes);
+    fprintf(frame_profile," policy_poll_batched=%u policy_polls=%llu",next_policy_poll!=0,(unsigned long long)policy_polls);
+    fprintf(frame_profile," gpu_packed_suffix=%u index_range_cache=%u gpu_packed_skipped_bytes=%llu index_range_hits=%llu index_range_scanned=%llu index_range_saved=%llu",
+            context->gpu_packed_suffix,context->index_range_cache,(unsigned long long)context->gpu_packed_skipped_bytes,
+            (unsigned long long)context->index_range_hits,(unsigned long long)context->index_range_scanned,(unsigned long long)context->index_range_saved);
+    fprintf(frame_profile," gpu_packed_fit=%u gpu_packed_fit_reuses=%llu gpu_packed_reuploads=%llu",
+            context->gpu_packed_fit,(unsigned long long)context->gpu_packed_fit_reuses,(unsigned long long)context->gpu_packed_reuploads);
     fprintf(frame_profile," gpu_packed_recycle=%u gpu_packed_reuses=%llu",context->gpu_packed_recycle,(unsigned long long)context->gpu_packed_reuses);
     fprintf(frame_profile," gpu_packed=%u gpu_packed_bytes=%zu gpu_packed_hits=%llu gpu_packed_uploads=%llu gpu_packed_hit_bytes=%llu gpu_packed_upload_bytes=%llu gpu_packed_fallbacks=%llu",context->gpu_packed_cache_enabled,context->gpu_packed_bytes,(unsigned long long)context->gpu_packed_hits,(unsigned long long)context->gpu_packed_uploads,(unsigned long long)context->gpu_packed_hit_bytes,(unsigned long long)context->gpu_packed_upload_bytes,(unsigned long long)context->gpu_packed_fallbacks);
     fprintf(frame_profile," pack_cache=%u pack_cache_bytes=%zu pack_cache_hits=%llu pack_cache_misses=%llu pack_cache_hit_bytes=%llu pack_cache_invalidations=%llu",context->pack_cache_enabled,context->pack_cache_bytes,(unsigned long long)context->pack_cache_hits,(unsigned long long)context->pack_cache_misses,(unsigned long long)context->pack_cache_hit_bytes,(unsigned long long)context->pack_cache_invalidations);
@@ -166,9 +209,7 @@ static void report_frame_times(void){
     fprintf(frame_profile," texture_entries=%u texture_cache_bytes=%zu texture_unused=%u texture_unused_bytes=%zu texture_cache_hits=%llu texture_builds=%llu texture_reuses=%llu texture_budget_rejects=%llu texture_slot_rejects=%llu",texture_entries,context->texture_cache_bytes,texture_unused,texture_unused_bytes,(unsigned long long)context->texture_profile_hits,(unsigned long long)context->texture_profile_builds,(unsigned long long)context->texture_profile_reuses,(unsigned long long)context->texture_profile_budget_rejects,(unsigned long long)context->texture_profile_slot_rejects);
     fprintf(frame_profile," texture_extended=%u texture_rejected_bytes=%llu texture_largest_reject=%llu",context->texture_cache_extended,(unsigned long long)context->texture_profile_rejected_bytes,(unsigned long long)context->texture_profile_largest_reject);
     fprintf(frame_profile," texture_large=%u texture_keep_first=%u texture_evictions=%llu",context->texture_cache_large,context->texture_cache_keep_first,(unsigned long long)context->texture_profile_evictions);
-    fputc('\n',frame_profile);fflush(frame_profile);
-    profile_start=now;profile_frames=presented_frames;++profile_records;
-    if(profile_records==4096)context->timing.enabled=0;
+    finish_frame_report(now);
 }
 static int begin_frame(PS4GLContext* ctx) {
     (void)ctx;
@@ -255,6 +296,7 @@ int cordial_gl_start(FILE* log) {
     if (!context || !ps4glInit(context,display.width,display.height) || !ps4glGLSLInitialize()) return 3;
     if(access("/app0/client-frame-profile",F_OK)==0){
         frame_profile=fopen("/data/cordial-frame-times.log","w");
+        frame_times_only=0;next_policy_poll=policy_polls=0;
         context->timing.enabled=frame_profile!=NULL;profile_start=ps4glProfileClock();profile_frames=profile_records=0;
         if(frame_profile){fprintf(frame_profile,"FLIP_INITIAL native=%d\n",cordial_gl_defer_flip_state());fflush(frame_profile);}
     }
@@ -364,10 +406,23 @@ int cordial_gl_defer_flip_state(void){return cordialSwapchainDeferredFlipState(d
 static void diagnostic_frame(void);
 int cordial_gl_present(void) {
     diagnostic_frame();
-    int result=ps4glPipelinePresent(&pipeline);report_frame_times();
+    unsigned before=presented_frames;
+    int result=ps4glPipelinePresent(&pipeline);
     if(result)return result;
+    if(before!=presented_frames)report_frame_times();
     diagnostic_draw_isolation();
     if(frame_profile && context){
+        if(next_policy_poll && ps4glProfileClock()<next_policy_poll)return result;
+        ++policy_polls;
+        next_policy_poll=access("/data/cordial-batch-policy-poll",F_OK)==0 ? ps4glProfileClock()+200000 : 0;
+        unsigned times_only=access("/data/cordial-frame-times-only",F_OK)==0;
+        if(frame_times_only!=times_only){
+            frame_times_only=times_only;
+            context->timing.enabled=!times_only && profile_records<4096;
+            memset(context->timing.us,0,sizeof(context->timing.us));memset(context->timing.calls,0,sizeof(context->timing.calls));
+            context->upload_sample_count=0;context->upload_sample_frame_bytes=0;
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
+        }
         unsigned enabled=access("/data/cordial-frame-pipeline",F_OK)==0;
         if(enabled!=pipeline.enabled){
             if(cordial_gl_pipeline(enabled))return 1;
@@ -400,6 +455,14 @@ int cordial_gl_present(void) {
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
         }
         unsigned cpu_recycle=access("/data/cordial-cpu-packed-recycle",F_OK)==0;
+        unsigned cpu_large=cpu_recycle && access("/data/cordial-cpu-packed-96m",F_OK)==0;
+        unsigned page_pool=cpu_recycle && access("/data/cordial-cpu-packed-page-pool",F_OK)==0;
+        if(cpu_large!=context->cpu_packed_large || page_pool!=context->cpu_packed_page_pool){
+            ps4glClearPackedCache(context);
+            context->cpu_packed_large=cpu_large;context->cpu_packed_page_pool=page_pool;
+            memset(context->timing.us,0,sizeof(context->timing.us));memset(context->timing.calls,0,sizeof(context->timing.calls));
+            reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
+        }
         if(cpu_recycle!=context->cpu_packed_recycle){
             context->cpu_packed_recycle=cpu_recycle;
             if(!cpu_recycle)ps4glClearPackedPool(context);
@@ -408,6 +471,9 @@ int cordial_gl_present(void) {
             reset_upload_profile();profile_start=ps4glProfileClock();profile_frames=presented_frames;
         }
         unsigned recycle=access("/data/cordial-gpu-packed-recycle",F_OK)==0;
+        context->gpu_packed_suffix=access("/data/cordial-gpu-packed-suffix",F_OK)==0;
+        context->index_range_cache=access("/data/cordial-index-range-cache",F_OK)==0;
+        context->gpu_packed_fit=recycle && access("/data/cordial-gpu-packed-fit",F_OK)==0;
         if(recycle!=context->gpu_packed_recycle){
             context->gpu_packed_recycle=recycle;
             if(context->retire_packed_vertices)context->retire_packed_vertices(context,0);
@@ -678,7 +744,8 @@ int cordial_gl_reset(void) {
     ps4glDestroyFramebuffers(context); ps4glDestroyRenderbuffers(context); ps4glDestroyTextures(context); ps4glDestroyBuffers(context);
     ps4glDestroyPrograms(display.device,context);
     if (!ps4glInit(context,display.width,display.height)) return 1;
-    context->timing.enabled=frame_profile!=NULL && profile_records<4096;
+    next_policy_poll=0;
+    context->timing.enabled=frame_profile!=NULL && !frame_times_only && profile_records<4096;
     profile_start=ps4glProfileClock();profile_frames=presented_frames;
     context->default_depth_stencil=1; context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands; context->insert_sync=insert_sync; context->wait_sync=wait_sync;
     ps4glMakeCurrent(context);

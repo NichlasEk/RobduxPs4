@@ -375,12 +375,17 @@ static PS4GLBuffer *find_buffer(PS4GLContext *ctx, GLuint name) {
   return NULL;
 }
 static void invalidate_packed_buffer(PS4GLContext *,const PS4GLBuffer *);
+static void write_buffer_range(PS4GLContext *ctx,PS4GLBuffer *buffer,size_t offset,const void *source,size_t size){
+  void *destination=buffer->data+offset;
+  buffer->index_generation=0;
+  invalidate_packed_buffer(ctx,buffer);
+  memcpy(destination,source,size);
+}
 #include "ps4gl-map-staging.inc"
 static void end_buffer_mapping(PS4GLContext *ctx,PS4GLBuffer *b,int commit){
   PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_BUFFER_UNMAP);
   if(b->map_data && commit && (b->map_access&GL_MAP_WRITE_BIT) && !(b->map_access&GL_MAP_FLUSH_EXPLICIT_BIT)) {
-    invalidate_packed_buffer(ctx,b);
-    memcpy(b->data+b->map_offset,b->map_data,b->map_length);
+    write_buffer_range(ctx,b,b->map_offset,b->map_data,b->map_length);
   }
   return_map_staging(ctx,b->map_data,b->map_capacity);b->map_data=NULL;b->map_offset=b->map_length=b->map_capacity=0;b->map_access=0;
 }
@@ -458,6 +463,7 @@ void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage
   if(size && !copy) { error(GL_OUT_OF_MEMORY); return; }
   if(size) { if(data) memcpy(copy,data,(size_t)size); else memset(copy,0,(size_t)size); }
   end_buffer_mapping(current,b,0);
+  b->index_generation=0;
   invalidate_packed_buffer(current,b);
   ps4glBufferFree(b->data); b->data=copy; b->size=(size_t)size; b->usage=usage;
 }
@@ -467,7 +473,7 @@ void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void
   if(b->map_data){error(GL_INVALID_OPERATION);return;}
   if(offset<0 || size<0 || (size && !data) || (size_t)offset>b->size ||
      (size_t)size>b->size-(size_t)offset) { error(GL_INVALID_VALUE); return; }
-  if(size) { invalidate_packed_buffer(current,b); memcpy(b->data+(size_t)offset,data,(size_t)size); }
+  if(size)write_buffer_range(current,b,(size_t)offset,data,(size_t)size);
 }
 void glCopyBufferSubData(GLenum read_target,GLenum write_target,GLintptr read_offset,GLintptr write_offset,GLsizeiptr size){
   if(!current)return;
@@ -480,7 +486,7 @@ void glCopyBufferSubData(GLenum read_target,GLenum write_target,GLintptr read_of
   // Check half-open intervals only after validating both bounds without addition overflow.
   if(source==destination && size && (size_t)read_offset<(size_t)write_offset+(size_t)size &&
      (size_t)write_offset<(size_t)read_offset+(size_t)size){error(GL_INVALID_VALUE);return;}
-  if(size){invalidate_packed_buffer(current,destination);memcpy(destination->data+(size_t)write_offset,source->data+(size_t)read_offset,(size_t)size);}
+  if(size)write_buffer_range(current,destination,(size_t)write_offset,source->data+(size_t)read_offset,(size_t)size);
 }
 static int buffer_parameter(PS4GLBuffer *b,GLenum pname,int64_t *value){
   switch(pname){
@@ -985,6 +991,42 @@ static uint32_t element_index(const unsigned char *data, GLenum type, uint32_t i
   if(type==GL_UNSIGNED_SHORT) { uint16_t value; memcpy(&value,data+(size_t)i*2,2); return value; }
   uint32_t value; memcpy(&value,data+(size_t)i*4,4); return value;
 }
+/* Cache bounds only. The draw still validates and consumes its own element
+ * bytes. Writes retire the generation, including writes to deleted VAO owners. */
+static void element_bounds(PS4GLContext *ctx,PS4GLBuffer *buffer,size_t offset,GLenum type,
+    GLsizei count,uint32_t *low,uint32_t *high){
+  PS4GLIndexRange *entry=NULL;
+  if(ctx->index_range_cache){
+    if(!buffer->index_generation && ctx->next_index_generation!=UINT64_MAX)
+      buffer->index_generation=++ctx->next_index_generation;
+    if(buffer->index_generation){
+      uint32_t hash=(uint32_t)buffer->index_generation*0x85ebca6bu ^ (uint32_t)offset ^
+          ((uint32_t)count*0xc2b2ae35u) ^ type;
+      hash^=hash>>16;
+      unsigned bucket=(hash*0x9e3779b1u)>>23;
+      for(unsigned i=0;i<2;++i){
+        PS4GLIndexRange *r=&ctx->index_ranges[bucket].ways[i];
+        if(r->generation==buffer->index_generation && r->offset==offset && r->count==count && r->type==type){
+          *low=r->low;*high=r->high;ctx->index_ranges[bucket].replace=i^1u;
+          ++ctx->index_range_hits;ctx->index_range_saved+=(unsigned)count;return;
+        }
+      }
+      unsigned way=ctx->index_ranges[bucket].replace;
+      entry=&ctx->index_ranges[bucket].ways[way];ctx->index_ranges[bucket].replace=way^1u;
+    }
+  }
+  const unsigned char *data=buffer->data+offset;
+  uint32_t min_index=UINT32_MAX,max_index=0;
+  for(GLsizei i=0;i<count;++i){
+    uint32_t value=element_index(data,type,(uint32_t)i);
+    if(value<min_index)min_index=value;
+    if(value>max_index)max_index=value;
+  }
+  *low=min_index;*high=max_index;
+  if(ctx->timing.enabled)ctx->index_range_scanned+=(unsigned)count;
+  if(entry)*entry=(PS4GLIndexRange){.generation=buffer->index_generation,.offset=offset,.count=count,
+      .type=type,.low=min_index,.high=max_index};
+}
 int ps4glMarkTextureWritten(PS4GLContext* ctx,PS4GLTexture* texture){
   if(ctx->next_texture_revision==UINT64_MAX){if(!ctx->error)ctx->error=GL_OUT_OF_MEMORY;return 0;}
   texture->revision=++ctx->next_texture_revision;texture->cpu_contents_defined=GL_FALSE;return 1;
@@ -1070,11 +1112,7 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
     }
     index_bytes=(size_t)count*width; index_data=ibo->data+offset;
     uint32_t max_index=0;first_used=UINT32_MAX;
-    for(GLsizei i=0;i<count;++i) {
-      uint32_t value=element_index(index_data,type,(uint32_t)i);
-      if(value>max_index) max_index=value;
-      if(value<first_used)first_used=value;
-    }
+    element_bounds(current,ibo,offset,type,count,&first_used,&max_index);
     /* Pack a dense prefix, keeping the original gl_VertexIndex semantics. */
     if(p->vertex_stride && max_index>=INT32_MAX) { error(GL_INVALID_OPERATION); return; }
     vertices=p->vertex_stride ? max_index+1 : 0;
@@ -1155,8 +1193,11 @@ static void draw_instances(GLenum mode, GLint first, GLsizei count, GLenum type,
   if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,1)){error(GL_OUT_OF_MEMORY);return;}
   if(current->timing.enabled && current->diagnostic_omit_program==current->program){
     ++current->diagnostic_omitted_draws;
-  }else if(draw_type) vkCmdDrawIndexed(current->command,draw_count,(uint32_t)instances,0,0,0);
-  else vkCmdDraw(current->command,draw_count,(uint32_t)instances,(uint32_t)first,0);
+  }else{
+    if(draw_type)vkCmdDrawIndexed(current->command,draw_count,(uint32_t)instances,0,0,0);
+    else vkCmdDraw(current->command,draw_count,(uint32_t)instances,(uint32_t)first,0);
+    ++current->issued_draws;
+  }
   if(current->polygon_offset_fill && !ps4glNativePolygonOffset(current,0))error(GL_OUT_OF_MEMORY);
 }
 static void draw(GLenum mode,GLint first,GLsizei count,GLenum type,const void* indices){draw_instances(mode,first,count,type,indices,1);}
