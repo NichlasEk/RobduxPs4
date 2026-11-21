@@ -1,3 +1,27 @@
+## 2026-11-21: Warm 0.42 menu regression and loading-frame ownership fix
+
+Physical 0.42 PID291 used 670 hits and only 12 Vulkan compiles for 682 shader
+calls. All 45 recorded program links succeeded. User saw a small blue element
+and pointer where the menu should be. Client frame count continued advancing.
+The sole connect was TCP to a private IPv4 destination on port 5052, matching
+the separate development websocket described in docs/NEXT.md. No auth traffic
+was identified. Quick Sign In remains unresolved.
+
+PID291 closed normally. Renamed only the cache enable marker to
+/data/cordial-shader-cache-enabled.warm291-control, preserving cache contents.
+Same 0.42 launched cache-off as PID294, ticket24, journal
+build/remote-control/2f031b2d169d4c37ae935ce821d6c5cd.json. First 88 shaders
+compiled with zero cache reads/writes or errors. Menu result still pending.
+
+The loading view had a stop flag with no setter. It could clear and drain an
+already recording or retained client image. The bridge now draws loading only
+on a fresh image and latches the handoff when client frame recording begins.
+The fresh-process shader test now checks cold/warm byte equality for compiled
+and linked SPIR-V. Six host tests and the PS4 build pass. Candidate 0.43:
+build/loading-fix-client-v1/Robdux-Loading-Fix-0.43.pkg (523960320 bytes), SHA256
+5b9bf2802d34174c49f933b2894eee927ee885670c0ba2fe7b8eb772de38b171.
+All 625 payload files extracted and verified. Warm console visibility pending.
+
 ## 2026-11-21: 0.40 Quick Sign In still has no code; readiness probe passes
 
 User confirms Quick Sign In spins without QR/code in PID285. Read-only numeric
@@ -33,10 +57,19 @@ Prepared normal 0.42 with the same cache identity as 0.40 and more bounded
 numeric traces (including readv/writev). Normal build and ASan/UBSan tests pass:
 build/network-trace-client-v1/Robdux-Network-Trace-0.42.pkg
 SHA256 188acfa1ec6120edfd4ba9251e2e079edc23c0d1fa006e640b7ff60745d70653,
-523960320 bytes. Upload/verification underway; installed version remains 0.41
-until the next journal. Next restore normal 0.42, measure cache reuse and inspect
-actual client socket type/port/category/poll interest. This is diagnostic
-instrumentation, not another claimed networking fix. No screenshots/auth data.
+523960320 bytes. Staged upload timed out once; verified the 308543120-byte prefix,
+resumed it, then verified the complete readback before rename. Full installed
+FTP hash and backed-up configs verified; BGFT1209 complete, local slot released.
+Probe PID288 exited, Receiver resumed, ticket22 collected. Normal 0.42 launched
+at 20:25:19 UTC as PID291, journal e73a30f575d844958ac240bf3686c8c8.json,
+ticket23 pending while worker suspended. Credentials restored; menu ready then
+fallback selected. Timer 0, diagnostic marker absent. Leave this run open.
+Initial network trace shows UDP socket capability probes for IPv6 and IPv4;
+actual connection/cache activity not reached at 20:26 UTC. Next inspect real
+client socket type/port/category/poll interest and measure cache reuse. This is
+diagnostic instrumentation, not another claimed networking fix. No screenshots
+or authentication data. Evidence: installed-network-trace-v1.json and
+build/remote-control/network-pid291/.
 
 ## 2026-11-21: wake-pipe EINVAL isolated; combined 0.40 installed and starting
 

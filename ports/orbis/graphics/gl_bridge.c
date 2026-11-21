@@ -21,6 +21,7 @@ static unsigned loading_frames,loading_done;
 static unsigned loading_count;
 static uint64_t loading_previous;
 static int loading_enabled=-1;
+static void diagnostic_log(const char* format,...);
 static void loading_progress(unsigned completed);
 static void loading_pump(void){loading_progress(0);}
 #define frames (pipeline.slots[pipeline.current])
@@ -219,7 +220,13 @@ static void report_frame_times(void){
 }
 static int begin_frame(PS4GLContext* ctx) {
     (void)ctx;
-    int result=ps4glFrameBegin(&frames);ps4glPipelineObserve(&pipeline);return result==0;
+    int result=ps4glFrameBegin(&frames);
+    if (result == 0 && !loading_done) {
+        loading_done = 1;
+        diagnostic_log("LOADING_DONE shaders=%u frames=%u\n", loading_count, loading_frames);
+    }
+    ps4glPipelineObserve(&pipeline);
+    return result == 0;
 }
 static int finish_commands(PS4GLContext* ctx){
     if(ctx!=context || frames.failed || ps4glPipelineFinish(&pipeline))return 0;
@@ -874,8 +881,10 @@ static void loading_progress(unsigned completed){
     unsigned count=loading_count;
     if(loading_enabled<0){FILE*f=fopen("/data/cordial-loading-progress","r");loading_enabled=f!=NULL;if(f)fclose(f);}
     if(!loading_enabled||loading_done||!context||context->framebuffer)return;
+    // The progress view owns a fresh image. Never clear or drain a client recording.
+    if (context->command || frames.state || pipeline.queued >= 0) return;
     uint64_t now=ps4glProfileClock();if(now-loading_previous<100000)return;loading_previous=now;
-    if(!context->command && ps4glFrameBegin(&frames))return;
+    if(ps4glFrameBegin(&frames))return;
     if(context->command!=frames.command||!context->managed_frame)return;
     if(context->prepare_target && !context->prepare_target(context))return;
     int w=display.width,h=display.height,x=w/4,y=h*3/5,bar=w/2;

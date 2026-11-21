@@ -12,13 +12,24 @@
 static const char* vertex="#version 100\nattribute vec2 position;varying vec2 uv;void main(){uv=position;gl_Position=vec4(position,0,1);}";
 static const char* fragment="#version 100\nprecision mediump float;varying vec2 uv;void main(){gl_FragColor=vec4(uv,0,1);}";
 static double seconds(void){struct timespec t;assert(!clock_gettime(CLOCK_MONOTONIC,&t));return t.tv_sec+t.tv_nsec/1e9;}
-static void exercise(void){
+static void same_bytes(const char* root,int warm,const char* name,const uint32_t* words,size_t bytes){
+ char path[256];snprintf(path,sizeof(path),"%s/%s",root,name);
+ FILE* file=fopen(path,warm?"rb":"wb");assert(file);
+ if(warm){
+  unsigned char* expected=malloc(bytes);assert(expected);
+  assert(fread(expected,1,bytes,file)==bytes && fgetc(file)==EOF && !ferror(file));
+  assert(!memcmp(expected,words,bytes));free(expected);
+ }else assert(fwrite(words,1,bytes,file)==bytes);
+ assert(!fclose(file));
+}
+static void exercise(const char* root,int warm){
  uint32_t *v=NULL,*f=NULL;size_t vb=0,fb=0;char log[4096];
- assert(ps4glCompileLegacyGLSL(0,vertex,&v,&vb,log,sizeof(log)));free(v);
- assert(ps4glCompileLegacyGLSL(1,fragment,&f,&fb,log,sizeof(log)));free(f);
+ assert(ps4glCompileLegacyGLSL(0,vertex,&v,&vb,log,sizeof(log)));same_bytes(root,warm,"vertex.spv",v,vb);free(v);
+ assert(ps4glCompileLegacyGLSL(1,fragment,&f,&fb,log,sizeof(log)));same_bytes(root,warm,"fragment.spv",f,fb);free(f);
  PS4GLAttributeBinding binding={"position",3};v=f=NULL;
  assert(ps4glLinkLegacyGLSL(vertex,fragment,&binding,1,&v,&vb,&f,&fb,log,sizeof(log)));
- assert(vb>=20 && fb>=20 && v[0]==0x07230203 && f[0]==0x07230203);free(v);free(f);
+ assert(vb>=20 && fb>=20 && v[0]==0x07230203 && f[0]==0x07230203);
+ same_bytes(root,warm,"linked-vertex.spv",v,vb);same_bytes(root,warm,"linked-fragment.spv",f,fb);free(v);free(f);
 }
 int main(int argc,char**argv){
  char root[]="/tmp/cordial-pipeline-cache-XXXXXX",dir[160],marker[160];
@@ -27,7 +38,7 @@ int main(int argc,char**argv){
  snprintf(dir,sizeof(dir),"%s/cordial-shader-cache",path);snprintf(marker,sizeof(marker),"%s/cordial-shader-cache-enabled",path);
  if(!warm){assert(!mkdir(dir,0700));FILE*f=fopen(marker,"w");assert(f);assert(!fclose(f));}
  assert(ps4glGLSLInitialize());assert(ps4glGLSLStartWorker(NULL));
- double start=seconds();exercise();double elapsed=seconds()-start;
+ double start=seconds();exercise(path,warm);double elapsed=seconds()-start;
  PS4GLCompilerStats stats;ps4glGLSLGetStats(&stats);
  if(warm){
   assert(stats.hits==4 && stats.preprocesses==0 && stats.compiles==0 && stats.links==0 && !stats.write_errors);
@@ -48,7 +59,10 @@ int main(int argc,char**argv){
   int status;assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
   DIR*d=opendir(dir);assert(d);struct dirent*e;char file[256];
   while((e=readdir(d)))if(e->d_name[0]!='.'){snprintf(file,sizeof(file),"%s/%s",dir,e->d_name);assert(!unlink(file));}
-  closedir(d);assert(!rmdir(dir));assert(!unlink(marker));assert(!rmdir(path));
+  closedir(d);assert(!rmdir(dir));assert(!unlink(marker));
+  const char* references[]={"vertex.spv","fragment.spv","linked-vertex.spv","linked-fragment.spv"};
+  for(unsigned i=0;i<4;++i){snprintf(file,sizeof(file),"%s/%s",path,references[i]);assert(!unlink(file));}
+  assert(!rmdir(path));
  }
  return 0;
 }
