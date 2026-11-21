@@ -24,15 +24,23 @@ build/remote-control/wake-native-option-probe-049*. Probe exited normally.
 
 0.51 includes the verified eventfd SO_NBIO and BSD descriptor flag route.
 Keeps the prior guest socketpair implementation pending a complete test.
-Normal PS4 build and three targeted host tests pass; hardware visual and
-Quick Sign In results pending. Cache remains disabled for the stable menu.
+Normal PS4 build and three targeted host tests pass. Cache remains disabled
+for the stable menu.
 Package: build/wake-eventfd-client-v1/Robdux-Eventfd-Fix-0.51.pkg
 SHA256 821cbef8bf423eb748efd231d18ab1233f26df12b08ebf55a8ce01da15cbe13e,
 523960320 bytes. Full staged and installed readback SHA256 verified (BGFT1223,
 local slot released), and backed-up config files matched. PID318 launched,
 ticket32 pending, journal build/remote-control/29aa4f666bbe4947af409a0d92f81c38.json.
-Fallback selected. Timer 0, cache off. Cold startup in progress. Leave the
-client open for the user's Quick Sign In check.
+Fallback selected. Timer 0, cache off. Cold shader phase finished with all 682
+calls and no errors. User confirmed Quick Sign In displayed the code, phone
+approval completed and the account signed in after a slow transition.
+PID318 numeric trace at 22:17:04 UTC shows three successful guest eventfd
+creations, guest DNS success, a public TCP connection on port 443 with
+SO_ERROR=0 and positive sends/receives. Numeric evidence:
+build/remote-control/network-pid318/. Leave the signed-in run open.
+No measured approval-to-home duration, screenshot or authentication data.
+Exact 0.51 artifact above is the first confirmed sign-in candidate.
+Shader-cache menu regression and post-approval latency remain separate work.
 
 ## 2026-11-21: PS4 wake probe reproduces local descriptor failures
 

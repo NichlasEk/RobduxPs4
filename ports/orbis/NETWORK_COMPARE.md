@@ -143,4 +143,8 @@ socketpair creation flag values and received EPROTONOSUPPORT. 0.49 used
 sceNetSetsockopt SO_NBIO and BSD close-on-exec ioctls. Its actual guest eventfd
 passed poll, drain, EAGAIN on empty and rearm. The guest socketpair was created
 but did not pass the combined flag and byte-exchange check, so the ordinary
-0.51 carries only the eventfd change. Quick Sign In still needs a client test.
+0.51 carries only the eventfd change. On physical PS4 the user confirmed
+Quick Sign In displayed a code and completed sign-in after phone approval.
+The client's bounded trace shows eventfd creation, DNS success, successful
+public port-443 TCP connection and data transfer. The approval-to-sign-in
+transition was slow and not timed.
