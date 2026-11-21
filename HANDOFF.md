@@ -1,3 +1,27 @@
+## 2026-11-21: MRT package installed on physical PS4
+
+At the user's request, the exact emulator-tested package from
+`build/mrt-client-package-v3/Robdux-Helgtest-0.25.pkg` was uploaded with full FTP
+readback, installed as RBDX00002 (BGFT task 1173), and verified by full SHA256
+readback of `/user/app/RBDX00002/app.pkg`:
+`cecf21df0563818ddaeaaf70286e1fe480a83e291acaa3636ea6afd003532817`.
+This is the MRT implementation committed as `353bea4d`; its display version is
+still 00.25, so the version label alone cannot identify the new build.
+The prior hardware package remains local in `build/weekend-025` for rollback.
+Existing accessible configuration files were backed up and verified unchanged;
+private activity/session directories were not readable and were not deleted.
+
+The new process (PID 240 in this console session) reached the weekend menu and
+selected the embedded client. Cache, worker and loading-progress markers were
+enabled. No client shader compiles or presentations were recorded before exit.
+The user explicitly confirmed closing the application because no progress bar
+was visible. This was NOT an observed crash; the empty coredump directory and
+process exit must not be presented as crash evidence. Physical rendering and
+loading-progress acceptance remain pending. No test process was left running.
+The launch ticket 7 remains uncollected; resume the verified Receiver and collect
+`build/remote-control/4d5f1ff769f545c9a5b0ad46afa9c04f.json` before another launch.
+All sessions must be revalidated after a console restart.
+
 ## 2026-11-21: actual four-target MRT rendering
 
 Implemented MRT through shader translation, native exports, framebuffer state,
