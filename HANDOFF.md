@@ -11,7 +11,9 @@ PID291 closed normally. Renamed only the cache enable marker to
 /data/cordial-shader-cache-enabled.warm291-control, preserving cache contents.
 Same 0.42 launched cache-off as PID294, ticket24, journal
 build/remote-control/2f031b2d169d4c37ae935ce821d6c5cd.json. First 88 shaders
-compiled with zero cache reads/writes or errors. Menu result still pending.
+compiled with zero cache hits/writes or errors. Reached at least 194 shaders
+before closing the control to retry the upload. No cache-off menu result.
+Marker restored and verified before launching 0.43.
 
 The loading view had a stop flag with no setter. It could clear and drain an
 already recording or retained client image. The bridge now draws loading only
@@ -20,7 +22,14 @@ The fresh-process shader test now checks cold/warm byte equality for compiled
 and linked SPIR-V. Six host tests and the PS4 build pass. Candidate 0.43:
 build/loading-fix-client-v1/Robdux-Loading-Fix-0.43.pkg (523960320 bytes), SHA256
 5b9bf2802d34174c49f933b2894eee927ee885670c0ba2fe7b8eb772de38b171.
-All 625 payload files extracted and verified. Warm console visibility pending.
+All 625 payload files extracted and verified. First upload interrupted and its
+partial prefix mismatched. Fresh upload and complete installed FTP hash pass.
+BGFT1211 completed and slot released. PID297 launched at 20:49:14 UTC,
+ticket25, journal build/remote-control/dbc35d2b31fb41c79ed4707762ae2f3e.json.
+Menu fallback selected, timer 0, cache enabled. PID297 has 682 shader calls,
+678 hits and four compiles with zero shader or cache write errors. Hardware
+logs LOADING_DONE at 198 loading frames, followed by advancing client presents.
+Visual menu completeness remains pending user observation. Leave PID297 open.
 
 ## 2026-11-21: 0.40 Quick Sign In still has no code; readiness probe passes
 
