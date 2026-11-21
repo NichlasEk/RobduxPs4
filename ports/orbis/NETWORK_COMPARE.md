@@ -129,3 +129,10 @@ poll reaches write readiness and SO_ERROR=0; both fixed-byte echoes, DNS and
 certificate-checked SceHttp HEAD pass. This rules out the timeout-zero hypothesis
 for the 0.40 Quick Sign In stall. The real client still needs its next trace;
 public reachability through the probe is not authentication evidence.
+
+Physical 0.44 extended the same v5 probe with Android local wake descriptors.
+Guest socketpair with nonblocking and close-on-exec flags returned EINVAL.
+Guest eventfd returned EACCES: creation of its backing socketpair succeeded
+and F_SETFL(O_NONBLOCK) failed. Both echoes, immediate readiness, public TCP,
+DNS and certificate-checked HTTPS still passed. This narrows the next tests
+to local provider setup. Quick Sign In itself was not exercised by the probe.

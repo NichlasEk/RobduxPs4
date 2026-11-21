@@ -1,3 +1,27 @@
+## 2026-11-21: PS4 wake probe reproduces local descriptor failures
+
+Physical diagnostic 0.44 installed and FTP-hash verified (BGFT1213, slot
+released). Package build/wake-probe-package-v1/Robdux-Network-Test-0.44.pkg,
+SHA256 2f78f2736cd028f82537a06ba2f0e2a8259b5ba62affd610eff84bfb1f4c2444,
+524025856 bytes. PID300 closed deliberately, ticket26 collected. Probe PID303,
+ticket27, launch journal 25114dfe0bf74d63a5ce39adda0884c9.json. Probe reached
+END. Actual guest socketpair(AF_UNIX, SOCK_STREAM|NONBLOCK|CLOEXEC) returns
+EINVAL22; the exact failing step inside that provider remains uninstrumented.
+Guest eventfd(1, NONBLOCK|CLOEXEC) returns EACCES13 and never becomes readable.
+Its backing socketpair creation succeeds and F_SETFL(O_NONBLOCK) fails with
+native EACCES13. Do not bypass that failure while leaving the sockets blocking.
+
+Both fixed-byte LAN echoes pass, both zero-time readiness batches are 16/16,
+Android public TCP connect reaches write readiness and SO_ERROR=0, DNS succeeds
+and certificate-checked SceHttp HEAD completes (HTTP404). Thus there are two
+reproducible local Android provider failures despite public network access in
+the probe. Causal link to Quick Sign In remains to be measured in the client.
+Private evidence: build/remote-control/wake-probe-044.log and
+wake-probe-044-network-metadata.log. Exact 0.43 restored, full installed SHA256
+verified (BGFT1215, slot released). Probe ended and ticket27 collected. Launched
+PID306, ticket28, journal 444236cc28924a638cb9730e9ed43340.json, fallback
+selected. Cache marker remains disabled and saved. Cold startup in progress.
+
 ## 2026-11-21: Warm 0.42 menu regression and loading-frame ownership fix
 
 Physical 0.42 PID291 used 670 hits and only 12 Vulkan compiles for 682 shader
