@@ -914,6 +914,11 @@ static void diagnostic_shader(GLuint name){
     for(unsigned i=0;i<context->shader_capacity;++i){
         PS4GLShader* shader=&context->shaders[i];
         if(shader->name!=name || !shader->source)continue;
+        PS4GLCompilerStats stats;ps4glGLSLGetStats(&stats);
+        diagnostic_log("SHADER_CACHE hits=%llu misses=%llu writes=%llu write_errors=%llu preprocesses=%llu compiles=%llu links=%llu\n",
+            (unsigned long long)stats.hits,(unsigned long long)stats.misses,(unsigned long long)stats.writes,
+            (unsigned long long)stats.write_errors,(unsigned long long)stats.preprocesses,
+            (unsigned long long)stats.compiles,(unsigned long long)stats.links);
         diagnostic_log("SHADER_COMPILE name=%u stage=0x%x compiled=%d source_bytes=%llu\n",name,shader->type,shader->compiled,(unsigned long long)strlen(shader->source));
         /* Explicit local diagnostic opt-in. Never enabled by a package marker.
          * The harness creates this private directory in its isolated profile. */

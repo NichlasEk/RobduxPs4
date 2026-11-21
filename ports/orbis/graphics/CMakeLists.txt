@@ -105,6 +105,14 @@ foreach(_library IN LISTS _cache_compiler_libraries)
   string(APPEND _cache_compiler_identity "${_library_hash}")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_library}")
 endforeach()
+# Invalidate for compiler/translation changes, not for wall-clock build time.
+foreach(_source ps4gl-glsl.c ps4gl-glsl.h ps4gl-legacy.inc ps4gl-stage-interface.h
+    ps4gl-bindings.h ps4gl-compile-cache.h)
+  set(_path "${CMAKE_CURRENT_SOURCE_DIR}/ps4gl/${_source}")
+  file(SHA256 "${_path}" _source_hash)
+  string(APPEND _cache_compiler_identity "${_source_hash}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_path}")
+endforeach()
 string(SHA256 _cache_compiler_identity "${_cache_compiler_identity}")
 target_compile_definitions(cordial_shader PRIVATE PS4GL_COMPILER_ID="${_cache_compiler_identity}")
 if(CORDIAL_ORBIS)
@@ -135,6 +143,18 @@ else()
     "${_host}/glslang/libMachineIndependent.a" "${_host}/glslang/libGenericCodeGen.a"
     "${_host}/glslang/OSDependent/Unix/libOSDependent.a"
     "${_host}/glslang/libglslang-default-resource-limits.a" pthread m)
+  add_executable(shader_cache_probe shader_cache_probe.c ps4gl/ps4gl-glsl.c)
+  target_include_directories(shader_cache_probe PRIVATE "${_glslang}")
+  target_compile_options(shader_cache_probe PRIVATE -UNDEBUG)
+  target_compile_definitions(shader_cache_probe PRIVATE
+    "PS4GL_CACHE_ROOT=getenv(\"CORDIAL_TEST_CACHE_ROOT\")"
+    PS4GL_COMPILER_ID="${_cache_compiler_identity}")
+  get_target_property(_cache_test_libraries shader_probe LINK_LIBRARIES)
+  list(REMOVE_ITEM _cache_test_libraries cordial_shader)
+  target_link_libraries(shader_cache_probe PRIVATE ${_cache_test_libraries})
+  set_target_properties(shader_cache_probe PROPERTIES LINKER_LANGUAGE CXX)
+  add_test(NAME complete_shader_cache COMMAND shader_cache_probe)
+  set_tests_properties(complete_shader_cache PROPERTIES TIMEOUT 30)
   add_test(NAME reused_glsl_compiler COMMAND shader_probe)
   add_test(NAME background_glsl_compiler COMMAND shader_probe --worker)
   set_tests_properties(background_glsl_compiler PROPERTIES TIMEOUT 30)

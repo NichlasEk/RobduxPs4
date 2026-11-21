@@ -45,17 +45,32 @@ version, before a cold/warm comparison can establish a benefit.
 
 ### Opt-in compile cache and loading view prototype
 
-The subsequent prototype stores successful validation SPIR-V and its log. It
-compares the complete translated source, shader stage and compiler translation
-unit build stamp and compiler-library SHA256 fingerprint; checksum, length and
-format failures are misses. Linking is
-unchanged. Enable only for controlled same-build tests by creating
-`/data/cordial-shader-cache-enabled` and the private directory
-`/data/cordial-shader-cache`. Remove the marker to disable it. Compiler library
-changes trigger CMake reconfiguration and invalidate cache entries. Slots are
-bounded to 2048 per stage (collisions evict).
-Cached shader sources must remain local and must never be committed.
+The cache stores complete successful legacy compilation results, before any
+preprocessing/validation, and both stages of linked legacy shader pairs.
+Original sources, stages, compatibility mode and ordered attribute bindings are
+part of the key. Compiler libraries and translation sources are fingerprinted
+by SHA256; unrelated rebuild timestamps no longer invalidate the cache.
+Checksum, length, input mismatch and format failures remain misses. A missing
+or invalid stage of a pair forces a real relink; failed compilation is never
+stored as success.
 
+Enable with `/data/cordial-shader-cache-enabled` and the private directory
+`/data/cordial-shader-cache`. Remove the marker to disable it. The format change
+requires one initial cache fill. Entries remain bounded to 2048 per namespace
+(Vulkan stage, original legacy stage/mode, linked pair stage/mode); collisions
+evict and can still cause recompilation. Inputs over 64 KiB bypass the cache.
+Cached shader sources must remain local and must never be committed.
+`SHADER_CACHE` reports cumulative hits, misses, successful writes, write errors,
+legacy preprocessing calls, actual Vulkan compiles and actual pair links.
+The loading number counts completed calls, including cache hits.
+
+The independent `complete_shader_cache` host test starts a fresh process and
+checks zero preprocessing, compilation or linking for its warm fixture. It also
+checks binding/mode changes and invalid source rejection. One measured host run
+was 122.839 ms cold versus 0.329 ms warm; this is not a console startup claim.
+Physical PS4 cold/warm startup measurements with the new format are pending.
+
+Historical evidence for the older, translated-source-only prototype follows.
 The first cold/warm pair (`build/shader-cache-{cold,warm}-1`) measured 10914.093
 and 6176.497 ms across 682 compile calls each; linking took 1881.067 and
 1782.096 ms. This preliminary pair is not a startup-latency or hardware claim.
@@ -74,8 +89,8 @@ package was replaced for these cache experiments.
 ### Background compilation
 
 `/data/cordial-shader-worker` opts into one persistent native worker, named
-`shader-compile` on Orbis, with a 4 MiB stack. Validation compilation and its
-cache reads/writes execute there. Source and output storage remain alive until
+`shader-compile` on Orbis, with a 4 MiB stack. Complete legacy preprocessing, validation, translation and compilation, plus
+cache reads/writes, execute there. Source and output storage remain alive until
 the worker publishes completion with release/acquire ordering. The owner waits
 without holding the compiler mutex and pumps the loading view on its own
 graphics thread. This keeps GL compile-result semantics intact: it does not

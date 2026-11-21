@@ -25,6 +25,15 @@ static void diagnostic(char *log, size_t capacity, const char *text) {
   if(log && capacity) snprintf(log,capacity,"%s",text ? text : "Shader compilation failed");
 }
 #include "ps4gl-compile-cache.h"
+static uint64_t legacy_preprocesses,compiler_compiles,compiler_links;
+void ps4glGLSLGetStats(PS4GLCompilerStats* out){
+ if(!out)return;
+ #define READ_COUNT(x) __atomic_load_n(&(x),__ATOMIC_RELAXED)
+ *out=(PS4GLCompilerStats){READ_COUNT(cache_hits),READ_COUNT(cache_misses),
+  READ_COUNT(cache_writes),READ_COUNT(cache_write_errors),READ_COUNT(legacy_preprocesses),
+  READ_COUNT(compiler_compiles),READ_COUNT(compiler_links)};
+ #undef READ_COUNT
+}
 static int compile_vulkan_sync(int fragment, const char *source, uint32_t **words,
                           size_t *bytes, char *log, size_t log_capacity) {
   if(words) *words=NULL;
@@ -37,6 +46,7 @@ static int compile_vulkan_sync(int fragment, const char *source, uint32_t **word
   while(length<=256u*1024u && source[length]) ++length;
   if(!length || length>256u*1024u) { diagnostic(log,log_capacity,"Shader source size outside 1..262144 bytes"); return 0; }
   if(cache_read(source,fragment,words,bytes,log,log_capacity))return 1;
+  CACHE_COUNT(compiler_compiles);
   glslang_input_t input={.language=GLSLANG_SOURCE_GLSL,
     .stage=fragment ? GLSLANG_STAGE_FRAGMENT : GLSLANG_STAGE_VERTEX,
     .client=GLSLANG_CLIENT_VULKAN,.client_version=GLSLANG_TARGET_VULKAN_1_0,
@@ -88,6 +98,7 @@ int ps4glLinkVulkanGLSL(const char *vertex, const char *fragment,
   if(!initialized || !vertex || !fragment || !vs || !fs || !vs_bytes || !fs_bytes || vs==fs || vs_bytes==fs_bytes) {
     diagnostic(log,capacity,"Invalid linker state or arguments"); return 0;
   }
+  CACHE_COUNT(compiler_links);
   const char *sources[]={vertex,fragment};
   glslang_shader_t *shaders[2]={NULL,NULL}; glslang_program_t *program=NULL;
   uint32_t *output[2]={NULL,NULL}; size_t sizes[2]={0,0}; int ok=0;
@@ -138,29 +149,56 @@ done:
 }
 
 #include "ps4gl-legacy.inc"
-int ps4glCompileLegacyGLSL(int fragment, const char *source, uint32_t **words, size_t *bytes, char *log, size_t cap) {
+static int compile_legacy_sync(int fragment, const char *source, uint32_t **words, size_t *bytes, char *log, size_t cap) {
   if(words) *words=NULL;
   if(bytes) *bytes=0;
   diagnostic(log,cap,"");
-  if(!words || !bytes || (fragment!=0 && fragment!=1)) { diagnostic(log,cap,"Invalid legacy compiler arguments"); return 0; }
+  if(!initialized || !source || !words || !bytes || (fragment!=0 && fragment!=1)) { diagnostic(log,cap,"Invalid legacy compiler arguments"); return 0; }
+  const int cache_stage=2+fragment+2*legacy_integer_compatibility;
+  if(cache_read(source,cache_stage,words,bytes,log,cap))return 1;
   LegacySource parsed={0}; int ok=0; char *translated=NULL;
   if(legacy_preprocess(fragment,source,&parsed,log,cap)) {
     translated=legacy_rewrite(&parsed,fragment,&parsed,&parsed,NULL,0,log,cap);
-    if(translated) ok=ps4glCompileVulkanGLSL(fragment,translated,words,bytes,log,cap);
+    if(translated) ok=compile_vulkan_sync(fragment,translated,words,bytes,log,cap);
   }
+  if(ok)cache_write(source,cache_stage,*words,*bytes,log);
   free(translated); free(parsed.text); return ok;
 }
-int ps4glLinkLegacyGLSL(const char *vertex, const char *fragment, const PS4GLAttributeBinding *bindings, size_t count,
-                       uint32_t **vs, size_t *vb, uint32_t **fs, size_t *fb, char *log, size_t cap) {
-  if(vs) *vs=NULL;
-  if(fs) *fs=NULL;
-  if(vb) *vb=0;
-  if(fb) *fb=0;
-  diagnostic(log,cap,"");
-  if(!vs || !vb || !fs || !fb || vs==fs || vb==fb) { diagnostic(log,cap,"Invalid legacy linker arguments"); return 0; }
-  char *v=NULL,*f=NULL;
-  if(!legacy_pair(vertex,fragment,bindings,count,&v,&f,log,cap)) return 0;
-  int ok=ps4glLinkVulkanGLSL(v,f,vs,vb,fs,fb,log,cap); free(v); free(f); return ok;
+int ps4glCompileLegacyGLSL(int fragment,const char*source,uint32_t**words,size_t*bytes,char*log,size_t cap){
+ return compiler_submit(compile_legacy_sync,fragment,source,words,bytes,log,cap);
+}
+/* Length prefixes make the pair and ordered binding list unambiguous. Full
+ * inputs, compatibility mode and compiler identity are checked on every hit. */
+static char* legacy_cache_key(const char*v,const char*f,const PS4GLAttributeBinding*b,size_t count){
+ if(!v||!f||count>PS4GL_MAX_ATTRIBS||(count&&!b))return NULL;
+ size_t nv=strnlen(v,65537),nf=strnlen(f,65537);
+ if(nv>65536||nf>65536||nv+nf>62000)return NULL;
+ char* key=malloc(nv+nf+2048);if(!key)return NULL;
+ int n=snprintf(key,nv+nf+2048,"%zu:%s%zu:%s%zu:",nv,v,nf,f,count);
+ for(size_t i=0;i<count;++i){
+  size_t len=strnlen(b[i].name,sizeof(b[i].name));
+  if(len==sizeof(b[i].name)){free(key);return NULL;}
+  n+=snprintf(key+n,nv+nf+2048-n,"%zu:%s%u:",len,b[i].name,b[i].index);
+ }
+ return key;
+}
+int ps4glLinkLegacyGLSL(const char *vertex,const char *fragment,const PS4GLAttributeBinding *bindings,size_t count,
+                      uint32_t **vs,size_t *vb,uint32_t **fs,size_t *fb,char *log,size_t cap){
+ if(vs)*vs=NULL;if(fs)*fs=NULL;if(vb)*vb=0;if(fb)*fb=0;diagnostic(log,cap,"");
+ if(!initialized||!vertex||!fragment||!vs||!fs||!vb||!fb||vs==fs||vb==fb){diagnostic(log,cap,"Invalid legacy linker arguments");return 0;}
+ char*key=legacy_cache_key(vertex,fragment,bindings,count);
+ int stage=6+2*legacy_integer_compatibility;
+ uint32_t *cv=NULL,*cf=NULL;size_t cbv=0,cbf=0;
+ if(key && cache_read(key,stage,&cv,&cbv,log,cap) &&
+    cache_read(key,stage+1,&cf,&cbf,log,cap) && compatible_stages(cv,cbv,cf,cbf)){
+  *vs=cv;*vb=cbv;*fs=cf;*fb=cbf;free(key);return 1;
+ }
+ free(cv);free(cf);diagnostic(log,cap,"");
+ char *v=NULL,*f=NULL;
+ if(!legacy_pair(vertex,fragment,bindings,count,&v,&f,log,cap)){free(key);return 0;}
+ int ok=ps4glLinkVulkanGLSL(v,f,vs,vb,fs,fb,log,cap);
+ if(ok&&key){cache_write(key,stage,*vs,*vb,log);cache_write(key,stage+1,*fs,*fb,log);}
+ free(key);free(v);free(f);return ok;
 }
 int ps4glLinkBoundVulkanGLSL(const char *v, const char *f, const PS4GLAttributeBinding *bindings, size_t count,
                             uint32_t **vs, size_t *vb, uint32_t **fs, size_t *fb, char *log, size_t cap) {

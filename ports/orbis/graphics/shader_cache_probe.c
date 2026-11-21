@@ -1,0 +1,54 @@
+/* Independent sources only. A fresh process must reuse complete compilation. */
+#include "ps4gl/ps4gl-glsl.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <dirent.h>
+#include <time.h>
+static const char* vertex="#version 100\nattribute vec2 position;varying vec2 uv;void main(){uv=position;gl_Position=vec4(position,0,1);}";
+static const char* fragment="#version 100\nprecision mediump float;varying vec2 uv;void main(){gl_FragColor=vec4(uv,0,1);}";
+static double seconds(void){struct timespec t;assert(!clock_gettime(CLOCK_MONOTONIC,&t));return t.tv_sec+t.tv_nsec/1e9;}
+static void exercise(void){
+ uint32_t *v=NULL,*f=NULL;size_t vb=0,fb=0;char log[4096];
+ assert(ps4glCompileLegacyGLSL(0,vertex,&v,&vb,log,sizeof(log)));free(v);
+ assert(ps4glCompileLegacyGLSL(1,fragment,&f,&fb,log,sizeof(log)));free(f);
+ PS4GLAttributeBinding binding={"position",3};v=f=NULL;
+ assert(ps4glLinkLegacyGLSL(vertex,fragment,&binding,1,&v,&vb,&f,&fb,log,sizeof(log)));
+ assert(vb>=20 && fb>=20 && v[0]==0x07230203 && f[0]==0x07230203);free(v);free(f);
+}
+int main(int argc,char**argv){
+ char root[]="/tmp/cordial-pipeline-cache-XXXXXX",dir[160],marker[160];
+ int warm=argc==2;const char* path=warm?argv[1]:mkdtemp(root);assert(path);
+ assert(!setenv("CORDIAL_TEST_CACHE_ROOT",path,1));
+ snprintf(dir,sizeof(dir),"%s/cordial-shader-cache",path);snprintf(marker,sizeof(marker),"%s/cordial-shader-cache-enabled",path);
+ if(!warm){assert(!mkdir(dir,0700));FILE*f=fopen(marker,"w");assert(f);assert(!fclose(f));}
+ assert(ps4glGLSLInitialize());assert(ps4glGLSLStartWorker(NULL));
+ double start=seconds();exercise();double elapsed=seconds()-start;
+ PS4GLCompilerStats stats;ps4glGLSLGetStats(&stats);
+ if(warm){
+  assert(stats.hits==4 && stats.preprocesses==0 && stats.compiles==0 && stats.links==0 && !stats.write_errors);
+  /* Binding changes must miss the pair even with identical shader text. */
+  PS4GLAttributeBinding binding={"position",7};uint32_t*v=NULL,*f=NULL;size_t vb=0,fb=0;char log[4096];
+  assert(ps4glLinkLegacyGLSL(vertex,fragment,&binding,1,&v,&vb,&f,&fb,log,sizeof(log)));free(v);free(f);
+  PS4GLCompilerStats changed;ps4glGLSLGetStats(&changed);assert(changed.links==1 && changed.preprocesses==2);
+  /* Compatibility mode may not reuse validation done in another mode. */
+  ps4glLegacyIntegerCompatibility(1);
+  assert(ps4glCompileLegacyGLSL(0,vertex,&v,&vb,log,sizeof(log)));free(v);
+  ps4glGLSLGetStats(&changed);assert(changed.preprocesses==3);
+  assert(!ps4glCompileLegacyGLSL(0,"#version 100\ninvalid source",&v,&vb,log,sizeof(log)) && !v && !vb && log[0]);
+ }else{assert(stats.preprocesses==4 && stats.compiles==2 && stats.links==1 && !stats.write_errors);}
+ printf("PASS %s process: %.3f ms, hits=%llu preprocesses=%llu compiles=%llu links=%llu\n",warm?"warm":"cold",elapsed*1000,(unsigned long long)stats.hits,(unsigned long long)stats.preprocesses,(unsigned long long)stats.compiles,(unsigned long long)stats.links);fflush(stdout);
+ ps4glGLSLFinalize();
+ if(!warm){
+  pid_t child=fork();assert(child>=0);if(!child){execl(argv[0],argv[0],path,(char*)NULL);_exit(127);}
+  int status;assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+  DIR*d=opendir(dir);assert(d);struct dirent*e;char file[256];
+  while((e=readdir(d)))if(e->d_name[0]!='.'){snprintf(file,sizeof(file),"%s/%s",dir,e->d_name);assert(!unlink(file));}
+  closedir(d);assert(!rmdir(dir));assert(!unlink(marker));assert(!rmdir(path));
+ }
+ return 0;
+}

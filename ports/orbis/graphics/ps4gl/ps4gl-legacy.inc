@@ -76,6 +76,7 @@ static int legacy_client(const char *name) {
   return -1;
 }
 static int legacy_preprocess(int fragment, const char *source, LegacySource *out, char *log, size_t cap) {
+  CACHE_COUNT(legacy_preprocesses);
   if(!initialized || !source) { diagnostic(log,cap,"Invalid legacy compiler state"); return 0; }
   size_t length=0; while(length<=256u*1024u && source[length]) ++length;
   if(!length || length>256u*1024u) { diagnostic(log,cap,"Legacy source exceeds size limit"); return 0; }

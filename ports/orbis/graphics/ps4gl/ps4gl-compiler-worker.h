@@ -28,7 +28,9 @@ typedef pthread_cond_t WorkerCond;
 #define worker_cond_destroy pthread_cond_destroy
 #define worker_join pthread_join
 #endif
+typedef int (*CompilerFunction)(int,const char*,uint32_t**,size_t*,char*,size_t);
 typedef struct CompilerJob {
+    CompilerFunction compile;
     int fragment, result, done;
     const char *source;
     uint32_t **words;
@@ -54,7 +56,7 @@ static void *compiler_thread(void *unused) {
         if (compiler_worker.stop) break;
         CompilerJob *job=compiler_worker.job;
         worker_unlock(&compiler_worker.mutex);
-        job->result=compile_vulkan_sync(job->fragment,job->source,job->words,
+        job->result=job->compile(job->fragment,job->source,job->words,
                                        job->bytes,job->log,job->capacity);
         worker_lock(&compiler_worker.mutex);
         compiler_worker.job=NULL;
@@ -107,11 +109,11 @@ static void compiler_worker_stop(void) {
     worker_mutex_destroy(&compiler_worker.mutex);
     memset(&compiler_worker,0,sizeof(compiler_worker));
 }
-int ps4glCompileVulkanGLSL(int fragment,const char *source,uint32_t **words,
+static int compiler_submit(CompilerFunction compile,int fragment,const char *source,uint32_t **words,
                          size_t *bytes,char *log,size_t capacity) {
     if (!compiler_worker.active)
-        return compile_vulkan_sync(fragment,source,words,bytes,log,capacity);
-    CompilerJob job={.fragment=fragment,.source=source,.words=words,.bytes=bytes,
+        return compile(fragment,source,words,bytes,log,capacity);
+    CompilerJob job={.compile=compile,.fragment=fragment,.source=source,.words=words,.bytes=bytes,
                      .log=log,.capacity=capacity};
     worker_lock(&compiler_worker.mutex);
     compiler_worker.job=&job;
@@ -134,4 +136,9 @@ int ps4glCompileVulkanGLSL(int fragment,const char *source,uint32_t **words,
     }
     worker_unlock(&compiler_worker.mutex);
     return job.result;
+}
+
+int ps4glCompileVulkanGLSL(int fragment,const char *source,uint32_t **words,
+                         size_t *bytes,char *log,size_t capacity){
+ return compiler_submit(compile_vulkan_sync,fragment,source,words,bytes,log,capacity);
 }

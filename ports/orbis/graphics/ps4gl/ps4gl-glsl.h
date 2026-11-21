@@ -5,6 +5,10 @@
 #include "ps4gl-bindings.h"
 /* Single-threaded compiler owner. Explicit Vulkan GLSL or bounded legacy GLSL.
  * Output is caller-owned malloc storage; failure returns NULL and zero bytes. */
+typedef struct PS4GLCompilerStats {
+ uint64_t hits,misses,writes,write_errors,preprocesses,compiles,links;
+} PS4GLCompilerStats;
+void ps4glGLSLGetStats(PS4GLCompilerStats*);
 int ps4glGLSLInitialize(void);
 void ps4glGLSLFinalize(void);
 /* Opt-in worker. Call only from the compiler owner after Initialize. Progress

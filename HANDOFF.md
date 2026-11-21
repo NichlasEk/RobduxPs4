@@ -1,3 +1,42 @@
+## 2026-11-21: complete shader cache candidate prepared; keep user's run open
+
+User restarted after 0.37 unexpectedly exited, then reported very slow shaders
+on every start. No observation timer: actual PID276 log says duration_ms=0;
+no close was sent to PID276. It disappeared around the last log write 19:05:46
+UTC; sce_coredumps was empty. Cause remains unknown. Its native trace did expose
+socket SO_ERROR=0 but guest_poll returning -1/guest errno22, before any native
+poll-enter marker. This is a separate networking lead, not a proven crash cause.
+
+Current user-started process is PID279, RBDX00002 / installed 0.37. It was left
+untouched: no close, installation, input or capture. Last shader observation in
+this turn was 405 completed calls, zero reported failures. Receiver PID215 and
+worker216 remain from the same boot; ticket19 is still uncollected. Recheck all
+live identities and state before a future remote operation.
+
+Cache gaps found in source: cache lookup was after costly legacy preprocess and
+validation; legacy pair linking had no cache; identity included __DATE__/__TIME__.
+Fixed original-source compile caching and complete pair caching (both sources,
+ordered bindings and compatibility mode), with full input/checksum validation.
+Compiler libraries and translation-source SHA256s now determine identity.
+Moved legacy preprocess/translation into the existing compiler worker along with
+SPIR-V compilation; cold pair linking still runs on the owner. Numeric
+SHADER_CACHE counters expose hits/misses/writes/write_errors and actual work.
+Direct-mapped slots still collide/evict (2048 per namespace); inputs >64KiB do
+not cache. The new format needs one initial cache fill, not every restart.
+
+Five targeted host tests pass: low-level cache/corruption, worker ownership,
+fresh-process complete cache, reused compiler and background compiler. Fresh
+process fixture: 122.839ms cold / 0.329ms warm; warm has zero preprocesses,
+compiles or links. Binding/mode changes and invalid sources tested. These are
+host fixture measurements, not physical PS4 startup timings. Native build passes.
+
+Prepared locally only, NOT installed or uploaded:
+build/shader-cache-client-v1/Robdux-Shader-Cache-0.38.pkg
+SHA256 ee6b3502a525fc16ba067f46a3e451c6680a22a4fe0c9cea72ca31de11f4cc23,
+523960320 bytes; all 625 files extracted/hash-verified. Timer remains zero and
+full MRT stage preserved. Do not replace the user's active test without first
+coordinating the next run. Physical cold/warm 0.38 measurement remains pending.
+
 ## 2026-11-21: 0.36 Sign In confirmed; Quick Sign In still has no code
 
 Physical PID273 reached Sign In, confirmed by the one requested startup frame
