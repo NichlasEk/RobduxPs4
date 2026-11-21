@@ -1,3 +1,22 @@
+## 2026-11-21: 0.51 physical timing after successful sign-in
+
+Cache-off startup reached 228/682 shader calls at AppBridge elapsed 248895 ms.
+The 120-sample startup observer ends at that point, so this is a lower bound
+on shader phase duration, not a full startup time. The available observation
+log first records a client present on heartbeat 165 after main loop start,
+roughly 2 min 45 s by the one-second heartbeat. Phone approval had no synced
+timestamp, so approval-to-sign-in latency cannot be isolated from this log.
+
+Read-only sample of own Cordial counters in current title PID321 verified
+against the exact 0.51 ELF: no change in presents (98) or draws (4701) across
+30 seconds. The available log's input count was unchanged during the sample.
+A nearby transition from input count 97 to 99 left presents at 98, while
+main-loop polls continue. This is not a measured active-menu FPS value.
+Detailed profiling is inactive (frame_profile null, 0 records) despite the
+packaged marker. No CPU/GPU breakdown available. Leave signed-in state alone.
+Private numeric samples: build/remote-control/network-pid318/performance-051.json
+and build/remote-control/network-pid321/render-samples-051.json.
+
 ## 2026-11-21: hardware controls for local socket nonblocking setup
 
 The installed 0.43 PID306 was closed deliberately for repeatable probe runs.
