@@ -18,8 +18,12 @@ The user explicitly confirmed closing the application because no progress bar
 was visible. This was NOT an observed crash; the empty coredump directory and
 process exit must not be presented as crash evidence. Physical rendering and
 loading-progress acceptance remain pending. No test process was left running.
-The launch ticket 7 remains uncollected; resume the verified Receiver and collect
-`build/remote-control/4d5f1ff769f545c9a5b0ad46afa9c04f.json` before another launch.
+Launch ticket 7 was collected after resuming the verified Receiver. The user
+then confirmed accidentally uninstalling the application because of its old
+version label. The exact same MRT package was reinstalled (BGFT task 1175),
+and full installed-file SHA256 was verified again. See
+`build/remote-control/reinstalled-mrt-verification.json`. The application has
+not been launched after this reinstall; it is ready for the next test.
 All sessions must be revalidated after a console restart.
 
 ## 2026-11-21: actual four-target MRT rendering
