@@ -23,9 +23,19 @@ The Linux MCP cannot observe these physical PS4 providers.
 Candidate 0.37: build/native-network-client-v2/Robdux-Native-Network-0.37.pkg
 SHA256 99ac19ec17c4d0a3ad9983839cdb55512fbdf110512916ab96e8f6f5606de5d2,
 523894784 bytes; all 625 packaged files verified. Based on the complete MRT
-stage, timer remains zero. Upload/preflight underway; do not infer installation
-from this entry. Exact 0.36 is retained as rollback. Check the current remote
-journals before replacing or launching. No new launch has been submitted yet.
+stage, timer remains zero. Full staged and installed FTP hash verified; BGFT1201
+completed and its worker slot released. Exact 0.36 is retained as rollback.
+PID273 closed normally; launch ticket18 collected after Receiver resume.
+
+0.37 launched at 18:49:29 UTC as PID276, journal
+build/remote-control/dba693351a8f4c14aba708ec36e918f1.json, ticket19 still
+uncollected while Receiver is suspended. Credentials restored, helgmenu ready
+verified, then fallback selected. Leave this run open. Initial PID276 trace
+shows socket creation and guest select entry/timeout; no authentication claim
+is justified. Wait for slow startup, then user must retry Quick Sign In.
+No screenshot is queued. Only print PID276 numeric network lines, not raw
+player logs or auth fields. 0.37 instrumentation is committed at 7e409275;
+current app has not yet reached a verified Sign In image in this run.
 
 ## 2026-11-21: native socket/resolver integration, normal-client boot underway
 
