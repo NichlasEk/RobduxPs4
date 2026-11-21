@@ -21,7 +21,7 @@ extern int cordial_loader_fstat(int,struct stat*);
 extern int cordial_epoll_startup_check(void);
 extern int cordial_network_guest_poll(int,int,int*,int*);
 extern int cordial_network_guest_connect(const void*,int,int*,int*);
-extern void cordial_network_guest_wakes(int*,int*,int*);
+extern void cordial_network_guest_wakes(int*,int*,int*,int*);
 #endif
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
@@ -98,15 +98,15 @@ static void tcp_test(const char* ip,int port,int native,int echo){
  done:if(native)sceNetSocketClose(fd);else close(fd);
 }
 int cordial_network_compare(void){
- log_fd=open("/data/cordial-network-compare-native-v5.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
- LOG("BEGIN network comparison native-v5; no authentication or TLS verification bypass");
+ log_fd=open("/data/cordial-network-compare-native-v8.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
+ LOG("BEGIN network comparison native-v8; no authentication or TLS verification bypass");
  int m=sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);LOG("MODULE net=%x",m);
  int init=sceNetInit();LOG("NET init=%x",init);
  if(init<0){LOG("END network init failed");close(log_fd);return 1;}
 #ifdef CORDIAL_NETWORK_EMBEDDED
- int pair_error,event_error,event_ready;
- cordial_network_guest_wakes(&pair_error,&event_error,&event_ready);
- LOG("ANDROID_WAKE pair_error=%d event_error=%d event_ready=%d",pair_error,event_error,event_ready);
+ int pair_error,pair_ready,event_error,event_ready;
+ cordial_network_guest_wakes(&pair_error,&pair_ready,&event_error,&event_ready);
+ LOG("ANDROID_WAKE pair_error=%d pair_ready=%d event_error=%d event_ready=%d",pair_error,pair_ready,event_error,event_ready);
 #endif
  char config_data[192]={0};int config=open("/app0/network-targets.txt",O_RDONLY);
  if(config<0){LOG("END missing test configuration errno=%d",errno);return 1;}int count=read(config,config_data,sizeof(config_data)-1);close(config);if(count<=0)return 1;
@@ -134,7 +134,7 @@ int cordial_network_compare(void){
   }sceHttpTerm(http);
  }
  if(ssl>=0)sceSslTerm(ssl);if(pool>=0)sceNetPoolDestroy(pool);
- LOG("END network comparison native-v5");close(log_fd);return 0;
+ LOG("END network comparison native-v8");close(log_fd);return 0;
 }
 
 #ifndef CORDIAL_NETWORK_EMBEDDED

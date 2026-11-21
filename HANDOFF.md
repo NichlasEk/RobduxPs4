@@ -1,3 +1,39 @@
+## 2026-11-21: hardware controls for local socket nonblocking setup
+
+The installed 0.43 PID306 was closed deliberately for repeatable probe runs.
+0.45 (BGFT1217, PID309, ticket29) used BSD FIOCLEX/FIONBIO. Guest socketpair
+advanced beyond close-on-exec setup, then FIONBIO failed EACCES13 for both
+socketpair and eventfd backing sockets. 0.47 (BGFT1219, PID312, ticket30)
+used BSD socketpair creation flags. Both atomic socketpair calls failed native
+43, translated to Android EPROTONOSUPPORT93. Both probes reached END and passed
+LAN echo, immediate poll readiness, public TCP, DNS and HTTPS HEAD. Raw numeric
+evidence is in build/remote-control/wake-ioctl-probe-045* and
+wake-atomic-probe-047*. Their normal candidates were not installed.
+
+0.49 tries the native SO_NBIO option used by the verified PS4 internet socket
+path, with the existing FIOCLEX command for close-on-exec. Probe checks actual
+flag readback, empty socket EAGAIN, one-byte exchange and eventfd wake/rearm.
+Normal and opt-in builds pass. Host poll, socketpairs and event-counter tests
+pass for all three variants. Installed 0.49 (BGFT1221, PID315, ticket31).
+v8 reports pair_error=0 pair_ready=0 event_error=0 event_ready=1. Eventfd
+poll readiness, initial value, EAGAIN when empty, rearm and second value
+all passed. Socketpair creation succeeded but its combined flag/IO check
+did not. The exact failing subcheck needs separate instrumentation.
+Other network controls pass. Native evidence:
+build/remote-control/wake-native-option-probe-049*. Probe exited normally.
+
+0.51 includes the verified eventfd SO_NBIO and BSD descriptor flag route.
+Keeps the prior guest socketpair implementation pending a complete test.
+Normal PS4 build and three targeted host tests pass; hardware visual and
+Quick Sign In results pending. Cache remains disabled for the stable menu.
+Package: build/wake-eventfd-client-v1/Robdux-Eventfd-Fix-0.51.pkg
+SHA256 821cbef8bf423eb748efd231d18ab1233f26df12b08ebf55a8ce01da15cbe13e,
+523960320 bytes. Full staged and installed readback SHA256 verified (BGFT1223,
+local slot released), and backed-up config files matched. PID318 launched,
+ticket32 pending, journal build/remote-control/29aa4f666bbe4947af409a0d92f81c38.json.
+Fallback selected. Timer 0, cache off. Cold startup in progress. Leave the
+client open for the user's Quick Sign In check.
+
 ## 2026-11-21: PS4 wake probe reproduces local descriptor failures
 
 Physical diagnostic 0.44 installed and FTP-hash verified (BGFT1213, slot

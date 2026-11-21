@@ -3,6 +3,11 @@
 #include "error.h"
 #include "message_errors.h"
 #include <sys/socket.h>
+#include <sys/ioctl.h>
+#ifdef CORDIAL_ORBIS
+#include <orbis/Net.h>
+extern "C" int* eventfd_net_error() __asm__("sceNetErrnoLoc");
+#endif
 #include <poll.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -36,10 +41,30 @@ struct Counter {
 std::mutex registry_mutex;
 std::unordered_map<int,std::shared_ptr<Counter>> registry;
 std::shared_ptr<Counter> lookup(int fd){std::lock_guard<std::mutex> lock(registry_mutex);auto it=registry.find(fd);return it==registry.end()?nullptr:it->second;}
+int set_cloexec(int fd,int flags){
+#ifdef CORDIAL_ORBIS
+    // Apply the actual BSD descriptor flag on the backing socket.
+    return ::ioctl(fd,(flags&FD_CLOEXEC)?0x20006601UL:0x20006602UL,nullptr);
+#else
+    return ::fcntl(fd,F_SETFD,flags);
+#endif
+}
+int set_backing_nonblocking(int fd){
+#ifdef CORDIAL_ORBIS
+    // F_SETFL and FIONBIO are rejected for these sockets in a PS4 title.
+    // SO_NBIO passed the physical wake, drain and rearm probe.
+    int enabled=1;
+    int result=sceNetSetsockopt(fd,0xffff,0x1200,&enabled,sizeof(enabled));
+    if(result<0){errno=*eventfd_net_error();return -1;}
+    return 0;
+#else
+    return ::fcntl(fd,F_SETFL,O_NONBLOCK);
+#endif
+}
 int setup(int fd,bool cloexec){
-    int rc=::fcntl(fd,F_SETFL,O_NONBLOCK);
-    if(rc<0){NET_NOTE("eventfd_setfl_error",rc,errno);return rc;}
-    rc=::fcntl(fd,F_SETFD,cloexec?FD_CLOEXEC:0);
+    int rc=set_backing_nonblocking(fd);
+    if(rc<0){NET_NOTE("eventfd_nonblock_error",rc,errno);return rc;}
+    rc=set_cloexec(fd,cloexec?FD_CLOEXEC:0);
     if(rc<0){NET_NOTE("eventfd_setfd_error",rc,errno);}
     return rc;
 }
@@ -107,7 +132,7 @@ bool ioctl(int fd,unsigned command,void* pointer,int& result){
         notify(*state);result=0;return true;
     }
     if(command==0x5450||command==0x5451){
-        result=::fcntl(fd,F_SETFD,command==0x5451?FD_CLOEXEC:0);
+        result=set_cloexec(fd,command==0x5451?FD_CLOEXEC:0);
         if(result<0)fail(native_error());return true;
     }
     result=fail(25);return true;
@@ -163,7 +188,11 @@ bool fcntl(int fd,int command,int argument,int& result){
         if(argument&~(3|0x800|0x400|0x2000|0x8000)){result=fail(95);return true;}
         state->status=2|(argument&(0x800|0x400));notify(*state);result=0;return true;
     }
-    if(command==1||command==2){result=::fcntl(fd,command==1?F_GETFD:F_SETFD,argument);if(result<0)fail(native_error());return true;}
+    if(command==1||command==2){
+        result=command==1?::fcntl(fd,F_GETFD):set_cloexec(fd,argument);
+        if(result<0)fail(native_error());
+        return true;
+    }
     result=fail(95);return true;
 }
 }

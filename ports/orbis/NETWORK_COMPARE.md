@@ -136,3 +136,11 @@ Guest eventfd returned EACCES: creation of its backing socketpair succeeded
 and F_SETFL(O_NONBLOCK) failed. Both echoes, immediate readiness, public TCP,
 DNS and certificate-checked HTTPS still passed. This narrows the next tests
 to local provider setup. Quick Sign In itself was not exercised by the probe.
+
+Three follow-up hardware controls tested nonblocking setup for wake sockets.
+0.45 reached BSD FIONBIO and received native EACCES. 0.47 tried the BSD
+socketpair creation flag values and received EPROTONOSUPPORT. 0.49 used
+sceNetSetsockopt SO_NBIO and BSD close-on-exec ioctls. Its actual guest eventfd
+passed poll, drain, EAGAIN on empty and rearm. The guest socketpair was created
+but did not pass the combined flag and byte-exchange check, so the ordinary
+0.51 carries only the eventfd change. Quick Sign In still needs a client test.
