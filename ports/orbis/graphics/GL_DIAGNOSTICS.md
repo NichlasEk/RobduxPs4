@@ -68,7 +68,21 @@ The independent `complete_shader_cache` host test starts a fresh process and
 checks zero preprocessing, compilation or linking for its warm fixture. It also
 checks binding/mode changes and invalid source rejection. One measured host run
 was 122.839 ms cold versus 0.329 ms warm; this is not a console startup claim.
-Physical PS4 cold/warm startup measurements with the new format are pending.
+On physical 0.43, warm startup produced a white image and a cache-disabled
+control reached the menu. 0.51 fixed a separate PS4 eventfd failure and
+completed Quick Sign In with the cache disabled. Warm physical 0.51 remains
+untested.
+
+In a 0.51 shadPS4 comparison, the light startup image and short blue line
+also appeared with cache disabled. shadPS4 returned ENOPROTOOPT for native
+SO_NBIO on local sockets, so the eventfd provider now falls back to fcntl on
+that error. With networking enabled in the isolated test profiles, both
+runs reached the same signed-out menu. Four displayed screenshots from
+5 to 55 seconds after the first client present matched pixel for pixel.
+First present was 20.802 seconds after fallback selection with cache off
+and 13.914 seconds warm. There were 682 and 12 Vulkan compiles respectively,
+with 670 warm hits. Fresh host relinking matched both SPIR-V stages for
+all 43 complete cache pairs from this emulator workload.
 
 Historical evidence for the older, translated-source-only prototype follows.
 The first cold/warm pair (`build/shader-cache-{cold,warm}-1`) measured 10914.093

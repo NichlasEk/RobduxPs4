@@ -55,8 +55,15 @@ int set_backing_nonblocking(int fd){
     // SO_NBIO passed the physical wake, drain and rearm probe.
     int enabled=1;
     int result=sceNetSetsockopt(fd,0xffff,0x1200,&enabled,sizeof(enabled));
-    if(result<0){errno=*eventfd_net_error();return -1;}
-    return 0;
+    if(result>=0)return 0;
+    const int error=*eventfd_net_error();
+    if(error!=ENOPROTOOPT){errno=error;return -1;}
+    // shadPS4 implements AF_UNIX socketpair outside its sceNet socket option
+    // handler. Fall back only when the native option is unavailable.
+    int current=::fcntl(fd,F_GETFL);
+    result=current<0?-1 : ::fcntl(fd,F_SETFL,current|O_NONBLOCK);
+    NET_NOTE("eventfd_nonblock_fallback",result,result<0?errno:0);
+    return result;
 #else
     return ::fcntl(fd,F_SETFL,O_NONBLOCK);
 #endif

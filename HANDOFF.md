@@ -1,3 +1,36 @@
+## 2026-11-21: shadPS4 cache A/B reaches the same Sign In menu
+
+Used the exact 0.51 package in fresh signed-out profiles and a 13 GiB memory
+limit. Host NVIDIA loader initially failed because 620.73.04 userspace did
+not match the loaded 620.70.06 module. Extracted the matching local cached
+package and selected its Vulkan ICD and libraries for the emulator process.
+No changes to installed drivers or the physical PS4.
+
+With cache disabled, exact 0.51 showed the light background, blue mark and
+pointer before Sign In. The same scene was visible with warm cache. Both
+logged guest eventfd ENOPROTOOPT92 on the native SO_NBIO option. The new
+fallback applies F_SETFL only on native ENOPROTOOPT42. Other errors propagate.
+On shadPS4 allocation then succeeds and the client reaches DNS. The isolated
+old emulator profile also disabled networking, which rejects native DNS.
+Enabled connectivity only in the test profiles and repeated the A/B with
+the same rebuilt eboot and assets. Both reached the full signed-out menu.
+Window images at +5, 15, 30 and 55 seconds after first client present all
+match exactly (1280x720 RGB, zero differing pixels). Guest framebuffer
+readback sometimes showed stale or striped frames, so it was not used
+for the visual comparison. 20.802 s from fallback selection to first
+observed present with cache off, 13.914 s warm. Shader compile counts
+682 versus 12, 670 warm hits, no reported compile/link/write failures.
+All 43 complete emulator cache pairs matched both stages byte for byte on
+fresh host relinking with the recorded original texts, mode and bindings.
+This is one valid A/B with shipped client asset data, not a PS4 timing claim.
+
+Private evidence: build/cache-menu-ab-051-online/ (repro.py, metrics and
+window images) and build/cache-menu-ab-051-gpu/ (exact-package cache and
+initial measurements). Do not publish cache files or screenshots. Native
+build and five targeted tests pass (eventfd, socketpairs, poll and both
+cache tests). Warm startup on physical 0.51 with the working eventfd
+path remains untested. Live signed-in PS4 was left alone.
+
 ## 2026-11-21: 0.51 physical timing after successful sign-in
 
 Cache-off startup reached 228/682 shader calls at AppBridge elapsed 248895 ms.
