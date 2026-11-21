@@ -29,7 +29,17 @@ ticket25, journal build/remote-control/dbc35d2b31fb41c79ed4707762ae2f3e.json.
 Menu fallback selected, timer 0, cache enabled. PID297 has 682 shader calls,
 678 hits and four compiles with zero shader or cache write errors. Hardware
 logs LOADING_DONE at 198 loading frames, followed by advancing client presents.
-Visual menu completeness remains pending user observation. Leave PID297 open.
+User reports a white display with warm cache on 0.43 despite the handoff.
+PID297 reached 31 client presents and was closed deliberately for the control.
+Same installed 0.43 now running cache-off as PID300, ticket26, journal
+build/remote-control/b2b93d73a5be4adbb1684baab32e9420.json. The enable marker
+is preserved at /data/cordial-shader-cache-enabled.white297-control. Cache
+files and loading-view setting remain in place. Control journal:
+build/remote-control/cache-control-043.json. Cold control completed 682 fresh
+compiles with zero hits, zero writes and zero compile/link errors reported.
+LOADING_DONE at 682 loading frames, then client presents observed. Leave PID300
+running with cache disabled for the TV check. User has been asked for the
+menu/white result before attributing the symptom to cache reuse.
 
 ## 2026-11-21: 0.40 Quick Sign In still has no code; readiness probe passes
 
