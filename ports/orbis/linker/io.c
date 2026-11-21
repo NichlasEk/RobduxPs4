@@ -166,6 +166,9 @@ int cordial_loader_fcntl(int fd, int command, ...) {
         return -1;
     }
 #ifdef CORDIAL_ORBIS
+    extern int cordial_native_descriptor_fcntl(int,int,int,int*);
+    int network_result;
+    if(cordial_native_descriptor_fcntl(fd,command,argument,&network_result))return network_result;
     return posix_result(sceKernelFcntl(fd, command, argument));
 #else
     return fcntl(fd, command, argument);

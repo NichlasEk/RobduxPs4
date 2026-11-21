@@ -9,10 +9,17 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <orbis/Net.h>
+#ifdef CORDIAL_NETWORK_EMBEDDED
+#include "epoll/api.h"
+extern int kqueue(void);
+extern int cordial_loader_fstat(int,struct stat*);
+extern int cordial_epoll_startup_check(void);
+#endif
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
 #include <orbis/Sysmodule.h>
@@ -46,6 +53,21 @@ static void tcp_test(const char* ip,int port,int native,int echo){
  }else{struct pollfd p={fd,POLLOUT,0};wait=poll(&p,1,5000);LOG("READY native=0 wait=%d events=%x error=%d",wait,p.revents,errno);}
  int pending=-1;unsigned len=4;rc=native?sceNetGetsockopt(fd,0xffff,0x1007,&pending,&len):getsockopt(fd,SOL_SOCKET,SO_ERROR,&pending,&len);
  LOG("CONNECTED native=%d ready=%d option_rc=%d pending=%d",native,wait,rc,pending);
+#ifdef CORDIAL_NETWORK_EMBEDDED
+ if(!native && wait>0&&!rc&&!pending){
+  int flags=fcntl(fd,F_GETFL),clo=fcntl(fd,F_SETFD,FD_CLOEXEC),readback=fcntl(fd,F_GETFD);
+  LOG("FLAGS getfl=%d setclo=%d getclo=%d errno=%d",flags,clo,readback,errno);
+  int raw=kqueue();int raw_error=errno;LOG("KQUEUE raw=%d errno=%d init=%d",raw,raw_error,cordial_epoll_startup_check());if(raw>=0){LOG("KQUEUE getfd=%d setfd=%d",fcntl(raw,F_GETFD),fcntl(raw,F_SETFD,FD_CLOEXEC));close(raw);}
+  int plain=cordial_shim_epoll_create1(0);LOG("EPOLL plain=%d errno=%d",plain,errno);if(plain>=0)epoll_shim_close(plain);
+  struct stat st={0};int st_rc=fstat(fd,&st);LOG("SOCKET fstat=%d mode=%x errno=%d",st_rc,st.st_mode,errno);st_rc=cordial_loader_fstat(fd,&st);LOG("SOCKET loader_fstat=%d mode=%x errno=%d",st_rc,st.st_mode,errno);
+  int eq=cordial_shim_epoll_create1(O_CLOEXEC);struct CordialEpollEvent ev={.events=4,.data=0x1234},got={0};
+  int ctl=eq<0?-1:cordial_shim_epoll_ctl(eq,1,fd,&ev);int ready=ctl?-1:cordial_shim_epoll_wait(eq,&got,1,1000);
+  LOG("GUEST_EPOLL create=%d ctl=%d wait=%d events=%x data=%llx errno=%d",eq,ctl,ready,got.events,(unsigned long long)got.data,errno);
+  if(eq>=0)epoll_shim_close(eq);
+  int pair[2];if(!pipe(pair)){char b=0;write(pair[1],"x",1);struct pollfd mixed[2]={{fd,POLLOUT,0},{pair[0],POLLIN,0}};
+   int r=poll(mixed,2,1000);int read_result=read(pair[0],&b,1);LOG("MIXED_POLL ready=%d socket=%x pipe=%x read=%d match=%d",r,mixed[0].revents,mixed[1].revents,read_result,b=='x');close(pair[0]);close(pair[1]);}
+ }
+#endif
  if(wait>0&&!rc&&!pending&&echo){
   const char payload[]="ROBDUX-NET-TEST";char buf[sizeof(payload)]={0};
   int sent=native?sceNetSend(fd,payload,sizeof(payload),0):send(fd,payload,sizeof(payload),0);
@@ -59,8 +81,8 @@ static void tcp_test(const char* ip,int port,int native,int echo){
  done:if(native)sceNetSocketClose(fd);else close(fd);
 }
 int cordial_network_compare(void){
- log_fd=open("/data/cordial-network-compare-v7.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
- LOG("BEGIN network comparison v7; no authentication or TLS verification bypass");
+ log_fd=open("/data/cordial-network-compare-native-v3.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
+ LOG("BEGIN network comparison native-v3; no authentication or TLS verification bypass");
  int m=sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);LOG("MODULE net=%x",m);
  int init=sceNetInit();LOG("NET init=%x",init);
  if(init<0){LOG("END network init failed");close(log_fd);return 1;}
@@ -90,7 +112,7 @@ int cordial_network_compare(void){
   }sceHttpTerm(http);
  }
  if(ssl>=0)sceSslTerm(ssl);if(pool>=0)sceNetPoolDestroy(pool);
- LOG("END network comparison v7");close(log_fd);return 0;
+ LOG("END network comparison native-v3");close(log_fd);return 0;
 }
 
 #ifndef CORDIAL_NETWORK_EMBEDDED

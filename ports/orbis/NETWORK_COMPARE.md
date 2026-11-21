@@ -27,7 +27,8 @@ otherwise it can expire before the test runs. Each backend also attempts a
 nonblocking TCP connection to the public address on port 443. These are separate
 from the DNS and HTTPS HEAD tests. A TCP success does not prove TLS or login.
 
-Results are written to `/data/cordial-network-compare-v7.log`. No response body,
+The current integrated probe writes `/data/cordial-network-compare-native-v3.log`
+(the original baseline used `/data/cordial-network-compare-v7.log`). No response body,
 password, cookie, token, or Quick Sign In code is logged. Socket waits are five
 seconds; native DNS uses 3000000 microseconds as UT99 does. The initial diagnostic
 incorrectly used 2 microseconds: its native DNS EINVAL is invalid evidence of a
@@ -46,3 +47,34 @@ SceHttp/SceSsl HEAD to `https://auth.roblox.com/` returned HTTP 404 with send_rc
 and default certificate checks. This establishes DNS/TCP/TLS reachability using
 the native stack. It does not establish Roblox/BoringSSL login compatibility.
 See HANDOFF.md for exact package hashes and private evidence locations.
+
+## Native client integration
+
+The Orbis loader now links `runtime/native_network.c` and `native_resolver.c`.
+Internet sockets and mixed poll route through sceNet. File/pipe fds retain the
+existing libc path. Native socket and kqueue close-on-exec flags are logical
+runtime state: this port has no guest fork/exec/dup implementation. Unsupported
+fcntl duplication is rejected. Closing a tracked fd clears its tag before reuse.
+
+Named DNS uses sceNetResolver with a 3000000us timeout and returns IPv4. Numeric
+address parsing and service parsing remain in the SDK; numeric IPv6 is not
+fabricated from an IPv4 response. Owned addrinfo lists support both full and
+suffix freeing, allocation failure cleanup and canonical names. Legacy
+gethostbyname_r honors buffer alignment, ERANGE and resolver error reporting.
+
+Physical 0.33, 0.34 and 0.35 tests separated socket flag failure, SDK DNS failure,
+and kqueue fcntl failure. With all three adaptations, 0.35 passes actual epoll
+create/control/wait (including the opaque event data), socket/pipe poll, LAN echo,
+public TCP, getaddrinfo and HTTPS. Full client authentication remains a separate
+check. Linux behavior is unchanged; the 12 host regression tests pass.
+
+Run `python3 ports/orbis/runtime/test-native-network.py --sanitize` for host
+contract tests with mocked sceNet calls and real host fds. These verify ownership,
+queue flags, error translation, timeouts, duplicate entries, mixed waits and DNS
+allocation/buffer boundaries with ASan/UBSan; they are not hardware evidence.
+
+Normal builds keep CORDIAL_NETWORK_PROBE=OFF. Bounded metadata is recorded in
+`/data/cordial-native-network.log`: PID, operation, return value/byte count and
+error only. No addresses, query strings, headers, bodies, credentials or codes
+are recorded. Both the diagnostic and normal package preserve the existing
+shader cache and the zero (disabled) client observation timer.

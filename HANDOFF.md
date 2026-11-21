@@ -1,3 +1,58 @@
+## 2026-11-21: native socket/resolver integration, normal-client boot underway
+
+User explicitly requested implementing the native-network fix, then asked to be
+notified once Sign In is visible before switching the TV input. They will try
+Quick Sign In themselves; do not read or output the code or credentials.
+
+Implemented PS4-only libc boundary in runtime/native_network.c and
+native_resolver.c, linked through cordial_loader_io. Native sockets use sceNet
+for creation, connect, options, I/O and readiness; ordinary fds remain libc.
+Mixed poll includes pipes/files with a bounded 10ms sampling interval. Fd flags
+are tracked for owned sockets and kqueues; close clears ownership. Existing
+guest dup/exec support is absent, so unsupported socket fcntl duplication is
+rejected rather than producing an untracked alias. Native DNS uses the verified
+3-second sceNet resolver and preserves owned addrinfo/hostent contracts;
+numeric address parsing remains in the SDK. Named lookup currently returns
+IPv4, not synthesized IPv6. Linux runtime selection is unchanged.
+
+Physical staged results (all diagnostics reached END):
+- 0.33 / BGFT1193 / PID264: fixed socket nonblocking, connect, LAN echo, public
+  TCP and mixed socket/pipe poll. SDK DNS still failed ENOTSUP, epoll CLOEXEC
+  creation failed EINVAL.
+- 0.34 / BGFT1195 / PID267: native DNS now succeeds through getaddrinfo. Raw
+  kqueue and plain epoll create work; kernel fcntl on kqueue fails EINVAL.
+- 0.35 / BGFT1197 / PID270: tracked kqueue flags fix epoll create. Socket fstat
+  succeeds. epoll_ctl and epoll_wait return writable with exact opaque data
+  0x1234 for LAN and WAN; mixed poll returns both socket/pipe readiness. Both
+  paths pass LAN echo, DNS succeeds, and HTTPS HEAD returns 404 with default
+  TLS validation. This does not prove BoringSSL login or gameplay.
+Private evidence: build/remote-control/network-native-v{1,2,3}.log and journals.
+
+Validation: 12 existing host network/fd/epoll/stdio tests pass. New host contract
+tests pass with AddressSanitizer and UndefinedBehaviorSanitizer, including
+allocation failures, list/sublist ownership, resolver timeouts, hostent bounds,
+fd reuse, queue flags, duplicate poll entries and mixed poll. Run
+python3 ports/orbis/runtime/test-native-network.py --sanitize (SDK headers only;
+sceNet calls are mocks on host). Native and normal builds pass.
+
+Normal candidate installed with full FTP hash verification (BGFT1199):
+build/native-network-client-v1/Robdux-Native-Network-0.36.pkg
+SHA256 0b34f40feb53aa66de107115a604e4270d77e0c5402e0fc5f69b70866ef382cf.
+The complete baseline stage is preserved, with new eboot and version/title;
+no diagnostic marker and client-observation-seconds=0. Diagnostic option is OFF.
+Added bounded /data/cordial-native-network.log (only operations, results and
+byte counts, no URLs, names, bodies or tokens). A near-complete FTP upload timed
+out; its prefix and full resumed file were verified before installation.
+Installation slot1199 was released before launch. Normal client PID273 started
+and selected the embedded client through the menu. Shader compilation is
+advancing without errors or heap-guard entries; Sign In has NOT been observed
+yet. Keep the application running for the user's requested test. Launch ticket18
+(journal52e2f6a395664e4b892713726c8b89a5.json) remains uncollected while Receiver
+is suspended. Native test PID270 exited and ticket17 was collected. Evidence:
+build/remote-control/native-client-live/observations.jsonl. One startup frame
+request was queued; stop captures before the user enters Quick Sign In so no
+code/credential is read. Previous exact MRT package remains for rollback.
+
 ## 2026-11-21: physical network failure isolated against UT99
 
 The user authorized closing the running login session and testing physical
