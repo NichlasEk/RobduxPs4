@@ -1,4 +1,5 @@
 #include "app_start_trace.h"
+#include "native_network_trace.h"
 // Guest pthread attributes are a different ABI even where sizeof is equal.
 // Keep native objects outside guest storage and translate only opaque thread IDs.
 #include "error.h"
@@ -179,7 +180,7 @@ int cordial_guest_detach(uint64_t id) {
     return guest_error(pthread_detach(host_thread(id)));
 #endif
 }
-int cordial_guest_create(void* destination, const void* guest_attr, void* (*routine)(void*), void* argument) {
+static int guest_create_impl(void* destination, const void* guest_attr, void* (*routine)(void*), void* argument) {
     if (!destination || !routine) return 22;
     auto* entry=static_cast<Entry*>(std::malloc(sizeof(Entry)));
     if(!entry)return 12;
@@ -215,6 +216,11 @@ int cordial_guest_create(void* destination, const void* guest_attr, void* (*rout
     }
     cordial::app_start_result("pthread-create",guest_attr!=nullptr,error,__builtin_return_address(0));
     return error;
+}
+int cordial_guest_create(void* destination, const void* guest_attr, void* (*routine)(void*), void* argument) {
+    int rc=guest_create_impl(destination,guest_attr,routine,argument);
+    if(rc){NET_NOTE("guest_pthread_create_error",guest_attr!=nullptr,rc);}
+    return rc;
 }
 int cordial_guest_join(uint64_t id, void** result) {
 #ifdef CORDIAL_ORBIS

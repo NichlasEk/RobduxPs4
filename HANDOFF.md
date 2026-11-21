@@ -38,8 +38,19 @@ files and loading-view setting remain in place. Control journal:
 build/remote-control/cache-control-043.json. Cold control completed 682 fresh
 compiles with zero hits, zero writes and zero compile/link errors reported.
 LOADING_DONE at 682 loading frames, then client presents observed. Leave PID300
-running with cache disabled for the TV check. User has been asked for the
-menu/white result before attributing the symptom to cache reuse.
+running with cache disabled. User confirmed the menu returns and Quick Sign In
+still shows no code. At 21:19:10 UTC PID300 frames advanced (107 to 110) and
+input count was 34. The only recorded connect was private TCP/5052. No guest
+DNS, public connect or data transfer was recorded in the bounded trace.
+The login issue reproduces independently of the menu symptom. Do not infer
+console internet failure from this client trace. Leave this run available.
+
+Built a follow-up probe using actual Android socketpair and eventfd providers.
+It checks poll readiness and the initial eventfd value, and records native
+fcntl setup failures and guest socketpair/eventfd/pthread creation errors.
+No behavior changes. Normal and opt-in native builds plus android_poll,
+android_socketpairs and android_event_counter pass. The opt-in boot files are
+private at build/quick-sign-in-wake-probe/ and hardware results are still pending.
 
 ## 2026-11-21: 0.40 Quick Sign In still has no code; readiness probe passes
 

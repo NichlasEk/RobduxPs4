@@ -1,4 +1,5 @@
 #include "socketpairs.h"
+#include "native_network_trace.h"
 #include "message_errors.h"
 #include "error.h"
 #include <sys/socket.h>
@@ -11,7 +12,7 @@ extern "C" int cordial_native_network_ready();
 namespace {
 struct Error {int saved=errno;~Error(){errno=saved;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
-int pair(int family,int type,int protocol,void* output){
+int pair_impl(int family,int type,int protocol,void* output){
     Error error;
     if(!output)return fail(14);
     constexpr int flags=0x80000|0x800;
@@ -33,6 +34,12 @@ int pair(int family,int type,int protocol,void* output){
     }
     for(int fd:descriptors)cordial::net::forget_message_error(fd);
     std::memcpy(output,descriptors,sizeof(descriptors));return 0;
+}
+int pair(int family,int type,int protocol,void* output){
+    int rc=pair_impl(family,type,protocol,output);
+    if(rc<0){NET_NOTE("guest_socketpair_error",type,*cordial_guest_errno());}
+    else{NET_NOTE("guest_socketpair_ready",type,0);}
+    return rc;
 }
 }
 namespace cordial {Symbols socketpair_symbols(){return {{"socketpair",reinterpret_cast<void*>(&pair)}};}}

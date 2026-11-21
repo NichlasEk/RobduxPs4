@@ -21,6 +21,7 @@ extern int cordial_loader_fstat(int,struct stat*);
 extern int cordial_epoll_startup_check(void);
 extern int cordial_network_guest_poll(int,int,int*,int*);
 extern int cordial_network_guest_connect(const void*,int,int*,int*);
+extern void cordial_network_guest_wakes(int*,int*,int*);
 #endif
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
@@ -102,6 +103,11 @@ int cordial_network_compare(void){
  int m=sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);LOG("MODULE net=%x",m);
  int init=sceNetInit();LOG("NET init=%x",init);
  if(init<0){LOG("END network init failed");close(log_fd);return 1;}
+#ifdef CORDIAL_NETWORK_EMBEDDED
+ int pair_error,event_error,event_ready;
+ cordial_network_guest_wakes(&pair_error,&event_error,&event_ready);
+ LOG("ANDROID_WAKE pair_error=%d event_error=%d event_ready=%d",pair_error,event_error,event_ready);
+#endif
  char config_data[192]={0};int config=open("/app0/network-targets.txt",O_RDONLY);
  if(config<0){LOG("END missing test configuration errno=%d",errno);return 1;}int count=read(config,config_data,sizeof(config_data)-1);close(config);if(count<=0)return 1;
  char* lan=strtok(config_data," \n");char* port_text=strtok(NULL," \n");char* wan=strtok(NULL," \n");if(!lan||!port_text||!wan)return 1;int port=atoi(port_text);

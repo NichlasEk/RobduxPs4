@@ -36,7 +36,13 @@ struct Counter {
 std::mutex registry_mutex;
 std::unordered_map<int,std::shared_ptr<Counter>> registry;
 std::shared_ptr<Counter> lookup(int fd){std::lock_guard<std::mutex> lock(registry_mutex);auto it=registry.find(fd);return it==registry.end()?nullptr:it->second;}
-int setup(int fd,bool cloexec){return ::fcntl(fd,F_SETFL,O_NONBLOCK)<0? -1 : ::fcntl(fd,F_SETFD,cloexec?FD_CLOEXEC:0);}
+int setup(int fd,bool cloexec){
+    int rc=::fcntl(fd,F_SETFL,O_NONBLOCK);
+    if(rc<0){NET_NOTE("eventfd_setfl_error",rc,errno);return rc;}
+    rc=::fcntl(fd,F_SETFD,cloexec?FD_CLOEXEC:0);
+    if(rc<0){NET_NOTE("eventfd_setfd_error",rc,errno);}
+    return rc;
+}
 bool sync(Counter& state,uint64_t desired){
     // Read readiness is one persistent byte; write readiness is real socket
     // backpressure only at the counter maximum. Guest I/O never sees these bytes.
@@ -65,17 +71,28 @@ int wait(Counter& state,std::unique_lock<std::mutex>& lock){
     state.waiters.erase(std::find(state.waiters.begin(),state.waiters.end(),&waiter));
     if(rc<0)return fail(error);return 0;
 }
-int create(unsigned initial,int flags){
+int create_impl(unsigned initial,int flags){
     Error guard;if(flags&~(1|0x800|0x80000))return fail(22);
     try{
         auto state=std::make_shared<Counter>();state->semaphore=flags&1;state->status=2|(flags&0x800);
         if(!cordial_native_network_ready())return fail(5);
-        int pair[2];if(::socketpair(AF_UNIX,SOCK_STREAM,0,pair))return fail(native_error());state->fd=pair[0];state->peer=pair[1];
+        int pair[2];
+        if(::socketpair(AF_UNIX,SOCK_STREAM,0,pair)){
+            NET_NOTE("eventfd_socketpair_error",-1,errno);
+            return fail(native_error());
+        }
+        state->fd=pair[0];state->peer=pair[1];
         if(setup(state->fd,flags&0x80000)||setup(state->peer,true))return fail(native_error());
         if(!sync(*state,initial))return fail(5);state->value=initial;
         std::lock_guard<std::mutex> lock(registry_mutex);if(!registry.emplace(state->fd,state).second)return fail(5);
         cordial::net::forget_message_error(state->fd);return state->fd;
     }catch(const std::bad_alloc&){return fail(12);}
+}
+int create(unsigned initial,int flags){
+    int rc=create_impl(initial,flags);
+    if(rc<0){NET_NOTE("guest_eventfd_error",flags,*cordial_guest_errno());}
+    else{NET_NOTE("guest_eventfd_ready",flags,0);}
+    return rc;
 }
 }
 namespace cordial::events {
