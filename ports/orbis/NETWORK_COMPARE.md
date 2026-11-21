@@ -27,7 +27,7 @@ otherwise it can expire before the test runs. Each backend also attempts a
 nonblocking TCP connection to the public address on port 443. These are separate
 from the DNS and HTTPS HEAD tests. A TCP success does not prove TLS or login.
 
-The current integrated probe writes `/data/cordial-network-compare-native-v3.log`
+The current integrated probe writes `/data/cordial-network-compare-native-v4.log`
 (the original baseline used `/data/cordial-network-compare-v7.log`). No response body,
 password, cookie, token, or Quick Sign In code is logged. Socket waits are five
 seconds; native DNS uses 3000000 microseconds as UT99 does. The initial diagnostic
@@ -105,3 +105,10 @@ and event-counter tests also pass. Normal client 0.40 includes this fix plus
 the complete shader-cache fix; physical authentication still needs retesting.
 The Linux MCP cannot exercise these physical Orbis syscalls, so the existing
 native probe is the hardware verification path.
+
+Physical normal 0.40 subsequently reaches the native readiness path from guest
+poll: private pipe creation/GETFL/SETFL pass, and the first 16 bounded poll
+returns are 0/timeouts without EINVAL. This verifies removal of that setup
+failure in the real client. It is not a completed connection or authentication
+result; shader startup was still in progress and no send/recv was observed in
+that sample.

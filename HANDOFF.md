@@ -1,4 +1,4 @@
-## 2026-11-21: wake-pipe EINVAL isolated; combined 0.40 ready for deployment
+## 2026-11-21: wake-pipe EINVAL isolated; combined 0.40 installed and starting
 
 User explicitly authorized fixing networking, building with the cache fix and
 trying again. Closed PID279 normally, resumed Receiver and collected old
@@ -22,12 +22,27 @@ Candidate normal 0.40, local extraction verifies all 625 payload files:
 build/network-cache-client-v1/Robdux-Network-Cache-0.40.pkg
 SHA256 a8b1b531392d19fd82341cfec6fe27afd08a026fb7717c24250d2c4eb4e67b96,
 523960320 bytes. Matching client_probe.elf retained beside package. Diagnostic
-option OFF, no diagnostic marker, observation timer 0. Upload/preflight underway;
-do not infer installation from this entry. Installed version is still 0.39
-until the next verification journal says otherwise. Preserve exact 0.37/0.38
-and diagnostic artifacts. Next: close only finished probe PID282, collect20
-once Receiver awake, install/verify/release-slot, launch0.40 and observe guest
-poll plus data I/O. No auth code/screenshot capture; user handles Quick Sign In.
+option OFF, no diagnostic marker, observation timer 0. Full staged and installed
+FTP SHA256 verified; two accessible config backups unchanged, private session
+directories left untouched. BGFT1205 completed and local worker slot released.
+Diagnostic PID282 had exited normally; resumed Receiver and collected ticket20.
+Normal 0.40 launched at 19:43:50 UTC as PID285, journal
+build/remote-control/2216d4fb8b3b442c873528b83f73460a.json, ticket21 uncollected
+while Receiver is suspended. Credentials restored; menu ready then fallback
+selected. Initial startup passed JNI_OnLoad, CA installation and Activity Surface
+delivery; no authentication claim yet. Leave this normal run open. Evidence:
+build/remote-control/installed-network-cache-v1.json and network-pid285/.
+Physical 0.40 trace at 19:50:46 UTC confirms wake_pipe, GETFL and SETFL succeed,
+and guest poll now reaches native readiness and returns 0 without EINVAL. The
+bounded first 16 returns are timeouts; this does NOT prove connection completion
+or authentication. No send/recv or named DNS result observed yet. Shader progress
+is 253 completed calls, 506 cache writes, zero write/compile/link errors and no
+hits (first fill of the new cache format). Loading frames advance to 253; engine
+observation/main UI has not started. A transient FTP connect timeout recovered;
+no console restart or new app close was sent. Keep this normal run open for the
+user's Quick Sign In attempt. Preserve exact 0.37/0.38 and diagnostic artifacts.
+Next observe data I/O and full cold/warm startup; physical warm timing remains
+pending. No auth code/screenshot capture; user handles Quick Sign In.
 
 ## 2026-11-21: complete shader cache candidate prepared; keep user's run open
 
