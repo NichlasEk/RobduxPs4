@@ -54,6 +54,10 @@ for ret,name,params,names in functions:
  print(f'    call=({ret}(*)({signature}))cordial_gl_raw_proc("{name}");')
  print('    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);')
  print('  }')
+ if name.startswith(('glDrawArrays','glDrawElements','glDrawRangeElements')):
+  print('  loading_done=1;')
+ if name in ('glCompileShader','glLinkProgram'):
+  print('  uint64_t shader_work_started=ps4glProfileClock();')
  if name=='glGetIntegerv':
   print('  if(diagnostic_override && ps4glCurrentContext() && data && (pname==0x821B || pname==0x821C))*data=pname==0x821B?3:0; else call('+arguments+');')
  elif ret=='void': print(f'  call({arguments});')
@@ -61,6 +65,8 @@ for ret,name,params,names in functions:
   print(f'  {ret} result=call({arguments});')
   if name=='glGetString':
    print('  if(diagnostic_override && result){if(name==GL_VERSION)result=(const GLubyte*)"OpenGL ES 3.0 DIAGNOSTIC ONLY";if(name==GL_SHADING_LANGUAGE_VERSION)result=(const GLubyte*)"OpenGL ES GLSL ES 3.00 DIAGNOSTIC ONLY";}')
+ if name in ('glCompileShader','glLinkProgram'):
+  print(f'  diagnostic_log("SHADER_WORK operation={name} elapsed_us=%llu\\n",(unsigned long long)(ps4glProfileClock()-shader_work_started));')
  if name=='glCompileShader': print('  diagnostic_shader(shader);')
  if name=='glLinkProgram': print('  diagnostic_program(program);')
  if name=='glGetIntegerv': print('  if(ps4glCurrentContext() && !ps4glCurrentContext()->error && data)diagnostic_log("VALUE glGetIntegerv pname=0x%x first=%d\\n",pname,*data);')

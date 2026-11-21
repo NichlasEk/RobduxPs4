@@ -1,3 +1,5 @@
+#include "app_start_trace.h"
+#include "surface_trace.h"
 #include "file_trace.h"
 #include "epoll_ownership.h"
 #include "providers.h"
@@ -61,7 +63,7 @@ int bridge_open(const char* path,int flags,...) {
     int native=0;int invalid=open_flags(flags,native);if(invalid)return reject(invalid);
     mode_t mode=0;
     if(flags&00000100){va_list a;va_start(a,flags);mode=va_arg(a,unsigned int);va_end(a);}
-    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);auto traced_result=e.finish(::open(p.c_str(),native,mode));cordial::file_event("open",-1,0,traced_result,__builtin_return_address(0));return traced_result;
+    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);auto traced_result=e.finish(::open(p.c_str(),native,mode));if(traced_result>=0 && (native&O_ACCMODE)!=O_RDONLY)cordial::remember_player_log(p);cordial::app_start_result("open",traced_result<0?*cordial_guest_errno():0,traced_result>=0,__builtin_return_address(0));cordial::file_event("open",-1,0,traced_result,__builtin_return_address(0));return traced_result;
 }
 int bridge___open_2(const char* path,int flags) {
     // Android O_TMPFILE includes O_DIRECTORY; a directory alone needs no mode.
@@ -179,7 +181,9 @@ int bridge_pipe(int* output){
 #ifdef CORDIAL_ORBIS
     int* cell=vector_kernel_errno();if(!cell)return reject(38);
     int saved=*cell;*cell=0;int result=::pipe(pair);int error=*cell;*cell=saved;
+    cordial::surface_trace("pipe",pair[0],pair[1],result<0?-long(error):result,__builtin_return_address(0));
     if(result<0)return reject(cordial::guest_error(error?error:EIO,false));
+    if(pair[0]<0 || pair[1]<0 || pair[0]==pair[1])return reject(5);
 #else
     int result=preserve.finish(::pipe(pair));if(result<0)return -1;
 #endif
@@ -187,8 +191,8 @@ int bridge_pipe(int* output){
     std::memcpy(output,pair,sizeof(pair));return 0;
 }
 int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);auto traced_result=e.finish(::close(fd));cordial::file_event("close",fd,0,traced_result,__builtin_return_address(0));return traced_result;}
-ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);auto traced_result=e.finish(::read(fd,p,n));cordial::file_event("read",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
-ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;return e.finish(::write(fd,p,n));}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);cordial::surface_trace("read",fd,n,0,__builtin_return_address(0));auto traced_result=e.finish(::read(fd,p,n));cordial::surface_trace("read-return",fd,n,traced_result,__builtin_return_address(0));cordial::file_event("read",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
+ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;cordial::surface_trace("write",fd,n,0,__builtin_return_address(0));auto result_written=e.finish(::write(fd,p,n));cordial::surface_trace("write-return",fd,n,result_written,__builtin_return_address(0));return result_written;}
 ssize_t bridge_writev(int fd,const void* vectors,int count){
     Error preserve;
     static_assert(sizeof(iovec)==16 && offsetof(iovec,iov_len)==8,"Android/native iovec layout");

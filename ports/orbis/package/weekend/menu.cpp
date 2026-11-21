@@ -1,0 +1,121 @@
+#include <orbis/Pad.h>
+#include <orbis/UserService.h>
+#include <orbis/VideoOut.h>
+#include <orbis/libkernel.h>
+#include <cstdio>
+#include <cstring>
+#include <unistd.h>
+
+namespace {
+constexpr size_t allocation=8*1024*1024;
+constexpr int width=1280,height=720;
+struct Screen {
+    int video=-1,pad=-1,index=0;
+    bool registered=false;
+    off_t offset=-1;
+    void *memory=nullptr;
+    ~Screen(){
+        if(pad>=0)scePadClose(pad);
+        if(registered)sceVideoOutUnregisterBuffers(video,0);
+        if(video>=0)sceVideoOutClose(video);
+        if(memory)sceKernelMunmap(memory,allocation);
+        if(offset>=0)sceKernelReleaseDirectMemory(offset,allocation);
+    }
+    bool open(){
+        int user=-1;
+        sceUserServiceInitialize(nullptr);scePadInit();
+        if(sceUserServiceGetInitialUser(&user)<0 || (pad=scePadOpen(user,0,0,nullptr))<0)return false;
+        video=sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN,0,0,nullptr);
+        if(video<0 || sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),allocation,0x200000,3,&offset)<0)return false;
+        if(sceKernelMapDirectMemory(&memory,allocation,0x33,0,offset,0x200000)<0)return false;
+        void *buffers[]={memory,static_cast<char*>(memory)+allocation/2};
+        OrbisVideoOutBufferAttribute attr{};
+        sceVideoOutSetBufferAttribute(&attr,0x80000000,1,0,width,height,width);
+        registered=sceVideoOutRegisterBuffers(video,0,buffers,2,&attr)==0;
+        return registered;
+    }
+    uint32_t *pixels(){return reinterpret_cast<uint32_t*>(static_cast<char*>(memory)+index*(allocation/2));}
+    bool paint(const char *path){
+        FILE *f=fopen(path,"rb"); if(!f)return false;
+        unsigned char row[width/2];
+        for(int y=0;y<height;y+=2){
+            if(fread(row,1,sizeof(row),f)!=sizeof(row)){fclose(f);return false;}
+            uint32_t *line=pixels()+y*width;
+            for(int x=0;x<width;x++)line[x]=0xff000000|row[x/2]*0x010101u;
+            memcpy(line+width,line,width*sizeof(*line));
+        }
+        fclose(f);return true;
+    }
+    bool present(){
+        if(sceVideoOutSubmitFlip(video,index,1,index)<0)return false;
+        for(int i=0;i<200;i++){
+            OrbisVideoOutFlipStatus s{};
+            if(sceVideoOutGetFlipStatus(video,&s)==0 && s.num && s.currentBuffer==index && !s.numFlipPending){index^=1;return true;}
+            usleep(10000);
+        }
+        return false;
+    }
+    unsigned choice(unsigned mask){
+        bool released=false;
+        for(;;){
+            // FTP uploads use a temporary name and rename after completion.
+            // Consume once, and accept only a single button valid on this screen.
+            if(FILE *command=fopen("/data/robdux-weekend/menu-command","r")){
+                unsigned button=0;char extra=0;
+                const int fields=fscanf(command,"%x %c",&button,&extra);
+                fclose(command);
+                if(unlink("/data/robdux-weekend/menu-command")==0 && fields==1 &&
+                   button && !(button&(button-1)) && (button&mask)==button)
+                    return button;
+            }
+            OrbisPadData data{};
+            if(scePadReadState(pad,&data)>=0 && data.connected){
+                if(!data.buttons)released=true;
+                if(released && (data.buttons&mask))return data.buttons&mask;
+            }
+            usleep(16000);
+        }
+    }
+};
+bool matches_reference(const char *path,const char *reference){
+    FILE *a=fopen(path,"rb"),*b=fopen(reference,"rb");
+    bool match=a&&b;
+    unsigned char x[2048],y[2048];
+    while(match){
+        size_t n=fread(x,1,sizeof(x),a),m=fread(y,1,sizeof(y),b);
+        match=n==m && !memcmp(x,y,n) && !ferror(a) && !ferror(b);
+        if(n<sizeof(x))break;
+    }
+    if(a)fclose(a);
+    if(b)fclose(b);
+    return match;
+}
+}
+// 1 chooses the packaged fallback, 0 the configured client, -1 a launch failure.
+int robdux_weekend_menu(FILE *log){
+    Screen screen;
+    if(!screen.open()){fprintf(log,"MENU display/pad initialization failed\n");return -1;}
+    for(;;){
+        if(!screen.paint("/app0/weekend/menu.gray") || !screen.present())return -1;
+        fprintf(log,"MENU ready build=0.25\n");fflush(log);
+        unsigned button=screen.choice(0xf008);
+        if(button&ORBIS_PAD_BUTTON_CROSS)return 1;
+        if(button&ORBIS_PAD_BUTTON_OPTIONS)return 0;
+        char letter=button&ORBIS_PAD_BUTTON_SQUARE?'A':button&ORBIS_PAD_BUTTON_TRIANGLE?'B':'X';
+        char path[96],reference[80];
+        snprintf(path,sizeof(path),"/data/robdux-weekend/Robdux%c.prx",letter);
+        snprintf(reference,sizeof(reference),"/app0/weekend/Robdux%c.prx.ref",letter);
+        int rc=-1,handle=-1,drawn=-1;void *symbol=nullptr;
+        if(matches_reference(path,reference)){
+            handle=(int)sceKernelLoadStartModule(path,0,nullptr,0,nullptr,nullptr);
+            rc=handle<0?handle:sceKernelDlsym(handle,"robdux_draw_v1",&symbol);
+            if(rc==0 && symbol && screen.paint("/app0/weekend/result.gray"))
+                drawn=reinterpret_cast<int(*)(uint32_t*,unsigned,unsigned)>(symbol)(screen.pixels(),width,height);
+        }
+        fprintf(log,"MODULE path=%s handle=%d rc=0x%x drawn=%d\n",path,handle,(unsigned)rc,drawn);
+        if(drawn!=letter && !screen.paint("/app0/weekend/error.gray"))return -1;
+        if(!screen.present())return -1;
+        screen.choice(ORBIS_PAD_BUTTON_CIRCLE);
+        if(handle>=0)sceKernelStopUnloadModule(handle,0,nullptr,0,nullptr,nullptr);
+    }
+}

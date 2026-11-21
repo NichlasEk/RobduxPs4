@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 // Guest pthread attributes are a different ABI even where sizeof is equal.
 // Keep native objects outside guest storage and translate only opaque thread IDs.
 #include "error.h"
@@ -54,6 +55,10 @@ int new_attr(void* guest, bool from_thread, uint64_t id = 0) {
     // its output object. Initialisation must follow each host contract.
 #ifdef CORDIAL_ORBIS
     int error = guest_error(scePthreadAttrInit(&attr->host));
+    if (!error && !from_thread) {
+        error = guest_error(scePthreadAttrSetstacksize(&attr->host, 2 * 1024 * 1024));
+        if (error) scePthreadAttrDestroy(&attr->host);
+    }
     if (!error && from_thread) {
         error = guest_error(scePthreadAttrGet(host_thread(id), &attr->host));
         if (error) scePthreadAttrDestroy(&attr->host);
@@ -187,7 +192,18 @@ int cordial_guest_create(void* destination, const void* guest_attr, void* (*rout
         Attr* attr = guest_attr ? *find(guest_attr) : nullptr;
         if (guest_attr && !attr) {std::free(entry);return 22;}
 #ifdef CORDIAL_ORBIS
-        error = guest_error(scePthreadCreate(&thread, attr ? &attr->host : nullptr, prepared_entry, entry, "cordial-guest"));
+        if (attr) {
+            error = guest_error(scePthreadCreate(&thread, &attr->host, prepared_entry, entry, "cordial-guest"));
+        } else {
+            pthread_attr_t defaults;
+            error = guest_error(scePthreadAttrInit(&defaults));
+            if (!error) {
+                error = guest_error(scePthreadAttrSetstacksize(&defaults, 2 * 1024 * 1024));
+                if (!error)
+                    error = guest_error(scePthreadCreate(&thread, &defaults, prepared_entry, entry, "cordial-guest"));
+                scePthreadAttrDestroy(&defaults);
+            }
+        }
 #else
         error = guest_error(pthread_create(&thread, attr ? &attr->host : nullptr, prepared_entry, entry));
 #endif
@@ -197,6 +213,7 @@ int cordial_guest_create(void* destination, const void* guest_attr, void* (*rout
         const uint64_t id = guest_thread(thread);
         std::memcpy(destination, &id, sizeof(id));
     }
+    cordial::app_start_result("pthread-create",guest_attr!=nullptr,error,__builtin_return_address(0));
     return error;
 }
 int cordial_guest_join(uint64_t id, void** result) {

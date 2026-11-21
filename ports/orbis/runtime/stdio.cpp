@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "file_trace.h"
 #include "epoll_ownership.h"
 #include "providers.h"
@@ -50,7 +51,7 @@ struct ErrnoScope {
 FILE* bridge_fopen(const char* path,const char* mode) {
     ErrnoScope error;std::string absolute;
     if(!cordial::guest_path(path,absolute))return nullptr;
-    FILE* result=::fopen(absolute.c_str(),mode);cordial::file_event("fopen",reinterpret_cast<intptr_t>(result),0,result?1:0,__builtin_return_address(0));return result;
+    FILE* result=::fopen(absolute.c_str(),mode);if(result && (mode[0]!='r'||std::strchr(mode,'+')))cordial::remember_player_log(absolute);cordial::app_start_result("fopen",result?0:errno,result!=nullptr,__builtin_return_address(0));cordial::file_event("fopen",reinterpret_cast<intptr_t>(result),0,result?1:0,__builtin_return_address(0));return result;
 }
 FILE* bridge_fdopen(int fd,const char* mode) {
     ErrnoScope error;

@@ -10,6 +10,9 @@ bool android_open_apk(const char* path);
 bool android_configure(int width_dp, int height_dp, const char* language, const char* country);
 Symbols android_symbols();
 Symbols looper_symbols();
+#ifdef CORDIAL_ORBIS
+void enable_looper_event_wakeup();
+#endif
 // Metadata only: no descriptors, callback addresses, or application payloads.
 struct LooperSnapshot {
     uint64_t id, polls, callbacks, timeouts, errors, wakes, idle_sleeps;

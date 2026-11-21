@@ -31,7 +31,11 @@ def main():
     p.add_argument('--output', type=Path, required=True, help='New directory; never overwrite a candidate')
     p.add_argument('--sdk', type=Path, default=Path('/opt/openorbis/OpenOrbis/PS4Toolchain'))
     p.add_argument('--pkgtool', type=Path, default=Path('/opt/pacbrew/ps4/openorbis/bin/linux/PkgTool.Core'))
+    p.add_argument('--weekend', action='store_true', help='Build the separate RBDX00002 weekend test title')
     a = p.parse_args()
+    title = 'RBDX00002' if a.weekend else TITLE
+    content = 'IV0000-RBDX00002_00-ROBDUXWEEKEND002' if a.weekend else CONTENT
+    version = '00.25' if a.weekend else '00.01'
     os.umask(0o077)
     output = a.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -70,22 +74,30 @@ def main():
                'client-direct-memory':'1', 'client-session':'1', 'client-frame-profile':'1',
                'client-observation-seconds':'600', 'client-gl-diagnostic':'2',
                'client-android-api-diagnostic':'33',
-               'client-cordial-identity-diagnostic':'2.742.0.1059 8192'}
+               'client-cordial-identity-diagnostic':'2.742.0.1859 8192'}
+    if a.weekend:
+        from package.weekend.assets import build
+        build(output,stage,a.sdk)
+        markers['client-direct-pad']='1'
+        markers['client-observation-seconds']='0'
+    if a.weekend: markers['client-native-heap-guard']='1'
     for name, value in markers.items():
         (stage/name).write_text(value+'\n')
     shutil.copy2(ROOT/'LICENSE', stage/'licenses/Cordial-LICENSE')
     shutil.copy2(a.sdk/'LICENSE', stage/'licenses/OpenOrbis-LICENSE')
+    if any(path.is_symlink() for path in (stage/'assets').rglob('*')):
+        raise ValueError('Packaged assets must contain only regular files and directories')
     sfo = stage/'sce_sys/param.sfo'
     run(a.pkgtool, 'sfo_new', sfo)
     for key, value in {'APP_TYPE':1, 'ATTRIBUTE':0, 'DOWNLOAD_DATA_SIZE':0, 'SYSTEM_VER':0}.items():
         run(a.pkgtool, 'sfo_setentry', sfo, key, '--type', 'Integer', '--maxsize', 4, '--value', value)
-    for key, size, value in [('APP_VER',8,'00.01'), ('VERSION',8,'00.01'), ('CATEGORY',4,'gd'),
-                              ('CONTENT_ID',48,CONTENT), ('TITLE_ID',12,TITLE),
-                              ('TITLE',128,'Robdux PS4 - Boot Test')]:
+    for key, size, value in [('APP_VER',8,version), ('VERSION',8,version), ('CATEGORY',4,'gd'),
+                              ('CONTENT_ID',48,content), ('TITLE_ID',12,title),
+                              ('TITLE',128,'Robdux - Helgtest' if a.weekend else 'Robdux PS4 - Boot Test')]:
         run(a.pkgtool, 'sfo_setentry', sfo, key, '--type', 'Utf8', '--maxsize', size, '--value', value)
     files = {x.relative_to(stage).as_posix():sha(x) for x in sorted(stage.rglob('*')) if x.is_file()}
     # Do not pass asset names through a shell or create-gp4's space-separated parser.
-    run(a.sdk/'bin/linux/create-gp4', '-out='+str(output/'package.gp4'), '--content-id='+CONTENT,
+    run(a.sdk/'bin/linux/create-gp4', '-out='+str(output/'package.gp4'), '--content-id='+content,
         '--files', 'eboot.bin sce_sys/param.sfo sce_sys/icon0.png')
     tree = ET.parse(output/'package.gp4')
     entries = tree.getroot().find('files'); entries.clear()
@@ -101,11 +113,11 @@ def main():
     ET.indent(tree)
     tree.write(output/'package.gp4', encoding='utf-8', xml_declaration=True)
     run(a.pkgtool, 'pkg_build', output/'package.gp4', output)
-    package = output/'Robdux-PS4-Boot-Test-0.01.pkg'
-    (output/(CONTENT+'.pkg')).rename(package)
+    package = output/('Robdux-Helgtest-0.25.pkg' if a.weekend else 'Robdux-PS4-Boot-Test-0.01.pkg')
+    (output/(content+'.pkg')).rename(package)
     digest = sha(package)
     (output/(package.name+'.sha256')).write_text(digest+'  '+package.name+'\n')
-    manifest = dict(title_id=TITLE, content_id=CONTENT, version='00.01', package=str(package),
+    manifest = dict(title_id=title, content_id=content, version=version, package=str(package),
                     sha256=digest, bytes=package.stat().st_size, stage=str(stage), files=files,
                     elf_sha256=sha(elf), needed=needed, markers=markers,
                     source_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),

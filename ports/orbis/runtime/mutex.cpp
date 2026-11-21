@@ -1,3 +1,4 @@
+#include "surface_trace.h"
 #include "tls_trace.h"
 // Bionic x86-64 guest objects are keys, never native pthread objects. Even
 // matching sizes hide different initialisers, mutex type numbers and errnos.
@@ -254,6 +255,7 @@ static int wait_condition(void* guest, void* mutex, const timespec* deadline) {
         c->bound = m;
         ++c->waiters;
     }
+    cordial::surface_trace(deadline?"timed-wait":"wait",long(guest),long(mutex),0,__builtin_return_address(0));
     // Never hold the registry across a blocking wait; the kernel atomically
     // releases/reacquires the actual mutex used by the mutex adapter.
 #ifdef CORDIAL_ORBIS
@@ -265,6 +267,7 @@ static int wait_condition(void* guest, void* mutex, const timespec* deadline) {
     error = guest_error(deadline ? pthread_cond_timedwait(&c->host, &m->host, deadline)
                                 : pthread_cond_wait(&c->host, &m->host));
 #endif
+    cordial::surface_trace("wait-return",long(guest),long(mutex),error,__builtin_return_address(0));
     { Guard guard; if (!--c->waiters) c->bound = nullptr; }
     return error;
 }
@@ -279,6 +282,7 @@ int cordial_guest_cond_timedwait(void* guest, void* mutex, const void* timeout) 
     return wait_condition(guest, mutex, &deadline);
 }
 static int notify_condition(void* guest, bool all) {
+    cordial::surface_trace(all?"broadcast":"signal",long(guest),0,0,__builtin_return_address(0));
     Guard guard;
     int error = 0;
     Condition* c = get_condition(guest, &error);

@@ -17,8 +17,9 @@
 #include <errno.h>
 static PS4GLDisplayOwner display;
 static PS4GLPipeline pipeline={.queued=-1};
+static unsigned loading_frames,loading_done;
 #define frames (pipeline.slots[pipeline.current])
-#define presented_frames ps4glPipelinePresents(&pipeline)
+#define presented_frames (ps4glPipelinePresents(&pipeline)-loading_frames)
 static PS4GLContext* context;
 static unsigned pipeline_saved_owned;
 static FILE* frame_profile;
@@ -851,15 +852,76 @@ int cordial_gl_diagnostic(int override_version){
     diagnostic_log("DIAGNOSTIC version_override=%d GLES3_support_verified=0\n",override_version);
     return 0;
 }
+/* Uses the existing queue on its owning thread, only before gameplay presents
+ * before the first draw. No GL state is changed for the HUD. */
+static void loading_rect(int x,int y,int w,int h,float r,float g,float b){
+    VkClearAttachment a={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.colorAttachment=0,
+        .clearValue.color.float32={r,g,b,1}};
+    VkClearRect rect={.rect={{x,y},{w,h}},.baseArrayLayer=0,.layerCount=1};
+    vkCmdClearAttachments(frames.command,1,&a,1,&rect);
+}
+static void loading_progress(void){
+    static unsigned count;static uint64_t previous;static int enabled=-1;
+    ++count;
+    if(enabled<0){FILE*f=fopen("/data/cordial-loading-progress","r");enabled=f!=NULL;if(f)fclose(f);}
+    if(!enabled||loading_done||!context||context->framebuffer)return;
+    uint64_t now=ps4glProfileClock();if(now-previous<100000)return;previous=now;
+    if(!context->command && ps4glFrameBegin(&frames))return;
+    if(context->command!=frames.command||!context->managed_frame)return;
+    if(context->prepare_target && !context->prepare_target(context))return;
+    int w=display.width,h=display.height,x=w/4,y=h*3/5,bar=w/2;
+    loading_rect(0,0,w,h,.025f,.035f,.065f);
+    loading_rect(x-24,y-100,bar+48,150,.045f,.065f,.105f);
+    loading_rect(x,y,bar,8,.10f,.15f,.22f);
+    int segment=bar/5,pos=(int)((now/5000)%(unsigned)(bar-segment));
+    loading_rect(x+pos,y,segment,8,.20f,.65f,1.f);
+    /* Seven-segment count: actual completed work, not an invented percentage. */
+    static const unsigned digits[]={63,6,91,79,102,109,125,7,127,111};
+    char text[16];snprintf(text,sizeof(text),"%u",count);
+    for(unsigned i=0;text[i];++i){unsigned bits=digits[text[i]-'0'];int dx=x+(int)i*26,dy=y-65;
+      const int boxes[7][4]={{3,0,16,3},{19,3,3,17},{19,23,3,17},{3,40,16,3},{0,23,3,17},{0,3,3,17},{3,20,16,3}};
+      for(unsigned j=0;j<7;++j)if(bits&(1u<<j))loading_rect(dx+boxes[j][0],dy+boxes[j][1],boxes[j][2],boxes[j][3],.8f,.9f,1.f);
+    }
+    /* Tiny built-in SHADERS label; no font upload or extra shader required. */
+    static const unsigned char label[7][7]={
+      {15,16,16,14,1,1,30},{17,17,17,31,17,17,17},
+      {14,17,17,31,17,17,17},{30,17,17,17,17,17,30},
+      {31,16,16,30,16,16,31},{30,17,17,30,20,18,17},
+      {15,16,16,14,1,1,30}};
+    for(unsigned i=0;i<7;++i)for(unsigned row=0;row<7;++row)
+      for(unsigned col=0;col<5;++col)if(label[i][row]&(16u>>col))
+        loading_rect(x+140+i*18+col*3,y-53+row*3,3,3,.50f,.65f,.80f);
+    unsigned before=ps4glPipelinePresents(&pipeline);
+    if(!ps4glPipelineDrain(&pipeline)){loading_frames+=ps4glPipelinePresents(&pipeline)-before;diagnostic_log("LOADING shaders=%u frames=%u\n",count,loading_frames);}
+}
 static void diagnostic_shader(GLuint name){
+    loading_progress();
     static unsigned captured;
     static size_t failure_capture_bytes;
+    static unsigned snapshot_count;
+    static size_t snapshot_bytes;
     PS4GLContext* context=ps4glCurrentContext();
     if(!context)return;
     for(unsigned i=0;i<context->shader_capacity;++i){
         PS4GLShader* shader=&context->shaders[i];
         if(shader->name!=name || !shader->source)continue;
         diagnostic_log("SHADER_COMPILE name=%u stage=0x%x compiled=%d source_bytes=%llu\n",name,shader->type,shader->compiled,(unsigned long long)strlen(shader->source));
+        /* Explicit local diagnostic opt-in. Never enabled by a package marker.
+         * The harness creates this private directory in its isolated profile. */
+        if(snapshot_count<2048 && access("/data/cordial-capture-shaders",F_OK)==0){
+            size_t bytes=strlen(shader->source);
+            if(bytes<=256u*1024u && snapshot_bytes+bytes<=64u*1024u*1024u){
+                char path[160];
+                snprintf(path,sizeof(path),"/data/cordial-shader-capture/%04u-%u.%s",snapshot_count++,name,
+                         shader->type==GL_FRAGMENT_SHADER?"frag":"vert");
+                int saved=errno,fd=open(path,O_WRONLY|O_CREAT|O_EXCL,0600);size_t done=0;
+                if(fd>=0){
+                    while(done<bytes){ssize_t n=write(fd,shader->source+done,bytes-done);if(n>0)done+=n;else if(n<0&&errno==EINTR)continue;else break;}
+                    close(fd);if(done!=bytes)unlink(path);
+                }
+                snapshot_bytes+=bytes;errno=saved;
+            }
+        }
         if(shader->compiled)return;
         /* Private diagnostic artifacts only; bounded aggregate capture lets us
          * correlate later compiler failures with the client's named errors. */

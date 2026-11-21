@@ -95,6 +95,27 @@ int cordial_loader_lstat(const char *path, struct stat *value) {
     if (!cordial_native_lstat) { errno = ENOSYS; return -1; }
     struct kernel_stat native = {0};
     int result = cordial_native_lstat(path, &native);
+    /* These are filesystem mount roots, so neither is itself a symlink.
+     * PS4 rejects native lstat("/app0"); kernel stat supports the mount. */
+    int packaged_asset = strcmp(path, "/app0/assets") == 0;
+    if (strncmp(path, "/app0/assets/", 13) == 0) {
+        /* Package construction rejects symlinks. Reject parent traversal so
+         * this fallback stays inside that immutable resource tree. */
+        const char *part = path + 13;
+        packaged_asset = 1;
+        while (*part) {
+            const char *end = strchr(part, '/');
+            size_t length = end ? (size_t)(end - part) : strlen(part);
+            if (length == 2 && part[0] == '.' && part[1] == '.') {
+                packaged_asset = 0;
+                break;
+            }
+            if (!end) break;
+            part = end + 1;
+        }
+    }
+    if (result && (strcmp(path, "/") == 0 || strcmp(path, "/app0") == 0 || packaged_asset))
+        return cordial_loader_stat(path, value);
     if (result) { if (result > 0) errno = EIO; return -1; }
     copy_kernel_stat(value, &native);
     return 0;

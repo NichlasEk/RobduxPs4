@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "cordial_identity_diagnostic.h"
 #include "framework.h"
 #include "native_textbox.h"
@@ -10,6 +11,19 @@
 using namespace jnivm;
 namespace {
 std::shared_ptr<String> text(const char* s){return std::make_shared<String>(std::string(s));}
+std::shared_ptr<String> stack_trace(ENV*,Class*,std::shared_ptr<Throwable> error){
+    if(!error)return text("");
+    std::string message="java.lang.Throwable";
+    if(error->except){
+        try { std::rethrow_exception(error->except); }
+        catch(const std::exception& exception){message=exception.what();}
+        catch(...){message="Unknown native exception";}
+    }
+    if(FILE* report=cordial::app_start_log.load(std::memory_order_acquire))
+        cordial::diagnostic_report(report,"JNI_THROWABLE %.3000s\n",message.c_str());
+    // This VM retains the exception message, but has no Java stack frames.
+    return std::make_shared<String>(message);
+}
 class ClassNotFound : public Throwable {};
 class NullName : public Throwable {};
 void missing(ENV* env,const char* type,const char* reason){
@@ -71,6 +85,7 @@ namespace cordial {
 void register_bootstrap_framework(ENV* env,const FrameworkIdentity& identity){
     if(!identity.android_api_diagnostic.empty() && identity.android_api_diagnostic!="26" && identity.android_api_diagnostic!="33")throw std::runtime_error("unsupported diagnostic Android API");
     auto* vm=env->GetVM();
+    env->GetClass("android/util/Log")->Hook(env,"getStackTraceString",&stack_trace);
     register_native_textbox(env);
     register_web_classes(env);
     if(vm->classes.count("java/lang/ClassLoader"))throw std::runtime_error("bootstrap framework already registered");

@@ -22,6 +22,7 @@ void ps4glGLSLFinalize(void) {
 static void diagnostic(char *log, size_t capacity, const char *text) {
   if(log && capacity) snprintf(log,capacity,"%s",text ? text : "Shader compilation failed");
 }
+#include "ps4gl-compile-cache.h"
 int ps4glCompileVulkanGLSL(int fragment, const char *source, uint32_t **words,
                           size_t *bytes, char *log, size_t log_capacity) {
   if(words) *words=NULL;
@@ -33,6 +34,7 @@ int ps4glCompileVulkanGLSL(int fragment, const char *source, uint32_t **words,
   size_t length=0;
   while(length<=256u*1024u && source[length]) ++length;
   if(!length || length>256u*1024u) { diagnostic(log,log_capacity,"Shader source size outside 1..262144 bytes"); return 0; }
+  if(cache_read(source,fragment,words,bytes,log,log_capacity))return 1;
   glslang_input_t input={.language=GLSLANG_SOURCE_GLSL,
     .stage=fragment ? GLSLANG_STAGE_FRAGMENT : GLSLANG_STAGE_VERTEX,
     .client=GLSLANG_CLIENT_VULKAN,.client_version=GLSLANG_TARGET_VULKAN_1_0,
@@ -69,6 +71,7 @@ shader_error:
 done:
   if(program) glslang_program_delete(program);
   glslang_shader_delete(shader);
+  if(ok)cache_write(source,fragment,*words,*bytes,log);
   return ok;
 }
 

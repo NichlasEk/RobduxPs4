@@ -1,3 +1,5 @@
+#include "../runtime/app_start_trace.h"
+#include "../runtime/surface_trace.h"
 #include "../runtime/cordial_identity_diagnostic.h"
 #include "../runtime/tls_trace.h"
 #include "../runtime/jni_call_trace.h"
@@ -32,6 +34,7 @@
 #include "../runtime/pad_pointer.h"
 #include "../runtime/text_dialog.h"
 #include <orbis/Pad.h>
+#include <orbis/Sysmodule.h>
 #include <orbis/UserService.h>
 #include "egl_abi.h"
 #endif
@@ -42,6 +45,7 @@
 #endif
 #ifdef CORDIAL_ORBIS
 extern "C" size_t cordial_native_heap_backed_bytes(void);
+extern "C" void cordial_native_heap_guard_enable(void);
 extern "C" void cordial_native_allocation_profile_begin(void);
 extern "C" void cordial_native_allocation_profile_end(FILE*);
 #endif
@@ -130,10 +134,34 @@ int main(int argc, char** argv) {
     out = std::fopen("/data/cordial-client-probe.log", "w");
     if (!out) return 1;
     cordial::set_finalizer_trace(out);
+    cordial_native_heap_guard_enable();
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
+    bool packaged_fallback=false;
+    bool trace_startup=false;
+#ifdef CORDIAL_ORBIS
+    FILE *weekend_screen=std::fopen("/app0/weekend/menu.gray","rb");
+    std::fprintf(out,"START weekend menu present=%d\n",weekend_screen!=nullptr);
+    if(weekend_screen){
+        trace_startup=true;
+        cordial::enable_looper_event_wakeup();
+        std::fclose(weekend_screen);
+        extern int robdux_weekend_menu(FILE *);
+        FILE *log=fopen("/data/robdux-weekend.log","a");
+        if(!log)return 1;
+        setvbuf(log,nullptr,_IONBF,0);
+        int choice=robdux_weekend_menu(log);
+        fprintf(log,"MENU client choice=%d\n",choice);
+        fclose(log);
+        if(choice<0)return 1;
+        packaged_fallback=choice==1;
+    }
+    const int random_module=sceSysmoduleLoadModule(ORBIS_SYSMODULE_RANDOM);
+    std::fprintf(out,"START libSceRandom load=0x%x\n",static_cast<unsigned>(random_module));
+    if(random_module<0 && sceSysmoduleIsLoaded(ORBIS_SYSMODULE_RANDOM)!=0)return 1;
+#endif
     std::string client_root;
-    try { client_root = cordial::client_bundle_root(); }
+    try { client_root = packaged_fallback ? "/app0" : cordial::client_bundle_root(); }
     catch (const std::exception& error) {
         cordial::diagnostic_report(out,"FAIL client bundle: %s\n",error.what());return 1;
     }
@@ -180,12 +208,15 @@ int main(int argc, char** argv) {
         cordial::diagnostic_report(out,"ENABLED direct backing for large anonymous mappings\n");
     }
 #endif
+    const std::string activity_root=packaged_fallback?"/data/robdux-weekend-activity-v2":"/data/cordial-activity";
+    const std::string obb=activity_root+"/obb", external=activity_root+"/external", cache=activity_root+"/cache";
 #ifdef CORDIAL_ORBIS
     if(FILE* activity=std::fopen("/app0/client-activity","r")){
         std::fclose(activity);
-        if(mkdir("/data/cordial-activity",0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL working directory creation\n");return 1;}
-        if(!cordial::set_initial_guest_directory("/data/cordial-activity")){cordial::diagnostic_report(out,"FAIL initial guest directory\n");return 1;}
-        cordial::diagnostic_report(out,"PASS private writable guest working directory\n");
+        const int created=mkdir(activity_root.c_str(),0700);
+        if(created<0 && errno!=EEXIST){cordial::diagnostic_report(out,"FAIL working directory creation\n");return 1;}
+        if(!cordial::set_initial_guest_directory(activity_root.c_str())){cordial::diagnostic_report(out,"FAIL initial guest directory\n");return 1;}
+        cordial::diagnostic_report(out,"PASS private writable guest working directory root=%s new=%d\n",activity_root.c_str(),created==0);
     }
 #endif
     const char* path = argc > 1 ? argv[1] : client_library.c_str();
@@ -306,18 +337,18 @@ int main(int argc, char** argv) {
                     cordial::diagnostic_report(out,"FAIL Activity requires native graphics backend\n");return 1;
 #else
                     if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk((client_root+"/assets.apk").c_str())){cordial::diagnostic_report(out,"FAIL Activity APK install\n");return 1;}
-                    for(const char* path:{"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external","/data/cordial-activity/cache"})
+                    for(const char* path:{obb.c_str(),external.c_str(),cache.c_str()})
                         if(mkdir(path,0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL Activity directory\n");return 1;}
                     // A console package has no host runner to provision TLS roots.
                     // Replace atomically from the APK's immutable CA bundle.
-                    if(mkdir("/data/cordial-activity/exe",0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL certificate directory\n");return 1;}
+                    if(mkdir((activity_root+"/exe").c_str(),0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL certificate directory\n");return 1;}
                     {
                         std::ifstream source(client_root+"/assets/ssl/cacert.pem",std::ios::binary);
-                        std::ofstream target("/data/cordial-activity/exe/cacert.pem.tmp",std::ios::binary|std::ios::trunc);
+                        std::ofstream target(activity_root+"/exe/cacert.pem.tmp",std::ios::binary|std::ios::trunc);
                         if(!source||!target){cordial::diagnostic_report(out,"FAIL opening CA bundle\n");return 1;}
                         target<<source.rdbuf();target.flush();
                         const bool copied=source.good()&&target.good();target.close();
-                        if(!copied||target.fail()||std::rename("/data/cordial-activity/exe/cacert.pem.tmp","/data/cordial-activity/exe/cacert.pem")){
+                        if(!copied||target.fail()||std::rename((activity_root+"/exe/cacert.pem.tmp").c_str(),(activity_root+"/exe/cacert.pem").c_str())){
                             cordial::diagnostic_report(out,"FAIL installing CA bundle\n");return 1;
                         }
                         cordial::diagnostic_report(out,"PASS installed APK CA bundle\n");
@@ -337,16 +368,41 @@ int main(int argc, char** argv) {
                         if(bootstrap)return bootstrap->run();
                         cordial::diagnostic_report(out,"FAIL Activity bootstrap: launch flags/InitParams not ported\n");return false;
                     },"en","US",android_api_diagnostic.c_str());
-                    activity->set_trace([out](const char* method,bool begin){cordial::diagnostic_report(out,"%s client Activity callback %s\n",begin?"BEGIN":"END",method);});
+                    if(trace_startup){
+                        cordial::surface_trace_phase.store(1);
+                        cordial::surface_trace_log.store(out,std::memory_order_release);
+                    }
+                    activity->set_trace([out,trace_startup](const char* method,bool begin){
+                        if(trace_startup){
+                            const char* const stages[]={"nativePostClientSettingsLoadedInitialization3","nativeGameGlobalInit",
+                                "nativeUpdateAdapterInit","nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM"};
+                            for(unsigned i=0;i<5;++i)if(!std::strcmp(method,stages[i])){
+                                if(i==3)cordial::report_player_start(out,begin?"before-bridge-init":"after-bridge-init");
+                                if(i==4)cordial::report_player_start(out,begin?"before-lua":"after-lua");
+                                if(begin){
+                                    cordial::app_start_step.store(i+1);
+                                    cordial::app_start_sequence.store(0);
+                                    cordial::app_start_log.store(out,std::memory_order_release);
+                                }else if(i==4)cordial::app_start_log.store(nullptr,std::memory_order_release);
+                                break;
+                            }
+                        }
+                        if(trace_startup && std::strcmp(method,"onSurfaceCreatedNative")==0){
+                            if(begin)cordial::surface_trace_phase.store(2);
+                            else cordial::surface_trace_log.store(nullptr,std::memory_order_release);
+                        }
+                        cordial::diagnostic_report(out,"%s client Activity callback %s\n",begin?"BEGIN":"END",method);
+                    });
                     auto init=linker::dlsym(guest,"Java_com_google_androidgamesdk_GameActivity_initializeNativeCode");
                     auto loopers=cordial::looper_symbols();
                     auto prepare=reinterpret_cast<void*(*)(int)>(loopers.at("ALooper_prepare"));
                     auto current=reinterpret_cast<void*(*)()>(loopers.at("ALooper_forThread"));
                     void* main_looper=prepare(0);
-                    if(!main_looper||current()!=main_looper){cordial::diagnostic_report(out,"FAIL Activity main-thread looper prepare\n");return 1;}
+                    auto *thread_looper=current();
+                    if(!main_looper||thread_looper!=main_looper){cordial::diagnostic_report(out,"FAIL Activity main-thread looper prepare created=%d current_matches=%d guest_errno=%d\n",main_looper!=nullptr,thread_looper==main_looper,*cordial_guest_errno());return 1;}
                     cordial::diagnostic_report(out,"PASS Activity main-thread looper prepared\n");
                     cordial::diagnostic_report(out,"BEGIN client Activity initializeNativeCode\n");
-                    if(!activity->initialize(init,"/data/cordial-activity","/data/cordial-activity/obb","/data/cordial-activity/external")){
+                    if(!activity->initialize(init,activity_root.c_str(),obb.c_str(),external.c_str())){
                         cordial::diagnostic_report(out,"FAIL client Activity initialize: %s\n",activity->error());return 1;
                     }
                     cordial::diagnostic_report(out,"END client Activity initializeNativeCode handle=%lld\n",(long long)activity->handle());
@@ -360,7 +416,7 @@ int main(int argc, char** argv) {
                     const char* storage_names[]={"nativeSetFilesDirectory","nativeSetCacheDirectory","nativeSetExternalDirectory","nativeSetBaseDataDirectories"};
                     for(int i=0;i<4;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeSettingsInterface_")+storage_names[i];storage_exports[i]=linker::dlsym(guest,symbol.c_str());}
                     storage_exports[4]=linker::dlsym(guest,"Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3");
-                    if(!activity->configure_storage(storage_exports,"/data/cordial-activity","/data/cordial-activity/cache","/data/cordial-activity/external")){cordial::diagnostic_report(out,"FAIL client storage: %s\n",activity->error());return 1;}
+                    if(!activity->configure_storage(storage_exports,activity_root.c_str(),cache.c_str(),external.c_str())){cordial::diagnostic_report(out,"FAIL client storage: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"BEGIN client engine InitParams\n");
                     auto set_params=linker::dlsym(guest,"Java_com_roblox_client_startup_MainGameActivity_nativeAppBridgeSetInitParams");
                     if(!activity->set_app_params(set_params,client_content.c_str())){cordial::diagnostic_report(out,"FAIL client InitParams: %s\n",activity->error());return 1;}
@@ -381,14 +437,17 @@ int main(int argc, char** argv) {
                     }
                     cordial::diagnostic_report(out,"BEGIN client engine AppBridge start\n");
                     auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
-                    if(!activity->start_app(start_app)){cordial::diagnostic_report(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
+                    {
+                        cordial::AppStartObserver observer(out,packaged_fallback);
+                        if(!activity->start_app(start_app)){cordial::diagnostic_report(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
+                    }
                     cordial::diagnostic_report(out,"END client engine AppBridge start; rendering unverified\n");
                     auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));
                     const unsigned before=cordial_egl_presentations();
                     unsigned observation_seconds=5;
                     if(FILE* duration=std::fopen("/app0/client-observation-seconds","r")){
                         int read=std::fscanf(duration,"%u",&observation_seconds);std::fclose(duration);
-                        if(read!=1 || observation_seconds<1 || observation_seconds>900){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
+                        if(read!=1 || observation_seconds>900){cordial::diagnostic_report(out,"FAIL invalid observation duration\n");return 1;}
                     }
                     bool pad_enabled=false,scripted_click=false,scripted_text=false,control_enabled=false;
                     if(FILE* marker=std::fopen("/app0/client-control","r")){control_enabled=true;std::fclose(marker);}
@@ -455,7 +514,8 @@ int main(int argc, char** argv) {
 #endif
                     unsigned polls=0;auto heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                     cordial::diagnostic_report(out,"BEGIN client main looper observation presentations=%u duration_ms=%u\n",before,observation_seconds*1000);
-                    while(cordial::MonotonicClock::now()<deadline){
+                    // Zero explicitly selects an interactive run without a deadline.
+                    while(observation_seconds==0 || cordial::MonotonicClock::now()<deadline){
                         if(poll(pad_enabled||scripted_click||control_enabled?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
                         if(session&&cordial::MonotonicClock::now()>=session_tick){
                             bool saved=session->save();if(!saved||!session_saved)cordial::diagnostic_report(out,"SESSION snapshot %s (contents withheld)\n",saved?"saved":"failed");

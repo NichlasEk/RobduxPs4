@@ -1,3 +1,4 @@
+#include "surface_trace.h"
 #include "surface.h"
 #include "window.h"
 #include <string>
@@ -8,12 +9,15 @@ namespace {
 struct NativeError {int saved=errno;~NativeError(){errno=saved;}};
 void acquire_window(void* window){cordial_window_acquire(window);}
 void* from_surface(JNIEnv* env,jobject object){
+    cordial::surface_trace("window-from-surface",0,0,0,__builtin_return_address(0));
     NativeError saved;if(!env||!object||env->ExceptionCheck())return nullptr;
     try{
         auto* context=jnivm::ENV::FromJNIEnv(env);
         auto value=jnivm::JNITypes<std::shared_ptr<jnivm::Object>>::JNICast(context,object);
         auto surface=std::dynamic_pointer_cast<cordial::Surface>(value);
-        return surface?surface->acquire():nullptr;
+        auto *window=surface?surface->acquire():nullptr;
+        cordial::surface_trace("window-return",0,0,window!=nullptr,__builtin_return_address(0));
+        return window;
     }catch(const std::exception&){return nullptr;}
 }
 }

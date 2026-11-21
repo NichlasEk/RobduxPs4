@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "providers.h"
 #include "paths.h"
 #include "error.h"
@@ -30,7 +31,12 @@ char* canonical(const char* path,char* output){
             std::string candidate=resolved+(resolved=="/"?"":"/")+component;
             if(candidate.size()>=capacity)return fail(ENAMETOOLONG);
             struct stat info{};
-            if(cordial_loader_lstat(candidate.c_str(),&info)<0)return fail(errno);
+            const int status=cordial_loader_lstat(candidate.c_str(),&info);
+            FILE* trace=cordial::app_start_log.load(std::memory_order_acquire);
+            if(trace && cordial::app_start_step.load()==4 && (candidate=="/" || candidate=="/app0" || candidate.compare(0,6,"/app0/")==0))
+                cordial::diagnostic_report(trace,"ASSET_REALPATH path=%s rc=%d error=%d mode=%o\n",
+                    candidate.c_str(),status,status<0?errno:0,unsigned(info.st_mode));
+            if(status<0)return fail(errno);
             if(S_ISLNK(info.st_mode)){
                 if(++links>40)return fail(ELOOP);
                 char target[capacity];ssize_t size=::readlink(candidate.c_str(),target,sizeof(target));

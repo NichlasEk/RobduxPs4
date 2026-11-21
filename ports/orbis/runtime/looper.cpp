@@ -1,3 +1,4 @@
+#include "surface_trace.h"
 #include "android.h"
 #include "error.h"
 #include <algorithm>
@@ -26,6 +27,9 @@ std::mutex registry_mutex;
 std::vector<Looper*> registry;
 uint64_t next_id=0;
 std::atomic<bool> idle_backoff{false};
+#ifdef CORDIAL_ORBIS
+bool use_event_wakeup=false; // Selected before starting guest threads.
+#endif
 struct Looper {
     uint64_t id=0;
     std::atomic<uint64_t> polls{0},callbacks{0},timeouts{0},errors{0},wakes{0};
@@ -40,7 +44,14 @@ struct Looper {
     int wake_read=-1,wake_write=-1;
     bool allow_non_callbacks;
     explicit Looper(bool allow):allow_non_callbacks(allow){}
-    ~Looper(){if(wake_read>=0)::close(wake_read);if(wake_write>=0)::close(wake_write);}
+#ifdef CORDIAL_ORBIS
+    OrbisKernelEventFlag event=nullptr;
+#endif
+    ~Looper(){
+#ifdef CORDIAL_ORBIS
+        if(event)sceKernelDeleteEventFlag(event);
+#endif
+        if(wake_read>=0)::close(wake_read);if(wake_write>=0)::close(wake_write);}
 };
 struct NativeError {int saved=errno;~NativeError(){errno=saved;}};
 int fail(int error){*cordial_guest_errno()=error;return -1;}
@@ -61,7 +72,13 @@ void initialise_key(){
     key_error=cordial::guest_error(pthread_key_create(&key,thread_exit));
 #endif
 }
-Looper* for_thread(){NativeError saved;std::call_once(key_once,initialise_key);return key_error?nullptr:static_cast<Looper*>(pthread_getspecific(key));}
+Looper* for_thread(){NativeError saved;std::call_once(key_once,initialise_key);if(key_error)return nullptr;
+#ifdef CORDIAL_ORBIS
+    return static_cast<Looper*>(scePthreadGetspecific(key));
+#else
+    return static_cast<Looper*>(pthread_getspecific(key));
+#endif
+}
 Looper* prepare(int options){
     NativeError saved;
     if(auto* existing=for_thread())return existing;
@@ -69,13 +86,21 @@ Looper* prepare(int options){
     if(options&~1){fail(22);return nullptr;}
     auto* looper=new(std::nothrow) Looper((options&1)!=0);
     if(!looper){fail(12);return nullptr;}
-    int descriptors[2];
-    if(::pipe(descriptors)){int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;}
-    looper->wake_read=descriptors[0];looper->wake_write=descriptors[1];
-    for(int fd:descriptors){
-        int flags=::fcntl(fd,F_GETFL);
-        if(flags<0||::fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0||::fcntl(fd,F_SETFD,FD_CLOEXEC)<0){
-            int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;
+#ifdef CORDIAL_ORBIS
+    if(use_event_wakeup){
+        int rc=sceKernelCreateEventFlag(&looper->event,"CordialLooper",ORBIS_KERNEL_EVF_ATTR_SINGLE,0,nullptr);
+        if(rc){delete looper;fail(cordial::guest_error(rc));return nullptr;}
+    }else
+#endif
+    {
+        int descriptors[2];
+        if(::pipe(descriptors)){int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;}
+        looper->wake_read=descriptors[0];looper->wake_write=descriptors[1];
+        for(int fd:descriptors){
+            int flags=::fcntl(fd,F_GETFL);
+            if(flags<0||::fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0||::fcntl(fd,F_SETFD,FD_CLOEXEC)<0){
+                int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;
+            }
         }
     }
 #ifdef CORDIAL_ORBIS
@@ -97,6 +122,13 @@ Looper* prepare(int options){
 }
 void wake(Looper* looper){
     NativeError saved;if(!looper)return;
+#ifdef CORDIAL_ORBIS
+    if(looper->event){
+        int rc=sceKernelSetEventFlag(looper->event,1);
+        if(rc)fail(cordial::guest_error(rc));
+        return;
+    }
+#endif
     char byte=1;ssize_t count;
     do{count=::write(looper->wake_write,&byte,1);}while(count<0&&errno==EINTR);
     // A full pipe already represents a pending wake; no notification is lost.
@@ -107,8 +139,20 @@ bool matches(const Looper* looper,const Registration& expected){
         [&](const Registration& current){return current.fd==expected.fd&&current.generation==expected.generation;});
 }
 int add_fd(Looper* looper,int fd,int ident,int events,Callback callback,void* data){
+    cordial::surface_trace("looper-add",fd,ident,events,__builtin_return_address(0));
     NativeError saved;
     if(!looper||fd<0||(!callback&&(!looper->allow_non_callbacks||ident<0)))return fail(22);
+#ifdef CORDIAL_ORBIS
+    if(looper->event){
+        // Validate with the same readiness API that will service this fd.
+        // A valid idle pipe reports zero. A closed fd reports POLLNVAL.
+        pollfd probe{fd,0,0};
+        const int rc=::poll(&probe,1,0);
+        cordial::surface_trace("looper-check-fd",fd,probe.revents,rc,__builtin_return_address(0));
+        if(rc<0)return fail(cordial::guest_error(errno?errno:EIO,false));
+        if(probe.revents&POLLNVAL)return fail(9);
+    }else
+#endif
     if(::fcntl(fd,F_GETFD)<0)return fail(cordial::guest_error(errno,false));
     try{
         std::lock_guard<std::mutex> lock(looper->mutex);
@@ -118,7 +162,9 @@ int add_fd(Looper* looper,int fd,int ident,int events,Callback callback,void* da
         if(current==looper->registrations.end())looper->registrations.push_back(entry);else *current=entry;
         ++looper->generation;
     }catch(const std::bad_alloc&){return fail(12);}
-    wake(looper);return 1;
+    wake(looper);
+    cordial::surface_trace("looper-registered",fd,ident,1,__builtin_return_address(0));
+    return 1;
 }
 int remove_fd(Looper* looper,int fd){
     NativeError saved;if(!looper||fd<0)return fail(22);
@@ -141,6 +187,40 @@ int take_pending(Looper* looper,int* fd,int* events,void** data){
     }
     return -1;
 }
+#ifdef CORDIAL_ORBIS
+// A single waiter owns each looper. An event bit coalesces concurrent wake calls.
+// Registered descriptors still participate, with an 8 ms maximum sampling delay.
+int poll_event(Looper *looper,pollfd *fds,size_t registrations,int timeout){
+    constexpr unsigned mode=ORBIS_KERNEL_EVF_WAITMODE_OR|ORBIS_KERNEL_EVF_WAITMODE_CLEAR_PAT;
+    const uint64_t deadline=sceKernelGetProcessTime()+uint64_t(std::max(timeout,0))*1000;
+    unsigned samples=0;
+    for(;;){
+        int ready=registrations?::poll(fds+1,registrations,0):0;
+        if(samples++==0 || ready){
+            cordial::surface_trace("ready-check",registrations?fds[1].fd:-1,registrations,ready,__builtin_return_address(0));
+        }
+        if(ready<0)return ready;
+        uint64_t bits=0;
+        int rc;
+        const uint64_t now=sceKernelGetProcessTime();
+        if(ready || (timeout>=0 && now>=deadline)){
+            rc=sceKernelPollEventFlag(looper->event,1,mode,&bits);
+            if(static_cast<unsigned>(rc)==ORBIS_KERNEL_ERROR_EBUSY)return ready;
+        }else{
+            uint64_t remaining=timeout<0?UINT32_MAX:deadline-now;
+            OrbisKernelUseconds slice=static_cast<OrbisKernelUseconds>(
+                std::min<uint64_t>(remaining,registrations?8000:UINT32_MAX));
+            rc=sceKernelWaitEventFlag(looper->event,1,mode,&bits,
+                                      timeout<0 && !registrations?nullptr:&slice);
+            if(samples==1)cordial::surface_trace("wait-event-return",registrations,timeout,rc,__builtin_return_address(0));
+            if(static_cast<unsigned>(rc)==ORBIS_KERNEL_ERROR_ETIMEDOUT)continue;
+        }
+        if(rc){errno=EIO;return -1;}
+        fds[0].revents=POLLIN;
+        return ready+1;
+    }
+}
+#endif
 int poll_once_impl(int timeout,int* out_fd,int* out_events,void** out_data){
     NativeError saved;
     if(out_fd)*out_fd=0;if(out_events)*out_events=0;if(out_data)*out_data=nullptr;
@@ -166,15 +246,24 @@ int poll_once_impl(int timeout,int* out_fd,int* out_events,void** out_data){
         fds[0]={looper->wake_read,POLLIN,0};
         for(size_t i=0;i<registration_count;++i){const auto& r=registrations[i];
             fds[i+1]={r.fd,static_cast<short>(((r.events&1)?POLLIN:0)|((r.events&2)?POLLOUT:0)),0};}
-        int count=::poll(fds,registration_count+1,timeout);
+        int count=
+#ifdef CORDIAL_ORBIS
+            looper->event?poll_event(looper,fds,registration_count,timeout):
+#endif
+            ::poll(fds,registration_count+1,timeout);
         if(count<0){if(errno==EINTR)return -1;fail(cordial::guest_error(errno,false));return -4;}
         if(!count)return -3;
         if(fds[0].revents&(POLLERR|POLLHUP|POLLNVAL)){fail(5);return -4;}
         if(fds[0].revents&POLLIN){
             looper->wakes.fetch_add(1,std::memory_order_relaxed);
+#ifdef CORDIAL_ORBIS
+            if(!looper->event)
+#endif
+            {
             char bytes[128];ssize_t n;
             do{n=::read(looper->wake_read,bytes,sizeof(bytes));}while(n>0||(n<0&&errno==EINTR));
             if(n==0||(n<0&&errno!=EAGAIN)){fail(5);return -4;}
+            }
         }
         bool callbacks=false;
         for(size_t i=0;i<registration_count;++i){
@@ -210,7 +299,9 @@ int poll_once(int timeout,int* fd,int* events,void** data){
         looper->idle_sleeps.fetch_add(1,std::memory_order_relaxed);
     }
     if(looper){looper->polls.fetch_add(1,std::memory_order_relaxed);looper->last_timeout.store(timeout,std::memory_order_relaxed);}
+    cordial::surface_trace("poll",timeout,0,0,__builtin_return_address(0));
     int result=poll_once_impl(timeout,fd,events,data);
+    cordial::surface_trace("poll-return",timeout,0,result,__builtin_return_address(0));
     if(looper){
         if(coalesce && timeout==0 && result==-3){
             if(looper->empty_zero_streak<64)++looper->empty_zero_streak;
@@ -222,6 +313,9 @@ int poll_once(int timeout,int* fd,int* events,void** data){
 }
 }
 namespace cordial {
+#ifdef CORDIAL_ORBIS
+void enable_looper_event_wakeup(){use_event_wakeup=true;}
+#endif
 void set_looper_idle_backoff(bool enabled){idle_backoff.store(enabled,std::memory_order_relaxed);}
 std::vector<LooperSnapshot> looper_snapshots(){
     NativeError saved;

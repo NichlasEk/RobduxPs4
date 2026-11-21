@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "providers.h"
 #include "stat_abi.h"
 #include <limits>
@@ -123,8 +124,16 @@ public:
         int* cell=cordial_guest_errno();const int saved=*cell;
         cordial::AndroidStatvfs stats{};
         auto query=reinterpret_cast<int(*)(const char*,cordial::AndroidStatvfs*)>(cordial::stat_symbols().at("statvfs"));
-        int result=query(files.c_str(),&stats);*cell=saved;
-        if(result||!stats.frsize)throw std::runtime_error("storage filesystem query failed");
+        int result=query(files.c_str(),&stats);
+        const int failure=*cell;
+        *cell=saved;
+        if(result||!stats.frsize){
+            if(FILE* report=cordial::app_start_log.load(std::memory_order_acquire))
+                cordial::diagnostic_report(report,"STORAGE_SPACE rc=%d error=%d frsize=%llu available=0 measured=0\n",
+                    result,failure,(unsigned long long)stats.frsize);
+            // A failed query cannot guarantee space for a future allocation.
+            return 0;
+        }
         if(static_cast<int64_t>(stats.bavail)<0)return 0;
         const uint64_t limit=std::numeric_limits<jlong>::max();
         return stats.bavail>limit/stats.frsize?limit:stats.bavail*stats.frsize;

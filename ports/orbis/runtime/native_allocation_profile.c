@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <unistd.h>
 extern void* __real_malloc(size_t);
+extern void* cordial_guard_malloc(size_t,uintptr_t);
 extern void* __real__Znwm(size_t);
 struct site { uintptr_t caller; uint64_t samples,bytes; };
 static struct site sites[2048];
@@ -33,7 +34,7 @@ static void record(size_t bytes,uintptr_t caller,unsigned kind){
     __atomic_fetch_add(&dropped,1,__ATOMIC_RELAXED);return;
 }
 void* __wrap_malloc(size_t bytes){
-    void* result=__real_malloc(bytes);
+    void* result=cordial_guard_malloc(bytes,(uintptr_t)__builtin_return_address(0));
     record(bytes,(uintptr_t)__builtin_return_address(0),0);return result;
 }
 void* __wrap__Znwm(size_t bytes){

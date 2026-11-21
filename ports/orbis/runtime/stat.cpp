@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "epoll_ownership.h"
 #include "providers.h"
 #include "event_counter.h"
@@ -80,7 +81,12 @@ int bridge_stat(const char* path,cordial::AndroidStat* out) {
     std::string absolute;
     if(!cordial::guest_path(path,absolute))return error.fail();
     struct stat native{};
-    if(cordial_loader_stat(absolute.c_str(),&native)<0)return error.fail();
+    const int status=cordial_loader_stat(absolute.c_str(),&native);
+    FILE* trace=cordial::app_start_log.load(std::memory_order_acquire);
+    if(trace && cordial::app_start_step.load()==4 && (absolute=="/" || absolute=="/app0" || absolute.compare(0,6,"/app0/")==0))
+        cordial::diagnostic_report(trace,"ASSET_STAT op=stat path=%s rc=%d error=%d mode=%o size=%lld\n",
+            absolute.c_str(),status,status<0?errno:0,unsigned(native.st_mode),(long long)native.st_size);
+    if(status<0)return error.fail();
     const auto result=cordial::android_stat(native);std::memcpy(out,&result,sizeof(result));return 0;
 }
 int bridge_lstat(const char* path,cordial::AndroidStat* out) {
@@ -89,7 +95,12 @@ int bridge_lstat(const char* path,cordial::AndroidStat* out) {
     std::string absolute;
     if(!cordial::guest_path(path,absolute))return error.fail();
     struct stat native{};
-    if(cordial_loader_lstat(absolute.c_str(),&native)<0)return error.fail();
+    const int status=cordial_loader_lstat(absolute.c_str(),&native);
+    FILE* trace=cordial::app_start_log.load(std::memory_order_acquire);
+    if(trace && cordial::app_start_step.load()==4 && (absolute=="/" || absolute=="/app0" || absolute.compare(0,6,"/app0/")==0))
+        cordial::diagnostic_report(trace,"ASSET_STAT op=lstat path=%s rc=%d error=%d mode=%o size=%lld\n",
+            absolute.c_str(),status,status<0?errno:0,unsigned(native.st_mode),(long long)native.st_size);
+    if(status<0)return error.fail();
     const auto result=cordial::android_stat(native);std::memcpy(out,&result,sizeof(result));return 0;
 }
 int bridge_fstat(int fd,cordial::AndroidStat* out) {

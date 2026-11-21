@@ -319,7 +319,9 @@ static void diagnostic_glCompileShader(GLuint shader){
     call=(void(*)(GLuint shader))cordial_gl_raw_proc("glCompileShader");
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
+  uint64_t shader_work_started=ps4glProfileClock();
   call(shader);
+  diagnostic_log("SHADER_WORK operation=glCompileShader elapsed_us=%llu\n",(unsigned long long)(ps4glProfileClock()-shader_work_started));
   diagnostic_shader(shader);
   diagnostic_log("END glCompileShader error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -626,6 +628,7 @@ static void diagnostic_glDrawArrays(GLenum mode, GLint first, GLsizei count){
     call=(void(*)(GLenum mode, GLint first, GLsizei count))cordial_gl_raw_proc("glDrawArrays");
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
+  loading_done=1;
   call(mode, first, count);
   diagnostic_log("END glDrawArrays error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -642,6 +645,7 @@ static void diagnostic_glDrawElements(GLenum mode, GLsizei count, GLenum type, c
     call=(void(*)(GLenum mode, GLsizei count, GLenum type, const void *indices))cordial_gl_raw_proc("glDrawElements");
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
+  loading_done=1;
   call(mode, count, type, indices);
   diagnostic_log("END glDrawElements error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -1278,7 +1282,9 @@ static void diagnostic_glLinkProgram(GLuint program){
     call=(void(*)(GLuint program))cordial_gl_raw_proc("glLinkProgram");
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
+  uint64_t shader_work_started=ps4glProfileClock();
   call(program);
+  diagnostic_log("SHADER_WORK operation=glLinkProgram elapsed_us=%llu\n",(unsigned long long)(ps4glProfileClock()-shader_work_started));
   diagnostic_program(program);
   diagnostic_log("END glLinkProgram error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2047,6 +2053,7 @@ static void diagnostic_glDrawRangeElements(GLenum mode, GLuint start, GLuint end
     call=(void(*)(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices))cordial_gl_raw_proc("glDrawRangeElements");
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
+  loading_done=1;
   call(mode, start, end, count, type, indices);
   diagnostic_log("END glDrawRangeElements error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2772,6 +2779,7 @@ static void diagnostic_glDrawArraysInstanced(GLenum mode, GLint first, GLsizei c
     call=(void(*)(GLenum mode, GLint first, GLsizei count, GLsizei instancecount))cordial_gl_raw_proc("glDrawArraysInstanced");
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
+  loading_done=1;
   call(mode, first, count, instancecount);
   diagnostic_log("END glDrawArraysInstanced error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
@@ -2788,6 +2796,7 @@ static void diagnostic_glDrawElementsInstanced(GLenum mode, GLsizei count, GLenu
     call=(void(*)(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount))cordial_gl_raw_proc("glDrawElementsInstanced");
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
+  loading_done=1;
   call(mode, count, type, indices, instancecount);
   diagnostic_log("END glDrawElementsInstanced error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }

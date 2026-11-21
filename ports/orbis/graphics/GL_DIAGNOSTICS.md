@@ -21,6 +21,52 @@ python3 ports/orbis/graphics/generate-gl-diagnostic.py \
   > ports/orbis/graphics/gl_diagnostic_wrappers.inc
 ```
 
+`SHADER_WORK` records the elapsed microseconds inside `glCompileShader` and
+`glLinkProgram`, excluding the wrapper's source capture and diagnostic output.
+Link timing includes native program import. Summed call times are not a
+measurement of launch-to-first-frame latency or proof of physical PS4 speed.
+
+On 2026-11-21 two isolated shadPS4 runs of the 0.25 diagnostic configuration
+completed 682 compile calls and 41 link calls each. Compile totals were
+10012.289 and 9460.055 ms; link totals were 1649.796 and 1831.332 ms.
+Both menu/fallback startup checks passed, as did all 106 port host tests.
+The native heap quarantine and graphics tracing remained enabled. Logs are
+local under `build/shader-timing-profile-{1,2}`. The standalone Orbis harness
+was used because the Linux Cordial MCP does not control this emulator build.
+
+The baseline GL compile path discards its validation SPIR-V and retains source;
+linking consumes source pairs and attribute bindings. No persistent shader
+cache was added in this measurement change. A cache must preserve compile
+validation and link interface semantics, including bindings and compiler
+version, before a cold/warm comparison can establish a benefit.
+
+### Opt-in compile cache and loading view prototype
+
+The subsequent prototype stores successful validation SPIR-V and its log. It
+compares the complete translated source, shader stage and compiler translation
+unit build stamp; checksum, length and format failures are misses. Linking is
+unchanged. Enable only for controlled same-build tests by creating
+`/data/cordial-shader-cache-enabled` and the private directory
+`/data/cordial-shader-cache`. Remove the marker to disable it. Clear this private
+cache when changing compiler libraries: the current build stamp is not a full
+dependency fingerprint. Slots are bounded to 2048 per stage (collisions evict).
+Cached shader sources must remain local and must never be committed.
+
+The first cold/warm pair (`build/shader-cache-{cold,warm}-1`) measured 10914.093
+and 6176.497 ms across 682 compile calls each; linking took 1881.067 and
+1782.096 ms. This preliminary pair is not a startup-latency or hardware claim.
+All 107 host tests pass, including cache corruption and build-mismatch misses.
+
+Create `/data/cordial-loading-progress` for the startup loading view. It draws
+on the existing graphics owner using Vulkan clears, counts completed compile
+calls and stops before the first client draw. The blue activity bar is not a
+percentage: the final number of shaders is not known in advance. Loading
+presents are excluded from client presentation counters. The first visually
+verified capture is `build/shader-cache-cold-4/loading.png`; menu/startup checks
+passed. These emulator harnesses use private Xvfb displays and bounded memory;
+the Linux Cordial MCP cannot control this Orbis executable. No physical PS4
+package was replaced for these cache experiments.
+
 LOOKUP records identify unwrapped legacy/extension entry points. BEGIN/END record
 scalar arguments, pointer addresses and the current sticky GL error; tracing does
 not consume errors. These are per-call observations, not proof that each END

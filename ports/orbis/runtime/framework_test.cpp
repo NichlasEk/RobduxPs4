@@ -5,6 +5,12 @@ namespace cordial {
 int test_bootstrap_framework(){
     jnivm::VM vm(false,true);register_bootstrap_framework(vm.GetEnv().get(),{"Fixture PS4","Fixture","fixture"});
     auto* e=vm.GetJNIEnv();const auto count=vm.classes.size();
+    auto log=e->FindClass("android/util/Log");
+    auto trace=e->GetStaticMethodID(log,"getStackTraceString","(Ljava/lang/Throwable;)Ljava/lang/String;");
+    CHECK(trace);
+    auto no_error=(jstring)e->CallStaticObjectMethod(log,trace,(jthrowable)nullptr);
+    CHECK(no_error&&e->GetStringLength(no_error)==0&&!e->ExceptionCheck());
+
     jclass gl=e->FindClass("com/roblox/engine/jni/NativeGLJavaInterface"),klass=e->FindClass("java/lang/Class"),lc=e->FindClass("java/lang/ClassLoader");CHECK(gl&&klass&&lc);
     auto string_class=e->FindClass("java/lang/String");
     auto getbytes=e->GetMethodID(string_class,"getBytes","(Ljava/lang/String;)[B");CHECK(getbytes);
@@ -26,6 +32,12 @@ int test_bootstrap_framework(){
     auto ex=e->ExceptionOccurred();CHECK(e->IsSameObject(e->GetObjectClass(ex),e->FindClass("java/lang/ClassNotFoundException")));e->ExceptionClear();
     CHECK(vm.classes.size()==count&&!e->CallObjectMethod(loader,load,(jstring)nullptr)&&e->ExceptionCheck());
     ex=e->ExceptionOccurred();CHECK(e->IsSameObject(e->GetObjectClass(ex),e->FindClass("java/lang/NullPointerException")));e->ExceptionClear();
+    auto description=(jstring)e->CallStaticObjectMethod(log,trace,ex);
+    CHECK(description&&!e->ExceptionCheck());
+    const char* message=e->GetStringUTFChars(description,nullptr);
+    CHECK(message&&std::strcmp(message,"null class name")==0);
+    e->ReleaseStringUTFChars(description,message);
+
     auto getter=e->GetStaticMethodID(gl,"getDeviceStaticParams","()Lcom/roblox/engine/jni/model/DeviceStaticParams;");CHECK(getter);
     jobject params=e->CallStaticObjectMethod(gl,getter);CHECK(params);jclass pc=e->GetObjectClass(params);
     for(auto field:{"deviceName","manufacturer","deviceSku","osVersion","socModel","appVersion","appBuildVariant"}){

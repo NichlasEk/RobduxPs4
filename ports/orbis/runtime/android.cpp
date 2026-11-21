@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "android.h"
 #include "surface.h"
 #include <ziparchive/zip_archive.h>
@@ -40,7 +41,7 @@ void* manager_from_java(void*, void*) {
     Guard guard;
     return manager.archive ? &manager : nullptr;
 }
-void* asset_open(void* handle, const char* name, int mode) {
+static void* open_asset(void* handle, const char* name, int mode) {
     if (handle != &manager || mode < 0 || mode > 3 || !asset_name(name)) return nullptr;
     Guard guard;
     if (!manager.archive) return nullptr;
@@ -60,6 +61,11 @@ void* asset_open(void* handle, const char* name, int mode) {
     // Upstream ziparchive disables CRC validation. Verify it at this boundary
     // so a corrupt asset is never presented as successfully decompressed data.
     asset->entry = entry;
+    return asset;
+}
+void* asset_open(void* handle,const char* name,int mode){
+    void* asset=open_asset(handle,name,mode);
+    cordial::app_start_result("asset-open",mode,asset!=nullptr,__builtin_return_address(0));
     return asset;
 }
 const void* asset_buffer(Asset* asset) { return asset ? asset->bytes : nullptr; }
