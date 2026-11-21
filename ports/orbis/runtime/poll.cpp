@@ -1,3 +1,4 @@
+#include "native_network_trace.h"
 #include "providers.h"
 #include "epoll_ownership.h"
 #include "message_errors.h"
@@ -46,7 +47,7 @@ int64_t now_millis(){timespec value{};
     if(::clock_gettime(clock,&value))return -1;return value.tv_sec*1000+value.tv_nsec/1000000;
 }
 int fail(int e){*cordial_guest_errno()=e;return -1;}
-int guest_poll(void* array,uint32_t count,int timeout){
+int guest_poll_impl(void* array,uint32_t count,int timeout){
     Error error;
     if(count>65535)return fail(22);
     if(count&&!array)return fail(14);
@@ -120,7 +121,7 @@ int64_t now_micros(){timespec value{};
     if(::clock_gettime(clock,&value))return -1;
     return value.tv_sec*1000000+value.tv_nsec/1000;
 }
-int guest_select(int count,void* reads,void* writes,void* exceptions,GuestTimeval* timeout){
+int guest_select_impl(int count,void* reads,void* writes,void* exceptions,GuestTimeval* timeout){
     Error guard;if(count<0||count>65535)return fail(22);
     GuestTimeval requested{};if(timeout)std::memcpy(&requested,timeout,16);
     if(timeout&&(requested.seconds<0||requested.microseconds<0))return fail(22);
@@ -210,6 +211,20 @@ int guest_select(int count,void* reads,void* writes,void* exceptions,GuestTimeva
 }
 
 }
+namespace {
+int guest_select(int count,void* reads,void* writes,void* exceptions,GuestTimeval* timeout){
+ NET_NOTE("guest_select_enter",0,0);
+ int rc=guest_select_impl(count,reads,writes,exceptions,timeout);NET_NOTE("guest_select_result",rc,rc<0?*cordial_guest_errno():0);return rc;
+}
+}
+
+namespace {
+int guest_poll(void* array,uint32_t count,int timeout){
+ NET_NOTE("guest_poll_enter",0,0);
+ int rc=guest_poll_impl(array,count,timeout);NET_NOTE("guest_poll_result",rc,rc<0?*cordial_guest_errno():0);return rc;
+}
+}
+
 namespace cordial {
 Symbols poll_symbols(){return {{"select",reinterpret_cast<void*>(&guest_select)},{"__FD_SET_chk",reinterpret_cast<void*>(&set_bit)},{"__FD_CLR_chk",reinterpret_cast<void*>(&clear_bit)},{"__FD_ISSET_chk",reinterpret_cast<void*>(&checked_bit)},{"poll",reinterpret_cast<void*>(&guest_poll)}};}
 }

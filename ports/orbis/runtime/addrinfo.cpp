@@ -1,3 +1,4 @@
+#include "native_network_trace.h"
 #include "providers.h"
 #include "error.h"
 #include "socket_address.h"
@@ -65,7 +66,7 @@ void release(GuestInfo* info){while(info){auto* next=info->next;std::free(info->
 void guest_free(GuestInfo* info){Error error;release(info);}
 struct NativeList {addrinfo* value=nullptr;~NativeList(){if(value)::freeaddrinfo(value);}};
 struct GuestList {GuestInfo* value=nullptr;~GuestList(){release(value);}};
-int lookup(const char* node,const char* service,const void* hints,GuestInfo** result){
+int lookup_impl(const char* node,const char* service,const void* hints,GuestInfo** result){
     Error error;if(!result){*cordial_guest_errno()=14;return 11;}*result=nullptr;
     if(!node&&!service)return 8;
     GuestInfo request{};if(hints)std::memcpy(&request,hints,sizeof(request));
@@ -175,6 +176,13 @@ int reverse(const void* source,uint32_t length,char* host,size_t host_size,char*
     std::memcpy(host,text,needed);return 0;
 }
 }
+namespace {
+int lookup(const char* node,const char* service,const void* hints,GuestInfo** result){
+ NET_NOTE("guest_dns_enter",0,0);
+ int rc=lookup_impl(node,service,hints,result);NET_NOTE("guest_dns_result",rc,rc==11?*cordial_guest_errno():0);return rc;
+}
+}
+
 namespace cordial {
 Symbols addrinfo_symbols(){return {{"getaddrinfo",reinterpret_cast<void*>(&lookup)},
     {"freeaddrinfo",reinterpret_cast<void*>(&guest_free)},{"gai_strerror",reinterpret_cast<void*>(&description)},

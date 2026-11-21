@@ -63,6 +63,7 @@ int cordial_native_descriptor_fcntl(int fd,int cmd,int arg,int* out){
   int nb=!!(arg&O_NONBLOCK);*out=result(sceNetSetsockopt(fd,0xffff,0x1200,&nb,sizeof(nb)));break;}
  default:errno=ENOTSUP;*out=-1;break;
  }
+ NET_NOTE("fcntl_command",cmd,*out<0?errno:0);NET_NOTE("fcntl_result",*out,*out<0?errno:0);
  return 1;
 }
 int __wrap_fcntl(int fd,int cmd,...){
@@ -87,7 +88,13 @@ WRAP(listen,(int fd,int n),(fd,n),sceNetListen(fd,n))
 WRAP(shutdown,(int fd,int how),(fd,how),sceNetShutdown(fd,how))
 WRAP(getsockname,(int fd,struct sockaddr* a,socklen_t* n),(fd,a,n),sceNetGetsockname(fd,(OrbisNetSockaddr*)a,n))
 WRAP(getpeername,(int fd,struct sockaddr* a,socklen_t* n),(fd,a,n),sceNetGetpeername(fd,(OrbisNetSockaddr*)a,n))
-WRAP(getsockopt,(int fd,int level,int opt,void* p,socklen_t* n),(fd,level,opt,p,n),sceNetGetsockopt(fd,level,opt,p,n))
+extern int __real_getsockopt(int,int,int,void*,socklen_t*);
+int __wrap_getsockopt(int fd,int level,int opt,void* p,socklen_t* n){
+ if(!cordial_native_socket_owned(fd))return __real_getsockopt(fd,level,opt,p,n);
+ int rc=result(sceNetGetsockopt(fd,level,opt,p,n));NET_NOTE("getsockopt",rc,rc<0?errno:0);
+ if(!rc&&level==SOL_SOCKET&&opt==SO_ERROR&&p&&n&&*n==sizeof(int)){int value;__builtin_memcpy(&value,p,sizeof(value));NET_NOTE("socket_pending_error",fd,value);}
+ return rc;
+}
 WRAP(setsockopt,(int fd,int level,int opt,const void* p,socklen_t n),(fd,level,opt,p,n),sceNetSetsockopt(fd,level,opt,p,n))
 extern int __real_accept(int,struct sockaddr*,socklen_t*);
 int __wrap_accept(int fd,struct sockaddr* a,socklen_t* n){if(!cordial_native_socket_owned(fd))return __real_accept(fd,a,n);return remember(sceNetAccept(fd,(OrbisNetSockaddr*)a,n),0);}
@@ -123,6 +130,7 @@ int __wrap_poll(struct pollfd* fds,nfds_t count,int timeout){
  if(count>65536){errno=EINVAL;return -1;}
  size_t networks=0;for(size_t i=0;i<count;++i)if(cordial_native_socket_owned(fds[i].fd))++networks;
  if(!networks)return __real_poll(fds,count,timeout);
+ NET_NOTE("poll_enter",networks,0);
  struct pollfd* files=calloc(count,sizeof(*files));struct Watch* watches=calloc(networks,sizeof(*watches));struct NetEvent* events=calloc(networks,sizeof(*events));
  if(!files||!watches||!events){free(files);free(watches);free(events);errno=ENOMEM;return -1;}
  int ep=-1,answer=-1,saved=0;size_t n=0,others=0;
@@ -140,5 +148,5 @@ int __wrap_poll(struct pollfd* fds,nfds_t count,int timeout){
   answer=0;for(size_t i=0;i<count;++i)answer+=fds[i].revents!=0;
   if(answer||timeout==0||(timeout>0&&millis()-start>=timeout))break;
  }
- done:saved=errno;if(ep>=0)ep_destroy(ep);free(files);free(watches);free(events);errno=saved;return answer;
+ done:saved=errno;NET_NOTE("poll_result",answer,answer<0?saved:0);if(ep>=0)ep_destroy(ep);free(files);free(watches);free(events);errno=saved;return answer;
 }

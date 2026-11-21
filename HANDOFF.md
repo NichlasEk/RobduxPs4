@@ -1,3 +1,32 @@
+## 2026-11-21: 0.36 Sign In confirmed; Quick Sign In still has no code
+
+Physical PID273 reached Sign In, confirmed by the one requested startup frame
+(18:33:43 UTC). The earlier suggestion that startup had hung was premature:
+682 shaders completed with no compile/link errors and presents later advanced.
+User opened Quick Sign In and reports neither QR nor code. No captures were
+requested or read after they started authentication.
+
+The native trace contains three socket creations and one EINPROGRESS connect,
+with successful option/name queries, but no traced DNS completion or data I/O.
+This does NOT prove what stopped the authentication request. Looper timeouts
+are idle-poll counters, not evidence of HTTP timeouts. No heap-guard errors.
+FTP and verified ShellCore read-only open both deny the private player log
+directory (EACCES); no directory permissions or session contents were changed.
+
+Added bounded numeric entry/result traces around guest DNS/select/poll, native
+DNS parsing/results, fcntl, poll, and SO_ERROR value. No names, addresses, URLs,
+response bodies or auth codes are logged. This is diagnostic instrumentation,
+not a claimed networking fix. Native build and ASan/UBSan network/resolver
+contracts pass; rebuilt host android_poll and android_addrinfo tests both pass.
+The Linux MCP cannot observe these physical PS4 providers.
+
+Candidate 0.37: build/native-network-client-v2/Robdux-Native-Network-0.37.pkg
+SHA256 99ac19ec17c4d0a3ad9983839cdb55512fbdf110512916ab96e8f6f5606de5d2,
+523894784 bytes; all 625 packaged files verified. Based on the complete MRT
+stage, timer remains zero. Upload/preflight underway; do not infer installation
+from this entry. Exact 0.36 is retained as rollback. Check the current remote
+journals before replacing or launching. No new launch has been submitted yet.
+
 ## 2026-11-21: native socket/resolver integration, normal-client boot underway
 
 User explicitly requested implementing the native-network fix, then asked to be

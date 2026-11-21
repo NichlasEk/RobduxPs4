@@ -42,12 +42,12 @@ static int native_name(const char* name,struct in_addr* address){
  if(rc<0)return e==EINVAL?EAI_NONAME:EAI_AGAIN;
  memcpy(address,&result,4);return 0;
 }
-int __wrap_getaddrinfo(const char* node,const char* service,const struct addrinfo* hints,struct addrinfo** out){
+static int lookup(const char* node,const char* service,const struct addrinfo* hints,struct addrinfo** out){
  if(!out)return EAI_FAIL;*out=NULL;
  struct addrinfo numeric={0};if(hints)numeric=*hints;
  /* Let libc reject invalid hints and resolve numeric/NULL nodes first. */
  numeric.ai_flags|=AI_NUMERICHOST;struct addrinfo* result=NULL;
- int rc=__real_getaddrinfo(node,service,&numeric,&result);int named=0;
+ int rc=__real_getaddrinfo(node,service,&numeric,&result);NET_NOTE("dns_numeric",rc,rc==EAI_SYSTEM?errno:0);int named=0;
  if(rc==EAI_NONAME&&node&&!(hints&& (hints->ai_flags&AI_NUMERICHOST))){
   if(numeric.ai_family!=AF_UNSPEC&&numeric.ai_family!=AF_INET)return EAI_NONAME;
   struct in_addr address;rc=native_name(node,&address);if(rc)return rc;
@@ -64,6 +64,10 @@ int __wrap_getaddrinfo(const char* node,const char* service,const struct addrinf
  }
  __real_freeaddrinfo(result);lock();entry->next=owned;owned=entry;unlock();*out=entry->head;return 0;
  nomem:__real_freeaddrinfo(result);free_nodes(entry->head);free(entry);return EAI_MEMORY;
+}
+int __wrap_getaddrinfo(const char* node,const char* service,const struct addrinfo* hints,struct addrinfo** out){
+ NET_NOTE("dns_enter",hints?hints->ai_flags:0,0);
+ int rc=lookup(node,service,hints,out);NET_NOTE("dns_result",rc,rc==EAI_SYSTEM?errno:0);return rc;
 }
 int __wrap_gethostbyname_r(const char* name,struct hostent* host,char* buffer,size_t size,struct hostent** out,int* error){
  if(!out||!error||!host||!buffer||!name)return EINVAL;*out=NULL;
