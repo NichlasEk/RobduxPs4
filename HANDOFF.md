@@ -1,3 +1,34 @@
+## 2026-11-21: wake-pipe EINVAL isolated; combined 0.40 ready for deployment
+
+User explicitly authorized fixing networking, building with the cache fix and
+trying again. Closed PID279 normally, resumed Receiver and collected old
+ticket19. Diagnostic 0.39 installed/FTP-hash-verified as BGFT1203, slot released,
+then launched PID282, ticket20, journal1cafe2dea29a444bbb9e252a338dc570.json.
+This probe skips Roblox and reaches END; both fixed-byte LAN echoes pass,
+native readiness/DNS/TLS HEAD pass, while actual Android poll fails EINVAL.
+Trace proves the failure at internal pipe F_SETFD(FD_CLOEXEC); pipe creation,
+GETFL and SETFL all succeed. A separate verified ShellCore pipe test passed and
+was not used as proof of app compatibility. Evidence saved privately:
+build/remote-control/network-native-v4.log and network-native-v4-metadata.log.
+
+Fix: shared create_wake_pipe omits unnecessary CLOEXEC only for private Orbis
+wake pipes (no fork/exec provider); Linux still sets it. Never fake success for
+guest fcntl. Used by message waiters, event-counter waiters and pipe loopers.
+Failure cleanup/errno preserved. Added actual guest-poll probe and bounded step
+metadata. Six host tests and normal PS4 build pass. Complete shader cache from
+c375c9bb is included unchanged; new format needs its first cache fill.
+
+Candidate normal 0.40, local extraction verifies all 625 payload files:
+build/network-cache-client-v1/Robdux-Network-Cache-0.40.pkg
+SHA256 a8b1b531392d19fd82341cfec6fe27afd08a026fb7717c24250d2c4eb4e67b96,
+523960320 bytes. Matching client_probe.elf retained beside package. Diagnostic
+option OFF, no diagnostic marker, observation timer 0. Upload/preflight underway;
+do not infer installation from this entry. Installed version is still 0.39
+until the next verification journal says otherwise. Preserve exact 0.37/0.38
+and diagnostic artifacts. Next: close only finished probe PID282, collect20
+once Receiver awake, install/verify/release-slot, launch0.40 and observe guest
+poll plus data I/O. No auth code/screenshot capture; user handles Quick Sign In.
+
 ## 2026-11-21: complete shader cache candidate prepared; keep user's run open
 
 User restarted after 0.37 unexpectedly exited, then reported very slow shaders

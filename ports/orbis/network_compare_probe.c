@@ -19,6 +19,7 @@
 extern int kqueue(void);
 extern int cordial_loader_fstat(int,struct stat*);
 extern int cordial_epoll_startup_check(void);
+extern int cordial_network_guest_poll(int,int*,int*);
 #endif
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
@@ -55,6 +56,7 @@ static void tcp_test(const char* ip,int port,int native,int echo){
  LOG("CONNECTED native=%d ready=%d option_rc=%d pending=%d",native,wait,rc,pending);
 #ifdef CORDIAL_NETWORK_EMBEDDED
  if(!native && wait>0&&!rc&&!pending){
+  int guest_events=0,guest_error=0;int guest_rc=cordial_network_guest_poll(fd,&guest_events,&guest_error);LOG("ANDROID_POLL rc=%d events=%x error=%d",guest_rc,guest_events,guest_error);
   int flags=fcntl(fd,F_GETFL),clo=fcntl(fd,F_SETFD,FD_CLOEXEC),readback=fcntl(fd,F_GETFD);
   LOG("FLAGS getfl=%d setclo=%d getclo=%d errno=%d",flags,clo,readback,errno);
   int raw=kqueue();int raw_error=errno;LOG("KQUEUE raw=%d errno=%d init=%d",raw,raw_error,cordial_epoll_startup_check());if(raw>=0){LOG("KQUEUE getfd=%d setfd=%d",fcntl(raw,F_GETFD),fcntl(raw,F_SETFD,FD_CLOEXEC));close(raw);}
@@ -81,8 +83,8 @@ static void tcp_test(const char* ip,int port,int native,int echo){
  done:if(native)sceNetSocketClose(fd);else close(fd);
 }
 int cordial_network_compare(void){
- log_fd=open("/data/cordial-network-compare-native-v3.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
- LOG("BEGIN network comparison native-v3; no authentication or TLS verification bypass");
+ log_fd=open("/data/cordial-network-compare-native-v4.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
+ LOG("BEGIN network comparison native-v4; no authentication or TLS verification bypass");
  int m=sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);LOG("MODULE net=%x",m);
  int init=sceNetInit();LOG("NET init=%x",init);
  if(init<0){LOG("END network init failed");close(log_fd);return 1;}
@@ -112,7 +114,7 @@ int cordial_network_compare(void){
   }sceHttpTerm(http);
  }
  if(ssl>=0)sceSslTerm(ssl);if(pool>=0)sceNetPoolDestroy(pool);
- LOG("END network comparison native-v3");close(log_fd);return 0;
+ LOG("END network comparison native-v4");close(log_fd);return 0;
 }
 
 #ifndef CORDIAL_NETWORK_EMBEDDED

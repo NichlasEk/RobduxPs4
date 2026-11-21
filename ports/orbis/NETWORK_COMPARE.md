@@ -78,3 +78,30 @@ Normal builds keep CORDIAL_NETWORK_PROBE=OFF. Bounded metadata is recorded in
 error only. No addresses, query strings, headers, bodies, credentials or codes
 are recorded. Both the diagnostic and normal package preserve the existing
 shader cache and the zero (disabled) client observation timer.
+
+### Internal wake pipe failure (physical 0.39 probe)
+
+Testing only native `poll` missed a failure in the Android provider's wake-pipe
+setup. The extended probe invokes the same `cordial::poll_symbols()` entry as
+the loaded client. On physical firmware 9.60, both LAN and WAN paths gave
+Android poll -1/EINVAL while native readiness, SO_ERROR=0 and LAN echo passed.
+The bounded trace isolated `pipe=0`, `F_GETFL=2`, `F_SETFL=0`, then
+`F_SETFD(FD_CLOEXEC)=-1/EINVAL`. This is a local provider failure, not an HTTP
+response or a claim about authentication. A ShellCore-only pipe test did not
+reproduce the rejection; use the actual title's guest-provider result.
+
+`create_wake_pipe` now creates nonblocking private wake pipes without requesting
+CLOEXEC on Orbis, where this port has no fork/exec provider. This applies only to
+internal waiters (message readiness, event-counter waiting and the pipe looper
+backend); guest-visible `fcntl` is unchanged and never reports fake success.
+Linux retains real CLOEXEC. Both ends are closed on setup failure, preserving
+errno, and existing owners close them after the wait. Supporting exec in the
+future would require revisiting descriptor inheritance first.
+
+`wake_pipe_host` and `wake_pipe_orbis` test real host pipes, an injected Orbis
+CLOEXEC rejection, readability/nonblocking behavior, all setup failure steps,
+no leaked descriptors and errno preservation. Existing message, poll, looper
+and event-counter tests also pass. Normal client 0.40 includes this fix plus
+the complete shader-cache fix; physical authentication still needs retesting.
+The Linux MCP cannot exercise these physical Orbis syscalls, so the existing
+native probe is the hardware verification path.

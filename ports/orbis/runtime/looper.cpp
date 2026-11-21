@@ -1,3 +1,4 @@
+#include "wake_pipe.h"
 #include "surface_trace.h"
 #include "android.h"
 #include "error.h"
@@ -94,14 +95,8 @@ Looper* prepare(int options){
 #endif
     {
         int descriptors[2];
-        if(::pipe(descriptors)){int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;}
+        if(cordial::create_wake_pipe(descriptors)){int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;}
         looper->wake_read=descriptors[0];looper->wake_write=descriptors[1];
-        for(int fd:descriptors){
-            int flags=::fcntl(fd,F_GETFL);
-            if(flags<0||::fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0||::fcntl(fd,F_SETFD,FD_CLOEXEC)<0){
-                int error=cordial::guest_error(errno,false);delete looper;fail(error);return nullptr;
-            }
-        }
     }
 #ifdef CORDIAL_ORBIS
     int error=cordial::guest_error(scePthreadSetspecific(key,looper));

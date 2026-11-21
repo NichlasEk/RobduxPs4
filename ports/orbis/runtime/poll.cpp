@@ -44,7 +44,7 @@ int64_t now_millis(){timespec value{};
 #else
     constexpr int clock=CLOCK_MONOTONIC;
 #endif
-    if(::clock_gettime(clock,&value))return -1;return value.tv_sec*1000+value.tv_nsec/1000000;
+    if(::clock_gettime(clock,&value)){NET_NOTE("poll_clock_error",-1,errno);return -1;}return value.tv_sec*1000+value.tv_nsec/1000000;
 }
 int fail(int e){*cordial_guest_errno()=e;return -1;}
 int guest_poll_impl(void* array,uint32_t count,int timeout){

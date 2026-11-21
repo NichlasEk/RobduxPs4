@@ -1,3 +1,4 @@
+#include "wake_pipe.h"
 #include "event_counter.h"
 #include "providers.h"
 #include "error.h"
@@ -42,8 +43,7 @@ bool has_message_error(int fd){std::lock_guard<std::mutex> guard(error_mutex);au
 unsigned message_waiters(int fd){std::lock_guard<std::mutex> guard(error_mutex);unsigned result=0;for(auto* waiter:waiters)for(size_t i=0;i<waiter->count;++i)if(waiter->descriptors[i].fd==fd){++result;break;}return result;}
 int register_message_wake(MessageWake& waiter,const pollfd* descriptors,size_t count){
     if(!count)return 0;
-    int pair[2];if(::pipe(pair))return -1;
-    for(int fd:pair){int flags=::fcntl(fd,F_GETFL);if(flags<0||::fcntl(fd,F_SETFL,flags|O_NONBLOCK)||::fcntl(fd,F_SETFD,FD_CLOEXEC)){int saved=errno;::close(pair[0]);::close(pair[1]);errno=saved;return -1;}}
+    int pair[2];if(cordial::create_wake_pipe(pair))return -1;
     waiter.read_fd=pair[0];waiter.write_fd=pair[1];waiter.descriptors=descriptors;waiter.count=count;
     try{std::lock_guard<std::mutex> guard(error_mutex);waiters.push_back(&waiter);}
     catch(const std::bad_alloc&){::close(pair[0]);::close(pair[1]);waiter.read_fd=waiter.write_fd=-1;errno=ENOMEM;return -1;}

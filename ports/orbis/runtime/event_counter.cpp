@@ -1,3 +1,4 @@
+#include "wake_pipe.h"
 #include "event_counter.h"
 #include "error.h"
 #include "message_errors.h"
@@ -58,8 +59,7 @@ bool sync(Counter& state,uint64_t desired){
 }
 void notify(Counter& state){for(auto* waiter:state.waiters){char byte=1;ssize_t n;do{n=::write(waiter->output,&byte,1);}while(n<0&&errno==EINTR);}}
 int wait(Counter& state,std::unique_lock<std::mutex>& lock){
-    Waiter waiter;int pair[2];if(::pipe(pair))return fail(native_error());waiter.input=pair[0];waiter.output=pair[1];
-    if(setup(pair[0],true)||setup(pair[1],true))return fail(native_error());
+    Waiter waiter;int pair[2];if(cordial::create_wake_pipe(pair))return fail(native_error());waiter.input=pair[0];waiter.output=pair[1];
     try{state.waiters.push_back(&waiter);}catch(const std::bad_alloc&){return fail(12);}
     lock.unlock();pollfd ready{waiter.input,1,0};int rc=::poll(&ready,1,-1);int error=rc<0?native_error():0;lock.lock();
     state.waiters.erase(std::find(state.waiters.begin(),state.waiters.end(),&waiter));
