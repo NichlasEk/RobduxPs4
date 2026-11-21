@@ -83,3 +83,19 @@ held capture is background-only and `game-2.png` has the full UI, reproducing
 that separate visual instability in the opposite direction. Both sessions were
 stopped by the harness after collecting captures; no interactive test was left
 running. The runs establish integration, not a performance improvement.
+
+## Physical PS4 follow-up
+
+The exact package above was installed and fully hash-verified, then reinstalled
+unchanged after accidental user removal. On the user-started run the progress
+bar and Roblox Sign In screen were both visually confirmed by the user.
+All 682 client shaders compiled successfully, including the previously rejected
+5735-byte shader. The latest capture contains 42 successful program links,
+no link failures or heap-guard entries, and presentation counts rising to 21.
+Cache files exist on the console. This validates startup, not gameplay or
+long-term visual stability. See `build/remote-control/mrt-reinstall-live/`.
+
+Cold startup has a long black interval before shader compilation, followed by
+slow first-time compilation/linking. Hardware worker activation remains open:
+the marker exists but `SHADER_WORKER started` is missing from the startup log.
+Do not infer that the progress view proves background-thread execution.

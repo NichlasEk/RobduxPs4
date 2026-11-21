@@ -22,8 +22,20 @@ Launch ticket 7 was collected after resuming the verified Receiver. The user
 then confirmed accidentally uninstalling the application because of its old
 version label. The exact same MRT package was reinstalled (BGFT task 1175),
 and full installed-file SHA256 was verified again. See
-`build/remote-control/reinstalled-mrt-verification.json`. The application has
-not been launched after this reinstall; it is ready for the next test.
+`build/remote-control/reinstalled-mrt-verification.json`. The user launched the application after reinstall (PID 243 in this session).
+Physical progress-bar and Sign In screen visibility are now user-confirmed.
+All 682 client shaders compile successfully, including shader 65609; the latest
+collected logs show 42 successful links, zero link failures, no heap-guard
+entries, and presentations advancing from 1 to 21. Cache files are written.
+Cold startup is very slow and initially black before shader work starts.
+The SHADER_WORKER started log line is absent despite its marker being present;
+background-thread activation on hardware remains unverified.
+The controller reports direct=0: left stick/D-pad move the pointer, Cross clicks,
+Circle goes back. The user is testing sign-in; leave the running app alone.
+The local Receiver installation slot for task 1175 was NOT released: its health
+request timed out because the user had already started Robdux. No reset write
+was sent. Release it only after Receiver resumes and its completed task is
+verified. Latest evidence: build/remote-control/mrt-reinstall-live/.
 All sessions must be revalidated after a console restart.
 
 ## 2026-11-21: actual four-target MRT rendering
