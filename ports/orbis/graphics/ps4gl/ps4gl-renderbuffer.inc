@@ -10,7 +10,10 @@ static PS4GLRenderbuffer* renderbuffer_name(PS4GLContext* ctx,GLuint name){
 static void collect_deleted_renderbuffers(PS4GLContext* ctx){
   for(unsigned i=0;i<PS4GL_MAX_RENDERBUFFERS;++i)if(ctx->renderbuffers[i].deleted){
     int attached=0;
-    for(unsigned f=0;f<PS4GL_MAX_FRAMEBUFFERS;++f)if(ctx->framebuffers[f].renderbuffer_slot==i+1 || ctx->framebuffers[f].depth_slot==i+1 || ctx->framebuffers[f].stencil_slot==i+1)attached=1;
+    for(unsigned f=0;f<PS4GL_MAX_FRAMEBUFFERS;++f){
+      if(ctx->framebuffers[f].depth_slot==i+1 || ctx->framebuffers[f].stencil_slot==i+1)attached=1;
+      for(unsigned a=0;a<PS4GL_MAX_DRAW_BUFFERS;++a)if(ctx->framebuffers[f].colors[a].renderbuffer_slot==i+1)attached=1;
+    }
     if(attached)continue;
     PS4GLRenderbuffer* r=&ctx->renderbuffers[i];
     if(r->storage.pixels)ctx->renderbuffer_bytes-=(size_t)r->storage.width*r->storage.height*4;
@@ -52,9 +55,13 @@ void glDeleteRenderbuffers(GLsizei count,const GLuint* names){
     PS4GLRenderbuffer* r=renderbuffer_name(current,names[n]);if(!r)continue;
     unsigned slot=(unsigned)(r-current->renderbuffers)+1;
     for(unsigned i=0;i<PS4GL_MAX_FRAMEBUFFERS;++i){PS4GLFramebuffer* f=&current->framebuffers[i];
-      if(f->name==current->framebuffer && (f->renderbuffer_slot==slot || f->depth_slot==slot || f->stencil_slot==slot)){
-        end_target();if(f->renderbuffer_slot==slot)f->renderbuffer_slot=0;
-        if(f->depth_slot==slot)f->depth_slot=0;if(f->stencil_slot==slot)f->stencil_slot=0;
+      if(f->name==current->framebuffer || f->name==current->read_framebuffer){
+        int attached=f->depth_slot==slot || f->stencil_slot==slot;
+        for(unsigned a=0;a<PS4GL_MAX_DRAW_BUFFERS;++a)if(f->colors[a].renderbuffer_slot==slot)attached=1;
+        if(attached){end_target();
+          for(unsigned a=0;a<PS4GL_MAX_DRAW_BUFFERS;++a)if(f->colors[a].renderbuffer_slot==slot)f->colors[a].renderbuffer_slot=0;
+          if(f->depth_slot==slot)f->depth_slot=0;if(f->stencil_slot==slot)f->stencil_slot=0;
+        }
       }
     }
     if(current->renderbuffer==names[n])current->renderbuffer=0;
@@ -98,14 +105,14 @@ void glGetRenderbufferParameteriv(GLenum target,GLenum pname,GLint* value){
 }
 void glFramebufferRenderbuffer(GLenum target,GLenum attachment,GLenum rbtarget,GLuint name){
   if(!current)return;
-  if(target!=GL_FRAMEBUFFER || (attachment!=GL_COLOR_ATTACHMENT0 && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT) || rbtarget!=GL_RENDERBUFFER){error(GL_INVALID_ENUM);return;}
-  PS4GLFramebuffer* f=framebuffer_name(current,current->framebuffer);
+  if((target!=GL_FRAMEBUFFER && target!=GL_READ_FRAMEBUFFER && target!=GL_DRAW_FRAMEBUFFER) || ((attachment<GL_COLOR_ATTACHMENT0 || attachment>=GL_COLOR_ATTACHMENT0+PS4GL_MAX_DRAW_BUFFERS) && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT) || rbtarget!=GL_RENDERBUFFER){error(GL_INVALID_ENUM);return;}
+  PS4GLFramebuffer* f=framebuffer_name(current,target==GL_READ_FRAMEBUFFER?current->read_framebuffer:current->framebuffer);
   PS4GLRenderbuffer* r=renderbuffer_name(current,name);
   if(!f || (name&&(!r||!r->created))){error(GL_INVALID_OPERATION);return;}
   end_target();unsigned slot=r?(unsigned)(r-current->renderbuffers)+1:0;
   if(attachment==GL_DEPTH_ATTACHMENT)f->depth_slot=slot;
   else if(attachment==GL_STENCIL_ATTACHMENT)f->stencil_slot=slot;
-  else {destroy_framebuffer_slice(f);f->texture=0;f->texture_slot=0;f->renderbuffer_slot=slot;}
+  else {PS4GLColorAttachment* a=&f->colors[attachment-GL_COLOR_ATTACHMENT0];destroy_framebuffer_slice(a);a->texture=0;a->texture_slot=0;a->renderbuffer_slot=slot;}
   collect_deleted_textures(current);collect_deleted_renderbuffers(current);
 }
 void ps4glDestroyRenderbuffers(PS4GLContext* ctx){
@@ -125,16 +132,17 @@ PS4GLRenderbuffer* ps4glFramebufferDepthObject(PS4GLContext* ctx){
 }
 void glGetFramebufferAttachmentParameteriv(GLenum target,GLenum attachment,GLenum pname,GLint* value){
   if(!current)return;
-  if((target!=GL_FRAMEBUFFER && target!=GL_READ_FRAMEBUFFER && target!=GL_DRAW_FRAMEBUFFER) || (attachment!=GL_COLOR_ATTACHMENT0 && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT)){error(GL_INVALID_ENUM);return;}
+  if((target!=GL_FRAMEBUFFER && target!=GL_READ_FRAMEBUFFER && target!=GL_DRAW_FRAMEBUFFER) || ((attachment<GL_COLOR_ATTACHMENT0 || attachment>=GL_COLOR_ATTACHMENT0+PS4GL_MAX_DRAW_BUFFERS) && attachment!=GL_DEPTH_ATTACHMENT && attachment!=GL_STENCIL_ATTACHMENT)){error(GL_INVALID_ENUM);return;}
   PS4GLFramebuffer* f=framebuffer_name(current,target==GL_READ_FRAMEBUFFER?current->read_framebuffer:current->framebuffer);
   if(!f || !value){error(GL_INVALID_OPERATION);return;}
-  unsigned slot=attachment==GL_DEPTH_ATTACHMENT?f->depth_slot:attachment==GL_STENCIL_ATTACHMENT?f->stencil_slot:f->renderbuffer_slot;
-  GLenum type=slot?GL_RENDERBUFFER:attachment==GL_COLOR_ATTACHMENT0 && f->texture_slot?GL_TEXTURE:0;
+  PS4GLColorAttachment* a=attachment>=GL_COLOR_ATTACHMENT0 && attachment<GL_COLOR_ATTACHMENT0+PS4GL_MAX_DRAW_BUFFERS?&f->colors[attachment-GL_COLOR_ATTACHMENT0]:NULL;
+  unsigned slot=attachment==GL_DEPTH_ATTACHMENT?f->depth_slot:attachment==GL_STENCIL_ATTACHMENT?f->stencil_slot:a->renderbuffer_slot;
+  GLenum type=slot?GL_RENDERBUFFER:a && a->texture_slot?GL_TEXTURE:0;
   if(pname==0x8cd0){*value=type;return;}
   if(!type){error(GL_INVALID_ENUM);return;}
-  if(pname==0x8cd1){*value=slot?current->renderbuffers[slot-1].name:f->texture;return;}
-  if(type==GL_TEXTURE && pname==0x8cd2){*value=f->slice_level;return;}
-  if(type==GL_TEXTURE && pname==0x8cd3){*value=current->textures[f->texture_slot-1].target==GL_TEXTURE_CUBE_MAP?GL_TEXTURE_CUBE_MAP_POSITIVE_X+f->slice_face:0;return;}
-  if(type==GL_TEXTURE && pname==0x8cd4){*value=current->textures[f->texture_slot-1].target==GL_TEXTURE_3D?f->slice_face:0;return;}
+  if(pname==0x8cd1){*value=slot?current->renderbuffers[slot-1].name:a->texture;return;}
+  if(type==GL_TEXTURE && pname==0x8cd2){*value=a->slice_level;return;}
+  if(type==GL_TEXTURE && pname==0x8cd3){*value=current->textures[a->texture_slot-1].target==GL_TEXTURE_CUBE_MAP?GL_TEXTURE_CUBE_MAP_POSITIVE_X+a->slice_face:0;return;}
+  if(type==GL_TEXTURE && pname==0x8cd4){*value=current->textures[a->texture_slot-1].target==GL_TEXTURE_3D?a->slice_face:0;return;}
   error(GL_INVALID_ENUM);
 }

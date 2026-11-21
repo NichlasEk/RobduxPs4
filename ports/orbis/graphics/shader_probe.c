@@ -2,6 +2,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ps4gl/ps4gl-stage-interface.h"
+static int mrt_compile_test(FILE* out){
+ const char* source="#version 300 es\nprecision highp float;layout(location=0) out vec4 a;layout(location=1) out vec2 b;layout(location=3) out vec4 c;void main(){a=vec4(1,0,0,1);b=vec2(0,1);c=vec4(0,0,1,1);}";
+ uint32_t* words=NULL;size_t bytes=0;char log[4096];unsigned locations[16]={0};
+ if(!ps4glCompileLegacyGLSL(1,source,&words,&bytes,log,sizeof(log))){fprintf(out,"FAIL MRT compiler: %s\n",log);return 0;}
+ int preserved=stage_locations(words,bytes,3,locations)&&locations[0]==4&&locations[1]==2&&!locations[2]&&locations[3]==4;
+ free(words);if(!preserved)return 0;
+ const char* bad[]={
+  "#version 300 es\nprecision highp float;layout(location=0) out vec4 a;layout(location=0) out vec4 b;void main(){a=vec4(1);b=vec4(0);}",
+  "#version 300 es\nprecision highp float;out vec4 a;layout(location=1) out vec4 b;void main(){a=vec4(1);b=vec4(0);}",
+  "#version 300 es\nprecision highp float;layout(location=4) out vec4 a;void main(){a=vec4(1);}"
+ };
+ for(unsigned i=0;i<3;++i){words=NULL;bytes=0;if(ps4glCompileLegacyGLSL(1,bad[i],&words,&bytes,log,sizeof(log))||words||bytes||!log[0])return 0;}
+ fprintf(out,"PASS MRT source translation: distinct locations, sparse output, vec2 width and invalid interfaces\n");return 1;
+}
 static const char* vertex =
     "#version 100\nattribute vec3 position; attribute vec2 texcoord;\n"
     "uniform mat4 transform; varying vec2 uv;\n"
@@ -33,7 +48,7 @@ static int modern_test(FILE* out,const char* prefix){
  const char* bad[]={
   "#version 300 es\nprecision highp float;in vec3 color;out vec4 result;void main(){result=vec4(color,1);}",
   "#version 300 es\nprecision highp float;in vec4 missing;out vec4 result;void main(){result=missing;}",
-  "#version 300 es\nprecision highp float;in vec4 color;layout(location=1) out vec4 result;void main(){result=color;}",
+  "#version 300 es\nprecision highp float;in vec4 color;layout(location=4) out vec4 result;void main(){result=color;}",
   "#version 300 es\nprecision highp float;flat in vec4 color;out vec4 result;void main(){result=color;}",
   "#version 300 es\nprecision highp float;in vec4 color;uniform Block{vec4 x;} block;out vec4 result;void main(){result=color+block.x;}",
   "#version 100\nprecision mediump float;varying vec4 color;void main(){gl_FragColor=color;}"
@@ -146,6 +161,7 @@ int main(int argc, char** argv) {
     for (int round = 0; round < 2; ++round) {
         if (!ps4glGLSLInitialize()) return 1;
         if(background && !ps4glGLSLStartWorker(NULL))return 1;
+        if(!mrt_compile_test(out))return 1;
         uint32_t *vs = NULL, *fs = NULL; size_t vb = 0, fb = 0; char log[4096];
         if(!ps4glCompileLegacyGLSL(0,vertex,&vs,&vb,log,sizeof(log))||!valid(vs,vb))return 1;
         free(vs);vs=NULL;vb=0;

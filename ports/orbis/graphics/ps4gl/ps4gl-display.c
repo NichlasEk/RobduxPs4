@@ -30,8 +30,11 @@ int ps4glDisplayInit(PS4GLDisplayOwner *d) {
   float priority=1;
   VkDeviceQueueCreateInfo queue={.sType=VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
     .queueFamilyIndex=0,.queueCount=1,.pQueuePriorities=&priority};
+  VkPhysicalDeviceFeatures available;vkGetPhysicalDeviceFeatures(d->physical,&available);
+  if(!available.independentBlend){result=VK_ERROR_FEATURE_NOT_PRESENT;goto fail;}
+  VkPhysicalDeviceFeatures features={.independentBlend=VK_TRUE};
   VkDeviceCreateInfo device={.sType=VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-    .queueCreateInfoCount=1,.pQueueCreateInfos=&queue};
+    .queueCreateInfoCount=1,.pQueueCreateInfos=&queue,.pEnabledFeatures=&features};
   DISPLAY_TRY(vkCreateDevice(d->physical,&device,NULL,&d->device));
   vkGetDeviceQueue(d->device,0,0,&d->queue);
   if(!d->queue) { result=VK_ERROR_INITIALIZATION_FAILED; goto fail; }

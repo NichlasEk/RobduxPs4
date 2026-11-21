@@ -5,6 +5,7 @@
 #define PS4GL_NAMED_UBO_BINDING 2
 #define PS4GL_SAMPLER_BINDING 16
 #define PS4GL_MAX_ATTRIBS 16
+#define PS4GL_MAX_DRAW_BUFFERS 4
 /* Combined named UBO slots, shared by translation, reflection and GPU upload. */
 #define PS4GL_MAX_UNIFORM_BLOCKS 14
 typedef struct PS4GLAttributeBinding { char name[64]; unsigned index; } PS4GLAttributeBinding;

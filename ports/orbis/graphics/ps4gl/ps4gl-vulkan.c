@@ -122,7 +122,10 @@ static VkResult create_pipeline(VkDevice device, VkRenderPass pass, const PS4GLP
     .srcColorBlendFactor=native_factor(blend->src_rgb),.dstColorBlendFactor=native_factor(blend->dst_rgb),
     .srcAlphaBlendFactor=native_factor(blend->src_alpha),.dstAlphaBlendFactor=native_factor(blend->dst_alpha),
     .colorBlendOp=native_equation(blend->equation_rgb),.alphaBlendOp=native_equation(blend->equation_alpha)};
-  VkPipelineColorBlendStateCreateInfo bs={.sType=VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,.attachmentCount=1,.pAttachments=&ba};
+  VkPipelineColorBlendAttachmentState attachments[PS4GL_MAX_DRAW_BUFFERS];
+  unsigned color_count=raster->color_count?raster->color_count:1;
+  for(unsigned i=0;i<color_count;++i){attachments[i]=ba;if(i)attachments[i].colorWriteMask=raster->extra_color_masks[i-1];}
+  VkPipelineColorBlendStateCreateInfo bs={.sType=VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,.attachmentCount=color_count,.pAttachments=attachments};
   VkDynamicState states[]={VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR};
   VkPipelineDynamicStateCreateInfo ds={.sType=VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,.dynamicStateCount=2,.pDynamicStates=states};
   VkStencilOpState stencil={.failOp=native_stencil(raster->stencil_fail),.passOp=native_stencil(raster->stencil_pass),
@@ -312,6 +315,7 @@ void ps4glDestroyPrograms(VkDevice device, PS4GLContext *ctx) {
   retire_texture_cache(ctx,1);
   ps4glReleaseTextureUploader(ctx);
   collect_targets(ctx,1);
+  for(unsigned i=0;i<128;++i){if(ctx->mrt_passes[i].pass)vkDestroyRenderPass(device,ctx->mrt_passes[i].pass,NULL);ctx->mrt_passes[i]=(PS4GLMrtPass){0};}
   if(ctx->offscreen_pass) vkDestroyRenderPass(device,ctx->offscreen_pass,NULL);
   if(ctx->offscreen_depth_pass) vkDestroyRenderPass(device,ctx->offscreen_depth_pass,NULL);
   if(ctx->rgb10_pass)vkDestroyRenderPass(device,ctx->rgb10_pass,NULL);
@@ -444,7 +448,7 @@ static int upload_uniforms_impl(PS4GLContext *ctx, const PS4GLProgram *p, size_t
     sources[i]=(p->volume_sampler_mask&(1u<<i)) ? ps4glVolumeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->cube_sampler_mask&(1u<<i)) ? ps4glCubeAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->one_dimensional_sampler_mask&(1u<<i)) ? ps4glOneDimensionalAtUnit(ctx,(unsigned)p->sampler_units[i]) : (p->rectangle_sampler_mask&(1u<<i)) ? ps4glRectangleAtUnit(ctx,(unsigned)p->sampler_units[i]) : ps4glTextureAtUnit(ctx,(unsigned)p->sampler_units[i]);
     if(!sources[i] && !((p->volume_sampler_mask|p->cube_sampler_mask|p->one_dimensional_sampler_mask|p->rectangle_sampler_mask)&(1u<<i)))
       sources[i]=unbound_texture_2d();
-    const int feedback=sources[i] && ctx->framebuffer && sources[i]==ps4glFramebufferTextureObject(ctx);
+    const int feedback=sources[i] && ctx->framebuffer && ps4glFramebufferSamplesTexture(ctx,sources[i]);
     unsigned unit=(unsigned)p->sampler_units[i];
     GLuint sampler=unit<PS4GL_TEXTURE_UNITS?ctx->sampler_bindings[unit]:0;
     if(sampler && sources[i]) {
@@ -591,6 +595,14 @@ static VkPipeline select_pipeline(PS4GLContext *ctx, PS4GLProgram *p) {
   PS4GLTexture* color=ps4glFramebufferTextureObject(ctx);
   if(color)raster.color_mask&=color->rgb_storage?7:ps4glFormatMask(color->internal_format);
   if(!ps4glColorDrawEnabled(ctx))raster.color_mask=0;
+  if(ctx->active_color_count>1){
+    raster.color_count=ctx->active_color_count;
+    unsigned mask=ps4glDrawBufferMask(ctx);
+    for(unsigned i=1;i<ctx->active_color_count;++i){
+      PS4GLTexture* target=ps4glFramebufferColorObject(ctx,i);
+      raster.extra_color_masks[i-1]=(target && (mask&(1u<<i)))?ctx->raster.color_mask & (target->rgb_storage?7:ps4glFormatMask(target->internal_format)):0;
+    }
+  }
   unsigned aspects=ps4glHasDepthStencil(ctx);
   if(!(aspects&1))raster.depth_enabled=0;
   if(!(aspects&2))raster.stencil_enabled=0;

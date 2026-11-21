@@ -234,6 +234,7 @@ GL_SYMBOL(glTexStorage3D)
 GL_SYMBOL(glTexSubImage3D)
 
 GL_SYMBOL(glDrawBuffers)
+GL_SYMBOL(glReadBuffer)
 GL_SYMBOL(glClearBufferfv)
 GL_SYMBOL(glClearBufferiv)
 GL_SYMBOL(glClearBufferfi)

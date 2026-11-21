@@ -47,6 +47,21 @@ flat_new='if (base < 32) {\n                        inputs[base].semantic = nir_
 if text.count(flat_old)!=1:
     raise SystemExit('Expected one fragment interpolation semantic writer')
 text=text.replace(flat_old,flat_new)
+# ACO needs an export format for every written color location. The donor
+# configures MRT0 only, silently eliminating otherwise valid MRT1..7 stores.
+# Preserve sparse output locations; do not compact them or invent outputs.
+mrt_old='gfx_state.ps.epilog.spi_shader_col_format = V_028714_SPI_SHADER_FP16_ABGR;'
+mrt_new='''gfx_state.ps.epilog.spi_shader_col_format = 0;
+    if (mesa_stage == MESA_SHADER_FRAGMENT) {
+        uint64_t colors = (nir->info.outputs_written >> FRAG_RESULT_DATA0) & 0xff;
+        if (nir->info.outputs_written & (UINT64_C(1) << FRAG_RESULT_COLOR)) colors |= 1;
+        for (unsigned rt = 0; rt < 8; ++rt)
+            if (colors & (UINT64_C(1) << rt))
+                gfx_state.ps.epilog.spi_shader_col_format |= V_028714_SPI_SHADER_FP16_ABGR << (4 * rt);
+    }'''
+if text.count(mrt_old)!=1:
+    raise SystemExit('Expected one standalone fragment export-format assignment')
+text=text.replace(mrt_old,mrt_new)
 # Mesa lowers front_face to a floating point sign test (and +/-1 for fsign).
 # Select the matching GCN encoding, not integer 0/1 (a flushed denormal).
 face_old='S_0286E0_FRONT_FACE_ALL_BITS(1)'

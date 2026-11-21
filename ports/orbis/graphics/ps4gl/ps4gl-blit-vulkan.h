@@ -1,23 +1,23 @@
 /* Equal-size colour blit using the tested detile/retile transfer path.
  * No vkCmdBlitImage dependency: the native backend does not implement it. */
-static int blit_color(PS4GLContext* c,GLint sx,GLint sy,GLint dx,GLint dy,GLsizei width,GLsizei height){
+static int blit_color_one(PS4GLContext* c,GLint sx,GLint sy,GLint dx,GLint dy,GLsizei width,GLsizei height,unsigned destination){
   if(!c->managed_frame)return 0;
   GLuint draw=c->framebuffer;
   c->framebuffer=c->read_framebuffer;
   int ready=prepare_render_target(c);
-  unsigned source_target=c->active_target;
+  PS4GLTexture* st=ps4glFramebufferColorObject(c,ps4glReadBufferIndex(c));
+  unsigned source_target=st?st->render_target:0;
   GLint sw=c->width,sh=c->height;
-  PS4GLTexture* st=ps4glFramebufferTextureObject(c);
-  VkImage source=source_target?c->targets[source_target-1].image:c->default_image;
+  VkImage source=source_target?c->targets[source_target-1].image:c->framebuffer?VK_NULL_HANDLE:c->default_image;
   VkFormat sf=source_target?c->targets[source_target-1].format:VK_FORMAT_R8G8B8A8_UNORM;
   unsigned sm=st?ps4glFormatMask(st->internal_format):15;
   end_render_target(c);c->framebuffer=draw;
   if(!ready || !source)return 0;
   if(!prepare_render_target(c))return 0;
-  unsigned dest_target=c->active_target;
+  PS4GLTexture* dt=ps4glFramebufferColorObject(c,destination);
+  unsigned dest_target=dt?dt->render_target:0;
   GLint dw=c->width,dh=c->height;
-  PS4GLTexture* dt=ps4glFramebufferTextureObject(c);
-  VkImage dest=dest_target?c->targets[dest_target-1].image:c->default_image;
+  VkImage dest=dest_target?c->targets[dest_target-1].image:c->framebuffer?VK_NULL_HANDLE:c->default_image;
   VkFormat df=dest_target?c->targets[dest_target-1].format:VK_FORMAT_R8G8B8A8_UNORM;
   unsigned dm=dt?ps4glFormatMask(dt->internal_format):15;
   end_render_target(c);
@@ -70,5 +70,28 @@ static int blit_color(PS4GLContext* c,GLint sx,GLint sy,GLint dx,GLint dy,GLsize
   for(unsigned i=0;i<2;++i){barriers[i].oldLayout=barriers[i].newLayout;barriers[i].newLayout=VK_IMAGE_LAYOUT_GENERAL;
     barriers[i].srcAccessMask=barriers[i].dstAccessMask;barriers[i].dstAccessMask=VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT;}
   vkCmdPipelineBarrier(c->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,0,NULL,2,barriers);
+  return 1;
+}
+static int blit_color(PS4GLContext* c,GLint sx,GLint sy,GLint dx,GLint dy,GLsizei width,GLsizei height){
+  unsigned mask=ps4glDrawBufferMask(c);
+  /* Validate every destination before writing the first: a rejected mixed
+   * format/feedback blit must not partly modify an MRT framebuffer. */
+  GLuint draw=c->framebuffer;c->framebuffer=c->read_framebuffer;
+  unsigned source_index=ps4glReadBufferIndex(c);
+  PS4GLTexture* source=ps4glFramebufferColorObject(c,source_index);
+  c->framebuffer=draw;
+  if(source_index>=PS4GL_MAX_DRAW_BUFFERS || (c->read_framebuffer && !source))return 0;
+  VkFormat source_format=source?ps4glColorFormat(source->internal_format):VK_FORMAT_R8G8B8A8_UNORM;
+  unsigned source_mask=source?ps4glFormatMask(source->internal_format):15;
+  for(unsigned i=0;i<PS4GL_MAX_DRAW_BUFFERS;++i)if(mask&(1u<<i)){
+    PS4GLTexture* dest=ps4glFramebufferColorObject(c,i);if(c->framebuffer && !dest)continue;
+    if((source && source==dest) || (!c->framebuffer && !c->read_framebuffer) ||
+       (dest?ps4glColorFormat(dest->internal_format):VK_FORMAT_R8G8B8A8_UNORM)!=source_format ||
+       (dest?ps4glFormatMask(dest->internal_format):15)!=source_mask)return 0;
+  }
+  for(unsigned i=0;i<PS4GL_MAX_DRAW_BUFFERS;++i)if(mask&(1u<<i)){
+    if(c->framebuffer && !ps4glFramebufferColorObject(c,i))continue;
+    if(!blit_color_one(c,sx,sy,dx,dy,width,height,i))return 0;
+  }
   return 1;
 }

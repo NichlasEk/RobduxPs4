@@ -1,3 +1,6 @@
+> 2026-11-21 update: the prior MRT compile restriction is superseded by
+> [four-target MRT rendering](MRT.md). Historical results below are retained.
+
 # Joined-client shader gaps (2026-10-30)
 
 The Cordial identity control and growing program table are in ccbc622. They

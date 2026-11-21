@@ -32,13 +32,13 @@ static void collect_targets(PS4GLContext *c, int all) {
     int keep=c->target_refs[i]!=0;
     if(!all) for(unsigned j=0;j<PS4GL_MAX_TEXTURES;++j) if(c->textures[j].render_target==i+1) keep=1;
     if(!all)for(unsigned j=0;j<PS4GL_MAX_RENDERBUFFERS;++j)if(c->renderbuffers[j].storage.render_target==i+1)keep=1;
-    if(!all)for(unsigned j=0;j<PS4GL_MAX_FRAMEBUFFERS;++j)if(c->framebuffers[j].slice&&c->framebuffers[j].slice->render_target==i+1)keep=1;
+    if(!all)for(unsigned j=0;j<PS4GL_MAX_FRAMEBUFFERS;++j)for(unsigned a=0;a<PS4GL_MAX_DRAW_BUFFERS;++a)if(c->framebuffers[j].colors[a].slice&&c->framebuffers[j].colors[a].slice->render_target==i+1)keep=1;
     if(!keep) {
       c->target_bytes-=(size_t)c->targets[i].width*c->targets[i].height*4+c->targets[i].depth_bytes;
       destroy_target(c,&c->targets[i]);
     }
   }
-  if(all) {for(unsigned j=0;j<PS4GL_MAX_FRAMEBUFFERS;++j)if(c->framebuffers[j].slice)c->framebuffers[j].slice->render_target=0;
+  if(all) {for(unsigned j=0;j<PS4GL_MAX_FRAMEBUFFERS;++j)for(unsigned a=0;a<PS4GL_MAX_DRAW_BUFFERS;++a)if(c->framebuffers[j].colors[a].slice)c->framebuffers[j].colors[a].slice->render_target=0;
     for(unsigned j=0;j<PS4GL_MAX_TEXTURES;++j)c->textures[j].render_target=0;
     for(unsigned j=0;j<PS4GL_MAX_RENDERBUFFERS;++j)c->renderbuffers[j].storage.render_target=0;}
 }
@@ -46,6 +46,8 @@ static void end_render_target(PS4GLContext *c) {
   if(!c->pass_open) return;
   vkCmdEndRenderPass(c->command); c->pass_open=0;
   if(c->active_target) target_barrier(c,&c->targets[c->active_target-1],VK_IMAGE_LAYOUT_GENERAL);
+  for(unsigned i=0;i<PS4GL_MAX_DRAW_BUFFERS-1;++i)if(c->active_extra_targets[i] && c->active_extra_targets[i]!=c->active_target)
+    target_barrier(c,&c->targets[c->active_extra_targets[i]-1],VK_IMAGE_LAYOUT_GENERAL);
   {
     VkMemoryBarrier b={.sType=VK_STRUCTURE_TYPE_MEMORY_BARRIER,
       .srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
@@ -54,6 +56,7 @@ static void end_render_target(PS4GLContext *c) {
       VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,1,&b,0,NULL,0,NULL);
   }
   c->active_target=0;
+  memset(c->active_extra_targets,0,sizeof(c->active_extra_targets));c->active_color_count=1;
 }
 static VkRenderPass* target_pass(PS4GLContext* c,int depth,VkFormat format){
   if(format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)return depth?&c->rgb10_depth_pass:&c->rgb10_pass;
@@ -161,6 +164,7 @@ fail:
   if(!c->error) c->error=GL_OUT_OF_MEMORY;
   return 0;
 }
+#include "ps4gl-mrt-vulkan.h"
 static int prepare_render_target(PS4GLContext *c) {
   if(!c->managed_frame) {
     if(c->framebuffer) { if(!c->error) c->error=GL_INVALID_OPERATION; return 0; }
@@ -173,7 +177,11 @@ static int prepare_render_target(PS4GLContext *c) {
   }
   VkFramebuffer fb=c->default_framebuffer;
   c->width=c->default_width; c->height=c->default_height; c->active_pass=c->default_pass;
+  c->active_color_count=1;
   if(c->framebuffer) {
+    int mrt=0;for(unsigned i=1;i<PS4GL_MAX_DRAW_BUFFERS;++i)if(ps4glFramebufferColorObject(c,i))mrt=1;
+    if(mrt){if(!prepare_mrt(c,&fb)){if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}}
+    else {
     PS4GLTexture *texture=ps4glFramebufferTextureObject(c);
     if(!texture || (!texture->render_target && !create_target(c,texture))) return 0;
     if(!ps4glMarkTextureWritten(c,texture))return 0;
@@ -187,6 +195,7 @@ static int prepare_render_target(PS4GLContext *c) {
       fb=attachment_framebuffer(c,texture->render_target,depth->depth_storage);
       if(!fb){fprintf(stderr,"PS4GL attachment pair rejected color=%u depth=%u resident=%zu\n",texture->render_target,depth->depth_storage,c->target_bytes);if(!c->error)c->error=GL_OUT_OF_MEMORY;return 0;}
       c->active_pass=*target_pass(c,1,t->format);
+    }
     }
   }
   VkRenderPassBeginInfo begin={.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,.renderPass=c->active_pass,

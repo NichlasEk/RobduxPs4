@@ -28,7 +28,9 @@
     "vk_ps4_pipeline.c": "6ba0bb44fef7f6bb6c86de5e246b066f2f625f80d5747e4b4f8e88ff7083d59c",
     "vk_ps4_swapchain.c": "ac3080f35fa4a301ada9e8016f9cd784ec2a8b653895e0bdb057229bfa494ba2",
     "vk_ps4_sync.c": "e6bf6a3a7364d8b2946648a87b639a61c70ce271ce4abf3852cd5b1a951dd86c",
-    "vk_ps4_queue.c": "91006e8e10c8bb7c1fd84c6952fb8367c9600860dd4c05a3bd50c4fcdb4c8b35"
+    "vk_ps4_queue.c": "91006e8e10c8bb7c1fd84c6952fb8367c9600860dd4c05a3bd50c4fcdb4c8b35",
+    "drawcommandbuffer.c": "ec8efa7a3c9611894a6f93755e819bc2eb415968335034e6514325ddbad7ef92"
   },
-  "donor_archive_sha256": "eb0a40ea9819c50bcc3c8bcb3383c8ad9bb8b404ae15785ef51f8f7b2ed27efb"
+  "donor_archive_sha256": "eb0a40ea9819c50bcc3c8bcb3383c8ad9bb8b404ae15785ef51f8f7b2ed27efb",
+  "gnm_archive_sha256": "5554c7e9556b8b978f2af7d256fdf0f4ddf8b79869ec8624aefe733a8aed9ef6"
 }

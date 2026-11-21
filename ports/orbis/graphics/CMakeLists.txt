@@ -4,6 +4,11 @@ if(NOT CORDIAL_ORBIS)
   add_test(NAME profile_groups COMMAND profile_groups_test)
   find_path(CORDIAL_VULKAN_HEADER_DIR vulkan/vulkan.h)
   if(CORDIAL_VULKAN_HEADER_DIR)
+    add_executable(mrt_state_test mrt_state_test.c ps4gl/ps4gl.c ps4gl/ps4gl-buffer-memory.c)
+    target_include_directories(mrt_state_test PRIVATE "${CORDIAL_VULKAN_HEADER_DIR}")
+    target_compile_options(mrt_state_test PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(mrt_state_test PRIVATE -Wl,--gc-sections)
+    add_test(NAME mrt_framebuffer_state COMMAND mrt_state_test)
     add_executable(native_vertex_test native_vertex_test.c ps4gl/ps4gl.c ps4gl/ps4gl-buffer-memory.c)
     target_include_directories(native_vertex_test PRIVATE "${CORDIAL_VULKAN_HEADER_DIR}")
     target_compile_options(native_vertex_test PRIVATE -ffunction-sections -fdata-sections)
@@ -230,12 +235,35 @@ if(CORDIAL_ORBIS)
     COMMAND "${CMAKE_AR}" r "${_vertex_archive}" $<TARGET_OBJECTS:cordial_vertex_driver>
     DEPENDS cordial_vertex_driver $<TARGET_OBJECTS:cordial_vertex_driver> "${_native}/vulkan-ps4/libvulkan_ps4.a" COMMAND_EXPAND_LISTS VERBATIM)
   add_custom_target(cordial_vertex_archive DEPENDS "${_vertex_archive}")
+  # Correct the per-MRT blend register stride in a private pinned GNM archive.
+  file(SHA256 "${_native}/opengnm/libopengnm.a" _gnm_actual)
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/vertex-driver-origin.json" _gnm_origin)
+  string(JSON _gnm_expected GET "${_gnm_origin}" gnm_archive_sha256)
+  if(NOT _gnm_actual STREQUAL _gnm_expected)
+    message(FATAL_ERROR "GNM donor archive changed; review before rebuilding")
+  endif()
+  set(_gnm_source "${CMAKE_CURRENT_BINARY_DIR}/drawcommandbuffer.c")
+  add_custom_command(OUTPUT "${_gnm_source}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_native}/opengnm/src/drawcommandbuffer.c" "${_gnm_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_native}/opengnm/src/drawcommandbuffer.c" VERBATIM)
+  add_library(cordial_gnm_driver OBJECT "${_gnm_source}")
+  target_compile_options(cordial_gnm_driver PRIVATE -O2)
+  target_compile_definitions(cordial_gnm_driver PRIVATE ORBIS __ORBIS__ __PS4__)
+  target_include_directories(cordial_gnm_driver PRIVATE "${_native}/opengnm/include" "${_native}/opengnm/src")
+  set(_gnm_archive "${CMAKE_CURRENT_BINARY_DIR}/libopengnm-mrt.a")
+  add_custom_command(OUTPUT "${_gnm_archive}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${_native}/opengnm/libopengnm.a" "${_gnm_archive}"
+    COMMAND "${CMAKE_AR}" d "${_gnm_archive}" drawcommandbuffer.o
+    COMMAND "${CMAKE_AR}" r "${_gnm_archive}" $<TARGET_OBJECTS:cordial_gnm_driver>
+    DEPENDS cordial_gnm_driver $<TARGET_OBJECTS:cordial_gnm_driver> "${_native}/opengnm/libopengnm.a" COMMAND_EXPAND_LISTS VERBATIM)
+  add_custom_target(cordial_gnm_archive DEPENDS "${_gnm_archive}")
   add_library(cordial_etc2 STATIC third_party/detex/decompress-etc.c
     third_party/detex/decompress-eac.c third_party/detex/clamp.c)
   target_compile_options(cordial_etc2 PRIVATE -O2)
   add_library(cordial_gl STATIC gl_bridge.c egl_bridge.c gl_provider.cpp ps4gl/ps4gl.c ps4gl/ps4gl-vulkan.c
     flip-defer.c ps4gl/ps4gl-frame.c ps4gl/ps4gl-present-trace.c ps4gl/ps4gl-display.c ps4gl/ps4gl-mip-vulkan.c ps4gl/ps4gl-offset-vulkan.c)
-  add_dependencies(cordial_gl cordial_vertex_archive)
+  add_dependencies(cordial_gl cordial_vertex_archive cordial_gnm_archive)
   target_link_options(cordial_gl INTERFACE "-Wl,--wrap=sceVideoOutSubmitFlip,--wrap=sceKernelWaitEqueue")
   target_compile_definitions(cordial_gl PRIVATE __ORBIS__ __PS4__ _GNU_SOURCE)
   target_include_directories(cordial_gl PRIVATE "${_native}/vulkan-ps4/include" "${_native}/opengnm/include"
@@ -273,7 +301,7 @@ if(CORDIAL_ORBIS)
   add_custom_target(volume_compiler DEPENDS "${_volume_compiler}")
   add_dependencies(cordial_gl volume_compiler)
   target_link_libraries(cordial_gl PUBLIC cordial_shader
-    -Wl,--whole-archive "${_vertex_archive}" "${_native}/opengnm/libopengnm.a"
+    -Wl,--whole-archive "${_vertex_archive}" "${_gnm_archive}"
     -Wl,--no-whole-archive
     "${_volume_compiler}"
     "${CORDIAL_SCUMMVM_ROOT}/build/glslang-orbis/libglslang-ps4.a"

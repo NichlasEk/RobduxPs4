@@ -17,6 +17,7 @@ static inline void pin_attachment_target(PS4GLContext* c,unsigned slot){
   if(slot>=PS4GL_MAX_ATTACHMENT_TARGETS)return;
   pin_target_slot(c->recording.attachment_pins,c->attachment_refs,slot);
   pin_render_target(c,c->attachment_targets[slot].color);
+  for(unsigned i=0;i<PS4GL_MAX_DRAW_BUFFERS-1;++i)pin_render_target(c,c->attachment_targets[slot].extra_colors[i]);
   pin_depth_store(c,c->attachment_targets[slot].depth);
 }
 static inline void release_target_slots(uint32_t* bits,unsigned* refs,unsigned words){

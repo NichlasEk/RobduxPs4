@@ -15,6 +15,13 @@ def replace(old, new):
     if text.count(old) != 1:
         raise SystemExit('donor source changed; review: ' + old[:80])
     text = text.replace(old, new)
+if source.name == 'drawcommandbuffer.c':
+    # GNM context register addresses are bytes, not register indices. The
+    # donor's +rtindex rewrites BLEND0 for slots 1..3 after its >>2 packing.
+    replace('R_028780_CB_BLEND0_CONTROL + rtindex, ctrlflags',
+            'R_028780_CB_BLEND0_CONTROL + 4 * rtindex, ctrlflags')
+    output.write_text(text)
+    raise SystemExit(0)
 if source.name == 'vk_ps4_queue.c':
     # Labels reserve 512 bytes in the matching sync overlay. The packet is
     # immutable until that fence completes; no shared device scratch ownership.

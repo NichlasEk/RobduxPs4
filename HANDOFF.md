@@ -1,3 +1,19 @@
+## 2026-11-21: actual four-target MRT rendering
+
+Implemented MRT through shader translation, native exports, framebuffer state,
+render passes, blending, clears, read selection and colour blits. The GPU test
+found and fixed two additional native defects: ACO exported MRT0 only, and GNM
+used a byte stride of one instead of four for blend registers. Donor checkouts
+remain untouched; private archive copies have pinned input hashes.
+
+All 110 host tests and the full native GPU suite pass. The real client performs
+682 shader compiles with zero failures, including the previously rejected
+5735-byte fragment shader 65609. The synchronous capture shows a complete
+login screen followed by background-only frames, so the separate disappearing
+UI problem remains open. See [MRT.md](ports/orbis/graphics/MRT.md) for exact
+controls, limitations, logs and the local package hash. Physical PS4 validation
+is pending and the previously hardware-tested 0.25 package is unchanged.
+
 ## 2026-11-21: shader cache and background compiler experiment
 
 The weekend launcher, console startup/heap diagnostics, unlimited interactive

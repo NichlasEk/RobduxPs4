@@ -91,9 +91,25 @@ void glGetSynciv(GLsync,GLenum,GLsizei,GLsizei*,GLint*);
 #define GL_INVALID_FRAMEBUFFER_OPERATION 0x0506
 #define PS4GL_MAX_FRAMEBUFFERS 256
 #define PS4GL_MAX_TARGETS 128
-typedef struct PS4GLFramebuffer { GLuint name, texture; unsigned texture_slot, renderbuffer_slot, depth_slot, stencil_slot; GLboolean created, draw_disabled; struct PS4GLTexture *slice; unsigned slice_face,slice_level; uint64_t slice_revision; } PS4GLFramebuffer;
+typedef struct PS4GLColorAttachment {
+  GLuint texture; unsigned texture_slot,renderbuffer_slot;
+  struct PS4GLTexture *slice; unsigned slice_face,slice_level; uint64_t slice_revision;
+} PS4GLColorAttachment;
+typedef struct PS4GLFramebuffer {
+  GLuint name;
+  union {
+    struct { GLuint texture; unsigned texture_slot,renderbuffer_slot;
+      struct PS4GLTexture *slice; unsigned slice_face,slice_level; uint64_t slice_revision; };
+    PS4GLColorAttachment colors[PS4GL_MAX_DRAW_BUFFERS];
+  };
+  unsigned depth_slot,stencil_slot,extra_draw_mask,read_buffer;
+  GLboolean created,draw_disabled;
+} PS4GLFramebuffer;
 #define GL_DRAW_BUFFER0 0x8825
 #define GL_MAX_DRAW_BUFFERS 0x8824
+#define GL_MAX_COLOR_ATTACHMENTS 0x8cdf
+#define GL_READ_BUFFER 0x0c02
+void glReadBuffer(GLenum);
 void glDrawBuffers(GLsizei,const GLenum*);
 void glInvalidateFramebuffer(GLenum,GLsizei,const GLenum*);
 void glClearBufferfv(GLenum,GLint,const GLfloat*);
@@ -116,7 +132,11 @@ typedef struct PS4GLRenderTarget {
 #define PS4GL_MAX_DEPTH_STORES 64
 #define PS4GL_MAX_ATTACHMENT_TARGETS 64
 typedef struct PS4GLDepthStore {VkImage image; VkDeviceMemory memory; VkImageView view; size_t bytes;} PS4GLDepthStore;
-typedef struct PS4GLAttachmentTarget {unsigned color,depth;VkFramebuffer framebuffer;} PS4GLAttachmentTarget;
+typedef struct PS4GLAttachmentTarget {unsigned color,depth;VkFramebuffer framebuffer;
+  unsigned extra_colors[PS4GL_MAX_DRAW_BUFFERS-1],draw_mask;
+  VkRenderPass pass;
+} PS4GLAttachmentTarget;
+typedef struct PS4GLMrtPass {VkRenderPass pass;VkFormat formats[PS4GL_MAX_DRAW_BUFFERS];unsigned draw_mask,depth;} PS4GLMrtPass;
 #define GL_BLEND 0x0be2
 #define GL_ZERO 0
 #define GL_ONE 1
@@ -192,6 +212,7 @@ typedef struct PS4GLRaster {
   unsigned instance_mask,front_clockwise,cull_enabled;
   GLenum cull_face;
   unsigned color_mask,depth_enabled,depth_write,stencil_enabled;
+  unsigned color_count,extra_color_masks[PS4GL_MAX_DRAW_BUFFERS-1];
   GLenum depth_func,stencil_func,stencil_fail,stencil_depth_fail,stencil_pass;
   unsigned stencil_ref,stencil_mask,stencil_write_mask;
   GLenum back_stencil_func,back_stencil_fail,back_stencil_depth_fail,back_stencil_pass;
@@ -719,12 +740,14 @@ typedef struct PS4GLContext {
   unsigned target_refs[PS4GL_MAX_TARGETS],depth_refs[PS4GL_MAX_DEPTH_STORES];
   unsigned attachment_refs[PS4GL_MAX_ATTACHMENT_TARGETS];
   size_t target_bytes;
-  GLboolean default_draw_disabled;
+  GLboolean default_draw_disabled,default_read_disabled;
   VkRenderPass offscreen_pass, offscreen_depth_pass, rgb10_pass, rgb10_depth_pass, active_pass, default_pass;
+  PS4GLMrtPass mrt_passes[128];
   VkFramebuffer default_framebuffer, active_framebuffer;
   VkImage default_image;
   GLint default_width,default_height;
-  unsigned active_target;
+  unsigned active_target,active_extra_targets[PS4GL_MAX_DRAW_BUFFERS-1],active_color_count;
+  unsigned read_color_override,clear_color_selection;
   GLboolean managed_frame,pass_open,discard_target_contents;
   int (*prepare_target)(struct PS4GLContext *);
   void (*end_target)(struct PS4GLContext *);
@@ -860,6 +883,10 @@ void glFramebufferTextureLayer(GLenum, GLenum, GLuint, GLint, GLint);
 GLenum glCheckFramebufferStatus(GLenum);
 GLuint ps4glFramebufferTexture(const PS4GLContext *);
 PS4GLTexture *ps4glFramebufferTextureObject(PS4GLContext *);
+PS4GLTexture *ps4glFramebufferColorObject(PS4GLContext *,unsigned);
+unsigned ps4glDrawBufferMask(const PS4GLContext *);
+int ps4glFramebufferSamplesTexture(PS4GLContext *,const PS4GLTexture *);
+unsigned ps4glReadBufferIndex(const PS4GLContext *);
 void ps4glDestroyFramebuffers(PS4GLContext *);
 void ps4glConfigureShaderCompiler(VkRenderPass, PS4GLCompileSource, PS4GLLinkSources);
 GLuint glCreateShader(GLenum);

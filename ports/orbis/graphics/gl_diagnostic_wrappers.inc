@@ -2040,6 +2040,22 @@ static void diagnostic_glViewport(GLint x, GLint y, GLsizei width, GLsizei heigh
   call(x, y, width, height);
   diagnostic_log("END glViewport error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
 }
+static void diagnostic_glReadBuffer(GLenum src){
+  PS4GLContext* profile_context=ps4glCurrentContext();
+  PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_OTHER);
+  if(!diagnostic_pending_guard())return;
+  diagnostic_log("BEGIN glReadBuffer src=0x%llx\n", (unsigned long long)src);
+  static void (*cached_call)(GLenum src);
+  unsigned cached=__atomic_load_n(&diagnostic_dispatch_cache,__ATOMIC_RELAXED);
+  void (*call)(GLenum src)=cached?__atomic_load_n(&cached_call,__ATOMIC_RELAXED):NULL;
+  if(!call){
+    if(profile_context)++profile_context->diagnostic_dispatch_lookups;
+    call=(void(*)(GLenum src))cordial_gl_raw_proc("glReadBuffer");
+    if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
+  }
+  call(src);
+  diagnostic_log("END glReadBuffer error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);
+}
 static void diagnostic_glDrawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices){
   PS4GLContext* profile_context=ps4glCurrentContext();
   PS4GL_PROFILE_API(profile_context?&profile_context->timing:NULL,PS4GL_TIME_API_DRAW);
@@ -3773,6 +3789,7 @@ static void* diagnostic_proc(const char* name){
   if(!strcmp(name,"glVertexAttrib4fv"))return (void*)diagnostic_glVertexAttrib4fv;
   if(!strcmp(name,"glVertexAttribPointer"))return (void*)diagnostic_glVertexAttribPointer;
   if(!strcmp(name,"glViewport"))return (void*)diagnostic_glViewport;
+  if(!strcmp(name,"glReadBuffer"))return (void*)diagnostic_glReadBuffer;
   if(!strcmp(name,"glDrawRangeElements"))return (void*)diagnostic_glDrawRangeElements;
   if(!strcmp(name,"glTexSubImage3D"))return (void*)diagnostic_glTexSubImage3D;
   if(!strcmp(name,"glGenQueries"))return (void*)diagnostic_glGenQueries;

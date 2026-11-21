@@ -2383,10 +2383,12 @@ static int swapchain_ownership_probe(FILE* out){
  #undef SWAP_CHECK
  return 0;
 }
+#include "mrt_gpu_fixture.inc"
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  if(swapchain_ownership_probe(out))return 1;
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(!mrt_gpu_test(out));
  CHECK(ctx->descriptor_cache_limit==PS4GL_DESCRIPTOR_CACHE_SLOTS);
  CHECK(ctx->texture_cache_large==1);
  CHECK(ctx->upload_pages_transient==1);

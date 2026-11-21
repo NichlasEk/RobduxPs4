@@ -271,7 +271,12 @@ static int legacy_preprocess(int fragment, const char *source, LegacySource *out
     if(legacy_sampler(d->type) && (d->count || !fragment || strcmp(d->kind,"uniform"))) goto unsupported;
     if(fragment && !strcmp(d->kind,"attribute")) goto unsupported;
     if(d->has_location&&strcmp(d->kind,"attribute")&&strcmp(d->kind,"result"))goto unsupported;
-    if(!strcmp(d->kind,"result")&&(!out->es300||(strcmp(d->type,"float")&&strcmp(d->type,"vec2")&&strcmp(d->type,"vec3")&&strcmp(d->type,"vec4"))||d->count||d->location||out->outputs++))goto unsupported;
+    if(!strcmp(d->kind,"result")){
+      if(!out->es300||(strcmp(d->type,"float")&&strcmp(d->type,"vec2")&&strcmp(d->type,"vec3")&&strcmp(d->type,"vec4"))||d->count||d->location>=PS4GL_MAX_DRAW_BUFFERS)goto unsupported;
+      for(unsigned i=0;i<out->count;++i)if(!strcmp(out->decl[i].kind,"result"))
+        if(!d->has_location||!out->decl[i].has_location||out->decl[i].location==d->location)goto unsupported;
+      ++out->outputs;
+    }
     for(unsigned i=0;i<out->count;++i) if(!strcmp(out->decl[i].name,d->name)) goto unsupported;
     d->end=at; ++out->count;
   }
@@ -291,7 +296,7 @@ static int legacy_find(const LegacySource *source, const char *kind, const char 
 }
 static int legacy_location(const LegacySource *vertex, const LegacySource *fragment, const LegacyDecl *d,
                            const PS4GLAttributeBinding *bindings, size_t count) {
-  if(!strcmp(d->kind,"result"))return 0;
+  if(!strcmp(d->kind,"result"))return (int)d->location;
   if(!strcmp(d->kind,"attribute")) {
     if(d->has_location)return d->location<PS4GL_MAX_ATTRIBS?(int)d->location:-1;
     for(size_t i=0;i<count;++i) if(!strcmp(bindings[i].name,d->name)) return bindings[i].index<PS4GL_MAX_ATTRIBS ? (int)bindings[i].index : -1;
