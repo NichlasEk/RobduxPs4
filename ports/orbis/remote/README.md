@@ -48,3 +48,14 @@ framgångsrik start vars resultat ännu inte hämtats. Resultatanropet frigör L
 asynkrona slot. Två ohämtade resultat gjorde att nästa start returnerade
 `0x80020023` (EAGAIN); efter hämtning av båda resultaten startade 0.20.
 Resultatanropet får inte upprepas vid okänt utfall.
+
+For an explicitly requested restoration of an earlier exact package, use
+`replace-robdux.py --operation restore` with a new verified preflight. This
+selects a separate one-shot restore journal without overwriting the earlier
+replacement journal. All title, rollback, staging, process and task checks still
+apply; an existing restore journal still blocks a retry.
+
+`collect-launch.py` also accepts `launch_not_observed` after a successful native
+submission. A submitted ticket exists even if the process exits quickly or
+startup is rejected asynchronously. The worker must be awake and identity/code
+checks must pass. Collection remains one-shot; this does not authorize relaunch.

@@ -1,3 +1,56 @@
+## 2026-11-21: physical network failure isolated against UT99
+
+The user authorized closing the running login session and testing physical
+networking against UT99's native backend. The full-stage diagnostic 0.31
+(SHA256 d358a0140952a5c74b53d27dcb59b3bf5554e82103a8f0042c9ad4740fa3146d,
+BGFT 1187, PID 258) ran to END and produced:
+
+- POSIX socket() succeeds, but F_SETFL(O_NONBLOCK) fails with errno 13 (EACCES)
+  for both LAN and public WAN targets. No POSIX connect was attempted afterward.
+- sceNet nonblocking succeeds; LAN fixed 16-byte echo matches, and TCP to a
+  resolved auth.roblox.com address on port 443 reaches writable/SO_ERROR=0.
+- POSIX getaddrinfo(auth.roblox.com) returns EAI_SYSTEM (-11), errno 13.
+- Initial native DNS EINVAL is NOT valid failure evidence: that test mistakenly
+  supplied 2 microseconds. UT99 uses 3000000; the revised test corrects it.
+
+Evidence: build/remote-control/network-result-v6.log, installation and launch
+journals. This identifies a real POSIX compatibility failure on physical PS4,
+not yet a verified fix for Roblox authentication. No engine/network backend was
+changed. No account data, cookies, passwords, or Quick Sign In codes were read.
+The prior instruction below to leave PID 243 running is superseded by the user's
+explicit permission to close it. Receiver task 1175 was released before testing.
+
+The corrected 0.32 diagnostic (SHA256
+bab34cc98856113946f629481aa4ed7bc73b92f46e12cf16a23fbb482aabc1a6,
+BGFT 1189, PID 261) reached END. It reproduced both POSIX EACCES failures and
+both native TCP successes. Native DNS with a 3000000us timeout succeeded;
+SceSsl/SceHttp HEAD https://auth.roblox.com/ succeeded with HTTP 404 and default
+certificate verification intact. This is a public root-path response, not a
+login/Quick Sign In API success. Evidence: network-result-v7.log in the same
+private directory. No new coredump or crash claim is made for failed mini-package
+starts. The timeout-interrupted upload was resumed only after a matching prefix
+hash, then full-file hash verified before installation.
+
+Next implementation: replace the physical POSIX socket/resolver boundary using
+UT99's sceNet contracts. Cover nonblocking flags, SO_ERROR, errno conversion,
+close/dup ownership and poll/epoll integration together; fixing DNS alone leaves
+fcntl(EACCES). Keep Linux behavior unchanged. Test numeric LAN echo, public TCP,
+DNS and TLS again before asking for a user login test. Native SceHttp succeeding
+does not itself validate the client's BoringSSL path or authentication.
+
+`CORDIAL_NETWORK_PROBE` is opt-in; both enabled and disabled native builds pass.
+The working local build cache is restored to OFF. See
+ports/orbis/NETWORK_COMPARE.md for the diagnostic boundary and packaging caveat.
+
+After diagnosis, the exact prior MRT package was restored as RBDX00002
+(BGFT 1191) and the complete installed file was read back and matched SHA256
+cecf21df0563818ddaeaaf70286e1fe480a83e291acaa3636ea6afd003532817.
+Accessible backed-up configuration files were verified unchanged; no data or
+shader-cache directories were deleted. See installed-restored-mrt.json and the
+restore journal in build/remote-control. The diagnostic has exited, temporary
+LAN listeners have expired, and Receiver is active. The restored app is not
+running and its display version is still 00.25. Authentication remains unfixed.
+
 ## 2026-11-21: MRT package installed on physical PS4
 
 At the user's request, the exact emulator-tested package from

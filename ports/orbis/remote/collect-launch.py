@@ -8,7 +8,7 @@ from debug_client import DebugClient
 from worker_scope import WorkerScope
 import urllib.request
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('journal',type=Path);a=p.parse_args()
-r=json.loads(a.journal.read_text());assert r['title']=='RBDX00002' and r['submission']==0 and r['state']=='robdux_process_observed'
+r=json.loads(a.journal.read_text());assert r['title']=='RBDX00002' and r['submission']==0 and r['state'] in ('robdux_process_observed','launch_not_observed')
 assert r['credential_restored'] and 'result_collection' not in r
 # Prove the worker is awake before queueing an RPC; suspended RPCs can time out
 # at the host and still execute after resume.

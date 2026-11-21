@@ -128,6 +128,9 @@ jclass traced_find_class(JNIEnv* env,const char* name){
 }
 }
 
+#if defined(CORDIAL_ORBIS) && defined(CORDIAL_NETWORK_PROBE)
+extern "C" int cordial_network_compare(void);
+#endif
 int main(int argc, char** argv) {
     FILE* out = stdout;
 #ifdef CORDIAL_ORBIS
@@ -137,6 +140,13 @@ int main(int argc, char** argv) {
     cordial_native_heap_guard_enable();
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
+#if defined(CORDIAL_ORBIS) && defined(CORDIAL_NETWORK_PROBE)
+    if(FILE* network_marker=std::fopen("/app0/client-network-probe","r")){
+        std::fclose(network_marker);
+        std::fprintf(out,"START standalone public network comparison\n");
+        return cordial_network_compare();
+    }
+#endif
     bool packaged_fallback=false;
     bool trace_startup=false;
 #ifdef CORDIAL_ORBIS

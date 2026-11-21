@@ -16,6 +16,7 @@ receiver=importlib.util.module_from_spec(spec);spec.loader.exec_module(receiver)
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--preflight',type=Path,required=True);p.add_argument('--session',type=Path,required=True)
 p.add_argument('--port',type=int,default=12801)
+p.add_argument('--operation',choices=['replace','restore'],default='replace',help='Separate one-shot journal for explicit restoration of an earlier package')
 a=p.parse_args();pre=json.loads(a.preflight.read_text());s=json.loads(a.session.read_text())
 package=pre['package'];rollback=pre['rollback'];transfer=pre['transfer']
 assert package['title_id']==rollback['title_id']=='RBDX00002'
@@ -23,9 +24,9 @@ for item in (package,rollback):
  with open(item['path'],'rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==item['sha256']
 assert pre['installed_sha256']==rollback['sha256']
 assert transfer['readback_matches'] and transfer['sha256']==package['sha256']
-# One journal per candidate; an unknown result requires inspection, never retry.
-journal=ROOT/'build/remote-control'/('replace-'+package['sha256']+'.json')
-r=dict(title='RBDX00002',state='preflight',started=time.time(),package=package)
+# One journal per operation/candidate; unknown outcomes require inspection, never retry.
+journal=ROOT/'build/remote-control'/(a.operation+'-'+package['sha256']+'.json')
+r=dict(title='RBDX00002',operation=a.operation,state='preflight',started=time.time(),package=package)
 with journal.open('x') as f:json.dump(r,f)
 def save():
  with journal.open('w') as f:json.dump(r,f,indent=2);f.flush();os.fsync(f.fileno())
