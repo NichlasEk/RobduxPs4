@@ -27,7 +27,7 @@ otherwise it can expire before the test runs. Each backend also attempts a
 nonblocking TCP connection to the public address on port 443. These are separate
 from the DNS and HTTPS HEAD tests. A TCP success does not prove TLS or login.
 
-The current integrated probe writes `/data/cordial-network-compare-native-v4.log`
+The current integrated probe writes `/data/cordial-network-compare-native-v5.log`
 (the original baseline used `/data/cordial-network-compare-v7.log`). No response body,
 password, cookie, token, or Quick Sign In code is logged. Socket waits are five
 seconds; native DNS uses 3000000 microseconds as UT99 does. The initial diagnostic
@@ -112,3 +112,20 @@ returns are 0/timeouts without EINVAL. This verifies removal of that setup
 failure in the real client. It is not a completed connection or authentication
 result; shader startup was still in progress and no send/recv was observed in
 that sample.
+
+The v5 probe compares sixteen timeout-zero polls on an already connected socket
+through both the native wrapper and Android provider. It also opens/connects a
+public TCP socket through the actual Android provider before waiting. These
+cover boundaries bypassed by the earlier direct-native diagnostic.
+
+Bounded runtime metadata separates positive readiness and failures from idle
+polls so initial timeouts cannot consume their trace allowance. It adds poll
+interest/timeout, socket family/type, destination port and IPv4 category only:
+1 loopback, 2 private, 3 zero-prefix, 4 other. No destination address is logged.
+
+Physical 0.41 passes the v5 probe: both LAN and WAN give 16/16 immediate
+readiness through both wrappers with no errors. Actual Android socket/connect/
+poll reaches write readiness and SO_ERROR=0; both fixed-byte echoes, DNS and
+certificate-checked SceHttp HEAD pass. This rules out the timeout-zero hypothesis
+for the 0.40 Quick Sign In stall. The real client still needs its next trace;
+public reachability through the probe is not authentication evidence.

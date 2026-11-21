@@ -19,7 +19,8 @@
 extern int kqueue(void);
 extern int cordial_loader_fstat(int,struct stat*);
 extern int cordial_epoll_startup_check(void);
-extern int cordial_network_guest_poll(int,int*,int*);
+extern int cordial_network_guest_poll(int,int,int*,int*);
+extern int cordial_network_guest_connect(const void*,int,int*,int*);
 #endif
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
@@ -56,7 +57,20 @@ static void tcp_test(const char* ip,int port,int native,int echo){
  LOG("CONNECTED native=%d ready=%d option_rc=%d pending=%d",native,wait,rc,pending);
 #ifdef CORDIAL_NETWORK_EMBEDDED
  if(!native && wait>0&&!rc&&!pending){
-  int guest_events=0,guest_error=0;int guest_rc=cordial_network_guest_poll(fd,&guest_events,&guest_error);LOG("ANDROID_POLL rc=%d events=%x error=%d",guest_rc,guest_events,guest_error);
+  int guest_events=0,guest_error=0;int guest_rc=cordial_network_guest_poll(fd,1000,&guest_events,&guest_error);LOG("ANDROID_POLL rc=%d events=%x error=%d",guest_rc,guest_events,guest_error);
+  int native_ready=0,android_ready=0,failures=0;
+  for(int i=0;i<16;++i){
+   struct pollfd zero={fd,POLLOUT,0};int r=poll(&zero,1,0);native_ready+=r>0;failures+=r<0;
+   r=cordial_network_guest_poll(fd,0,&guest_events,&guest_error);android_ready+=r>0;failures+=r<0;
+  }
+  LOG("ZERO_POLL trials=16 native_ready=%d android_ready=%d errors=%d",native_ready,android_ready,failures);
+  if(!echo){
+   int connect_rc,connect_error;int guest_fd=cordial_network_guest_connect(&a.sin_addr,port,&connect_rc,&connect_error);
+   int ge=0,err=0,gr=guest_fd<0?-1:cordial_network_guest_poll(guest_fd,5000,&ge,&err);
+   int pending=-1;unsigned length=sizeof(pending);int option_rc=guest_fd<0?-1:getsockopt(guest_fd,SOL_SOCKET,SO_ERROR,&pending,&length);
+   LOG("ANDROID_CONNECT fd=%d connect=%d error=%d poll=%d events=%x poll_error=%d option=%d pending=%d",guest_fd,connect_rc,connect_error,gr,ge,err,option_rc,pending);
+   if(guest_fd>=0)close(guest_fd);
+  }
   int flags=fcntl(fd,F_GETFL),clo=fcntl(fd,F_SETFD,FD_CLOEXEC),readback=fcntl(fd,F_GETFD);
   LOG("FLAGS getfl=%d setclo=%d getclo=%d errno=%d",flags,clo,readback,errno);
   int raw=kqueue();int raw_error=errno;LOG("KQUEUE raw=%d errno=%d init=%d",raw,raw_error,cordial_epoll_startup_check());if(raw>=0){LOG("KQUEUE getfd=%d setfd=%d",fcntl(raw,F_GETFD),fcntl(raw,F_SETFD,FD_CLOEXEC));close(raw);}
@@ -83,8 +97,8 @@ static void tcp_test(const char* ip,int port,int native,int echo){
  done:if(native)sceNetSocketClose(fd);else close(fd);
 }
 int cordial_network_compare(void){
- log_fd=open("/data/cordial-network-compare-native-v4.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
- LOG("BEGIN network comparison native-v4; no authentication or TLS verification bypass");
+ log_fd=open("/data/cordial-network-compare-native-v5.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(log_fd<0)return 1;
+ LOG("BEGIN network comparison native-v5; no authentication or TLS verification bypass");
  int m=sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);LOG("MODULE net=%x",m);
  int init=sceNetInit();LOG("NET init=%x",init);
  if(init<0){LOG("END network init failed");close(log_fd);return 1;}
@@ -114,7 +128,7 @@ int cordial_network_compare(void){
   }sceHttpTerm(http);
  }
  if(ssl>=0)sceSslTerm(ssl);if(pool>=0)sceNetPoolDestroy(pool);
- LOG("END network comparison native-v4");close(log_fd);return 0;
+ LOG("END network comparison native-v5");close(log_fd);return 0;
 }
 
 #ifndef CORDIAL_NETWORK_EMBEDDED

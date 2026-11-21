@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <orbis/Net.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
 #include <sys/uio.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -78,11 +79,22 @@ int __wrap_socket(int family,int type,int protocol){
  if(base!=SOCK_STREAM&&base!=SOCK_DGRAM){errno=EPROTONOSUPPORT;return -1;}
  int fd=remember(sceNetSocket("cordial",family,base,protocol),(type&SOCK_CLOEXEC)?FD_CLOEXEC:0);
  if(fd>=0&&(type&SOCK_NONBLOCK)){int out;cordial_native_descriptor_fcntl(fd,F_SETFL,O_NONBLOCK,&out);if(out<0){int e=errno;sceNetSocketClose(fd);atomic_store(&descriptors[fd],0);errno=e;return -1;}}
- NET_NOTE("socket",fd,fd<0?errno:0);return fd;
+ NET_NOTE("socket",fd,fd<0?errno:0);NET_NOTE("socket_family",family,0);NET_NOTE("socket_type",base,0);return fd;
 }
 int __wrap_close(int fd){int tracked=fd>=0&&fd<FD_LIMIT?atomic_load(&descriptors[fd]):0;int rc=(tracked&OWNED)?result(sceNetSocketClose(fd)):__real_close(fd);if(!rc&&(tracked&(OWNED|QUEUE)))atomic_store(&descriptors[fd],0);return rc;}
 #define WRAP(name,params,args,native) extern int __real_##name params; int __wrap_##name params {if(!cordial_native_socket_owned(fd))return __real_##name args;int rc=result(native);NET_NOTE(#name,rc,rc<0?errno:0);return rc;}
-WRAP(connect,(int fd,const struct sockaddr* a,socklen_t n),(fd,a,n),sceNetConnect(fd,(OrbisNetSockaddr*)a,n))
+extern int __real_connect(int,const struct sockaddr*,socklen_t);
+int __wrap_connect(int fd,const struct sockaddr* a,socklen_t n){
+ if(!cordial_native_socket_owned(fd))return __real_connect(fd,a,n);
+ if(a&&n>=sizeof(struct sockaddr_in)&&a->sa_family==AF_INET){
+  const unsigned char* bytes=(const unsigned char*)a;
+  NET_NOTE("connect_port",((unsigned)bytes[2]<<8)|bytes[3],0);
+  // Address category only; never record destinations, URLs or auth data.
+  int category=bytes[4]==127?1:bytes[4]==10|| (bytes[4]==172&&bytes[5]>=16&&bytes[5]<=31)|| (bytes[4]==192&&bytes[5]==168)?2:bytes[4]==0?3:4;
+  NET_NOTE("connect_address_kind",category,0);
+ }
+ int rc=result(sceNetConnect(fd,(OrbisNetSockaddr*)a,n));NET_NOTE("connect",rc,rc<0?errno:0);return rc;
+}
 WRAP(bind,(int fd,const struct sockaddr* a,socklen_t n),(fd,a,n),sceNetBind(fd,(OrbisNetSockaddr*)a,n))
 WRAP(listen,(int fd,int n),(fd,n),sceNetListen(fd,n))
 WRAP(shutdown,(int fd,int how),(fd,how),sceNetShutdown(fd,how))
@@ -110,8 +122,8 @@ IO(_read,(int fd,void* p,size_t n),(fd,p,n),sceNetRecv(fd,p,n,0))
 IO(sendmsg,(int fd,const OrbisNetMsghdr* p,int flags),(fd,p,flags),sceNetSendmsg(fd,p,flags))
 IO(recvmsg,(int fd,OrbisNetMsghdr* p,int flags),(fd,p,flags),sceNetRecvmsg(fd,p,flags))
 extern ssize_t __real_readv(int,const struct iovec*,int),__real_writev(int,const struct iovec*,int);
-ssize_t __wrap_readv(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real_readv(fd,v,n);OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};return result(sceNetRecvmsg(fd,&m,0));}
-ssize_t __wrap_writev(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real_writev(fd,v,n);OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};return result(sceNetSendmsg(fd,&m,0));}
+ssize_t __wrap_readv(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real_readv(fd,v,n);OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};int rc=result(sceNetRecvmsg(fd,&m,0));NET_NOTE("readv",rc,rc<0?errno:0);return rc;}
+ssize_t __wrap_writev(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real_writev(fd,v,n);OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};int rc=result(sceNetSendmsg(fd,&m,0));NET_NOTE("writev",rc,rc<0?errno:0);return rc;}
 extern ssize_t __real__readv(int,const struct iovec*,int);
 ssize_t __wrap__readv(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real__readv(fd,v,n);return __wrap_readv(fd,v,n);}
 /* Mixed waits retain file/pipe readiness, sampling those at most 10 ms apart.
@@ -148,5 +160,5 @@ int __wrap_poll(struct pollfd* fds,nfds_t count,int timeout){
   answer=0;for(size_t i=0;i<count;++i)answer+=fds[i].revents!=0;
   if(answer||timeout==0||(timeout>0&&millis()-start>=timeout))break;
  }
- done:saved=errno;NET_NOTE("poll_result",answer,answer<0?saved:0);if(ep>=0)ep_destroy(ep);free(files);free(watches);free(events);errno=saved;return answer;
+ done:saved=errno;NET_NOTE("poll_result",answer,answer<0?saved:0);if(answer>0){NET_NOTE("poll_ready",answer,0);}else if(answer<0){NET_NOTE("poll_error",answer,saved);}if(ep>=0)ep_destroy(ep);free(files);free(watches);free(events);errno=saved;return answer;
 }

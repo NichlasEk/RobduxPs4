@@ -60,7 +60,7 @@ int guest_poll_impl(void* array,uint32_t count,int timeout){
             GuestPoll guest;std::memcpy(&guest,bytes+i*8,8);
             auto& out=native[i];out.fd=guest.fd;out.revents=0;
             if(guest.fd<0){out.events=0;continue;}
-            const uint16_t flags=guest.events;wanted[i]=flags;
+            const uint16_t flags=guest.events;wanted[i]=flags;NET_NOTE("guest_poll_events",flags,0);
             // RDHUP is not BSD's same-numbered POLLINIGNEOF. Reject it until
             // an EOF-aware native implementation can preserve queued data.
             if(flags&~0x3ffu)return fail(95);
@@ -220,8 +220,11 @@ int guest_select(int count,void* reads,void* writes,void* exceptions,GuestTimeva
 
 namespace {
 int guest_poll(void* array,uint32_t count,int timeout){
- NET_NOTE("guest_poll_enter",0,0);
- int rc=guest_poll_impl(array,count,timeout);NET_NOTE("guest_poll_result",rc,rc<0?*cordial_guest_errno():0);return rc;
+ NET_NOTE("guest_poll_enter",count,0);NET_NOTE("guest_poll_timeout",timeout,0);
+ int rc=guest_poll_impl(array,count,timeout);NET_NOTE("guest_poll_result",rc,rc<0?*cordial_guest_errno():0);
+ // Early idle checks must not exhaust the evidence for later readiness/errors.
+ if(rc>0){NET_NOTE("guest_poll_ready",rc,0);}else if(rc<0){NET_NOTE("guest_poll_error",rc,*cordial_guest_errno());}
+ return rc;
 }
 }
 

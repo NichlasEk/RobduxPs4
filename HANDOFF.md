@@ -1,3 +1,43 @@
+## 2026-11-21: 0.40 Quick Sign In still has no code; readiness probe passes
+
+User confirms Quick Sign In spins without QR/code in PID285. Read-only numeric
+FTP diagnostics show all 682 shader calls completed, 1364 cache writes and no
+compile/link/write errors; main-loop presentations advance (247 at 20:07:35 UTC).
+No send/recv or DNS call is recorded; one nonblocking connect only. Reading
+only our verified 0.40 Cordial counters via debugger confirms 33441 completed
+poll calls, so the first 16 logged timeouts are not the whole run. No injection,
+engine-memory inspection, screenshot, auth code or session read was performed.
+Own message-waiter metadata samples were empty/transient, not a useful result.
+
+Prepared diagnostic 0.41 tests native/Android poll with timeout zero on already
+connected sockets, plus actual Android socket/connect/poll to the public test
+address. It does not load Roblox. Numeric trace now separates later readiness
+and errors from early idle calls, and records requested poll masks/timeouts,
+socket family/type, destination port and coarse address category (not address).
+ASan/UBSan native network/resolver and rebuilt android_poll host tests pass;
+native diagnostic build passes. Package extraction verifies all 627 files:
+build/network-compare-package-v12/Robdux-Network-Test-0.41.pkg
+SHA256 27fff39f2f8a11c56ae2f601a905d393f67f348fcce3cbf762497cb152fc17ca,
+524025856 bytes; matching ELF beside it. Installed/FTP hash verified, BGFT1207,
+local slot released. PID285 closed normally, Receiver resumed, ticket21 collected.
+Probe launched PID288 at 20:18:55 UTC; journal91e4ad47ee7147048ec7f7207ad02f29,
+ticket22 pending until Receiver awake. Both LAN echoes match; native and Android
+zero-time polls each report 16/16 readiness with zero errors on both LAN/WAN.
+Actual Android open/connect/poll also passes: EINPROGRESS115, ready1/events4,
+SO_ERROR0. DNS and certificate-checked SceHttp HEAD pass (HTTP404), then END.
+This rules out the zero-time readiness hypothesis; authentication is untested.
+Private fixed-byte echo service completed and closed. Evidence:
+build/remote-control/network-native-v5.log.
+
+Prepared normal 0.42 with the same cache identity as 0.40 and more bounded
+numeric traces (including readv/writev). Normal build and ASan/UBSan tests pass:
+build/network-trace-client-v1/Robdux-Network-Trace-0.42.pkg
+SHA256 188acfa1ec6120edfd4ba9251e2e079edc23c0d1fa006e640b7ff60745d70653,
+523960320 bytes. Upload/verification underway; installed version remains 0.41
+until the next journal. Next restore normal 0.42, measure cache reuse and inspect
+actual client socket type/port/category/poll interest. This is diagnostic
+instrumentation, not another claimed networking fix. No screenshots/auth data.
+
 ## 2026-11-21: wake-pipe EINVAL isolated; combined 0.40 installed and starting
 
 User explicitly authorized fixing networking, building with the cache fix and
