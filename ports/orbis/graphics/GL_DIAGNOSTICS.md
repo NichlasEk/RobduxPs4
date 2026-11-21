@@ -44,12 +44,13 @@ version, before a cold/warm comparison can establish a benefit.
 
 The subsequent prototype stores successful validation SPIR-V and its log. It
 compares the complete translated source, shader stage and compiler translation
-unit build stamp; checksum, length and format failures are misses. Linking is
+unit build stamp and compiler-library SHA256 fingerprint; checksum, length and
+format failures are misses. Linking is
 unchanged. Enable only for controlled same-build tests by creating
 `/data/cordial-shader-cache-enabled` and the private directory
-`/data/cordial-shader-cache`. Remove the marker to disable it. Clear this private
-cache when changing compiler libraries: the current build stamp is not a full
-dependency fingerprint. Slots are bounded to 2048 per stage (collisions evict).
+`/data/cordial-shader-cache`. Remove the marker to disable it. Compiler library
+changes trigger CMake reconfiguration and invalidate cache entries. Slots are
+bounded to 2048 per stage (collisions evict).
 Cached shader sources must remain local and must never be committed.
 
 The first cold/warm pair (`build/shader-cache-{cold,warm}-1`) measured 10914.093
@@ -66,6 +67,71 @@ verified capture is `build/shader-cache-cold-4/loading.png`; menu/startup checks
 passed. These emulator harnesses use private Xvfb displays and bounded memory;
 the Linux Cordial MCP cannot control this Orbis executable. No physical PS4
 package was replaced for these cache experiments.
+
+### Background compilation
+
+`/data/cordial-shader-worker` opts into one persistent native worker, named
+`shader-compile` on Orbis, with a 4 MiB stack. Validation compilation and its
+cache reads/writes execute there. Source and output storage remain alive until
+the worker publishes completion with release/acquire ordering. The owner waits
+without holding the compiler mutex and pumps the loading view on its own
+graphics thread. This keeps GL compile-result semantics intact: it does not
+pretend a pending shader succeeded, skip draws, or allow gameplay to use an
+unfinished program. Linking remains on the calling thread. Finalization joins
+the idle worker before finalizing glslang. All compiler API entry points still
+require one owner; UI callbacks must not reenter the compiler.
+Completion signals a condition variable immediately; a 16 ms timed wait only
+schedules another owner-side UI check. UI drawing itself is limited to 10 Hz.
+On this path `SHADER_WORK` includes waiting and loading-view work inside the GL
+call, so its totals must not be presented as pure worker CPU compile time or
+compared directly with the baseline's compilation-only totals.
+
+Remove the worker marker for the synchronous control. Cache and loading markers
+are independent. `shader_compiler_worker` verifies actual worker/owner thread
+identities, result visibility and three shutdown/restart cycles;
+`background_glsl_compiler` runs the real compiler's success/error/link tests on
+this path. The full host suite now passes 109 tests.
+
+Final same-package runs (`build/shader-worker-v2-*`, package SHA256
+`1204444044b7f2c9812f3ae7152ecf7841b31e77bf75b9b0bf304c2d5460f0a1`):
+
+| Profile | Worker | Cache | GL compile-call wall time ms | Whole harness seconds |
+| --- | --- | --- | ---: | ---: |
+| cold | on | empty | 19015.936 | 49.579 |
+| warm1 | on | copied from cold | 12476.506 | 42.623 |
+| warm2 | on | copied from cold | 11568.741 | 40.095 |
+| control | off | empty | 10032.185 | 42.491 |
+
+Each completed 682 compile and 41 link calls, menu A/B/A/missing/fallback checks
+and positive client presentation counts. Whole-harness time includes menu
+tests, startup, observation and teardown; it is not launch-to-login latency.
+The worker improves UI responsiveness during compilation but still adds cold
+startup overhead in this emulator. The warm-cache benefit does not establish
+that background compilation itself is faster. The earlier sleep-based worker
+also passed but was replaced by completion signaling; logs remain under
+`build/shader-worker-{cold-1,warm-1,warm-2,control-1}`.
+
+Visual inspection matters separately: the first `warm1/game.png` showed the
+complete login screen, whereas `cold/game.png` showed the Roblox splash and
+`warm2/game.png` was an early gray frame. Positive presents alone do not prove
+the login view is complete. A further private run with an additional 15-second
+visual hold is recorded separately from the timing table.
+
+The longer `shader-worker-v2-visual` run retained positive presentations but
+its final capture showed only the background. The matching worker-OFF control,
+`shader-worker-v2-visual-control`, showed a complete login UI in `game.png` and
+only the background in `game-2.png` three seconds later. Thus missing UI in a
+capture is not specific to the worker or evidence of a pending compile. The
+underlying rendering/capture issue remains open; this is not a full visual
+stability pass. Both sessions were stopped after collecting the evidence.
+
+Status audit: shader 65609 (fragment, 5735 source bytes) is rejected with
+`Unsupported declaration` at output location 1 in the original timing baseline,
+worker runs and synchronous controls. There are no failed program links in
+those inspected logs. A zero GL error does not imply successful shader compile;
+the earlier conversational statement of no compile failures was incorrect.
+No relationship between this preexisting rejection and the missing UI has been
+established, and failed shader compilation is not cached as success.
 
 LOOKUP records identify unwrapped legacy/extension entry points. BEGIN/END record
 scalar arguments, pointer addresses and the current sticky GL error; tracing does

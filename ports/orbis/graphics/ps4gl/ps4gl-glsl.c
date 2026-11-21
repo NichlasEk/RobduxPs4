@@ -7,6 +7,7 @@
 #include "ps4gl-stage-interface.h"
 static int initialized;
 static int legacy_integer_compatibility;
+#include "ps4gl-compiler-worker.h"
 void ps4glLegacyIntegerCompatibility(int enabled) { legacy_integer_compatibility=!!enabled; }
 static glsl_include_result_t *reject_include(void *ctx, const char *name, const char *from, size_t depth) {
   (void)ctx; (void)name; (void)from; (void)depth; return NULL;
@@ -16,6 +17,7 @@ int ps4glGLSLInitialize(void) {
   return initialized;
 }
 void ps4glGLSLFinalize(void) {
+  compiler_worker_stop();
   if(initialized) glslang_finalize_process();
   initialized=0;
 }
@@ -23,7 +25,7 @@ static void diagnostic(char *log, size_t capacity, const char *text) {
   if(log && capacity) snprintf(log,capacity,"%s",text ? text : "Shader compilation failed");
 }
 #include "ps4gl-compile-cache.h"
-int ps4glCompileVulkanGLSL(int fragment, const char *source, uint32_t **words,
+static int compile_vulkan_sync(int fragment, const char *source, uint32_t **words,
                           size_t *bytes, char *log, size_t log_capacity) {
   if(words) *words=NULL;
   if(bytes) *bytes=0;

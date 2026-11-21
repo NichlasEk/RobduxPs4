@@ -18,6 +18,11 @@
 static PS4GLDisplayOwner display;
 static PS4GLPipeline pipeline={.queued=-1};
 static unsigned loading_frames,loading_done;
+static unsigned loading_count;
+static uint64_t loading_previous;
+static int loading_enabled=-1;
+static void loading_progress(unsigned completed);
+static void loading_pump(void){loading_progress(0);}
 #define frames (pipeline.slots[pipeline.current])
 #define presented_frames (ps4glPipelinePresents(&pipeline)-loading_frames)
 static PS4GLContext* context;
@@ -286,6 +291,8 @@ static void texture_parameter_vector(GLenum target, GLenum pname, const GLfloat*
     texture_parameter_float(target, pname, values[0]);
 }
 int cordial_gl_start(FILE* log) {
+    loading_frames=loading_done=loading_count=0;
+    loading_previous=0;loading_enabled=-1;
     vk_ps4_log_open("/data/cordial-vulkan.log");
     fprintf(log,"BEGIN native Vulkan display\n");
     if (ps4glDisplayInit(&display)) { fprintf(log,"FAIL display %d\n",display.last_result); return 1; }
@@ -295,6 +302,8 @@ int cordial_gl_start(FILE* log) {
     memcpy(frames.depth_images,display.depth_images,sizeof(frames.depth_images));
     context=calloc(1,sizeof(*context));
     if (!context || !ps4glInit(context,display.width,display.height) || !ps4glGLSLInitialize()) return 3;
+    if(access("/data/cordial-shader-worker",F_OK)==0)
+        fprintf(log,"SHADER_WORKER started=%d\n",ps4glGLSLStartWorker(loading_pump));
     if(access("/app0/client-frame-profile",F_OK)==0){
         frame_profile=fopen("/data/cordial-frame-times.log","w");
         frame_times_only=0;next_policy_poll=policy_polls=0;
@@ -860,12 +869,12 @@ static void loading_rect(int x,int y,int w,int h,float r,float g,float b){
     VkClearRect rect={.rect={{x,y},{w,h}},.baseArrayLayer=0,.layerCount=1};
     vkCmdClearAttachments(frames.command,1,&a,1,&rect);
 }
-static void loading_progress(void){
-    static unsigned count;static uint64_t previous;static int enabled=-1;
-    ++count;
-    if(enabled<0){FILE*f=fopen("/data/cordial-loading-progress","r");enabled=f!=NULL;if(f)fclose(f);}
-    if(!enabled||loading_done||!context||context->framebuffer)return;
-    uint64_t now=ps4glProfileClock();if(now-previous<100000)return;previous=now;
+static void loading_progress(unsigned completed){
+    loading_count+=completed;
+    unsigned count=loading_count;
+    if(loading_enabled<0){FILE*f=fopen("/data/cordial-loading-progress","r");loading_enabled=f!=NULL;if(f)fclose(f);}
+    if(!loading_enabled||loading_done||!context||context->framebuffer)return;
+    uint64_t now=ps4glProfileClock();if(now-loading_previous<100000)return;loading_previous=now;
     if(!context->command && ps4glFrameBegin(&frames))return;
     if(context->command!=frames.command||!context->managed_frame)return;
     if(context->prepare_target && !context->prepare_target(context))return;
@@ -895,7 +904,7 @@ static void loading_progress(void){
     if(!ps4glPipelineDrain(&pipeline)){loading_frames+=ps4glPipelinePresents(&pipeline)-before;diagnostic_log("LOADING shaders=%u frames=%u\n",count,loading_frames);}
 }
 static void diagnostic_shader(GLuint name){
-    loading_progress();
+    loading_progress(1);
     static unsigned captured;
     static size_t failure_capture_bytes;
     static unsigned snapshot_count;

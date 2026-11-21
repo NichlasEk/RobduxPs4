@@ -5,7 +5,10 @@
 #ifndef PS4GL_CACHE_ROOT
 #define PS4GL_CACHE_ROOT "/data"
 #endif
-static const char cache_build[] = "validation-spv-v1 " __DATE__ " " __TIME__;
+#ifndef PS4GL_COMPILER_ID
+#define PS4GL_COMPILER_ID "standalone-cache-test"
+#endif
+static const char cache_build[] = "validation-spv-v2 " PS4GL_COMPILER_ID " " __DATE__ " " __TIME__;
 static unsigned long long cache_hash(const void *p,size_t n){
  const unsigned char*b=p;unsigned long long h=14695981039346656037ull;
  while(n--){h^=*b++;h*=1099511628211ull;}return h;

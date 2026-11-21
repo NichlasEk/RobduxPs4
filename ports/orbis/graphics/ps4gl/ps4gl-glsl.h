@@ -7,6 +7,10 @@
  * Output is caller-owned malloc storage; failure returns NULL and zero bytes. */
 int ps4glGLSLInitialize(void);
 void ps4glGLSLFinalize(void);
+/* Opt-in worker. Call only from the compiler owner after Initialize. Progress
+ * runs on that owner while waiting; it must not reenter any compiler API.
+ * Compile retains synchronous result semantics. Finalize joins the worker. */
+int ps4glGLSLStartWorker(void (*progress)(void));
 /* Explicit experiment: ES300 sources use ES310 implicit integer conversions. */
 void ps4glLegacyIntegerCompatibility(int enabled);
 int ps4glCompileVulkanGLSL(int fragment, const char *source, uint32_t **words,

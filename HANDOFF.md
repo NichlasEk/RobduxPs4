@@ -1,3 +1,40 @@
+## 2026-11-21: shader cache and background compiler experiment
+
+The weekend launcher, console startup/heap diagnostics, unlimited interactive
+observation and initial shader-cache/progress prototype are committed and pushed
+as `55ee3feb`. The physical 0.25 package was left untouched during this work.
+Compiler experiments below run only in isolated shadPS4 profiles.
+
+The current prototype has an opt-in native compiler worker and a dark loading
+panel with a blue activity bar and actual completed shader count. Validation
+and cache I/O run on the worker; the graphics owner pumps the view while waiting
+for the real result. GL compile calls retain synchronous result semantics and
+linking remains on the owner. Cache entries compare exact translated source,
+stage, compiler-library fingerprint and translation-unit build stamp. Failed or
+corrupt entries compile normally. Markers, controls and validation are in
+[GL_DIAGNOSTICS.md](ports/orbis/graphics/GL_DIAGNOSTICS.md).
+
+All 109 host tests passed; the additional direct-map collision test also passed.
+The local emulator package is `build/shader-worker-package-v2`, SHA256
+`1204444044b7f2c9812f3ae7152ecf7841b31e77bf75b9b0bf304c2d5460f0a1`.
+Package extraction verified all 625 files. This package is not installed on the
+physical console. Private cache sources, profiles, packages and captures stay
+under ignored `build/`; do not commit them. The earlier `build/shader-cache-cold-3`
+harness attempt started before package extraction completed and failed before
+client launch; subsequent fresh-profile runs used verified packages.
+
+Final worker cold/warm/warm test-sequence times were 49.579/42.623/40.095 seconds;
+the same-package synchronous cold control took 42.491 seconds. These include
+menu checks and observation, not just loading. The worker keeps progress moving
+but currently adds cold-start overhead. All four reached client presentations.
+The warm1 capture shows the complete login UI. Longer worker and synchronous
+control runs also captured frames with only the background; the synchronous
+control alternated from complete UI to background-only within three seconds.
+Visual stability is still open and must not be inferred from present counts.
+There is also one preexisting rejected fragment shader at output location 1 in
+baseline and both modes; no failed links were observed. See the diagnostics
+document for exact private evidence paths. No shader work is left running.
+
 ## Horse Trials keyboard playtest in shadPS4
 
 The user played Horse Trials on the PC with the direct keyboard controls and reported it playable. The Horse Trials launcher enables movement and camera input alongside the menu pointer. The Swedish controls and launch command are in [TANGENTER.md](TANGENTER.md). In a separate isolated shadPS4 run, `run-a5m9flli`, the client received movement presses and releases, including diagonal movement, interaction, jump and camera transitions. The emulator exited zero. The direct-input eboot SHA256 is `13a93af7dec6cc4c3ffe2f212c548b7b570ad5b17809490e1fdb2ce4dc184c00`. The timing measurements below used the preceding graphics build. Physical PS4 validation is pending.

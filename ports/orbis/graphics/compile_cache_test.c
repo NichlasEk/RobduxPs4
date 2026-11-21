@@ -19,6 +19,14 @@ int main(void){
  cache_write(source,0,words,sizeof(words),"warning retained");
  assert(cache_read(source,0,&out,&bytes,log,sizeof(log))&&bytes==sizeof(words)&&!memcmp(out,words,bytes)&&!strcmp(log,"warning retained"));free(out);out=NULL;
  assert(!cache_read(source,1,&out,&bytes,log,sizeof(log)));
+ /* A direct-map collision must compare the source, never accept the hash alone. */
+ char collision[32];strcpy(collision,source);unsigned found=0;
+ for(unsigned candidate=0;candidate<65536;++candidate){
+  for(unsigned i=0;i<4;++i)collision[i]="0123456789abcdef"[(candidate>>(i*4))&15];
+  if(cache_hash(collision,strlen(collision))%2048==cache_hash(source,strlen(source))%2048){found=1;break;}
+ }
+ assert(found && strcmp(collision,source));
+ assert(!cache_read(collision,0,&out,&bytes,log,sizeof(log)));
  assert(cache_path(path,sizeof(path),source,0));
  f=fopen(path,"r+b");assert(f);assert(!fseek(f,-1,SEEK_END));fputc(1,f);fclose(f);
  assert(!cache_read(source,0,&out,&bytes,log,sizeof(log)));
@@ -26,5 +34,5 @@ int main(void){
  assert(!cache_read(source,0,&out,&bytes,log,sizeof(log)));
  cache_write(source,0,words,sizeof(words),"");f=fopen(path,"r+b");assert(f);fputc('X',f);fclose(f);
  assert(!cache_read(source,0,&out,&bytes,log,sizeof(log)));
- unlink(path);unlink(marker);rmdir(dir);rmdir(root);puts("PASS compile cache: roundtrip, stage, corruption, truncation, build mismatch");
+ unlink(path);unlink(marker);rmdir(dir);rmdir(root);puts("PASS compile cache: roundtrip, collision, stage, corruption, truncation, build mismatch");
 }

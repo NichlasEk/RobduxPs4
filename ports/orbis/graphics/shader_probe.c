@@ -134,6 +134,8 @@ static int compile_file(const char* stage,const char* path) {
     free(words);free(source);ps4glGLSLFinalize();return result;
 }
 int main(int argc, char** argv) {
+    int background=argc==2 && !strcmp(argv[1],"--worker");
+    if(background)argc=1;
     if(argc==4&&!strcmp(argv[1],"--compile-file"))return compile_file(argv[2],argv[3]);
     FILE* out = stdout;
 #ifdef CORDIAL_ORBIS
@@ -143,7 +145,12 @@ int main(int argc, char** argv) {
     setvbuf(out, NULL, _IONBF, 0);
     for (int round = 0; round < 2; ++round) {
         if (!ps4glGLSLInitialize()) return 1;
+        if(background && !ps4glGLSLStartWorker(NULL))return 1;
         uint32_t *vs = NULL, *fs = NULL; size_t vb = 0, fb = 0; char log[4096];
+        if(!ps4glCompileLegacyGLSL(0,vertex,&vs,&vb,log,sizeof(log))||!valid(vs,vb))return 1;
+        free(vs);vs=NULL;vb=0;
+        if(!ps4glCompileLegacyGLSL(1,fragment,&fs,&fb,log,sizeof(log))||!valid(fs,fb))return 1;
+        free(fs);fs=NULL;fb=0;
         PS4GLAttributeBinding bindings[2] = {{"position", 3}, {"texcoord", 7}};
         if (!ps4glLinkLegacyGLSL(vertex, fragment, bindings, 2, &vs, &vb, &fs, &fb, log, sizeof(log)) || !valid(vs, vb) || !valid(fs, fb) || !bound_locations(vs, vb)) {
             fprintf(out, "FAIL GLES100 shader pair: %s\n", log); return 1;
