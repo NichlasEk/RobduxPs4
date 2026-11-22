@@ -107,7 +107,8 @@ void* raw_mmap(void* address,size_t length,int protection,int flags,int fd,int64
     // Medium client heaps also exceed the flexible pool after sign-in.
     if(direct_enabled.load()&&!(flags&fixed)&&bytes>=64u*1024u&&!(protection&PROT_EXEC)){
         direct_backing.reserve_add();off_t physical=0;
-        auto rc=sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,page,3,&physical);
+        // Anonymous guest CPU data needs cached reads, like the native heap.
+        auto rc=sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,page,ORBIS_KERNEL_WB_ONION,&physical);
         if(rc){*cordial_guest_errno()=cordial::guest_error(rc);return MAP_FAILED;}
         result=address;rc=sceKernelMapDirectMemory(&result,bytes,3,0,physical,page);
         if(rc){if(sceKernelReleaseDirectMemory(physical,bytes))std::abort();*cordial_guest_errno()=cordial::guest_error(rc);return MAP_FAILED;}

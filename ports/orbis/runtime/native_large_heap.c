@@ -27,7 +27,8 @@ void* __wrap___mmap(void* address,size_t size,int prot,int flags,int fd,off_t of
     lock();unsigned slot=0;while(slot<4096&&mappings[slot].base)++slot;
     if(slot==4096){unlock();errno=ENOMEM;return MAP_FAILED;}
     off_t physical=0;void* base=NULL;
-    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,16384,3,&physical)){
+    // CPU-owned heap: physical PS4 CRC reads were 11x faster in WB_ONION.
+    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,16384,ORBIS_KERNEL_WB_ONION,&physical)){
         unlock();errno=ENOMEM;return MAP_FAILED;
     }
     if(sceKernelMapDirectMemory(&base,bytes,prot,0,physical,16384)){

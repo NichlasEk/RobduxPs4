@@ -17,7 +17,8 @@ size_t cordial_native_heap_backed_bytes(void){
 static void *map_heap(size_t bytes){
 #ifdef CORDIAL_ORBIS
     off_t physical=0;
-    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,16384,3,&physical)){
+    // CPU-owned heap: physical PS4 CRC reads were 11x faster in WB_ONION.
+    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),bytes,16384,ORBIS_KERNEL_WB_ONION,&physical)){
         errno=ENOMEM;return MAP_FAILED;
     }
     void *base=NULL;
