@@ -32,6 +32,27 @@ __float128 cordial_quad_scale(__float128 a,int n){
         x=f128_mul(x,scale);n-=step;}
     return value(x);
 }
+__float128 cordial_guest_roundl(__float128 input) {
+    SoftFloatSession session;
+    return value(f128_roundToInt(bits(input), softfloat_round_near_maxMag, false));
+}
+long long cordial_guest_llroundl(__float128 input) {
+    SoftFloatSession session;
+    auto rounded = f128_roundToInt(bits(input), softfloat_round_near_maxMag, false);
+    unsigned exponent = (rounded.v[1] >> 48) & 0x7fff;
+    if (exponent < 16383) return 0;
+    bool negative = rounded.v[1] >> 63;
+    unsigned shift = exponent - 16383;
+    uint64_t high = (rounded.v[1] & UINT64_C(0xffffffffffff)) | (UINT64_C(1) << 48);
+    if (shift >= 63) {
+        if (!(negative && shift == 63 && high == (UINT64_C(1) << 48) && !rounded.v[0]))
+            softfloat_raiseFlags(softfloat_flag_invalid);
+        return INT64_MIN;
+    }
+    uint64_t magnitude = shift <= 48 ? high >> (48 - shift)
+        : (high << (shift - 48)) | (rounded.v[0] >> (112 - shift));
+    return negative ? -static_cast<int64_t>(magnitude) : static_cast<int64_t>(magnitude);
+}
 __float128 cordial_binary128_power(__float128,__float128);
 __float128 cordial_guest_powl(__float128 a,__float128 b){SoftFloatSession session;return cordial_binary128_power(a,b);}
 }

@@ -35,6 +35,7 @@ bool asset_name(const char* name) {
         }
     }
 }
+void hardware_buffer_ref(void*) {} // No guest hardware buffer is produced by the image reader.
 void* manager_from_java(void*, void*) {
     // Matches Cordial's owned Java AssetManager boundary: one installed manager.
     // Java class/lifecycle validation is a separate JNI integration gate.
@@ -151,6 +152,8 @@ bool android_configure(int width, int height, const char* language, const char* 
 }
 Symbols android_symbols() {
     Symbols symbols = {
+        {"AHardwareBuffer_acquire", reinterpret_cast<void*>(&hardware_buffer_ref)},
+        {"AHardwareBuffer_release", reinterpret_cast<void*>(&hardware_buffer_ref)},
 #define ANDROID_SYMBOL(name, function) {#name, reinterpret_cast<void*>(&function)},
 #include "android_symbols.inc"
 #undef ANDROID_SYMBOL

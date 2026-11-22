@@ -241,6 +241,10 @@ ssize_t bridge___write_chk(int fd,const void* buffer,size_t count,size_t availab
     return bridge_write(fd,buffer,count);
 }
 ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;auto traced_result=e.finish(::pread(fd,p,n,at));cordial::file_event("pread",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
+ssize_t bridge___pread_chk(int fd, void* buffer, size_t count, off_t offset, size_t available) {
+    if (count > SSIZE_MAX || count > available) std::abort();
+    return bridge_pread(fd, buffer, count, offset);
+}
 ssize_t bridge_pwrite(int fd,const void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;return e.finish(::pwrite(fd,p,n,at));}
 int bridge_posix_fallocate(int fd, off_t offset, off_t length) {
     // Unlike ordinary descriptor calls this returns Android errno directly,
@@ -311,6 +315,7 @@ namespace cordial {
 Symbols descriptor_symbols(){return {
 #define FD(name) {#name,reinterpret_cast<void*>(&bridge_##name)},
     FD(fchown) FD(fchmod) FD(chmod) FD(fcntl) FD(getcwd) FD(open) FD(__open_2) FD(access) FD(close) FD(read) FD(write) FD(__read_chk) FD(__write_chk) FD(lseek) FD(pread) FD(pwrite)
+    FD(__pread_chk)
     {"pread64",reinterpret_cast<void*>(&bridge_pread)},
     FD(writev) FD(pipe)
     FD(posix_fallocate)

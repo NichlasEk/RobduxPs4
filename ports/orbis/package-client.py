@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 from stage_assets import stage_assets
+from client_release import client_release
 
 ROOT = Path(__file__).resolve().parents[2]
 TITLE = 'RBDX00001'
@@ -61,6 +62,8 @@ def main():
         shutil.copy2(a.sdk/'samples/SDL2/sce_module'/name, stage/'sce_module'/name)
     shutil.copy2(a.inputs/'libroblox.so', stage/'libroblox.so')
     shutil.copy2(a.inputs/'candidate-0.apk', stage/'assets.apk')
+    release = client_release(stage/'assets.apk', stage/'libroblox.so')
+    (output/'client-release.json').write_text(json.dumps(release, indent=2))
     stage_assets(stage/'assets.apk', stage/'assets')
     if not (stage/'assets/ssl/cacert.pem').stat().st_size:
         raise ValueError('Missing APK CA roots')
@@ -75,7 +78,7 @@ def main():
                'client-startup-progress':'1', 'client-session-shader-cache':'1',
                'client-observation-seconds':'0', 'client-gl-diagnostic':'2',
                'client-android-api-diagnostic':'33',
-               'client-cordial-identity-diagnostic':'2.742.0.1859 8192'}
+               'client-cordial-identity-diagnostic':f"{release['engine_version']} 8192"}
     if a.weekend:
         from package.weekend.assets import build
         build(output,stage,a.sdk)

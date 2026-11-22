@@ -11,6 +11,17 @@ namespace {
 #include "media_keys.inc"
 #undef MEDIA_KEY
 
+// Orbis currently exposes decoded bytes only. Report unsupported surface output.
+int reader_new(int, int, int, uint64_t, int, void** out) {
+    if (out) *out = nullptr;
+    return -10002;
+}
+int invalid_image(void*, void** out) {
+    if (out) *out = nullptr;
+    return -10003;
+}
+int invalid_timestamp(const void*, int64_t*) { return -10003; }
+void release_image(void*) {}
 enum class Type { Integer, Float, String, Buffer };
 struct Value {
     Type type;
@@ -106,6 +117,13 @@ Symbols media_format_symbols() {
 #define MEDIA_KEY(name, value) {"AMEDIAFORMAT_KEY_" #name, &key_##name},
 #include "media_keys.inc"
 #undef MEDIA_KEY
+        {"AImageReader_newWithUsage", reinterpret_cast<void*>(&reader_new)},
+        {"AImageReader_delete", reinterpret_cast<void*>(&release_image)},
+        {"AImageReader_getWindow", reinterpret_cast<void*>(&invalid_image)},
+        {"AImageReader_acquireNextImage", reinterpret_cast<void*>(&invalid_image)},
+        {"AImage_delete", reinterpret_cast<void*>(&release_image)},
+        {"AImage_getHardwareBuffer", reinterpret_cast<void*>(&invalid_image)},
+        {"AImage_getTimestamp", reinterpret_cast<void*>(&invalid_timestamp)},
         {"AMediaFormat_new", reinterpret_cast<void*>(&create)},
         {"AMediaFormat_delete", reinterpret_cast<void*>(&destroy)},
         {"AMediaFormat_toString", reinterpret_cast<void*>(&describe)},

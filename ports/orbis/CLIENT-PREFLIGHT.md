@@ -122,3 +122,34 @@ Actual Orbis nice changes, futex and locale conversion remain unsupported.
 The client has not run constructors or JNI_OnLoad. See HANDOFF.md and
 verification.json for the current test reports; numerical inventories above
 record earlier milestones, not current coverage.
+
+## Prepare a new Orbis client candidate
+
+From the repository root, run the following with the stage of the hardware-tested
+package as the baseline. Each invocation creates a private directory under
+`build/client-updates/`. Supply `--apk PATH` to inspect a local signed APK.
+
+```sh
+git fetch upstream main
+git log --oneline HEAD..upstream/main
+python3 ports/orbis/prepare-client-update.py --baseline build/texture-cache-073/stage
+```
+
+Read `release.json` for the signed Android version, engine version, hashes and
+new imports. The generated `inputs/` directory can be passed to
+`package-client.py --inputs`. It retains the baseline client settings for the
+comparison. The downloader uses Cordial's configured mirror and checks the
+Roblox signing certificate. The preparation tool currently supports an APK
+containing the x86-64 engine and packaged assets together.
+
+Review new native imports against the Orbis providers. Upstream Android shims
+in the Rust desktop runtime may require separate implementations for OpenOrbis.
+Test a candidate package in the emulator, then compare menu, join and in-game
+loading on PS4 with the exact previous package available for rollback.
+
+The 2026-11-22 mirror check returned Android 2.748.1527 (22294), engine
+2.748.0.1527, signed with the pinned Roblox certificate. The x86-64 image
+passed the 16 KiB layout check and introduced 18 dynamic imports relative to
+2.742.1059. Its runtime compatibility is pending. The 0.73 package contained
+engine 2.742.0.1059 and supplied 2.742.0.1859 in the identity marker. The 0.74
+comparison package corrects that marker using the same APK and executable.

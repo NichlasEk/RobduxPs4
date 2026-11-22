@@ -135,6 +135,9 @@ Symbols math_symbols() {
     // double is binary128 and must never be forwarded to Orbis extended80.
     return {
         {"fmal",reinterpret_cast<void*>(&cordial_guest_fmal)},
+        {"scalbn",reinterpret_cast<void*>(&cordial_guest_ldexp)},
+        {"roundl",reinterpret_cast<void*>(&cordial_guest_roundl)},
+        {"llroundl",reinterpret_cast<void*>(&cordial_guest_llroundl)},
         {"powl",reinterpret_cast<void*>(&cordial_guest_powl)},
         {"lround",reinterpret_cast<void*>(&cordial_guest_lround)},
         {"lroundf",reinterpret_cast<void*>(&cordial_guest_lroundf)},

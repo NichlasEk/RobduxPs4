@@ -250,6 +250,7 @@ int32_t release_output(void* handle,size_t index,bool render) {
     if(render)return UNSUPPORTED;
     c->output_held=false;c->output.clear();changed.notify_all();return OK;
 }
+void* codec_by_name(const char*) { return nullptr; }
 void* output_format(void* handle) {
     std::lock_guard<std::mutex> lock(registry_mutex);auto* c=lookup(handle);
     if(!c||c->state!=Codec::Started||!c->format_width)return nullptr;
@@ -259,6 +260,7 @@ void* output_format(void* handle) {
 namespace cordial {
 Symbols codec_symbols() {
     return {
+        {"AMediaCodec_createCodecByName", reinterpret_cast<void*>(&codec_by_name)},
         {"AMediaCodec_createDecoderByType",reinterpret_cast<void*>(&create_decoder)},
         {"AMediaCodec_createEncoderByType",reinterpret_cast<void*>(&create_encoder)},
         {"AMediaCodec_delete",reinterpret_cast<void*>(&destroy)},

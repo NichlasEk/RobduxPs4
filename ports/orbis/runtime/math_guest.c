@@ -40,6 +40,13 @@ static int integer_rounding(void){
     _Static_assert(sizeof(long)==8&&sizeof(long long)==8,"Android integer ABI");
     long (*volatile long_d)(double)=lround;long (*volatile long_f)(float)=lroundf;
     long long (*volatile wide_d)(double)=llround;long long (*volatile wide_f)(float)=llroundf;
+    long double (*volatile quad_round)(long double)=roundl;
+    long long (*volatile quad_integer)(long double)=llroundl;
+    if (quad_integer(0.5L)!=1 || quad_integer(-0.5L)!=-1 ||
+        quad_integer(9223372036854775806.5L)!=INT64_MAX ||
+        quad_integer(-9223372036854775807.5L)!=INT64_MIN ||
+        quad_integer(quad_round(-2.5L))!=-3 || quad_integer(quad_round(2.49999999999999999999L))!=2)
+        return 699;
     struct {double value;int64_t expected;} cases[]={
         {0.0,0},{-0.0,0},{0.49,0},{-0.49,0},{0.5,1},{-0.5,-1},
         {1.5,2},{-1.5,-2},{2.5,3},{-2.5,-3},{2.49,2},{-2.49,-2},
