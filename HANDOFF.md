@@ -1,3 +1,29 @@
+## 2026-11-22: 0.51 physical join stops after shader compilation, before first game draw
+
+User reached signed-in menu and selected a game. The current PS4 process
+PID321 was left running. Full available lifecycle log shows game start,
+a second successful Vulkan display initialization, then a second loaded
+notification. Process-wide EGL presentations advanced from 30683 to 30689
+at the transition and remained 30689 while main-loop polls kept rising.
+
+Own Cordial state sampled read-only three times over 8.395 s, fingerprinted
+against the exact 0.51 ELF: loading count 682, loading frames 682, loading
+handoff false, compiler totals 1364 compiles, 1538 preprocesses and 87 links,
+cache hits 0. Compiler worker inactive, no queued worker job. New graphics
+context has zero draws and zero client presents. Both graphics slots are
+idle without a failure flag and the GL error slot is zero. EGL backend,
+owner, context and surface are present and the context is bound. The 682
+label is the completed count in this recreated context. There is no evidence
+that shader number 683 is outstanding. The confirmed stall is between
+completed setup and the first game draw. Why it stops there is unresolved.
+
+GL diagnostic log is older than the transition and the program-link log
+cannot be read over FTP. Zero in the live GL error latch is only a snapshot,
+not proof that no earlier error occurred. Preserve evidence locally:
+build/remote-control/network-pid321/game-stall-{ftp,live,lifecycle,egl}.json.
+No new package, restart, input or frame capture. Next diagnostic should
+trace the second EGL lifecycle, render dispatch and first draw after join.
+
 ## 2026-11-21: shadPS4 cache A/B reaches the same Sign In menu
 
 Used the exact 0.51 package in fresh signed-out profiles and a 13 GiB memory
