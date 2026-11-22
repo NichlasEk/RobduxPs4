@@ -72,7 +72,8 @@ def main():
     # Hardware RAM identity, never the workstation RAM advertised by the runner.
     markers = {'client-jni-onload':'1', 'client-activity':'1', 'client-pad':'1',
                'client-direct-memory':'1', 'client-session':'1', 'client-frame-profile':'1',
-               'client-observation-seconds':'600', 'client-gl-diagnostic':'2',
+               'client-startup-progress':'1', 'client-session-shader-cache':'1',
+               'client-observation-seconds':'0', 'client-gl-diagnostic':'2',
                'client-android-api-diagnostic':'33',
                'client-cordial-identity-diagnostic':'2.742.0.1859 8192'}
     if a.weekend:

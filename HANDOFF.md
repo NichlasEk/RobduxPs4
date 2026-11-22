@@ -1,3 +1,38 @@
+## 2026-11-22: 0.52 staged locally with staged loading view and session shader cache
+
+Option client-startup-progress keeps the menu's VideoOut screen alive and
+animates its Apothic TECH mark while loading client, startup and asset
+preparation run. The worker joins before Vulkan owns the display. The
+same view then indicates graphics setup, shader processing, linking and
+waiting for the first frame. Only the graphics owner may paint, on fresh
+images before the client draws. A returning owner looper can pulse the
+view, and a stalled owner leaves the last status visible. App-managed
+loading after its own first draw remains the client's responsibility.
+Legacy SPIR-V linking also runs on the existing background compiler.
+Cold starts keep their synchronous compile/link result semantics.
+
+Independent client-session-shader-cache adds a 32 MiB process-only cache
+with full source, stage, compatibility mode and attribute binding checks.
+It survives EGL/compiler recreation. The disk cache is still independent.
+The host restart fixture checks both stages byte for byte and recorded
+146.263 ms first pass versus 0.194 ms after compiler restart, no new
+preprocesses, compiles or links. Six targeted compiler/cache tests pass.
+That fixture is not a measured PS4 gameplay load time.
+
+Final local package build/smart-loading-client-v1/Robdux-Smart-Loading-0.52.pkg
+SHA256 baa961bc6fe22b3f1b459f197624f1f2a3cb7a28a9f7475ce23ffb4aad0021df,
+524091392 bytes, 627 payload files extracted and verified. Both new
+markers enabled, timer 0, no persistent disk cache changes. Exact extracted
+package tested in isolated shadPS4, 13 GiB memory cap, network on with fresh
+signed-out profile. Animated boot and shader phases visually confirmed.
+First client present at 22.531 s from menu selection, comparable to the
+23.705 s cold control, not a cold-start speedup claim. Final displayed
+Sign In image pixel-identical to control. 682 initial compiles, no reported
+failures, then 83 client presents. Native build passes. Emulator captures
+and timing under build/smart-loading-emulator-final/. Not installed or
+uploaded. Previous 0.51 console session left untouched. Game join and the
+682-to-first-draw stall still need retesting on PS4.
+
 ## 2026-11-22: 0.51 physical join stops after shader compilation, before first game draw
 
 User reached signed-in menu and selected a game. The current PS4 process

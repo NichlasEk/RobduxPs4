@@ -4,6 +4,10 @@
 #include <orbis/libkernel.h>
 #include <cstdio>
 #include <cstring>
+#include <atomic>
+#include <memory>
+#include <thread>
+#include "../../graphics/ps4gl/ps4gl-loading-view.h"
 #include <unistd.h>
 
 namespace {
@@ -77,6 +81,37 @@ struct Screen {
         }
     }
 };
+void boot_rect(void* target,int x,int y,int w,int h,unsigned color){
+    auto* pixels=static_cast<uint32_t*>(target);
+    for(int row=y;row<y+h;++row)
+        for(int col=x;col<x+w;++col) pixels[row*width+col]=0xff000000u|color;
+}
+struct BootScreen {
+    std::unique_ptr<Screen> screen;
+    std::atomic<const char*> phase{"STARTING CLIENT"};
+    std::atomic<bool> stop{false};
+    std::thread worker;
+    ~BootScreen(){finish();}
+    void finish(){
+        stop.store(true);
+        if(worker.joinable())worker.join();
+        screen.reset();
+    }
+    void start(std::unique_ptr<Screen> selected){
+        screen=std::move(selected);
+        try {
+            worker=std::thread([this]{
+                while(!stop.load()){
+                    ps4glLoadingView(boot_rect,screen->pixels(),width,height,phase.load(),0,sceKernelGetProcessTime());
+                    if(!screen->present())break;
+                    for(int i=0;i<8&&!stop.load();++i)usleep(15000);
+                }
+            });
+        }catch(...){ screen.reset(); }
+    }
+};
+BootScreen boot_screen;
+
 bool matches_reference(const char *path,const char *reference){
     FILE *a=fopen(path,"rb"),*b=fopen(reference,"rb");
     bool match=a&&b;
@@ -92,15 +127,20 @@ bool matches_reference(const char *path,const char *reference){
 }
 }
 // 1 chooses the packaged fallback, 0 the configured client, -1 a launch failure.
-int robdux_weekend_menu(FILE *log){
-    Screen screen;
+void robdux_boot_phase(const char* phase){boot_screen.phase.store(phase);}
+void robdux_boot_finish(){boot_screen.finish();}
+int robdux_weekend_menu(FILE *log,bool show_loading){
+    auto owner=std::make_unique<Screen>();
+    Screen& screen=*owner;
     if(!screen.open()){fprintf(log,"MENU display/pad initialization failed\n");return -1;}
     for(;;){
         if(!screen.paint("/app0/weekend/menu.gray") || !screen.present())return -1;
         fprintf(log,"MENU ready build=0.25\n");fflush(log);
         unsigned button=screen.choice(0xf008);
-        if(button&ORBIS_PAD_BUTTON_CROSS)return 1;
-        if(button&ORBIS_PAD_BUTTON_OPTIONS)return 0;
+        if(button&(ORBIS_PAD_BUTTON_CROSS|ORBIS_PAD_BUTTON_OPTIONS)){
+            if(show_loading)boot_screen.start(std::move(owner));
+            return (button&ORBIS_PAD_BUTTON_CROSS)?1:0;
+        }
         char letter=button&ORBIS_PAD_BUTTON_SQUARE?'A':button&ORBIS_PAD_BUTTON_TRIANGLE?'B':'X';
         char path[96],reference[80];
         snprintf(path,sizeof(path),"/data/robdux-weekend/Robdux%c.prx",letter);

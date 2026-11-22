@@ -150,17 +150,27 @@ int main(int argc, char** argv) {
     bool packaged_fallback=false;
     bool trace_startup=false;
 #ifdef CORDIAL_ORBIS
+    extern void robdux_boot_phase(const char*);
+    extern void robdux_boot_finish();
+    struct BootGuard {~BootGuard(){robdux_boot_finish();}} boot_guard;
+    auto marker_exists=[](const char* path){
+        FILE* marker=std::fopen(path,"r");
+        if(!marker)return false;
+        std::fclose(marker);return true;
+    };
+    const bool boot_progress=marker_exists("/app0/client-startup-progress");
+    cordial_gl_startup_progress(boot_progress,marker_exists("/app0/client-session-shader-cache"));
     FILE *weekend_screen=std::fopen("/app0/weekend/menu.gray","rb");
     std::fprintf(out,"START weekend menu present=%d\n",weekend_screen!=nullptr);
     if(weekend_screen){
         trace_startup=true;
         cordial::enable_looper_event_wakeup();
         std::fclose(weekend_screen);
-        extern int robdux_weekend_menu(FILE *);
+        extern int robdux_weekend_menu(FILE *,bool);
         FILE *log=fopen("/data/robdux-weekend.log","a");
         if(!log)return 1;
         setvbuf(log,nullptr,_IONBF,0);
-        int choice=robdux_weekend_menu(log);
+        int choice=robdux_weekend_menu(log,boot_progress);
         fprintf(log,"MENU client choice=%d\n",choice);
         fclose(log);
         if(choice<0)return 1;
@@ -297,6 +307,9 @@ int main(int argc, char** argv) {
     cordial::diagnostic_report(out,"PASS provider inventory written: %zu distinct symbols\n",providers.size());
 #endif
     cordial::diagnostic_report(out, "BEGIN client diagnostic; implemented libc/libm/Android/log/media/codec providers registered; H264 byte buffers only\n");
+#ifdef CORDIAL_ORBIS
+    robdux_boot_phase("LOADING CLIENT");
+#endif
     void* guest = linker::dlopen(path, 2);
     if (guest) {
         void* entry=linker::dlsym(guest,"JNI_OnLoad");
@@ -336,6 +349,9 @@ int main(int argc, char** argv) {
                 if(copied_vm.GetEnv(&checked_env,JNI_VERSION_1_6)!=JNI_OK||checked_env!=vm->GetJNIEnv())throw std::runtime_error("JNI owner forwarding self-check failed");
                 cordial::diagnostic_report(out,"PASS JNI invocation copy with cleared reserved owner delegates to owned VM\n");
                 cordial::diagnostic_report(out,"BEGIN client JNI_OnLoad with strict bootstrap framework; Activity not created\n");
+#ifdef CORDIAL_ORBIS
+                robdux_boot_phase("STARTING ROBLOX");
+#endif
                 const jint version=onload(exposed,nullptr);
                 cordial::diagnostic_report(out,"END client JNI_OnLoad version=0x%x pending_exception=%d\n",version,vm->GetJNIEnv()->ExceptionCheck());
                 if((version!=JNI_VERSION_1_6&&version!=JNI_VERSION_1_4&&version!=JNI_VERSION_1_2)||vm->GetJNIEnv()->ExceptionCheck())return 1;
@@ -346,6 +362,9 @@ int main(int argc, char** argv) {
 #ifndef CORDIAL_NATIVE_GL
                     cordial::diagnostic_report(out,"FAIL Activity requires native graphics backend\n");return 1;
 #else
+#ifdef CORDIAL_ORBIS
+                    robdux_boot_phase("PREPARING ASSETS");
+#endif
                     if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk((client_root+"/assets.apk").c_str())){cordial::diagnostic_report(out,"FAIL Activity APK install\n");return 1;}
                     for(const char* path:{obb.c_str(),external.c_str(),cache.c_str()})
                         if(mkdir(path,0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL Activity directory\n");return 1;}
@@ -374,6 +393,10 @@ int main(int argc, char** argv) {
                         void* flags_fn=linker::dlsym(guest,"Java_com_roblox_client_flags_FlagJniInterface_nativeInitializeNativeFlags");
                         bootstrap=new cordial::ClientBootstrap(vm,settings_fn,flags_fn,std::move(settings),std::move(names),out);
                     }
+#ifdef CORDIAL_ORBIS
+                    robdux_boot_phase("PREPARING GRAPHICS");
+                    robdux_boot_finish();
+#endif
                     auto* activity=new cordial::ActivityBoundary(vm->GetEnv().get(),cordial_egl_native_window(),[out,bootstrap]{
                         if(bootstrap)return bootstrap->run();
                         cordial::diagnostic_report(out,"FAIL Activity bootstrap: launch flags/InitParams not ported\n");return false;

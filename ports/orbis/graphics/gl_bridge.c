@@ -8,6 +8,7 @@
 #include "ps4gl-frame.h"
 #include "ps4gl-pipeline.h"
 #include "ps4gl-recording.h"
+#include "ps4gl-loading-view.h"
 #include "vk_ps4_log.h"
 #include <stdlib.h>
 #include <string.h>
@@ -20,10 +21,20 @@ static PS4GLPipeline pipeline={.queued=-1};
 static unsigned loading_frames,loading_done;
 static unsigned loading_count;
 static uint64_t loading_previous;
-static int loading_enabled=-1;
+static int loading_enabled=-1,startup_loading;
+static const char* loading_phase="PREPARING GRAPHICS";
+static const char* loading_last_phase;
+static unsigned loading_last_count;
+void cordial_gl_startup_progress(int enabled,int session_cache){
+    startup_loading=!!enabled;
+    ps4glGLSLSetSessionCache(session_cache);
+}
 static void diagnostic_log(const char* format,...);
 static void loading_progress(unsigned completed);
 static void loading_pump(void){loading_progress(0);}
+void cordial_gl_loading_bound(void){
+    if(startup_loading)loading_progress(0);
+}
 #define frames (pipeline.slots[pipeline.current])
 #define presented_frames (ps4glPipelinePresents(&pipeline)-loading_frames)
 static PS4GLContext* context;
@@ -299,7 +310,8 @@ static void texture_parameter_vector(GLenum target, GLenum pname, const GLfloat*
 }
 int cordial_gl_start(FILE* log) {
     loading_frames=loading_done=loading_count=0;
-    loading_previous=0;loading_enabled=-1;
+    loading_previous=0;loading_enabled=-1;loading_phase="PREPARING GRAPHICS";
+    loading_last_phase=NULL;loading_last_count=0;
     vk_ps4_log_open("/data/cordial-vulkan.log");
     fprintf(log,"BEGIN native Vulkan display\n");
     if (ps4glDisplayInit(&display)) { fprintf(log,"FAIL display %d\n",display.last_result); return 1; }
@@ -309,7 +321,7 @@ int cordial_gl_start(FILE* log) {
     memcpy(frames.depth_images,display.depth_images,sizeof(frames.depth_images));
     context=calloc(1,sizeof(*context));
     if (!context || !ps4glInit(context,display.width,display.height) || !ps4glGLSLInitialize()) return 3;
-    if(access("/data/cordial-shader-worker",F_OK)==0)
+    if(startup_loading || access("/data/cordial-shader-worker",F_OK)==0)
         fprintf(log,"SHADER_WORKER started=%d\n",ps4glGLSLStartWorker(loading_pump));
     if(access("/app0/client-frame-profile",F_OK)==0){
         frame_profile=fopen("/data/cordial-frame-times.log","w");
@@ -322,6 +334,7 @@ int cordial_gl_start(FILE* log) {
     ps4glMakeCurrent(context);
     ps4glConfigureVertexDevice(display.physical,display.device);
     ps4glConfigureShaderCompiler(display.pass,ps4glCompileLegacyGLSL,ps4glLinkLegacyGLSL);
+    cordial_gl_loading_bound();
     return 0;
 }
 int cordial_gl_bind(int active) {
@@ -868,49 +881,44 @@ int cordial_gl_diagnostic(int override_version){
     diagnostic_log("DIAGNOSTIC version_override=%d GLES3_support_verified=0\n",override_version);
     return 0;
 }
-/* Uses the existing queue on its owning thread, only before gameplay presents
- * before the first draw. No GL state is changed for the HUD. */
-static void loading_rect(int x,int y,int w,int h,float r,float g,float b){
-    VkClearAttachment a={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.colorAttachment=0,
-        .clearValue.color.float32={r,g,b,1}};
+/* The loading view owns a fresh startup image. Only the graphics owner may
+ * render it, and acquisition by the first client draw permanently stops it. */
+static void loading_rect(void* target,int x,int y,int w,int h,unsigned rgb){
+    (void)target;
+    VkClearAttachment attachment={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.colorAttachment=0,
+        .clearValue.color.float32={(float)((rgb>>16)&255)/255,(float)((rgb>>8)&255)/255,
+                                  (float)(rgb&255)/255,1}};
     VkClearRect rect={.rect={{x,y},{w,h}},.baseArrayLayer=0,.layerCount=1};
-    vkCmdClearAttachments(frames.command,1,&a,1,&rect);
+    vkCmdClearAttachments(frames.command,1,&attachment,1,&rect);
 }
 static void loading_progress(unsigned completed){
     loading_count+=completed;
-    unsigned count=loading_count;
-    if(loading_enabled<0){FILE*f=fopen("/data/cordial-loading-progress","r");loading_enabled=f!=NULL;if(f)fclose(f);}
-    if(!loading_enabled||loading_done||!context||context->framebuffer)return;
-    // The progress view owns a fresh image. Never clear or drain a client recording.
-    if (context->command || frames.state || pipeline.queued >= 0) return;
-    uint64_t now=ps4glProfileClock();if(now-loading_previous<100000)return;loading_previous=now;
+    if(loading_done||!context||context->framebuffer)return;
+    if(loading_enabled<0)loading_enabled=startup_loading || access("/data/cordial-loading-progress",F_OK)==0;
+    if(!loading_enabled||context->command||frames.state||pipeline.queued>=0)return;
+    uint64_t now=ps4glProfileClock();
+    if(loading_previous && now-loading_previous<125000)return;
+    loading_previous=now;
     if(ps4glFrameBegin(&frames))return;
     if(context->command!=frames.command||!context->managed_frame)return;
     if(context->prepare_target && !context->prepare_target(context))return;
-    int w=display.width,h=display.height,x=w/4,y=h*3/5,bar=w/2;
-    loading_rect(0,0,w,h,.025f,.035f,.065f);
-    loading_rect(x-24,y-100,bar+48,150,.045f,.065f,.105f);
-    loading_rect(x,y,bar,8,.10f,.15f,.22f);
-    int segment=bar/5,pos=(int)((now/5000)%(unsigned)(bar-segment));
-    loading_rect(x+pos,y,segment,8,.20f,.65f,1.f);
-    /* Seven-segment count: actual completed work, not an invented percentage. */
-    static const unsigned digits[]={63,6,91,79,102,109,125,7,127,111};
-    char text[16];snprintf(text,sizeof(text),"%u",count);
-    for(unsigned i=0;text[i];++i){unsigned bits=digits[text[i]-'0'];int dx=x+(int)i*26,dy=y-65;
-      const int boxes[7][4]={{3,0,16,3},{19,3,3,17},{19,23,3,17},{3,40,16,3},{0,23,3,17},{0,3,3,17},{3,20,16,3}};
-      for(unsigned j=0;j<7;++j)if(bits&(1u<<j))loading_rect(dx+boxes[j][0],dy+boxes[j][1],boxes[j][2],boxes[j][3],.8f,.9f,1.f);
-    }
-    /* Tiny built-in SHADERS label; no font upload or extra shader required. */
-    static const unsigned char label[7][7]={
-      {15,16,16,14,1,1,30},{17,17,17,31,17,17,17},
-      {14,17,17,31,17,17,17},{30,17,17,17,17,17,30},
-      {31,16,16,30,16,16,31},{30,17,17,30,20,18,17},
-      {15,16,16,14,1,1,30}};
-    for(unsigned i=0;i<7;++i)for(unsigned row=0;row<7;++row)
-      for(unsigned col=0;col<5;++col)if(label[i][row]&(16u>>col))
-        loading_rect(x+140+i*18+col*3,y-53+row*3,3,3,.50f,.65f,.80f);
+    ps4glLoadingView(loading_rect,NULL,display.width,display.height,loading_phase,loading_count,now);
     unsigned before=ps4glPipelinePresents(&pipeline);
-    if(!ps4glPipelineDrain(&pipeline)){loading_frames+=ps4glPipelinePresents(&pipeline)-before;diagnostic_log("LOADING shaders=%u frames=%u\n",count,loading_frames);}
+    if(!ps4glPipelineDrain(&pipeline)){
+        loading_frames+=ps4glPipelinePresents(&pipeline)-before;
+        loading_last_phase=loading_phase;
+        loading_last_count=loading_count;
+        diagnostic_log("LOADING shaders=%u frames=%u\n",loading_count,loading_frames);
+    }
+}
+static void loading_before_compile(void){loading_phase="PROCESSING SHADERS";}
+static void loading_before_link(void){loading_phase="LINKING GRAPHICS";}
+static void loading_after_link(void){
+    static const char waiting[]="WAITING FOR FIRST FRAME";
+    loading_phase=waiting;
+    if(startup_loading && (loading_last_phase!=waiting || loading_last_count!=loading_count))
+        loading_previous=0;
+    loading_progress(0);
 }
 static void diagnostic_shader(GLuint name){
     loading_progress(1);
@@ -1012,10 +1020,27 @@ static void diagnostic_program(GLuint name){
     __atomic_clear(&diagnostic_lock,__ATOMIC_RELEASE);errno=saved;
 }
 #include "gl_diagnostic_wrappers.inc"
+static void loading_compile(GLuint shader){
+    loading_before_compile();
+    glCompileShader(shader);
+    loading_progress(1);
+}
+static void loading_link(GLuint program){
+    loading_before_link();
+    glLinkProgram(program);
+    loading_after_link();
+}
 void* cordial_gl_proc(const char* name){
     if(!name)return NULL;
     void* raw=cordial_gl_raw_proc(name);
-    if(diagnostic_fd<0){if(raw)diagnostic_raw_issued=1;return raw;}
+    if(diagnostic_fd<0){
+        if(raw)diagnostic_raw_issued=1;
+        if(startup_loading && raw){
+            if(!strcmp(name,"glCompileShader"))return (void*)&loading_compile;
+            if(!strcmp(name,"glLinkProgram"))return (void*)&loading_link;
+        }
+        return raw;
+    }
     void* traced=raw?diagnostic_proc(name):NULL;
     diagnostic_log("LOOKUP %s available=%d traced=%d\n",name,raw!=NULL,traced!=NULL);
     if(raw && !traced){

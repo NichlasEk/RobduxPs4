@@ -77,6 +77,12 @@ int cordial_egl_detach(void) {
     cordial_window_release(native_window);native_window=NULL;
     attached=initialized=0; output=NULL; return 0;
 }
+/* Optional ALooper pulse. Only the current renderer owner may acquire a
+ * loading image. The bridge also refuses active and submitted client frames. */
+void cordial_egl_loading_idle(void){
+    if(scePthreadSelf()!=__atomic_load_n(&owner,__ATOMIC_ACQUIRE))return;
+    if(attached && bound && backend)cordial_gl_loading_bound();
+}
 unsigned cordial_egl_presentations(void) { return __atomic_load_n(&presentations,__ATOMIC_RELAXED); }
 static int start_backend(void) {
     if(!backend){
@@ -214,7 +220,9 @@ static EGLBoolean egl_make_current(EGLDisplay display, EGLSurface draw, EGLSurfa
     if(!context || context!=context_handle || dead_context) return fail(EGL_BAD_CONTEXT);
     if(!draw || draw!=surface_handle || read!=draw || dead_surface) return fail(EGL_BAD_SURFACE);
     if(cordial_gl_bind(1)) return fail(EGL_BAD_ACCESS);
-    bound=1; return EGL_TRUE;
+    bound=1;
+    cordial_gl_loading_bound();
+    return EGL_TRUE;
 }
 static EGLContext egl_current(void) {
     return attached && scePthreadSelf()==__atomic_load_n(&owner,__ATOMIC_ACQUIRE) && bound ? context_handle : NULL;
@@ -247,6 +255,7 @@ static EGLBoolean egl_swap(EGLDisplay display, EGLSurface surface) {
     if(!display_valid(display,1)) return EGL_FALSE;
     if(!surface || surface!=surface_handle) return fail(EGL_BAD_SURFACE);
     if(!bound) return fail(EGL_BAD_SURFACE);
+    cordial_gl_loading_bound();
     unsigned before=cordial_gl_present_count();
     if(cordial_gl_present()) return fail(EGL_BAD_SURFACE);
     __atomic_fetch_add(&presentations,cordial_gl_present_count()-before,__ATOMIC_RELAXED);

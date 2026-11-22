@@ -30,14 +30,19 @@ typedef pthread_cond_t WorkerCond;
 #endif
 typedef int (*CompilerFunction)(int,const char*,uint32_t**,size_t*,char*,size_t);
 typedef struct CompilerJob {
+    void (*run)(void*);
+    void* argument;
+    int done;
+} CompilerJob;
+typedef struct CompileRequest {
     CompilerFunction compile;
-    int fragment, result, done;
-    const char *source;
+    int fragment,result;
+    const char* source;
     uint32_t **words;
     size_t *bytes;
     char *log;
     size_t capacity;
-} CompilerJob;
+} CompileRequest;
 static struct {
     WorkerThread thread;
     WorkerMutex mutex;
@@ -56,8 +61,7 @@ static void *compiler_thread(void *unused) {
         if (compiler_worker.stop) break;
         CompilerJob *job=compiler_worker.job;
         worker_unlock(&compiler_worker.mutex);
-        job->result=job->compile(job->fragment,job->source,job->words,
-                                       job->bytes,job->log,job->capacity);
+        job->run(job->argument);
         worker_lock(&compiler_worker.mutex);
         compiler_worker.job=NULL;
         __atomic_store_n(&job->done,1,__ATOMIC_RELEASE);
@@ -109,12 +113,9 @@ static void compiler_worker_stop(void) {
     worker_mutex_destroy(&compiler_worker.mutex);
     memset(&compiler_worker,0,sizeof(compiler_worker));
 }
-static int compiler_submit(CompilerFunction compile,int fragment,const char *source,uint32_t **words,
-                         size_t *bytes,char *log,size_t capacity) {
-    if (!compiler_worker.active)
-        return compile(fragment,source,words,bytes,log,capacity);
-    CompilerJob job={.compile=compile,.fragment=fragment,.source=source,.words=words,.bytes=bytes,
-                     .log=log,.capacity=capacity};
+static void compiler_submit_work(void (*run)(void*),void* argument) {
+    if (!compiler_worker.active){run(argument);return;}
+    CompilerJob job={.run=run,.argument=argument};
     worker_lock(&compiler_worker.mutex);
     compiler_worker.job=&job;
     worker_signal(&compiler_worker.condition);
@@ -135,7 +136,18 @@ static int compiler_submit(CompilerFunction compile,int fragment,const char *sou
 #endif
     }
     worker_unlock(&compiler_worker.mutex);
-    return job.result;
+}
+static void compiler_run_request(void* data){
+    CompileRequest* request=data;
+    request->result=request->compile(request->fragment,request->source,request->words,
+                                     request->bytes,request->log,request->capacity);
+}
+static int compiler_submit(CompilerFunction compile,int fragment,const char* source,uint32_t** words,
+                           size_t* bytes,char* log,size_t capacity){
+    CompileRequest request={.compile=compile,.fragment=fragment,.source=source,.words=words,
+                            .bytes=bytes,.log=log,.capacity=capacity};
+    compiler_submit_work(compiler_run_request,&request);
+    return request.result;
 }
 
 int ps4glCompileVulkanGLSL(int fragment,const char *source,uint32_t **words,

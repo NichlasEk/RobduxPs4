@@ -182,7 +182,7 @@ static char* legacy_cache_key(const char*v,const char*f,const PS4GLAttributeBind
  }
  return key;
 }
-int ps4glLinkLegacyGLSL(const char *vertex,const char *fragment,const PS4GLAttributeBinding *bindings,size_t count,
+static int link_legacy_sync(const char *vertex,const char *fragment,const PS4GLAttributeBinding *bindings,size_t count,
                       uint32_t **vs,size_t *vb,uint32_t **fs,size_t *fb,char *log,size_t cap){
  if(vs)*vs=NULL;if(fs)*fs=NULL;if(vb)*vb=0;if(fb)*fb=0;diagnostic(log,cap,"");
  if(!initialized||!vertex||!fragment||!vs||!fs||!vb||!fb||vs==fs||vb==fb){diagnostic(log,cap,"Invalid legacy linker arguments");return 0;}
@@ -199,6 +199,29 @@ int ps4glLinkLegacyGLSL(const char *vertex,const char *fragment,const PS4GLAttri
  int ok=ps4glLinkVulkanGLSL(v,f,vs,vb,fs,fb,log,cap);
  if(ok&&key){cache_write(key,stage,*vs,*vb,log);cache_write(key,stage+1,*fs,*fb,log);}
  free(key);free(v);free(f);return ok;
+}
+typedef struct LegacyLinkRequest {
+    const char *vertex,*fragment;
+    const PS4GLAttributeBinding* bindings;
+    size_t count;
+    uint32_t **vs,**fs;
+    size_t *vb,*fb;
+    char* log;
+    size_t capacity;
+    int result;
+} LegacyLinkRequest;
+static void link_legacy_request(void* data){
+    LegacyLinkRequest* request=data;
+    request->result=link_legacy_sync(request->vertex,request->fragment,request->bindings,
+        request->count,request->vs,request->vb,request->fs,request->fb,
+        request->log,request->capacity);
+}
+int ps4glLinkLegacyGLSL(const char* vertex,const char* fragment,const PS4GLAttributeBinding* bindings,size_t count,
+                      uint32_t** vs,size_t* vb,uint32_t** fs,size_t* fb,char* log,size_t cap){
+    LegacyLinkRequest request={.vertex=vertex,.fragment=fragment,.bindings=bindings,.count=count,
+        .vs=vs,.fs=fs,.vb=vb,.fb=fb,.log=log,.capacity=cap};
+    compiler_submit_work(link_legacy_request,&request);
+    return request.result;
 }
 int ps4glLinkBoundVulkanGLSL(const char *v, const char *f, const PS4GLAttributeBinding *bindings, size_t count,
                             uint32_t **vs, size_t *vb, uint32_t **fs, size_t *fb, char *log, size_t cap) {

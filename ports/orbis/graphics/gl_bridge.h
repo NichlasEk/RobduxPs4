@@ -4,6 +4,8 @@
 extern "C" {
 #endif
 int cordial_gl_start(FILE* log);
+void cordial_gl_startup_progress(int enabled,int session_cache);
+void cordial_gl_loading_bound(void);
 int cordial_gl_stop(void);
 int cordial_gl_geometry(int* width,int* height);
 int cordial_gl_bind(int active);

@@ -31,7 +31,33 @@ static void exercise(const char* root,int warm){
  assert(vb>=20 && fb>=20 && v[0]==0x07230203 && f[0]==0x07230203);
  same_bytes(root,warm,"linked-vertex.spv",v,vb);same_bytes(root,warm,"linked-fragment.spv",f,fb);free(v);free(f);
 }
+static void remove_references(const char* path){
+ const char* references[]={"vertex.spv","fragment.spv","linked-vertex.spv","linked-fragment.spv"};
+ for(unsigned i=0;i<4;++i){char file[256];snprintf(file,sizeof(file),"%s/%s",path,references[i]);assert(!unlink(file));}
+}
+static int run_session_cache(void){
+ char root[]="/tmp/cordial-session-cache-XXXXXX";
+ const char* path=mkdtemp(root);assert(path);
+ assert(!setenv("CORDIAL_TEST_CACHE_ROOT",path,1)); // No disk cache marker.
+ ps4glGLSLSetSessionCache(1);
+ assert(ps4glGLSLInitialize());assert(ps4glGLSLStartWorker(NULL));
+ double start=seconds();exercise(path,0);double cold=seconds()-start;
+ PS4GLCompilerStats before,after;ps4glGLSLGetStats(&before);
+ assert(before.compiles==2 && before.links==1 && before.writes==0);
+ ps4glGLSLFinalize();
+ assert(ps4glGLSLInitialize());assert(ps4glGLSLStartWorker(NULL));
+ start=seconds();exercise(path,1);double warm=seconds()-start;
+ ps4glGLSLGetStats(&after);
+ assert(after.hits-before.hits==4);
+ assert(after.preprocesses==before.preprocesses && after.compiles==before.compiles &&
+        after.links==before.links && after.writes==0);
+ printf("PASS in-memory restart: %.3f ms cold, %.3f ms retained\n",cold*1000,warm*1000);
+ ps4glGLSLFinalize();ps4glGLSLSetSessionCache(0);
+ remove_references(path);assert(!rmdir(path));
+ return 0;
+}
 int main(int argc,char**argv){
+ if(argc==2 && !strcmp(argv[1],"--session"))return run_session_cache();
  char root[]="/tmp/cordial-pipeline-cache-XXXXXX",dir[160],marker[160];
  int warm=argc==2;const char* path=warm?argv[1]:mkdtemp(root);assert(path);
  assert(!setenv("CORDIAL_TEST_CACHE_ROOT",path,1));
@@ -60,8 +86,7 @@ int main(int argc,char**argv){
   DIR*d=opendir(dir);assert(d);struct dirent*e;char file[256];
   while((e=readdir(d)))if(e->d_name[0]!='.'){snprintf(file,sizeof(file),"%s/%s",dir,e->d_name);assert(!unlink(file));}
   closedir(d);assert(!rmdir(dir));assert(!unlink(marker));
-  const char* references[]={"vertex.spv","fragment.spv","linked-vertex.spv","linked-fragment.spv"};
-  for(unsigned i=0;i<4;++i){snprintf(file,sizeof(file),"%s/%s",path,references[i]);assert(!unlink(file));}
+  remove_references(path);
   assert(!rmdir(path));
  }
  return 0;

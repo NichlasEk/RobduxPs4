@@ -282,6 +282,9 @@ int poll_once_impl(int timeout,int* out_fd,int* out_events,void** out_data){
         return ready>=0?ready:callbacks?-2:-1;
     }catch(const std::bad_alloc&){fail(12);return -4;}
 }
+#ifdef CORDIAL_ORBIS
+extern "C" void cordial_egl_loading_idle(void) __attribute__((weak));
+#endif
 int poll_once(int timeout,int* fd,int* events,void** data){
     NativeError saved;
     auto* looper=for_thread();
@@ -297,6 +300,13 @@ int poll_once(int timeout,int* fd,int* events,void** data){
     cordial::surface_trace("poll",timeout,0,0,__builtin_return_address(0));
     int result=poll_once_impl(timeout,fd,events,data);
     cordial::surface_trace("poll-return",timeout,0,result,__builtin_return_address(0));
+#ifdef CORDIAL_ORBIS
+    // Bounded on spin polls and immediate after a blocking poll. No change to
+    // guest readiness, timeouts or callback dispatch.
+    static thread_local unsigned loading_tick=0;
+    if(cordial_egl_loading_idle && (timeout>0 || (++loading_tick&127u)==0))
+        cordial_egl_loading_idle();
+#endif
     if(looper){
         if(coalesce && timeout==0 && result==-3){
             if(looper->empty_zero_streak<64)++looper->empty_zero_streak;

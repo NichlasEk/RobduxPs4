@@ -60,7 +60,11 @@ for ret,name,params,names in functions:
   print('  uint64_t shader_work_started=ps4glProfileClock();')
  if name=='glGetIntegerv':
   print('  if(diagnostic_override && ps4glCurrentContext() && data && (pname==0x821B || pname==0x821C))*data=pname==0x821B?3:0; else call('+arguments+');')
- elif ret=='void': print(f'  call({arguments});')
+ elif ret=='void':
+  if name=='glCompileShader': print('  loading_before_compile();')
+  if name=='glLinkProgram': print('  loading_before_link();')
+  print(f'  call({arguments});')
+  if name=='glLinkProgram': print('  loading_after_link();')
  else:
   print(f'  {ret} result=call({arguments});')
   if name=='glGetString':

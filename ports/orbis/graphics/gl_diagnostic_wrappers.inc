@@ -320,6 +320,7 @@ static void diagnostic_glCompileShader(GLuint shader){
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
   uint64_t shader_work_started=ps4glProfileClock();
+  loading_before_compile();
   call(shader);
   diagnostic_log("SHADER_WORK operation=glCompileShader elapsed_us=%llu\n",(unsigned long long)(ps4glProfileClock()-shader_work_started));
   diagnostic_shader(shader);
@@ -1283,7 +1284,9 @@ static void diagnostic_glLinkProgram(GLuint program){
     if(cached)__atomic_store_n(&cached_call,call,__ATOMIC_RELAXED);
   }
   uint64_t shader_work_started=ps4glProfileClock();
+  loading_before_link();
   call(program);
+  loading_after_link();
   diagnostic_log("SHADER_WORK operation=glLinkProgram elapsed_us=%llu\n",(unsigned long long)(ps4glProfileClock()-shader_work_started));
   diagnostic_program(program);
   diagnostic_log("END glLinkProgram error=0x%x\n", ps4glCurrentContext()?ps4glCurrentContext()->error:0);

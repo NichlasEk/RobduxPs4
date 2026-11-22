@@ -109,9 +109,32 @@ the worker publishes completion with release/acquire ordering. The owner waits
 without holding the compiler mutex and pumps the loading view on its own
 graphics thread. This keeps GL compile-result semantics intact: it does not
 pretend a pending shader succeeded, skip draws, or allow gameplay to use an
-unfinished program. Linking remains on the calling thread. Finalization joins
-the idle worker before finalizing glslang. All compiler API entry points still
+unfinished program. Legacy translation and SPIR-V linking also run on the
+worker. Program upload and import stay on the graphics owner. Finalization
+joins the worker before finalizing glslang. All compiler API entry points
 require one owner; UI callbacks must not reenter the compiler.
+
+### Startup and graphics recreation
+
+The packaged client enables client-startup-progress. After a menu choice the
+CPU startup view keeps its existing VideoOut handle and animates while the
+client loads and prepares its assets. Its worker is joined before native
+graphics takes the display. Vulkan reuses the artwork for graphics setup,
+shader processing, linking and waiting for the first frame. Only the current
+graphics owner may draw a loading frame and no active or queued client image
+is touched. When a graphics owner returns from a looper wait it can pulse the
+indicator. If no eligible call runs, the last status image stays visible.
+The first client draw ends the loading view for that context. The progress
+bar indicates activity. The number counts completed shader calls.
+
+The independent client-session-shader-cache marker enables a 32 MiB
+process-local cache for successful legacy validation and linked SPIR-V. Four
+entries per bucket limit collisions, and every lookup checks the full input
+and mode. It survives EGL/compiler teardown in the same process and never
+reuses GPU objects. Fresh starts without disk cache still compile initially.
+The session_shader_cache host test checks byte equality and zero compiles,
+preprocesses and links after explicitly tearing down and restarting the worker
+and compiler. The existing disk cache remains independently opt-in.
 Completion signals a condition variable immediately; a 16 ms timed wait only
 schedules another owner-side UI check. UI drawing itself is limited to 10 Hz.
 On this path `SHADER_WORK` includes waiting and loading-view work inside the GL
