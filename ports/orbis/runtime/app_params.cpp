@@ -180,4 +180,15 @@ jobject make_start_params(ENV* env,const char* content,jobject surface){
     p->appStarterPlace=S("");p->appStarterScript=S("");p->selectedTheme=S("Dark");auto identity=session_identity();p->username=S(identity.username.c_str());p->appUserId=identity.id;p->isUnder13=identity.under13;p->membershipType=identity.membership;
     return JNITypes<std::shared_ptr<StartAppParams>>::ToJNIType(env,p);
 }
+jobject make_platform_params(ENV* env,const char* content,int width,int height){
+    auto p=platform(content);
+    if(cordial_identity_diagnostic.enabled && width>0 && height>0){
+        p->viewportWidthMm=static_cast<jint>(width*25.4/96.0);
+        p->viewportHeightMm=static_cast<jint>(height*25.4/96.0);
+    }
+    return JNITypes<std::shared_ptr<PlatformParams>>::ToJNIType(env,p);
+}
+jobject make_android_activity(ENV* env){
+    return JNITypes<std::shared_ptr<AndroidActivity>>::ToJNIType(env,std::make_shared<AndroidActivity>());
+}
 }

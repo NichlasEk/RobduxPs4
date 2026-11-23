@@ -63,7 +63,10 @@ int bridge_open(const char* path,int flags,...) {
     int native=0;int invalid=open_flags(flags,native);if(invalid)return reject(invalid);
     mode_t mode=0;
     if(flags&00000100){va_list a;va_start(a,flags);mode=va_arg(a,unsigned int);va_end(a);}
-    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);auto traced_result=e.finish(::open(p.c_str(),native,mode));if(traced_result>=0 && (native&O_ACCMODE)!=O_RDONLY)cordial::remember_player_log(p);cordial::app_start_result("open",traced_result<0?*cordial_guest_errno():0,traced_result>=0,__builtin_return_address(0));cordial::file_event("open",-1,0,traced_result,__builtin_return_address(0));return traced_result;
+    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);
+    int fd=::open(p.c_str(),native,mode);
+    cordial::note_system_path_op("open",p,fd,fd<0?errno:0,__builtin_return_address(0));
+    auto traced_result=e.finish(fd);if(traced_result>=0 && (native&O_ACCMODE)!=O_RDONLY)cordial::remember_player_log(p);cordial::app_start_result("open",traced_result<0?*cordial_guest_errno():0,traced_result>=0,__builtin_return_address(0));cordial::file_event("open",-1,0,traced_result,__builtin_return_address(0));return traced_result;
 }
 int bridge___open_2(const char* path,int flags) {
     // Android O_TMPFILE includes O_DIRECTORY; a directory alone needs no mode.
@@ -75,7 +78,10 @@ int bridge_access(const char* path,int mode){
     static_assert(F_OK==0&&R_OK==4&&W_OK==2&&X_OK==1,"Android access modes");
     if(mode&~7)return reject(22);
     if(!path)return reject(14);
-    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::access(p.c_str(),mode));
+    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);
+    int rc=::access(p.c_str(),mode);
+    cordial::note_system_path_op("access",p,rc,rc<0?errno:0,__builtin_return_address(0));
+    return e.finish(rc);
 }
 char* bridge_getcwd(char* buffer,size_t size) {
     Error e;
@@ -278,13 +284,17 @@ ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
         // This is an explicit virtual proc entry, not native symlink support.
         constexpr char executable[]="/app0/eboot.bin";
         struct stat info{};
-        if(cordial_loader_stat(executable,&info)<0)return error.finish(-1);
-        if(!S_ISREG(info.st_mode))return reject(5);
+        if(cordial_loader_stat(executable,&info)<0){cordial::note_system_path_op("readlink",absolute,-1,errno,__builtin_return_address(0));return error.finish(-1);}
+        if(!S_ISREG(info.st_mode)){cordial::note_system_path_op("readlink",absolute,-1,EIO,__builtin_return_address(0));return reject(5);}
         size_t count=size<sizeof(executable)-1?size:sizeof(executable)-1;
-        std::memcpy(buffer,executable,count);return static_cast<ssize_t>(count);
+        std::memcpy(buffer,executable,count);
+        cordial::note_system_path_op("readlink",absolute,static_cast<long>(count),0,__builtin_return_address(0));
+        return static_cast<ssize_t>(count);
     }
 #endif
-    return error.finish(::readlink(absolute.c_str(),buffer,size));
+    ssize_t rc=::readlink(absolute.c_str(),buffer,size);
+    cordial::note_system_path_op("readlink",absolute,rc,rc<0?errno:0,__builtin_return_address(0));
+    return error.finish(rc);
 }
 ssize_t bridge___readlink_chk(const char* path,char* buffer,size_t count,size_t available){
     if(count>SSIZE_MAX||count>available)std::abort();

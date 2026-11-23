@@ -122,6 +122,21 @@ void start_app(JNIEnv* e,jclass cls,jobject p){
     auto peer=from(e,surface);valid=valid&&peer==window;if(peer)cordial_window_release(peer);e->DeleteLocalRef(surface);
     valid=valid&&e->CallLongMethod(p,e->GetMethodID(c,"appUserId","()J"))==0&&!e->ExceptionCheck();
 }
+int surface_update_calls=0;
+void update_surface_app_cb(JNIEnv* e,jclass cls,jobject surf,jobject params){
+    ++surface_update_calls;
+    valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeGLInterface"));
+    auto from=reinterpret_cast<void*(*)(JNIEnv*,jobject)>(window_symbols().at("ANativeWindow_fromSurface"));
+    auto peer=from(e,surf);valid=valid&&peer==window;if(peer)cordial_window_release(peer);
+    auto pc=e->GetObjectClass(params);
+    auto path=(jstring)e->GetObjectField(params,e->GetFieldID(pc,"assetFolderPath","Ljava/lang/String;"));
+    auto bytes=e->GetStringUTFChars(path,nullptr);valid=valid&&bytes&&!std::strcmp(bytes,"/");e->ReleaseStringUTFChars(path,bytes);
+    e->DeleteLocalRef(path);
+}
+void update_surface_game_cb(JNIEnv* e,jclass cls,jobject surf,jobject params,jobject act){
+    update_surface_app_cb(e,cls,surf,params);
+    valid=valid&&act&&e->IsInstanceOf(act,e->FindClass("android/app/Activity"));
+}
 void focus(JNIEnv* e,jobject s,jlong h,jboolean focused){step(e,s,h,focused?5:6);}
 void pause(JNIEnv* e,jobject s,jlong h){step(e,s,h,7);}
 void destroy_surface(JNIEnv* e,jobject s,jlong h){step(e,s,h,8);}
@@ -319,7 +334,10 @@ int test_activity_boundary(){
                     prep_stage=0;CHECK(!context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==0);
                     auto missing=preparation();missing[4]=nullptr;CHECK(!context.prepare_app(missing)&&prep_stage==0);
                     unsigned restored=0;CHECK(context.prepare_app(preparation(),[&]{++restored;return prep_stage==4;})&&restored==1&&prep_stage==6&&valid);CHECK(!prepare(context)&&prep_stage==6);
+                    CHECK(!context.update_surfaces(reinterpret_cast<void*>(update_surface_app_cb),reinterpret_cast<void*>(update_surface_game_cb)));
                     CHECK(context.start_app(reinterpret_cast<void*>(start_app))&&app_calls==1&&valid);
+                    surface_update_calls=0;
+                    CHECK(context.update_surfaces(reinterpret_cast<void*>(update_surface_app_cb),reinterpret_cast<void*>(update_surface_game_cb))&&surface_update_calls==2&&valid);
                     std::array<void*,3> inputs{reinterpret_cast<void*>(pointer_move),reinterpret_cast<void*>(pointer_click),reinterpret_cast<void*>(pointer_back)};
                     pointer_calls=0;CHECK(!context.pointer_input({},20,30,2,3,true,1,0)&&pointer_calls==0);
                     CHECK(context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==3&&valid);

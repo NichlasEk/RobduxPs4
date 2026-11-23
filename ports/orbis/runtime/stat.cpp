@@ -82,6 +82,7 @@ int bridge_stat(const char* path,cordial::AndroidStat* out) {
     if(!cordial::guest_path(path,absolute))return error.fail();
     struct stat native{};
     const int status=cordial_loader_stat(absolute.c_str(),&native);
+    cordial::note_system_path_op("stat",absolute,status,status<0?errno:0,__builtin_return_address(0));
     FILE* trace=cordial::app_start_log.load(std::memory_order_acquire);
     if(trace && cordial::app_start_step.load()==4 && (absolute=="/" || absolute=="/app0" || absolute.compare(0,6,"/app0/")==0))
         cordial::diagnostic_report(trace,"ASSET_STAT op=stat path=%s rc=%d error=%d mode=%o size=%lld\n",
@@ -96,6 +97,7 @@ int bridge_lstat(const char* path,cordial::AndroidStat* out) {
     if(!cordial::guest_path(path,absolute))return error.fail();
     struct stat native{};
     const int status=cordial_loader_lstat(absolute.c_str(),&native);
+    cordial::note_system_path_op("lstat",absolute,status,status<0?errno:0,__builtin_return_address(0));
     FILE* trace=cordial::app_start_log.load(std::memory_order_acquire);
     if(trace && cordial::app_start_step.load()==4 && (absolute=="/" || absolute=="/app0" || absolute.compare(0,6,"/app0/")==0))
         cordial::diagnostic_report(trace,"ASSET_STAT op=lstat path=%s rc=%d error=%d mode=%o size=%lld\n",

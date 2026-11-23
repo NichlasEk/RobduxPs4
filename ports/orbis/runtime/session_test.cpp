@@ -40,6 +40,21 @@ CHECK(first.restore()&&sets==0&&session_identity().id==0);CHECK(first.save());
  auth=true;for(unsigned i=0;i<4;++i){std::ofstream f(path+"/cookies-"+std::to_string(i));f<<".ROBLOSECURITY=dummy-test";}
  SessionBoundary authenticated(env.get(),resolve,path,stdout);
  CHECK(authenticated.restore()&&users==1&&!wrong&&session_identity().id==42);
+ static jobject registered_handler=nullptr;
+ auto hook_cookie=[](JNIEnv* e,jclass,jobject h){registered_handler=e->NewGlobalRef(h);};
+ CHECK(authenticated.register_cookie_handler(reinterpret_cast<void*>(+hook_cookie))&&registered_handler!=nullptr);
+ {
+  auto e=env->GetJNIEnv();
+  auto hc=e->GetObjectClass(registered_handler);CHECK(hc);
+  auto m=e->GetMethodID(hc,"onSetCookie","([Ljava/lang/String;Ljava/lang/String;)V");CHECK(m);
+  auto s_cls=e->FindClass("java/lang/String");
+  auto arr=e->NewObjectArray(0,s_cls,nullptr);
+  auto u=e->NewStringUTF("https://apis.roblox.com/browser-tracker-api/device/initialize");
+  CHECK(!authenticated.take_dirty());
+  e->CallVoidMethod(registered_handler,m,arr,u);
+  CHECK(!e->ExceptionCheck()&&authenticated.take_dirty()&&!authenticated.take_dirty());
+  e->DeleteGlobalRef(registered_handler);registered_handler=nullptr;
+ }
  {auto e=env->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/user/NativeUserJavaInterface");auto m=e->GetStaticMethodID(c,"getPlatformName","()Ljava/lang/String;");CHECK(m);
  auto get_platform=[&](){auto v=(jstring)e->CallStaticObjectMethod(c,m);auto p=e->GetStringUTFChars(v,nullptr);std::string result=p;e->ReleaseStringUTFChars(v,p);e->DeleteLocalRef(v);return result;};
  CHECK(get_platform().empty());cordial_identity_diagnostic.configure("2.742.0.1059",31935);CHECK(get_platform()=="Windows");cordial_identity_diagnostic={};CHECK(get_platform().empty());}

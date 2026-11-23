@@ -463,6 +463,31 @@ bool ActivityBoundary::start_app(void* fn){
         return true;
     }catch(...){state_=State::failed;error_="AppBridge threw";return false;}
 }
+bool ActivityBoundary::update_surfaces(void* update_app,void* update_game){
+    if(state_!=State::started||!app_called_||finish_requested()){error_="invalid AppBridge surface update state";return false;}
+    if(!update_app&&!update_game)return true;
+    auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending exception before AppBridge surface update";return false;}
+    try{
+        AppLocalFrame frame(e);auto cls=e->FindClass("com/roblox/engine/jni/NativeGLInterface");
+        if(!cls){error_="NativeGLInterface missing";state_=State::failed;return false;}
+        auto params=make_platform_params(env_,content_.c_str(),width_,height_);
+        auto act=update_game?make_android_activity(env_):nullptr;
+        if(!params||(update_game&&!act)||e->ExceptionCheck()){state_=State::failed;error_="AppBridge surface parameter allocation failed";return false;}
+        if(update_app){
+            if(trace_)trace_("nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams",true);
+            reinterpret_cast<void(*)(JNIEnv*,jclass,jobject,jobject)>(update_app)(e,cls,surface_,params);
+            if(e->ExceptionCheck()||finish_requested()){state_=State::failed;error_="nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams";return false;}
+            if(trace_)trace_("nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams",false);
+        }
+        if(update_game){
+            if(trace_)trace_("nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams",true);
+            reinterpret_cast<void(*)(JNIEnv*,jclass,jobject,jobject,jobject)>(update_game)(e,cls,surface_,params,act);
+            if(e->ExceptionCheck()||finish_requested()){state_=State::failed;error_="nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams";return false;}
+            if(trace_)trace_("nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams",false);
+        }
+        return true;
+    }catch(...){state_=State::failed;error_="AppBridge surface update threw";return false;}
+}
 bool ActivityBoundary::attach_input(){
     if(state_!=State::initialized||finish_requested()||input_attached_){error_="invalid input attachment state";return false;}
     auto* e=env_->GetJNIEnv();

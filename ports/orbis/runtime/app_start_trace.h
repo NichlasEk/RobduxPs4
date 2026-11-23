@@ -2,12 +2,46 @@
 #include "diagnostic_report.h"
 #include <pthread.h>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 #include "monotonic_clock.h"
 namespace cordial {
 // Metadata only. One bounded log per AppBridge step across all producer threads.
 inline std::atomic<FILE*> app_start_log{nullptr};
+inline std::atomic<FILE*> boundary_trace_log{nullptr};
+inline MonotonicClock::time_point boundary_trace_epoch{};
+inline std::atomic<unsigned> boundary_path_events{0};
+inline long long boundary_elapsed_ms(){
+    const auto e=boundary_trace_epoch;
+    if(e==MonotonicClock::time_point{})return 0;
+    return std::chrono::duration_cast<std::chrono::milliseconds>(MonotonicClock::now()-e).count();
+}
+inline bool is_system_pseudo_path(const std::string& p){
+    return p=="/proc" || p.compare(0,6,"/proc/")==0 ||
+           p=="/sys"  || p.compare(0,5,"/sys/")==0  ||
+           p=="/dev"  || p.compare(0,5,"/dev/")==0  ||
+           p=="/etc"  || p.compare(0,5,"/etc/")==0;
+}
+inline void note_system_path_op(const char* op,const std::string& path,long rc,int err,const void* caller){
+    FILE* out=boundary_trace_log.load(std::memory_order_acquire);
+    if(!out || !is_system_pseudo_path(path))return;
+    static std::mutex seen_mutex;
+    static std::vector<std::string> seen;
+    const std::string key=std::string(op)+":"+path;
+    bool first=false;
+    {
+        std::lock_guard<std::mutex> lock(seen_mutex);
+        if(seen.size()<64){
+            first=true;
+            for(const auto& item:seen)if(item==key){first=false;break;}
+            if(first)seen.push_back(key);
+        }
+    }
+    if(first)diagnostic_report(out,"BOUNDARY_TRACE ms=%lld op=%s path=%s rc=%ld errno=%d caller=%p\n",
+        boundary_elapsed_ms(),op,path.c_str(),rc,err,caller);
+}
 inline std::atomic<unsigned> app_start_sequence{0};
 inline std::atomic<unsigned> app_start_step{0};
 // Remember only the player log opened for writing by this process.

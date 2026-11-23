@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "providers.h"
 #include "error.h"
 #include <cerrno>
@@ -35,6 +36,7 @@ int guest_sysinfo(AndroidSysinfo* output){
 #ifdef CORDIAL_ORBIS
     // Orbis direct-memory/process statistics cannot stand in for Linux whole-
     // system RAM, swap, load averages and task counts. No complete backend yet.
+    {static std::atomic<unsigned> n{0};if(n.fetch_add(1,std::memory_order_relaxed)<8)if(FILE* out=cordial::boundary_trace_log.load(std::memory_order_acquire))cordial::diagnostic_report(out,"BOUNDARY_TRACE ms=%lld op=sysinfo caller=%p\n",cordial::boundary_elapsed_ms(),__builtin_return_address(0));}
     return fail(38);
 #else
     struct sysinfo native{};
@@ -56,6 +58,7 @@ long guest_ptrace(int request,...){
     // Android requests, registers and signal numbers are not the BSD ABI.
     // The pinned emulator only has an unresolved ptrace import stub. Until
     // a tracing backend exists, report unavailable without consuming varargs.
+    {static std::atomic<unsigned> n{0};if(n.fetch_add(1,std::memory_order_relaxed)<8)if(FILE* out=cordial::boundary_trace_log.load(std::memory_order_acquire))cordial::diagnostic_report(out,"BOUNDARY_TRACE ms=%lld op=ptrace arg=%d caller=%p\n",cordial::boundary_elapsed_ms(),request,__builtin_return_address(0));}
     (void)request;return fail(38);
 #else
     va_list args;va_start(args,request);
@@ -78,6 +81,7 @@ int guest_waitpid(int target,int* status,int options){
     // The pinned emulator has no wait implementation. Calling its zero-return
     // import stub would fabricate a pending child for WNOHANG. Native child
     // ownership, BSD status/signal translation and waiting remain unverified.
+    {static std::atomic<unsigned> n{0};if(n.fetch_add(1,std::memory_order_relaxed)<8)if(FILE* out=cordial::boundary_trace_log.load(std::memory_order_acquire))cordial::diagnostic_report(out,"BOUNDARY_TRACE ms=%lld op=waitpid arg=%d caller=%p\n",cordial::boundary_elapsed_ms(),target,__builtin_return_address(0));}
     (void)target;(void)status;return fail(38);
 #else
     int native_status=0;
@@ -124,7 +128,20 @@ int guest_prctl(int option,...){
     Error saved;
     // Only Linux task-name operations have a verified native equivalent here.
     // Unknown/unsupported commands consume no variadic arguments.
-    if(option!=15&&option!=16)return fail(22);
+    if(option!=15&&option!=16){
+        if(FILE* out=cordial::boundary_trace_log.load(std::memory_order_acquire)){
+            static std::atomic<int> seen_opts[16]{};
+            static std::atomic<unsigned> seen_count{0};
+            bool first=true;
+            const unsigned cur=seen_count.load(std::memory_order_acquire);
+            for(unsigned i=0;i<cur&&i<16;++i)if(seen_opts[i].load(std::memory_order_relaxed)==option){first=false;break;}
+            if(first && cur<16){
+                unsigned idx=seen_count.fetch_add(1,std::memory_order_acq_rel);
+                if(idx<16){seen_opts[idx].store(option,std::memory_order_relaxed);cordial::diagnostic_report(out,"BOUNDARY_TRACE ms=%lld op=prctl arg=%d caller=%p\n",cordial::boundary_elapsed_ms(),option,__builtin_return_address(0));}
+            }
+        }
+        return fail(22);
+    }
     va_list args;va_start(args,option);void* pointer=va_arg(args,void*);va_end(args);
     if(!pointer)return fail(14);
     char name[33]{};int error=0;
@@ -171,7 +188,15 @@ long guest_syscall(long number,...){
     case 186:return guest_gettid();
     default:{
         static std::atomic<uint64_t> seen[8]{};
-        if(number>=0&&number<512){uint64_t bit=uint64_t(1)<<(number%64);if(!(seen[number/64].fetch_or(bit)&bit))std::fprintf(stderr,"UNSUPPORTED guest syscall number=%ld\n",number);}
+        static std::atomic<unsigned> out_of_range{0};
+        bool report=false;
+        if(number>=0&&number<512){uint64_t bit=uint64_t(1)<<(number%64);if(!(seen[number/64].fetch_or(bit)&bit))report=true;}
+        else if(out_of_range.fetch_add(1,std::memory_order_relaxed)<16)report=true;
+        if(report){
+            std::fprintf(stderr,"UNSUPPORTED guest syscall number=%ld\n",number);
+            if(FILE* out=cordial::boundary_trace_log.load(std::memory_order_acquire))
+                cordial::diagnostic_report(out,"BOUNDARY_TRACE ms=%lld op=syscall nr=%ld caller=%p\n",cordial::boundary_elapsed_ms(),number,__builtin_return_address(0));
+        }
         return fail(38);
     }
     }

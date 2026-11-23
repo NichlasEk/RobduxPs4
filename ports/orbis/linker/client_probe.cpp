@@ -193,6 +193,8 @@ int main(int argc, char** argv) {
         cordial::diagnostic_report(out,"FAIL external client bundle conflicts with library argument\n");return 1;
     }
     cordial::diagnostic_report(out,"CLIENT bundle root=%s\n",client_root.c_str());
+    cordial::boundary_trace_epoch=cordial::MonotonicClock::now();
+    cordial::boundary_trace_log.store(out,std::memory_order_release);
     const auto client_library = client_root + "/libroblox.so";
     const auto client_content = client_root + "/assets/content";
     cordial::trace_large_mappings(stderr);
@@ -387,6 +389,46 @@ int main(int argc, char** argv) {
                         }
                         cordial::diagnostic_report(out,"PASS installed APK CA bundle\n");
                     }
+                    std::array<void*,5> storage_exports{};
+                    const char* storage_names[]={"nativeSetFilesDirectory","nativeSetCacheDirectory","nativeSetExternalDirectory","nativeSetBaseDataDirectories"};
+                    for(int i=0;i<4;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeSettingsInterface_")+storage_names[i];storage_exports[i]=linker::dlsym(guest,symbol.c_str());}
+                    storage_exports[4]=linker::dlsym(guest,"Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3");
+                    // Pre-create Android private data layout and pass files/cache early (after
+                    // exe/cacert.pem is installed) so RbxStorage::init has valid roots, matching
+                    // Linux Cordial load.rs CORDIAL_EARLY_DIRS=files,cache.
+                    for(const std::string& sub:{
+                        activity_root+"/shared_prefs",
+                        activity_root+"/rbx-storage",
+                        activity_root+"/appData",
+                        activity_root+"/appData/LocalStorage",
+                        activity_root+"/appData/OTAPatchBackups",
+                        activity_root+"/appData/rbx-storage",
+                        activity_root+"/appData/ClientSettings",
+                        cache+"/ContentProvider_2",
+                        cache+"/rbx-storage",
+                        cache+"/sounds",
+                    }){
+                        if(mkdir(sub.c_str(),0700)&&errno!=EEXIST){
+                            cordial::diagnostic_report(out,"FAIL Activity sub-directory errno=%d\n",errno);return 1;
+                        }
+                    }
+                    {
+                        auto* e=vm->GetEnv()->GetJNIEnv();
+                        vm->GetEnv()->GetClass("com/roblox/engine/jni/NativeSettingsInterface");
+                        if(e->PushLocalFrame(8)==0){
+                            auto scls=e->FindClass("com/roblox/engine/jni/NativeSettingsInterface");
+                            auto fstr=e->NewStringUTF(activity_root.c_str());
+                            auto cstr=e->NewStringUTF(cache.c_str());
+                            if(scls&&fstr&&cstr){
+                                if(storage_exports[0])reinterpret_cast<void(*)(JNIEnv*,jclass,jstring)>(storage_exports[0])(e,scls,fstr);
+                                if(!e->ExceptionCheck()&&storage_exports[1])reinterpret_cast<void(*)(JNIEnv*,jclass,jstring)>(storage_exports[1])(e,scls,cstr);
+                            }
+                            bool bad=e->ExceptionCheck();
+                            e->PopLocalFrame(nullptr);
+                            if(bad){cordial::diagnostic_report(out,"FAIL early files/cache directories exception\n");return 1;}
+                            cordial::diagnostic_report(out,"PASS early files/cache directories configured\n");
+                        }
+                    }
                     // Process lifetime: initializeNativeCode may retain references
                     // and start workers even when it never returns a handle.
                     cordial::ClientBootstrap* bootstrap=nullptr;
@@ -450,10 +492,6 @@ int main(int argc, char** argv) {
                     cordial::diagnostic_report(out,"BEGIN client engine asset-manager initialization\n");
                     if(!activity->initialize_assets(asset_init)){cordial::diagnostic_report(out,"FAIL client engine assets: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"END client engine asset-manager initialization; resource reads unverified\n");
-                    std::array<void*,5> storage_exports{};
-                    const char* storage_names[]={"nativeSetFilesDirectory","nativeSetCacheDirectory","nativeSetExternalDirectory","nativeSetBaseDataDirectories"};
-                    for(int i=0;i<4;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeSettingsInterface_")+storage_names[i];storage_exports[i]=linker::dlsym(guest,symbol.c_str());}
-                    storage_exports[4]=linker::dlsym(guest,"Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3");
                     if(!activity->configure_storage(storage_exports,activity_root.c_str(),cache.c_str(),external.c_str())){cordial::diagnostic_report(out,"FAIL client storage: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"BEGIN client engine InitParams\n");
                     auto set_params=linker::dlsym(guest,"Java_com_roblox_client_startup_MainGameActivity_nativeAppBridgeSetInitParams");
@@ -461,6 +499,65 @@ int main(int argc, char** argv) {
                     cordial::diagnostic_report(out,"END client engine InitParams\n");
                     if(!activity->start()){cordial::diagnostic_report(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
+                    if(bootstrap){
+                        const auto wait_deadline=cordial::MonotonicClock::now()+std::chrono::seconds(5);
+                        while(!bootstrap->status().complete && cordial::MonotonicClock::now()<wait_deadline)
+                            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                        if(!bootstrap->status().complete){
+                            cordial::diagnostic_report(out,"FAIL bootstrap flags not complete before policy setup\n");return 1;
+                        }
+                    }
+                    {
+                        auto* env_wrap=vm->GetEnv().get();
+                        auto* e=env_wrap->GetJNIEnv();
+                        env_wrap->GetClass("com/roblox/client/startup/MainGameActivity");
+                        env_wrap->GetClass("com/roblox/engine/jni/NativeSettingsInterface");
+                        env_wrap->GetClass("com/roblox/engine/jni/NativeGLInterface");
+                        auto call_static_1=[&](const char* sym,const char* cls_name,const std::string& arg)->bool{
+                            void* fn=linker::dlsym(guest,sym);
+                            if(!fn)return true;
+                            if(e->PushLocalFrame(8)<0)return false;
+                            jclass cls=e->FindClass(cls_name);
+                            jstring s=e->NewStringUTF(arg.c_str());
+                            bool ok=cls&&s&&!e->ExceptionCheck();
+                            if(ok){
+                                reinterpret_cast<void(*)(JNIEnv*,jclass,jstring)>(fn)(e,cls,s);
+                                ok=!e->ExceptionCheck();
+                            }
+                            e->PopLocalFrame(nullptr);
+                            return ok;
+                        };
+                        const std::string prefs_file=activity_root+"/appData/GlobalBasicSettings_13.xml";
+                        if(!call_static_1("Java_com_roblox_client_startup_MainGameActivity_nativeSetAssetPath","com/roblox/client/startup/MainGameActivity",client_content) ||
+                           !call_static_1("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetDefaultAppPolicyFile","com/roblox/engine/jni/NativeSettingsInterface","content/guac/defaultConfigs/GuacDefaultPolicy-GlobalDist.json") ||
+                           !call_static_1("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetPreferencesFile","com/roblox/engine/jni/NativeSettingsInterface",prefs_file) ||
+                           (cordial::cordial_identity_diagnostic.enabled && !call_static_1("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetRobloxVersion","com/roblox/engine/jni/NativeSettingsInterface",cordial::cordial_identity_diagnostic.engine_version)) ||
+                           !call_static_1("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeOverrideChannelPlatformName","com/roblox/engine/jni/NativeSettingsInterface","GoogleAndroidApp") ||
+                           !call_static_1("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetRobloxChannel","com/roblox/engine/jni/NativeSettingsInterface","production") ||
+                           (cordial::cordial_identity_diagnostic.enabled && !call_static_1("Java_com_roblox_engine_jni_NativeGLInterface_setWebviewUserAgent","com/roblox/engine/jni/NativeGLInterface",cordial::cordial_identity_diagnostic.user_agent(1280,720)))){
+                            cordial::diagnostic_report(out,"FAIL client policy/version/channel setup\n");return 1;
+                        }
+                        if(session){
+                            if(void* cookie_hook=linker::dlsym(guest,"Java_com_roblox_universalapp_cookie_JNICookieProtocol_updateOnSetCookieHandler")){
+                                if(session->register_cookie_handler(cookie_hook))
+                                    cordial::diagnostic_report(out,"SESSION OnSetCookieHandler registered\n");
+                            }
+                        }
+                        env_wrap->GetClass("com/roblox/universalapp/activitylifecyclecallbacks/JNIActivityLifecycleCallbacks");
+                        unsigned lifecycle_fired=0;
+                        const char* lifecycle_stages[]={
+                            "nativeOnPreCreated","nativeOnCreated","nativeOnPostCreated",
+                            "nativeOnPreStarted","nativeOnStarted","nativeOnPostStarted",
+                            "nativeOnPreResumed","nativeOnResumed","nativeOnPostResumed"};
+                        for(const char* stage:lifecycle_stages){
+                            std::string sym=std::string("Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_")+stage;
+                            if(!call_static_1(sym.c_str(),"com/roblox/universalapp/activitylifecyclecallbacks/JNIActivityLifecycleCallbacks","com.roblox.client.ActivityNativeMain")){
+                                cordial::diagnostic_report(out,"FAIL client JNIActivityLifecycleCallbacks %s\n",stage);return 1;
+                            }
+                            if(linker::dlsym(guest,sym.c_str()))++lifecycle_fired;
+                        }
+                        cordial::diagnostic_report(out,"PASS client policy/version/channel configured lifecycle=%u/9\n",lifecycle_fired);
+                    }
                     std::array<void*,6> app_exports{};
                     const char* app_names[]={"nativePostClientSettingsLoadedInitialization3","nativeGameGlobalInit","nativeUpdateAdapterInit","nativeAppBridgeV2InitWithParams","nativeAppBridgeStartLuaAppDM","setTaskSchedulerBackgroundMode"};
                     for(int i=0;i<6;++i){auto symbol=std::string("Java_com_roblox_engine_jni_NativeGLInterface_")+app_names[i];app_exports[i]=linker::dlsym(guest,symbol.c_str());}
@@ -475,11 +572,14 @@ int main(int argc, char** argv) {
                     }
                     cordial::diagnostic_report(out,"BEGIN client engine AppBridge start\n");
                     auto start_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams");
+                    auto update_surface_app=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams");
+                    auto update_surface_game=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams");
                     {
                         cordial::AppStartObserver observer(out,packaged_fallback);
                         if(!activity->start_app(start_app)){cordial::diagnostic_report(out,"FAIL client AppBridge: %s\n",activity->error());return 1;}
+                        if(!activity->update_surfaces(update_surface_app,update_surface_game)){cordial::diagnostic_report(out,"FAIL client AppBridge surface update: %s\n",activity->error());return 1;}
                     }
-                    cordial::diagnostic_report(out,"END client engine AppBridge start; rendering unverified\n");
+                    cordial::diagnostic_report(out,"END client engine AppBridge start; surfaces updated app=%d game=%d; rendering unverified\n",update_surface_app!=nullptr,update_surface_game!=nullptr);
                     auto poll=reinterpret_cast<int(*)(int,int*,int*,void**)>(loopers.at("ALooper_pollOnce"));
                     const unsigned before=cordial_egl_presentations();
                     unsigned observation_seconds=5;
@@ -766,6 +866,7 @@ int main(int argc, char** argv) {
     if (!std::strstr(error,"library \"libGLESv2.so\" not found")) return 1;
 #endif
     cordial::diagnostic_report(out, "PASS client missing platform prerequisite reported; client NOT started\n");
+    cordial::boundary_trace_log.store(nullptr,std::memory_order_release);
     if (out != stdout) std::fclose(out);
     return 0;
 }

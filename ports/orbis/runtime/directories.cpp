@@ -1,3 +1,4 @@
+#include "app_start_trace.h"
 #include "providers.h"
 #include "paths.h"
 #include "error.h"
@@ -44,6 +45,7 @@ Stream* directory_open(const char* path){
     std::string absolute;
     if(!cordial::guest_path(path,absolute)){error.fail();return nullptr;}
     int fd=::open(absolute.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+    cordial::note_system_path_op("opendir",absolute,fd,fd<0?errno:0,__builtin_return_address(0));
     if(fd<0){error.fail();return nullptr;}
     auto* stream=new(std::nothrow) Stream(fd);
     if(!stream){::close(fd);errno=ENOMEM;error.fail();}

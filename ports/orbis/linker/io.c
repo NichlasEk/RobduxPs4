@@ -110,14 +110,19 @@ int cordial_loader_lstat(const char *path, struct stat *value) {
     if (!cordial_native_lstat) { errno = ENOSYS; return -1; }
     struct kernel_stat native = {0};
     int result = cordial_native_lstat(path, &native);
-    /* PS4 rejects native lstat on /app0 and on title-private /data activity
-     * roots with EPERM (1), which causes SQLite unixOpen(rbx-storage.db) to
-     * fail with SQLITE_IOERR_FSTAT. Emulator symlink tests return 0/ENOENT
-     * rather than EPERM, so only EPERM on clean activity paths falls back. */
+    /* PS4 rejects native lstat on /app0, /data, /mnt and title-private data or
+     * SaveData paths with EPERM (1), which causes realpath/canonical and SQLite
+     * unixOpen(rbx-storage.db) to fail. Emulator symlink tests return 0/ENOENT
+     * rather than EPERM, so only EPERM on clean sandbox paths falls back. */
     int packaged_asset = clean_subpath(path, "/app0/assets");
     int activity_data = result && errno == EPERM &&
-        (clean_subpath(path, "/data/robdux-weekend-activity-v2") ||
-         clean_subpath(path, "/data/cordial-activity"));
+        (strcmp(path, "/data") == 0 ||
+         clean_subpath(path, "/data/robdux-weekend-activity-v2") ||
+         clean_subpath(path, "/data/cordial-activity") ||
+         strcmp(path, "/savedata0") == 0 ||
+         clean_subpath(path, "/savedata0") ||
+         strcmp(path, "/mnt") == 0 ||
+         clean_subpath(path, "/mnt/sandbox"));
     if (result && (strcmp(path, "/") == 0 || strcmp(path, "/app0") == 0 ||
                    packaged_asset || activity_data))
         return cordial_loader_stat(path, value);

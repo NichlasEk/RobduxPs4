@@ -12,10 +12,19 @@ namespace cordial {
 namespace {
 constexpr size_t limit=1024*1024;
 const char* hosts[]={"roblox.com",".roblox.com","apis.roblox.com","auth.roblox.com"};
-struct State {std::mutex mutex;SessionIdentity identity;std::string notification;bool logout=false;};
+struct State {std::mutex mutex;SessionIdentity identity;std::string notification;bool logout=false;bool dirty=false;};
 std::shared_ptr<State> state=std::make_shared<State>();
 class SessionUser:public Object{};
 class SessionSettings:public Object{};
+class CookieProtocol:public Object{};
+class OnSetCookieHandler:public Object {
+public:
+ // Never read or log cookie values or URL query parameters.
+ static void onSetCookie(ENV*,Object*,std::shared_ptr<Array<String>>,std::shared_ptr<String>){
+  std::lock_guard<std::mutex> lock(state->mutex);
+  state->dirty=true;
+ }
+};
 std::string read_file(const std::string& path){
  std::ifstream f(path,std::ios::binary);if(!f)return {};
  std::string s;char block[4096];while(f){f.read(block,sizeof(block));s.append(block,(size_t)f.gcount());if(s.size()>limit)return {};}
@@ -71,15 +80,40 @@ SessionBoundary::SessionBoundary(ENV* env,const std::function<void*(const char*)
  c->Hook(env,"getIsUnder13",[](ENV*,Class*)->jboolean{return session_identity().under13;});
  c->Hook(env,"getMembershipType",[](ENV*,Class*)->jint{return session_identity().membership;});
  c->Hook(env,"getHasRobloxSubscription",[](ENV*,Class*)->jboolean{return session_identity().subscription;});
+ env->GetClass<CookieProtocol>("com/roblox/universalapp/cookie/JNICookieProtocol");
+ auto ch=env->GetClass<OnSetCookieHandler>("com/roblox/universalapp/cookie/JNICookieProtocol$OnSetCookieHandler");
+ ch->HookInstanceFunction(env,"onSetCookie",&OnSetCookieHandler::onSetCookie);
  auto gl=env->GetClass("com/roblox/engine/jni/NativeGLJavaInterface");
  gl->Hook(env,"onDataModelNotificationCallback",[](ENV*,Class*,std::shared_ptr<String> kind,std::shared_ptr<String> data){
   if(!kind)return;std::lock_guard<std::mutex> lock(state->mutex);
   if(*kind=="DID_LOG_IN"||*kind=="DID_SIGN_UP"||*kind=="DID_SWITCH_ACCOUNT"){
-   if(data&&data->size()<=16384){state->notification=*data;state->logout=false;}
+   if(data&&data->size()<=16384){state->notification=*data;state->logout=false;state->dirty=true;}
   }else if(*kind=="DID_LOG_OUT"||*kind=="LUA_UNAUTHORIZED_LOG_OUT"){
-   state->identity={};state->notification.clear();state->logout=true;
+   state->identity={};state->notification.clear();state->logout=true;state->dirty=true;
   }
  });
+}
+SessionBoundary::~SessionBoundary(){
+ if(cookie_handler_&&env_){auto* e=env_->GetJNIEnv();if(e)e->DeleteGlobalRef(cookie_handler_);}
+}
+bool SessionBoundary::register_cookie_handler(void* update_fn){
+ if(!update_fn||!env_)return false;
+ try{
+  auto* e=env_->GetJNIEnv();Frame frame(e);
+  auto cls=e->FindClass("com/roblox/universalapp/cookie/JNICookieProtocol");
+  if(!cls||e->ExceptionCheck())return false;
+  auto handler=std::make_shared<OnSetCookieHandler>();
+  auto local=JNITypes<std::shared_ptr<OnSetCookieHandler>>::ToJNIType(env_,handler);
+  if(cookie_handler_){e->DeleteGlobalRef(cookie_handler_);cookie_handler_=nullptr;}
+  cookie_handler_=e->NewGlobalRef(local);
+  if(!cookie_handler_||e->ExceptionCheck())return false;
+  reinterpret_cast<void(*)(JNIEnv*,jclass,jobject)>(update_fn)(e,cls,cookie_handler_);
+  return !e->ExceptionCheck();
+ }catch(...){return false;}
+}
+bool SessionBoundary::take_dirty(){
+ std::lock_guard<std::mutex> lock(state->mutex);
+ bool was=state->dirty;state->dirty=false;return was;
 }
 bool SessionBoundary::restore(){
  ready_=false;
