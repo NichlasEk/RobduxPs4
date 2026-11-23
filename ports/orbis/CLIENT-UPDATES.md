@@ -37,3 +37,33 @@ existing local runtime and profiling changes. Keep this exact PKG for comparison
 - Physical installation and game testing are pending. Revisit a game that
   previously showed gray characters followed by error 304 and record whether
   textures finish loading and the session stays connected.
+
+### 0.80 CPU graphics memory comparison
+
+Physical 0.79 trace from the repeated Build a Keyboard test is under
+build/keyboard-textures-py7rnw9d. The final six frame reports cover 12
+presentations in 8.409 s. Texture snapshot work occupied 1.679 s of these
+intervals and the instrumented ETC2/S3TC decoders had zero calls in that
+window. The exact moment an object gained color was not captured.
+The physical memory probe read the same 1 MiB twice per trial. CRC took
+4.519/4.573 ms on WB_ONION versus 50.147/50.255 ms on WC_GARLIC.
+
+0.80 changes the direct backing used by ps4glBufferAlloc for CPU-side
+texture mirrors, mip chains, packed buffers and records to WB_ONION.
+Vulkan image allocation and the 128 MiB texture retention budget are
+unchanged. Compare time from gray geometry to colored surfaces, frame
+timings and disconnect outcome separately on the same game. Keep 0.79
+for rollback. The 0.80 package digest is
+bcce4f790640791e534ebb76a093b7ce706dec35b28e99e3281a36a1b7c47d3d.
+
+Physical PS4 acceptance, 2026-11-23: the tester reported a clear performance
+improvement in Build a Keyboard and requested keeping this build. Some surfaces
+remained gray and the same 304 dialog appeared. A private copy of the tested
+PKG with the digest above is in build/hardware-accepted/0.80/.
+
+The captured APK asset-manager totals show 111 distinct failed resource keys,
+105 also seen in the 0.79 capture. None matched the exact name of a resource
+in the packaged APK. The separate open/read trace reached its 32768-event
+limit. It cannot exclude a later miss. The last recorded graphics counters
+show zero texture-cache budget or slot rejections. These measurements do
+not identify the visible surfaces or establish the reason for disconnect.

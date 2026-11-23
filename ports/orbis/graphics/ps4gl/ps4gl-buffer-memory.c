@@ -29,7 +29,8 @@ void *ps4glBufferAlloc(size_t bytes){
     size_t mapped=capacity+sizeof(*h);
 #ifdef __ORBIS__
     off_t physical=0;
-    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),mapped,PS4GL_BUFFER_PAGE_BYTES,3,&physical)){errno=ENOMEM;return NULL;}
+    /* Texture mirrors and packed records are read back by the CPU before Vulkan upload. */
+    if(sceKernelAllocateDirectMemory(0,sceKernelGetDirectMemorySize(),mapped,PS4GL_BUFFER_PAGE_BYTES,ORBIS_KERNEL_WB_ONION,&physical)){errno=ENOMEM;return NULL;}
     void *base=NULL;
     if(sceKernelMapDirectMemory(&base,mapped,3,0,physical,PS4GL_BUFFER_PAGE_BYTES)){
         if(sceKernelReleaseDirectMemory(physical,mapped))abort();
