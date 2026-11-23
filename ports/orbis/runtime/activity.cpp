@@ -5,6 +5,7 @@
 extern "C" int* cordial_guest_errno();
 #include "app_params.h"
 #include "native_textbox.h"
+#include "shared_prefs.h"
 #include <sys/stat.h>
 #include "activity.h"
 #include "activity_input.h"
@@ -80,6 +81,11 @@ public:
         if(!state||!stage)throw std::invalid_argument("invalid app-ready notification");
         std::lock_guard<std::mutex> lock(state->mutex);state->value.app_ready=*stage;
     }
+    void onDidLogInReceived(std::shared_ptr<String>){}
+    void onLuaTextBoxChanged(std::shared_ptr<String>){}
+    void onLuaTextBoxPropertyChanged(){}
+    void onEngineInitialized(){}
+    void setAppUpgradeStatus(jint,jint,std::shared_ptr<String>,std::shared_ptr<String>){}
 };
 class Resources;
 class Activity:public Object {
@@ -87,6 +93,7 @@ public:
     std::function<bool()> bootstrap;
     std::shared_ptr<NativeHelper> helper;
     std::shared_ptr<NativeHelper> getNativeHelper(){return helper;}
+    void syncCookiesFromEngine(){}
     std::shared_ptr<Resources> resources;
     std::shared_ptr<Resources> getResources(){return resources;}
     std::shared_ptr<cordial::EditorState> editor;
@@ -228,8 +235,11 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     width_=cordial_window_width(window);height_=cordial_window_height(window);
     if(width_<=0||height_<=0)throw std::runtime_error("Activity requires a live native window");
     if(env->GetVM()->classes.count(name))throw std::runtime_error("Activity already registered");
+    shared_prefs::register_classes(env);
     auto c=env->GetClass<Activity>(name);c->Hook(env,"bootstrapTheApp",&Activity::bootstrapTheApp);
     c->Hook(env,"finish",&Activity::finish);
+    c->Hook(env,"syncCookiesFromEngine",&Activity::syncCookiesFromEngine);
+    c->HookInstanceFunction(env,"getSharedPreferences",&shared_prefs::get_for_object);
     register_native_textbox(env);
 
     c->Hook(env,"setImeEditorInfoFields",&Activity::setImeEditorInfoFields);
@@ -271,6 +281,11 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     nh->Hook(env,"gameActivity_onExperienceStart",&NativeHelper::onExperienceStart);
     nh->Hook(env,"gameActivity_onGameLoaded",&NativeHelper::onGameLoaded);
     nh->Hook(env,"gameActivity_onScreenOrientationChanged",&NativeHelper::onOrientation);
+    nh->Hook(env,"gameActivity_onDidLogInReceived",&NativeHelper::onDidLogInReceived);
+    nh->Hook(env,"gameActivity_onLuaTextBoxChanged",&NativeHelper::onLuaTextBoxChanged);
+    nh->Hook(env,"gameActivity_onLuaTextBoxPropertyChanged",&NativeHelper::onLuaTextBoxPropertyChanged);
+    nh->Hook(env,"gameActivity_onEngineInitialized",&NativeHelper::onEngineInitialized);
+    nh->Hook(env,"gameActivity_setAppUpgradeStatus",&NativeHelper::setAppUpgradeStatus);
     c->Hook(env,"getNativeHelper",&Activity::getNativeHelper);
     auto ts=env->GetClass<TextState>("com/google/androidgamesdk/gametextinput/State");
 #define T(f) ts->HookInstance(env,#f,&TextState::f)
@@ -336,6 +351,7 @@ bool ActivityBoundary::configure_storage(const std::array<void*,5>& exports,cons
         AppLocalFrame frame(e);env_->GetClass<NativeSettings>("com/roblox/engine/jni/NativeSettingsInterface");auto storage_class=env_->GetClass<LocalStorage>("com/roblox/client/LocalStorageManager");
         storage_class->Hook(env_,"getAllocatableBytes",&LocalStorage::getAllocatableBytes);
         auto storage=std::make_shared<LocalStorage>();storage->files=files;
+        shared_prefs::set_files_root(files);
         auto local=JNITypes<std::shared_ptr<LocalStorage>>::ToJNIType(env_,storage);
         storage_=e->NewGlobalRef(local);
         if(!storage_||e->ExceptionCheck()){state_=State::failed;error_="storage receiver allocation failed";return false;}

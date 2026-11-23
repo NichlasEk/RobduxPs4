@@ -88,6 +88,21 @@ int cordial_loader_stat(const char *path, struct stat *value) {
  * musl's broken lstat.lo/fstatat.lo or exposing its 128-byte layout to kernel. */
 extern int cordial_native_lstat(const char *, struct kernel_stat *)
     __asm__("__real_lstat") __attribute__((weak));
+
+static int clean_subpath(const char *path, const char *prefix) {
+    size_t n = strlen(prefix);
+    if (strcmp(path, prefix) == 0) return 1;
+    if (strncmp(path, prefix, n) != 0 || path[n] != '/') return 0;
+    const char *part = path + n + 1;
+    while (*part) {
+        const char *end = strchr(part, '/');
+        size_t length = end ? (size_t)(end - part) : strlen(part);
+        if (length == 2 && part[0] == '.' && part[1] == '.') return 0;
+        if (!end) break;
+        part = end + 1;
+    }
+    return 1;
+}
 #endif
 int cordial_loader_lstat(const char *path, struct stat *value) {
 #ifdef CORDIAL_ORBIS
@@ -95,26 +110,16 @@ int cordial_loader_lstat(const char *path, struct stat *value) {
     if (!cordial_native_lstat) { errno = ENOSYS; return -1; }
     struct kernel_stat native = {0};
     int result = cordial_native_lstat(path, &native);
-    /* These are filesystem mount roots, so neither is itself a symlink.
-     * PS4 rejects native lstat("/app0"); kernel stat supports the mount. */
-    int packaged_asset = strcmp(path, "/app0/assets") == 0;
-    if (strncmp(path, "/app0/assets/", 13) == 0) {
-        /* Package construction rejects symlinks. Reject parent traversal so
-         * this fallback stays inside that immutable resource tree. */
-        const char *part = path + 13;
-        packaged_asset = 1;
-        while (*part) {
-            const char *end = strchr(part, '/');
-            size_t length = end ? (size_t)(end - part) : strlen(part);
-            if (length == 2 && part[0] == '.' && part[1] == '.') {
-                packaged_asset = 0;
-                break;
-            }
-            if (!end) break;
-            part = end + 1;
-        }
-    }
-    if (result && (strcmp(path, "/") == 0 || strcmp(path, "/app0") == 0 || packaged_asset))
+    /* PS4 rejects native lstat on /app0 and on title-private /data activity
+     * roots with EPERM (1), which causes SQLite unixOpen(rbx-storage.db) to
+     * fail with SQLITE_IOERR_FSTAT. Emulator symlink tests return 0/ENOENT
+     * rather than EPERM, so only EPERM on clean activity paths falls back. */
+    int packaged_asset = clean_subpath(path, "/app0/assets");
+    int activity_data = result && errno == EPERM &&
+        (clean_subpath(path, "/data/robdux-weekend-activity-v2") ||
+         clean_subpath(path, "/data/cordial-activity"));
+    if (result && (strcmp(path, "/") == 0 || strcmp(path, "/app0") == 0 ||
+                   packaged_asset || activity_data))
         return cordial_loader_stat(path, value);
     if (result) { if (result > 0) errno = EIO; return -1; }
     copy_kernel_stat(value, &native);

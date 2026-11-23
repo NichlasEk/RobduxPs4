@@ -1,5 +1,6 @@
 #include "cordial_identity_diagnostic.h"
 #include "session.h"
+#include "shared_prefs.h"
 // JNI parameter schemas adapted from native/init_params.cpp. Values below
 // describe the Orbis diagnostic, not an invented Android device.
 #include "app_params.h"
@@ -142,10 +143,12 @@ public:
 }
 namespace cordial {
 void register_app_params(ENV* env){
+    shared_prefs::register_classes(env);
     auto history=env->GetClass<ExitHistory>("java/util/List");
     history->Hook(env,"size",&ExitHistory::size);history->Hook(env,"isEmpty",&ExitHistory::isEmpty);history->Hook(env,"get",&ExitHistory::get);
 
-    env->GetClass<AndroidActivity>("android/app/Activity");
+    auto act=env->GetClass<AndroidActivity>("android/app/Activity");
+    act->HookInstanceFunction(env,"getSharedPreferences",&shared_prefs::get_for_object);
     DeviceParams::Register(env);PlatformParams::Register(env);InitParams::Register(env);StartAppParams::Register(env);
 }
 static std::shared_ptr<PlatformParams> platform(const char* content){
@@ -162,7 +165,8 @@ jobject make_init_params(ENV* env,const char* content,int width,int height,const
     d->displayResolution=S((std::to_string(width)+"x"+std::to_string(height)).c_str());d->displayPhysicalWidthPixels=width;d->displayPhysicalHeightPixels=height;
     if(cordial_identity_diagnostic.enabled){
         p->buildVariant=S("release");p->userAgent=S(cordial_identity_diagnostic.user_agent(width,height).c_str());
-        d->appBuildVariant=S("release");d->osVersion=S("33");d->deviceName=S("Cordial");d->deviceSku=S("cordial");d->socModel=S("cordial");d->networkType=S("WIFI");
+        d->appBuildVariant=S("release");d->appVersion=S(cordial_identity_diagnostic.app_version.c_str());
+        d->osVersion=S("33");d->deviceName=S("Cordial");d->deviceSku=S("cordial");d->socModel=S("cordial");d->networkType=S("WIFI");
         d->deviceTotalMemoryMB=8192;d->largeMemoryClass=512;d->memoryClass=256;
     }
     p->deviceParams=d;p->platformParams=platform(content);

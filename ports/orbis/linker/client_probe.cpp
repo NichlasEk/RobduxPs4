@@ -4,6 +4,7 @@
 #include "../runtime/tls_trace.h"
 #include "../runtime/jni_call_trace.h"
 #include "../runtime/file_trace.h"
+#include "../runtime/shared_prefs.h"
 #include "../runtime/session.h"
 #include "../runtime/client_bundle.h"
 #include "../runtime/diagnostic_report.h"
@@ -232,6 +233,7 @@ int main(int argc, char** argv) {
     }
 #endif
     const std::string activity_root=packaged_fallback?"/data/robdux-weekend-activity-v2":"/data/cordial-activity";
+    cordial::shared_prefs::set_files_root(activity_root);
     const std::string obb=activity_root+"/obb", external=activity_root+"/external", cache=activity_root+"/cache";
 #ifdef CORDIAL_ORBIS
     if(FILE* activity=std::fopen("/app0/client-activity","r")){

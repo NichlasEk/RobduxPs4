@@ -1,5 +1,8 @@
 #include "framework.h"
+#include "shared_prefs.h"
 #include <cstring>
+#include <filesystem>
+#include <unistd.h>
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 namespace cordial {
 int test_bootstrap_framework(){
@@ -69,6 +72,33 @@ int test_bootstrap_framework(){
         auto* de=diagnostic.GetJNIEnv();auto vc=de->FindClass("android/os/Build$VERSION");CHECK(vc);
         auto sdk=de->GetStaticFieldID(vc,"SDK_INT","I");CHECK(sdk);
         CHECK(de->GetStaticIntField(vc,sdk)==(api[0]=='2'?26:33)&&!de->ExceptionCheck());
+    }
+    {
+        auto tmp=std::filesystem::temp_directory_path()/("robdux_103_"+std::to_string(::getpid()));
+        std::filesystem::create_directories(tmp);
+        shared_prefs::set_files_root(tmp.string());
+        jclass at_cls=e->FindClass("android/app/ActivityThread");CHECK(at_cls&&!e->ExceptionCheck());
+        jobject at=e->CallStaticObjectMethod(at_cls,e->GetStaticMethodID(at_cls,"currentActivityThread","()Landroid/app/ActivityThread;"));CHECK(at&&!e->ExceptionCheck());
+        jobject app=e->CallObjectMethod(at,e->GetMethodID(at_cls,"getApplication","()Landroid/app/Application;"));CHECK(app&&!e->ExceptionCheck());
+        jstring pname=e->NewStringUTF("GlobalBasicSettings_13.xml");
+        jobject sp=e->CallObjectMethod(app,e->GetMethodID(e->GetObjectClass(app),"getSharedPreferences","(Ljava/lang/String;I)Landroid/content/SharedPreferences;"),pname,0);CHECK(sp&&!e->ExceptionCheck());
+        jclass sp_cls=e->GetObjectClass(sp);
+        jobject ed=e->CallObjectMethod(sp,e->GetMethodID(sp_cls,"edit","()Landroid/content/SharedPreferences$Editor;"));CHECK(ed&&!e->ExceptionCheck());
+        jclass ed_cls=e->GetObjectClass(ed);
+        jstring k=e->NewStringUTF("channel"),v=e->NewStringUTF("production");
+        jobject ed2=e->CallObjectMethod(ed,e->GetMethodID(ed_cls,"putString","(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"),k,v);CHECK(ed2&&!e->ExceptionCheck());
+        e->CallVoidMethod(ed2,e->GetMethodID(ed_cls,"apply","()V"));CHECK(!e->ExceptionCheck());
+        jstring got=(jstring)e->CallObjectMethod(sp,e->GetMethodID(sp_cls,"getString","(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),k,nullptr);CHECK(got&&!e->ExceptionCheck());
+        const char* got_c=e->GetStringUTFChars(got,nullptr);CHECK(got_c&&!std::strcmp(got_c,"production"));e->ReleaseStringUTFChars(got,got_c);
+        jclass nu=e->FindClass("com/roblox/engine/jni/util/NetworkUtils");CHECK(nu);
+        jstring ip=(jstring)e->CallStaticObjectMethod(nu,e->GetStaticMethodID(nu,"getPublicIPv4Addresseses","()Ljava/lang/String;"));CHECK(ip&&!e->ExceptionCheck());
+        jclass sr=e->FindClass("com/roblox/engine/jni/reporter/SessionReporterJavaInterface");CHECK(sr);
+        jstring fdir=(jstring)e->CallStaticObjectMethod(sr,e->GetStaticMethodID(sr,"getFilesDir","()Ljava/lang/String;"));CHECK(fdir&&!e->ExceptionCheck());
+        jclass mc=e->FindClass("com/roblox/engine/jni/video/MediaCodecInfoUtils");CHECK(mc);
+        jobject codecs=e->CallStaticObjectMethod(mc,e->GetStaticMethodID(mc,"getVideoCodecs","()[Lcom/roblox/engine/jni/video/VideoCodecCapability;"));
+        CHECK(codecs&&e->GetArrayLength((jobjectArray)codecs)==0&&!e->ExceptionCheck());
+        shared_prefs::set_files_root("");
+        std::filesystem::remove_all(tmp);
     }
     return 0;
 }
