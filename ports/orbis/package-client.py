@@ -17,7 +17,7 @@ TITLE = 'RBDX00001'
 CONTENT = 'IV0000-RBDX00001_00-ROBDUXBOOT000001'
 ALLOWED = {'libkernel.so', 'libSceAudioOut.so', 'libScePad.so', 'libSceUserService.so',
            'libSceImeDialog.so', 'libSceSysmodule.so', 'libSceRandom.so', 'libSceNet.so',
-           'libSceGnmDriver.so', 'libSceVideoOut.so', 'libSceSystemService.so'}
+           'libSceSaveData.so', 'libSceGnmDriver.so', 'libSceVideoOut.so', 'libSceSystemService.so'}
 
 
 def sha(path):
@@ -33,10 +33,20 @@ def main():
     p.add_argument('--sdk', type=Path, default=Path('/opt/openorbis/OpenOrbis/PS4Toolchain'))
     p.add_argument('--pkgtool', type=Path, default=Path('/opt/pacbrew/ps4/openorbis/bin/linux/PkgTool.Core'))
     p.add_argument('--weekend', action='store_true', help='Build the separate RBDX00002 weekend test title')
+    p.add_argument('--disk-shader-cache', action='store_true', help='Persist compiled SPIR-V shaders on disk')
+    p.add_argument('--session-shader-cache', action='store_true', help='Retain 32 MiB RAM shader cache alongside disk cache')
+    p.add_argument('--no-heap-guard', action='store_true', help='Disable the 32 MiB quarantine heap guard diagnostic')
+    p.add_argument('--texture-cache-128', action='store_true', help='Enable 128 MiB persistent texture cache and hash lookup hints')
+    p.add_argument('--disconnect-context', action='store_true', help='Enable lightweight disconnect reason recovery')
+    p.add_argument('--save-cache', action='store_true', help='Use the dedicated SaveData cache volume with storage measurements')
+    p.add_argument('--menu-profile', action='store_true', help='Bounded native menu timing, without payloads or URLs')
+    p.add_argument('--version', help='SFO version as NN.NN; defaults to the stable package version')
     a = p.parse_args()
     title = 'RBDX00002' if a.weekend else TITLE
     content = 'IV0000-RBDX00002_00-ROBDUXWEEKEND002' if a.weekend else CONTENT
-    version = '00.25' if a.weekend else '00.01'
+    version = a.version or ('00.25' if a.weekend else '00.01')
+    if not re.fullmatch(r'[0-9]{2}\.[0-9]{2}', version):
+        p.error('--version must use NN.NN')
     os.umask(0o077)
     output = a.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -74,9 +84,11 @@ def main():
     shutil.copy2(ROOT/'docs/traces/native-flag-names.txt', stage/'native-flag-names.txt')
     # Hardware RAM identity, never the workstation RAM advertised by the runner.
     markers = {'client-jni-onload':'1', 'client-activity':'1', 'client-pad':'1',
-               'client-direct-memory':'1', 'client-session':'1', 'client-frame-profile':'1',
+               'client-direct-memory':'1', 'client-session':'1',
                'client-startup-progress':'1', 'client-session-shader-cache':'1',
-               'client-observation-seconds':'0', 'client-gl-diagnostic':'2',
+               'client-observation-seconds':'0', 'client-gl-integer-compatibility':'1',
+               'client-gl-guarded-dispatch':'1',
+               'client-gl-version-diagnostic':'1',
                'client-android-api-diagnostic':'33',
                'client-cordial-identity-diagnostic':f"{release['engine_version']} 8192"}
     if a.weekend:
@@ -84,7 +96,15 @@ def main():
         build(output,stage,a.sdk)
         markers['client-direct-pad']='1'
         markers['client-observation-seconds']='0'
-    if a.weekend: markers['client-native-heap-guard']='1'
+    if a.weekend and not a.no_heap_guard: markers['client-native-heap-guard']='1'
+    if a.disk_shader_cache:
+        if not a.session_shader_cache:
+            markers.pop('client-session-shader-cache', None)
+        markers['client-disk-shader-cache'] = '1'
+    if a.texture_cache_128: markers['client-texture-cache-128']='1'
+    if a.disconnect_context: markers['client-disconnect-context']='1'
+    if a.save_cache: markers['client-save-cache']='1'
+    if a.menu_profile: markers['client-menu-profile']='1'
     for name, value in markers.items():
         (stage/name).write_text(value+'\n')
     shutil.copy2(ROOT/'LICENSE', stage/'licenses/Cordial-LICENSE')
@@ -117,7 +137,8 @@ def main():
     ET.indent(tree)
     tree.write(output/'package.gp4', encoding='utf-8', xml_declaration=True)
     run(a.pkgtool, 'pkg_build', output/'package.gp4', output)
-    package = output/('Robdux-Helgtest-0.25.pkg' if a.weekend else 'Robdux-PS4-Boot-Test-0.01.pkg')
+    label = version[1:] if version.startswith('0') else version
+    package = output/(f'Robdux-Guarded-{label}.pkg' if a.weekend else f'Robdux-PS4-Boot-Test-{label}.pkg')
     (output/(content+'.pkg')).rename(package)
     digest = sha(package)
     (output/(package.name+'.sha256')).write_text(digest+'  '+package.name+'\n')
