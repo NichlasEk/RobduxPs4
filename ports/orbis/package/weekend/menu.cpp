@@ -9,6 +9,8 @@
 #include <thread>
 #include "../../graphics/ps4gl/ps4gl-loading-view.h"
 #include <unistd.h>
+#include "cache_clear.h"
+#include "music.h"
 
 namespace {
 constexpr size_t allocation=8*1024*1024;
@@ -42,11 +44,13 @@ struct Screen {
     bool paint(const char *path){
         FILE *f=fopen(path,"rb"); if(!f)return false;
         unsigned char row[width/2];
+        uint32_t expanded[width];
         for(int y=0;y<height;y+=2){
             if(fread(row,1,sizeof(row),f)!=sizeof(row)){fclose(f);return false;}
             uint32_t *line=pixels()+y*width;
-            for(int x=0;x<width;x++)line[x]=0xff000000|row[x/2]*0x010101u;
-            memcpy(line+width,line,width*sizeof(*line));
+            for(int x=0;x<width;x++)expanded[x]=0xff000000|row[x/2]*0x010101u;
+            memcpy(line,expanded,sizeof(expanded));
+            memcpy(line+width,expanded,sizeof(expanded));
         }
         fclose(f);return true;
     }
@@ -133,11 +137,34 @@ int robdux_weekend_menu(FILE *log,bool show_loading){
     auto owner=std::make_unique<Screen>();
     Screen& screen=*owner;
     if(!screen.open()){fprintf(log,"MENU display/pad initialization failed\n");return -1;}
+    robdux_menu::Music music;
+    bool music_enabled=true;
+    music.start(log);
     for(;;){
-        if(!screen.paint("/app0/weekend/menu.gray") || !screen.present())return -1;
-        fprintf(log,"MENU ready build=0.25\n");fflush(log);
-        unsigned button=screen.choice(0xf008);
+        const auto start=sceKernelGetProcessTime();
+        if(!screen.paint(music_enabled?"/app0/weekend/menu.gray":"/app0/weekend/menu-muted.gray"))return -1;
+        const auto paint_us=sceKernelGetProcessTime()-start;
+        if(!screen.present())return -1;
+        fprintf(log,"MENU paint_us=%llu\n",(unsigned long long)paint_us);
+        fprintf(log,"MENU ready layout=cache-music-v1\n");fflush(log);
+        unsigned button=screen.choice(0xfc08);
+        if(button&ORBIS_PAD_BUTTON_R1){
+            music_enabled=!music_enabled;
+            if(music_enabled)music.start(log);else music.stop();
+            continue;
+        }
+        if(button&ORBIS_PAD_BUTTON_L1){
+            if(!screen.paint("/app0/weekend/cache-confirm.gray")||!screen.present())return -1;
+            if(screen.choice(ORBIS_PAD_BUTTON_CROSS|ORBIS_PAD_BUTTON_CIRCLE)&ORBIS_PAD_BUTTON_CROSS){
+                if(!screen.paint("/app0/weekend/cache-busy.gray")||!screen.present())return -1;
+                bool cleared=robdux_menu::clear_game_cache(log);
+                if(!screen.paint(cleared?"/app0/weekend/cache-done.gray":"/app0/weekend/cache-error.gray")||!screen.present())return -1;
+                screen.choice(ORBIS_PAD_BUTTON_CIRCLE);
+            }
+            continue;
+        }
         if(button&(ORBIS_PAD_BUTTON_CROSS|ORBIS_PAD_BUTTON_OPTIONS)){
+            music.stop();
             if(show_loading)boot_screen.start(std::move(owner));
             return (button&ORBIS_PAD_BUTTON_CROSS)?1:0;
         }

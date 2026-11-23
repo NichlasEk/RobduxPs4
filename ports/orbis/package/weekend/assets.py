@@ -21,15 +21,31 @@ def build(output,stage,sdk):
         run(sdk/'bin/linux/create-fself','-in='+name+'.elf','-out='+name+'.oelf','--lib',ext/(name+'.prx'),'--paid','0x3800000000000011')
         (refs/(name+'.prx.ref')).write_bytes((ext/(name+'.prx')).read_bytes())
     font_path=subprocess.check_output(['fc-match','-f','%{file}','Noto Sans'],text=True)
-    for name,lines in {
-        'menu':['Välj med handkontrollen','Fyrkant     Prova extern modul A','Triangel    Prova extern modul B','Cirkel        Prova saknad modul','Kryss        Spela med inbyggd Roblox-klient','Options    Spela med vald Roblox-klient'],
-        'result':['Modulen har ritat bokstaven nedan.','Tryck cirkel för menyn.'],
-        'error':['Modulen kunde inte starta.','Tryck cirkel för menyn och kryss för reservstart.','Felkoden finns i /data/robdux-weekend.log.']
-    }.items():
+    menu=['Cross     Play Roblox', 'Options   Play configured client',
+          'L1        Clear game cache', 'R1        Music ON',
+          'Square / Triangle   Test module A / B', 'Circle    Test missing module']
+    screens={
+        'menu':menu,
+        'menu-muted':[line.replace('Music ON','Music OFF') for line in menu],
+        'result':['The external module drew the letter below.','Circle    Back to menu'],
+        'error':['The external module could not start.','Circle    Back to menu','Details are in robdux-weekend.log.'],
+        'cache-confirm':['Clear downloaded game content and cache volumes?',
+                         'Content will download again on the next launch.',
+                         'Your sign-in and shader cache are kept.',
+                         'Cross     Clear game cache','Circle    Cancel'],
+        'cache-busy':['Clearing game cache...','Please wait.'],
+        'cache-done':['Game cache cleared.','The next launch will rebuild it.','Circle    Back to menu'],
+        'cache-error':['Cache clearing was incomplete.','Some files may already have been removed.',
+                       'See MENU cache_clear in cordial-client-probe.log.', 'Circle    Back to menu']
+    }
+    for name,lines in screens.items():
         im=Image.new('L',(640,360),16)
         draw=ImageDraw.Draw(im)
         font=lambda n: ImageFont.truetype(font_path,n)
-        draw.text((24,20),'Robdux   /   Helgtest 0.25',font=font(26),fill=250)
+        draw.text((24,16),'ROBDUX',font=font(32),fill=250)
+        draw.text((24,58),'by Apothic TECH and AI',font=font(15),fill=180)
         for i,line in enumerate(lines):
-            draw.text((24,75+36*i),line,font=font(18),fill=215)
+            draw.text((24,102+32*i),line,font=font(17),fill=225)
         (refs/(name+'.gray')).write_bytes(im.tobytes())
+    from .chiptune import render
+    render(refs/'menu.pcm')
