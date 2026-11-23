@@ -20,6 +20,28 @@ if source.name == 'drawcommandbuffer.c':
     # donor's +rtindex rewrites BLEND0 for slots 1..3 after its >>2 packing.
     replace('R_028780_CB_BLEND0_CONTROL + rtindex, ctrlflags',
             'R_028780_CB_BLEND0_CONTROL + 4 * rtindex, ctrlflags')
+    # Non-volatile GnmTexture descriptors (mtype2=1) need TCL1 invalidation;
+    # invalidate TC L2 only when flushing CB/DB render-target writes in GARLIC.
+    replace('''\tif (targets & 0x00004000) {
+\t\tcpcoherctrl |= S_0301F0_DB_ACTION_ENA(1);
+\t}
+
+\tcmd->cmdptr[0] = PKT3(PKT3_ACQUIRE_MEM, 5, 0);
+\tcmd->cmdptr[1] = cpcoherctrl | S_0301F0_TCL1_VOL_ACTION_ENA(1) |
+\t\t\t S_0301F0_TC_VOL_ACTION_ENA(1) |
+\t\t\t S_0301F0_TC_WB_ACTION_ENA(1);''',
+            '''\tif (targets & 0x00004000) {
+\t\tcpcoherctrl |= S_0301F0_DB_ACTION_ENA(1);
+\t}
+\tif (targets & 0x00007fc0) {
+\t\tcpcoherctrl |= S_0301F0_TC_ACTION_ENA(1);
+\t}
+
+\tcmd->cmdptr[0] = PKT3(PKT3_ACQUIRE_MEM, 5, 0);
+\tcmd->cmdptr[1] = cpcoherctrl | S_0301F0_TCL1_ACTION_ENA(1) |
+\t\t\t S_0301F0_TCL1_VOL_ACTION_ENA(1) |
+\t\t\t S_0301F0_TC_VOL_ACTION_ENA(1) |
+\t\t\t S_0301F0_TC_WB_ACTION_ENA(1);''')
     output.write_text(text)
     raise SystemExit(0)
 if source.name == 'vk_ps4_queue.c':
@@ -241,4 +263,384 @@ pos=copy.rfind('}')
 copy=copy[:pos]+"""    if(!sceGnmDrawCmdCopyMemory(&cmd->gnm_cmd,(uint64_t)destination_address+destination_offset,(uint64_t)scratch->mapped,(uint32_t)surface_size))cmd->resource_error=VK_ERROR_OUT_OF_DEVICE_MEMORY;
 """+copy[pos:]
 text=text[:start]+copy+text[end:]
+# Non-HTILE depth/stencil targets on physical GCN require explicit uncompressed
+# Z/stencil raster writes with CULL_NONE, positive full-surface viewport, and
+# all four scissor registers updated, plus full CB/DB/TC flush at pass/barrier end.
+replace('''typedef struct VkPs4MetaClear {
+    struct VkPs4MetaClear *next;
+    uint32_t color[4];
+    VkFormat format;
+    VkPipeline pipeline;
+    VkPipelineLayout layout;
+} VkPs4MetaClear;''', '''typedef struct VkPs4MetaClear {
+    struct VkPs4MetaClear *next;
+    uint32_t color[4];
+    VkFormat format;
+    uint32_t ds_mask;
+    VkPipeline pipeline;
+    VkPipelineLayout layout;
+} VkPs4MetaClear;''')
+replace('if (e->format==img->create_info.format && !memcmp(e->color,color->float32,16)) {',
+        'if (!e->ds_mask && e->format==img->create_info.format && !memcmp(e->color,color->float32,16)) {')
+replace('''/* Draw-based depth/stencil clear using embedded fullscreen VS + dummy PS.
+ * Triggers the GCN lazy clear by doing a draw that accesses depth.
+ * Temporarily enables depth write to guarantee the lazy clear fires,
+ * even if the currently bound pipeline has depth disabled. */
+static void vk_ps4_clear_depth_draw(GnmCommandBuffer *cmd, bool write_depth) {
+    /* Temporarily enable depth write so the draw accesses the depth buffer.
+     * This guarantees the lazy clear fires regardless of the bound pipeline's
+     * depth state. DB_DEPTH_CONTROL is restored by the next CmdBindPipeline. */
+    GnmDepthStencilControl ds_write;
+    memset(&ds_write, 0, sizeof(ds_write));
+    ds_write.depthenable = 1;
+    ds_write.zwrite = write_depth;
+    ds_write.zfunc = GNM_DEPTH_COMPARE_ALWAYS;
+    ds_write.stencilenable = 0;
+    ds_write.depthboundsenable = 0;
+    sceGnmDrawCmdSetDepthStencilControl(cmd, &ds_write);
+
+    /* Use embedded fullscreen VS + dummy PS */
+    sceGnmDrawCmdSetEmbeddedVsShader(cmd, GNM_EMBEDDED_VSH_FULLSCREEN, 0);
+    sceGnmDrawCmdSetEmbeddedPsShader(cmd, GNM_EMBEDDED_PSH_DUMMY);
+
+    /* Cover both halves using all four embedded VS corners.
+     * Reset instance count to 1 — VGT_INSTANCE_COUNT is sticky and may
+     * have been set to a large value by a previous draw. */
+    sceGnmDrawCmdSetPrimitiveType(cmd, GNM_PT_TRISTRIP);
+    sceGnmDrawCmdSetNumInstances(cmd, 1);
+    sceGnmDrawCmdDrawIndexAuto(cmd, 4);
+}''', '''static void vk_ps4_bind_subpass_targets(VkPs4CommandBuffer *cmd);
+VKAPI_ATTR void VKAPI_CALL vk_ps4_CmdSetStencilReference(VkCommandBuffer, VkStencilFaceFlags, uint32_t);
+
+/* Generated SPIR-V: #version 450 / void main() {} */
+static const uint32_t cordial_meta_depth_clear_frag[] = {
+    0x7230203,0x10000,0x8000b,0x6,0x0,0x20011,0x1,0x6000b,0x1,0x4c534c47,
+    0x6474732e,0x3035342e,0x0,0x3000e,0x0,0x1,0x5000f,0x4,0x4,0x6e69616d,
+    0x0,0x30010,0x4,0x7,0x30003,0x2,0x1c2,0x40005,0x4,0x6e69616d,0x0,
+    0x20013,0x2,0x30021,0x3,0x2,0x50036,0x2,0x4,0x0,0x3,0x200f8,0x5,
+    0x100fd,0x10038
+};
+
+static VkResult cordial_get_meta_depth_clear_unlocked(VkPs4CommandBuffer *cmd,
+        uint32_t ds_mask, VkPipeline *out) {
+    VkPs4Device *dev = cmd->device;
+    for (VkPs4MetaClear *e = dev->meta_clear_cache; e; e = e->next)
+        if (e->ds_mask == ds_mask) {
+            *out = e->pipeline;
+            return VK_SUCCESS;
+        }
+    VkPs4MetaClear *e = vk_ps4_alloc_zero(&dev->allocator, sizeof(*e), 16);
+    if (!e) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    VkDevice device = (VkDevice)dev;
+    VkShaderModule modules[2] = {0};
+    VkShaderModuleCreateInfo sm = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = sizeof(meta_clear_vert), .pCode = meta_clear_vert};
+    VkResult result = vk_ps4_CreateShaderModule(device, &sm, NULL, &modules[0]);
+    if (result != VK_SUCCESS) goto done;
+    sm.codeSize = sizeof(cordial_meta_depth_clear_frag);
+    sm.pCode = cordial_meta_depth_clear_frag;
+    result = vk_ps4_CreateShaderModule(device, &sm, NULL, &modules[1]);
+    if (result != VK_SUCCESS) goto done;
+    VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    result = vk_ps4_CreatePipelineLayout(device, &li, NULL, &e->layout);
+    if (result != VK_SUCCESS) goto done;
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = modules[0], .pName = "main"},
+        {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = modules[1], .pName = "main"}};
+    VkPipelineVertexInputStateCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo ia = {.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
+    VkPipelineViewportStateCreateInfo vp = {.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1};
+    VkPipelineRasterizationStateCreateInfo rs = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+        .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.f};
+    VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
+    VkPipelineColorBlendAttachmentState ba = {.colorWriteMask = 0};
+    VkPipelineColorBlendStateCreateInfo cb = {.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &ba};
+    VkStencilOpState sop = {.failOp = VK_STENCIL_OP_REPLACE, .passOp = VK_STENCIL_OP_REPLACE, .depthFailOp = VK_STENCIL_OP_REPLACE,
+        .compareOp = VK_COMPARE_OP_ALWAYS, .compareMask = 0xFFu, .writeMask = 0xFFu, .reference = 0};
+    VkPipelineDepthStencilStateCreateInfo ds = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+        .depthTestEnable = !!(ds_mask & 1u), .depthWriteEnable = !!(ds_mask & 1u), .depthCompareOp = VK_COMPARE_OP_ALWAYS,
+        .stencilTestEnable = !!(ds_mask & 2u), .front = sop, .back = sop};
+    VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_STENCIL_REFERENCE};
+    VkPipelineDynamicStateCreateInfo dy = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 3, .pDynamicStates = states};
+    VkGraphicsPipelineCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
+        .pVertexInputState = &vi, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs,
+        .pMultisampleState = &ms, .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = e->layout,
+        .renderPass = (VkRenderPass)cmd->current_render_pass.pass};
+    result = vk_ps4_CreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pi, NULL, &e->pipeline);
+    if (result == VK_SUCCESS) {
+        e->ds_mask = ds_mask;
+        e->next = dev->meta_clear_cache;
+        dev->meta_clear_cache = e;
+        *out = e->pipeline;
+    }
+done:
+    for (unsigned i = 0; i < 2; ++i) if (modules[i]) vk_ps4_DestroyShaderModule(device, modules[i], NULL);
+    if (result != VK_SUCCESS) {
+        if (e->pipeline) vk_ps4_DestroyPipeline(device, e->pipeline, NULL);
+        if (e->layout) vk_ps4_DestroyPipelineLayout(device, e->layout, NULL);
+        vk_ps4_free(&dev->allocator, e);
+    }
+    return result;
+}
+
+static void cordial_meta_clear_depth_rect(VkPs4CommandBuffer *cmd, VkPs4Image *img,
+        uint32_t aspect_mask, float clear_depth, uint32_t clear_stencil, const VkRect2D *rect) {
+    if (!img || !img->is_depth_target || !rect->extent.width || !rect->extent.height) return;
+    uint32_t ds_mask = 0;
+    if ((aspect_mask & VK_IMAGE_ASPECT_DEPTH_BIT) && vk_format_has_depth(img->create_info.format)) ds_mask |= 1u;
+    if ((aspect_mask & VK_IMAGE_ASPECT_STENCIL_BIT) && vk_format_has_stencil(img->create_info.format)) ds_mask |= 2u;
+    if (!ds_mask) return;
+    if (!(clear_depth > 0.f)) clear_depth = 0.f;
+    if (clear_depth > 1.f) clear_depth = 1.f;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    while (__atomic_exchange_n(&cmd->device->meta_clear_lock, 1, __ATOMIC_ACQUIRE))
+        __asm__ volatile("pause");
+    VkResult result = cordial_get_meta_depth_clear_unlocked(cmd, ds_mask, &pipeline);
+    __atomic_store_n(&cmd->device->meta_clear_lock, 0, __ATOMIC_RELEASE);
+    if (result != VK_SUCCESS) { cmd->resource_error = result; return; }
+    VkPs4Pipeline *saved = cmd->current_pipeline;
+    VkPs4DescriptorSet *set = cmd->graphics_set0;
+    VkViewport vp_saved = cmd->viewport0; bool vp_valid = cmd->viewport0_valid;
+    VkRect2D sc_saved = cmd->screen_scissor; bool sc_valid = cmd->screen_scissor_valid;
+    uint32_t front = cmd->stencil_refmask_front, back = cmd->stencil_refmask_back;
+    bool stencil_valid = cmd->stencil_shadow_valid;
+    VkCommandBuffer handle = (VkCommandBuffer)cmd;
+    GnmDbRenderControl db_ctrl = {0};
+    sceGnmDrawCmdSetDbRenderControl(&cmd->gnm_cmd, &db_ctrl);
+    cmd->graphics_set0 = NULL;
+    vk_ps4_CmdBindPipeline(handle, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    sceGnmDrawCmdSetDepthRenderTarget(&cmd->gnm_cmd, &img->gnm_drt);
+    if (ds_mask & 2u)
+        vk_ps4_CmdSetStencilReference(handle, VK_STENCIL_FACE_FRONT_BIT | VK_STENCIL_FACE_BACK_BIT, clear_stencil & 0xFFu);
+    VkViewport vp = {0.f, 0.f, (float)img->create_info.extent.width, (float)img->create_info.extent.height, clear_depth, clear_depth};
+    vk_ps4_CmdSetViewport(handle, 0, 1, &vp);
+    vk_ps4_CmdSetScissor(handle, 0, 1, rect);
+    vk_ps4_CmdDraw(handle, 3, 1, 0, 0);
+    if (cmd->current_render_pass.pass) vk_ps4_bind_subpass_targets(cmd);
+    cmd->graphics_set0 = set;
+    cmd->current_pipeline = saved;
+    if (saved) vk_ps4_CmdBindPipeline(handle, saved->bind_point, (VkPipeline)saved);
+    if (vp_valid) vk_ps4_CmdSetViewport(handle, 0, 1, &vp_saved);
+    if (sc_valid) vk_ps4_CmdSetScissor(handle, 0, 1, &sc_saved);
+    cmd->viewport0 = vp_saved; cmd->viewport0_valid = vp_valid;
+    cmd->screen_scissor = sc_saved; cmd->screen_scissor_valid = sc_valid;
+    cmd->stencil_refmask_front = front; cmd->stencil_refmask_back = back; cmd->stencil_shadow_valid = stencil_valid;
+    if (stencil_valid) {
+        vk_ps4_emit_context_reg(&cmd->gnm_cmd, R_028430_DB_STENCILREFMASK, front);
+        vk_ps4_emit_context_reg(&cmd->gnm_cmd, R_028434_DB_STENCILREFMASK_BF, back);
+    }
+    if (saved && saved->bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+        for (unsigned stage = 0; stage < 2; ++stage)
+            for (unsigned word = 0; word < 32; ++word)
+                if (cmd->graphics_push_valid[stage] & (1u << word))
+                    vk_ps4_CmdPushConstants(handle, VK_NULL_HANDLE,
+                        stage ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT,
+                        word * 4, 4, &cmd->graphics_push_values[stage][word]);
+    }
+}''')
+replace('''            if (view->image->is_depth_target) {
+                /* Depth/stencil clear — only enable clear bits for planes
+                 * that exist in the attachment format. */
+                const VkClearDepthStencilValue *ds =
+                    &cmd->current_render_pass.clear_values[i].depthStencil;
+                VkFormat ds_fmt = view->image->create_info.format;
+                bool has_depth = vk_format_has_depth(ds_fmt);
+                bool has_stencil = vk_format_has_stencil(ds_fmt);
+
+                if (has_depth) {
+                    sceGnmDrawCmdSetDepthClearValue(&cmd->gnm_cmd, ds->depth);
+                }
+                if (has_stencil) {
+                    vk_ps4_emit_context_reg(&cmd->gnm_cmd,
+                        R_028028_DB_STENCIL_CLEAR, S_028028_CLEAR(ds->stencil));
+                }
+
+                /* Enable only the relevant clear bits in DB_RENDER_CONTROL */
+                GnmDbRenderControl db_ctrl;
+                memset(&db_ctrl, 0, sizeof(db_ctrl));
+                db_ctrl.depthclearenable = has_depth ? 1 : 0;
+                db_ctrl.stencilclearenable = has_stencil ? 1 : 0;
+                sceGnmDrawCmdSetDbRenderControl(&cmd->gnm_cmd, &db_ctrl);
+
+                /* Trigger the lazy clear with a fullscreen draw. */
+                vk_ps4_clear_depth_draw(&cmd->gnm_cmd, true);
+
+            }''', '''            if (view->image->is_depth_target) {
+                const VkClearDepthStencilValue *ds =
+                    &cmd->current_render_pass.clear_values[i].depthStencil;
+                uint32_t mask = VK_IMAGE_ASPECT_DEPTH_BIT |
+                    (rp->attachments[i].stencilLoadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+                cordial_meta_clear_depth_rect(cmd, view->image, mask, ds->depth, ds->stencil,
+                    &cmd->current_render_pass.render_area);
+            }''')
+for subpass_ds_block in (
+'''                } else if (view->image->is_depth_target) {
+                    if (att_idx < cmd->current_render_pass.clear_value_count) {
+                        const VkClearDepthStencilValue *ds =
+                            &cmd->current_render_pass.clear_values[att_idx].depthStencil;
+                        VkFormat ds_fmt = view->image->create_info.format;
+                        bool has_depth = vk_format_has_depth(ds_fmt);
+                        bool has_stencil = vk_format_has_stencil(ds_fmt);
+                        if (has_depth)
+                            sceGnmDrawCmdSetDepthClearValue(&cmd->gnm_cmd, ds->depth);
+                        if (has_stencil)
+                            vk_ps4_emit_context_reg(&cmd->gnm_cmd,
+                                R_028028_DB_STENCIL_CLEAR, S_028028_CLEAR(ds->stencil));
+                        GnmDbRenderControl db_ctrl;
+                        memset(&db_ctrl, 0, sizeof(db_ctrl));
+                        db_ctrl.depthclearenable = has_depth ? 1 : 0;
+                        db_ctrl.stencilclearenable = has_stencil ? 1 : 0;
+                        sceGnmDrawCmdSetDbRenderControl(&cmd->gnm_cmd, &db_ctrl);
+                        vk_ps4_clear_depth_draw(&cmd->gnm_cmd, true);
+                    }
+                }''',
+'''                if (view && view->image && view->image->is_depth_target) {
+                    if (att_idx < cmd->current_render_pass.clear_value_count) {
+                        const VkClearDepthStencilValue *ds =
+                            &cmd->current_render_pass.clear_values[att_idx].depthStencil;
+                        VkFormat ds_fmt = view->image->create_info.format;
+                        bool has_depth = vk_format_has_depth(ds_fmt);
+                        bool has_stencil = vk_format_has_stencil(ds_fmt);
+                        if (has_depth)
+                            sceGnmDrawCmdSetDepthClearValue(&cmd->gnm_cmd, ds->depth);
+                        if (has_stencil)
+                            vk_ps4_emit_context_reg(&cmd->gnm_cmd,
+                                R_028028_DB_STENCIL_CLEAR, S_028028_CLEAR(ds->stencil));
+                        GnmDbRenderControl db_ctrl;
+                        memset(&db_ctrl, 0, sizeof(db_ctrl));
+                        db_ctrl.depthclearenable = has_depth ? 1 : 0;
+                        db_ctrl.stencilclearenable = has_stencil ? 1 : 0;
+                        sceGnmDrawCmdSetDbRenderControl(&cmd->gnm_cmd, &db_ctrl);
+                        vk_ps4_clear_depth_draw(&cmd->gnm_cmd, true);
+                    }
+                }'''):
+    prefix = subpass_ds_block.splitlines()[0]
+    replace(subpass_ds_block, prefix + '''
+                    if (att_idx < cmd->current_render_pass.clear_value_count) {
+                        const VkClearDepthStencilValue *ds =
+                            &cmd->current_render_pass.clear_values[att_idx].depthStencil;
+                        uint32_t mask = VK_IMAGE_ASPECT_DEPTH_BIT |
+                            (rp->attachments[att_idx].stencilLoadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+                        cordial_meta_clear_depth_rect(cmd, view->image, mask, ds->depth, ds->stencil,
+                            &cmd->current_render_pass.render_area);
+                    }
+                }''')
+replace('''    VkFormat ds_fmt = img->create_info.format;
+    bool has_depth = vk_format_has_depth(ds_fmt);
+    bool has_stencil = vk_format_has_stencil(ds_fmt);
+
+    /* Set depth + stencil clear values and enable clear in DB_RENDER_CONTROL. */
+    if (has_depth) {
+        sceGnmDrawCmdSetDepthClearValue(&cmd->gnm_cmd, pDepthStencil->depth);
+    }
+    if (has_stencil) {
+        vk_ps4_emit_context_reg(&cmd->gnm_cmd,
+            R_028028_DB_STENCIL_CLEAR, S_028028_CLEAR(pDepthStencil->stencil));
+    }
+
+    GnmDbRenderControl db_ctrl;
+    memset(&db_ctrl, 0, sizeof(db_ctrl));
+    db_ctrl.depthclearenable = has_depth ? 1 : 0;
+    db_ctrl.stencilclearenable = has_stencil ? 1 : 0;
+    sceGnmDrawCmdSetDbRenderControl(&cmd->gnm_cmd, &db_ctrl);
+
+    /* Bind the depth target and draw to trigger the lazy clear. */
+    sceGnmDrawCmdSetDepthRenderTarget(&cmd->gnm_cmd, &img->gnm_drt);
+    sceGnmDrawCmdSetScreenScissor(&cmd->gnm_cmd,
+        0, 0,
+        img->create_info.extent.width,
+        img->create_info.extent.height);
+    vk_ps4_clear_depth_draw(&cmd->gnm_cmd, true);''', '''    uint32_t aspect_mask = 0;
+    for (uint32_t r = 0; r < rangeCount; ++r)
+        aspect_mask |= pRanges[r].aspectMask;
+    VkRect2D rect = {{0, 0}, {img->create_info.extent.width, img->create_info.extent.height}};
+    cordial_meta_clear_depth_rect(cmd, img, aspect_mask, pDepthStencil->depth, pDepthStencil->stencil, &rect);''')
+replace('''            for (uint32_t r=0;r<rectCount;++r) {
+                const VkRect2D *rect=&pRects[r].rect;
+                if (pRects[r].baseArrayLayer || pRects[r].layerCount!=1 || rect->offset.x<0 || rect->offset.y<0 ||
+                    (uint64_t)rect->offset.x+rect->extent.width>img->create_info.extent.width ||
+                    (uint64_t)rect->offset.y+rect->extent.height>img->create_info.extent.height) goto unsupported;
+                sceGnmDrawCmdSetDepthRenderTarget(&cmd->gnm_cmd,&img->gnm_drt);
+                sceGnmDrawCmdSetDepthClearValue(&cmd->gnm_cmd,att->clearValue.depthStencil.depth);
+                vk_ps4_emit_context_reg(&cmd->gnm_cmd,R_028028_DB_STENCIL_CLEAR,S_028028_CLEAR(att->clearValue.depthStencil.stencil));
+                GnmDbRenderControl ctrl={0};
+                ctrl.depthclearenable=!!(att->aspectMask&VK_IMAGE_ASPECT_DEPTH_BIT);
+                ctrl.stencilclearenable=!!(att->aspectMask&VK_IMAGE_ASPECT_STENCIL_BIT);
+                sceGnmDrawCmdSetDbRenderControl(&cmd->gnm_cmd,&ctrl);
+                sceGnmDrawCmdSetScreenScissor(&cmd->gnm_cmd,rect->offset.x,rect->offset.y,rect->offset.x+rect->extent.width,rect->offset.y+rect->extent.height);
+                sceGnmDrawCmdSetRenderTargetMask(&cmd->gnm_cmd,0);
+                vk_ps4_clear_depth_draw(&cmd->gnm_cmd, ctrl.depthclearenable);
+                memset(&ctrl,0,sizeof(ctrl)); sceGnmDrawCmdSetDbRenderControl(&cmd->gnm_cmd,&ctrl);
+            }
+            if (cmd->current_pipeline) vk_ps4_CmdBindPipeline(commandBuffer,VK_PIPELINE_BIND_POINT_GRAPHICS,(VkPipeline)cmd->current_pipeline);''', '''            for (uint32_t r=0;r<rectCount;++r) {
+                const VkRect2D *rect=&pRects[r].rect;
+                if (pRects[r].baseArrayLayer || pRects[r].layerCount!=1 || rect->offset.x<0 || rect->offset.y<0 ||
+                    (uint64_t)rect->offset.x+rect->extent.width>img->create_info.extent.width ||
+                    (uint64_t)rect->offset.y+rect->extent.height>img->create_info.extent.height) goto unsupported;
+            }
+            for (uint32_t r=0;r<rectCount;++r) {
+                cordial_meta_clear_depth_rect(cmd, img, att->aspectMask,
+                    att->clearValue.depthStencil.depth, att->clearValue.depthStencil.stencil, &pRects[r].rect);
+                if (cmd->resource_error != VK_SUCCESS) return;
+            }''')
+replace('''VKAPI_ATTR void VKAPI_CALL
+vk_ps4_CmdEndRenderPass(VkCommandBuffer commandBuffer) {''', '''static void cordial_gpu_attachment_barrier(VkPs4CommandBuffer *cmd) {
+    if (!cmd->barrier_label.allocated &&
+        sceGnmDirectMemoryAllocate(&cmd->barrier_label, 4, 65536,
+            GNM_DIRECT_MEMORY_TYPE_WC_GARLIC, GNM_PROT_CPU_GPU_RW) != GNM_ERROR_OK) {
+        cmd->resource_error = VK_ERROR_OUT_OF_DEVICE_MEMORY; return;
+    }
+    /* Fill(7), EOP(6), WAIT_REG_MEM(7), ACQUIRE_MEM(7). */
+    if ((uint32_t)(cmd->gnm_cmd.cmdptr - cmd->gnm_cmd.beginptr) + 32 > cmd->pm4_buffer_size) {
+        cmd->resource_error = VK_ERROR_OUT_OF_DEVICE_MEMORY; return;
+    }
+    uint64_t label = (uint64_t)cmd->barrier_label.mapped;
+    sceGnmDrawCmdFillMemory(&cmd->gnm_cmd, label, 4, 0);
+    sceGnmDrawCmdEventWriteEop(&cmd->gnm_cmd, GNM_CACHE_FLUSH_AND_INV_TS_EVENT,
+        label, GNM_DATA_SEL_SEND_DATA32, 1);
+    cmd->gnm_cmd.cmdptr[-3] &= ~(3u << 24); /* Poll instead of CP interrupt. */
+    sceGnmDrawCmdWaitMem(&cmd->gnm_cmd, GNM_WAIT_REG_MEM_FUNC_EQUAL, label, 1, 0xffffffff);
+    sceGnmDrawCmdWaitGraphicsWrite(&cmd->gnm_cmd, 0x00007fc0);
+}
+
+VKAPI_ATTR void VKAPI_CALL
+vk_ps4_CmdEndRenderPass(VkCommandBuffer commandBuffer) {''')
+replace('''    /* Emit EOP event to signal completion */
+    sceGnmDrawCmdEventWriteEop(&cmd->gnm_cmd,
+        GNM_CACHE_FLUSH_AND_INV_TS_EVENT, 0,
+        GNM_DATA_SEL_DISCARD, 0);''', '''    /* Attachment barriers after EndRenderPass perform any needed CB/DB->TC sync. */''')
+replace('''    if (!cmd->barrier_label.allocated &&
+        sceGnmDirectMemoryAllocate(&cmd->barrier_label, 4, 65536,
+            GNM_DIRECT_MEMORY_TYPE_WC_GARLIC, GNM_PROT_CPU_GPU_RW) != GNM_ERROR_OK) {
+        cmd->resource_error = VK_ERROR_OUT_OF_DEVICE_MEMORY; return;
+    }
+    /* Fill(7), EOP(6), WAIT_REG_MEM(7), ACQUIRE_MEM(7). */
+    if ((uint32_t)(cmd->gnm_cmd.cmdptr - cmd->gnm_cmd.beginptr) + 32 > cmd->pm4_buffer_size) {
+        cmd->resource_error = VK_ERROR_OUT_OF_DEVICE_MEMORY; return;
+    }
+    uint64_t label = (uint64_t)cmd->barrier_label.mapped;
+    sceGnmDrawCmdFillMemory(&cmd->gnm_cmd, label, 4, 0);
+    sceGnmDrawCmdEventWriteEop(&cmd->gnm_cmd, GNM_CACHE_FLUSH_AND_INV_TS_EVENT,
+        label, GNM_DATA_SEL_SEND_DATA32, 1);
+    cmd->gnm_cmd.cmdptr[-3] &= ~(3u << 24); /* Poll instead of CP interrupt. */
+    sceGnmDrawCmdWaitMem(&cmd->gnm_cmd, GNM_WAIT_REG_MEM_FUNC_EQUAL, label, 1, 0xffffffff);
+    sceGnmDrawCmdWaitGraphicsWrite(&cmd->gnm_cmd, 0);''', '''    if (srcStageMask == VK_PIPELINE_STAGE_HOST_BIT) {
+        /* Host texture writes already completed on CPU in L2-coherent ONION;
+         * invalidate TCL1 without stalling the GPU pipeline with an EOP wait. */
+        if ((uint32_t)(cmd->gnm_cmd.cmdptr - cmd->gnm_cmd.beginptr) + 8 > cmd->pm4_buffer_size) {
+            cmd->resource_error = VK_ERROR_OUT_OF_DEVICE_MEMORY; return;
+        }
+        sceGnmDrawCmdWaitGraphicsWrite(&cmd->gnm_cmd, 0);
+    } else if (memoryBarrierCount == 1 && !bufferMemoryBarrierCount && !imageMemoryBarrierCount &&
+               !(pMemoryBarriers[0].srcAccessMask & ~(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)) &&
+               !(pMemoryBarriers[0].dstAccessMask & ~(VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                                                      VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT))) {
+        /* Single-queue GCN CB/DB rasterization is already in-order across passes. */
+    } else {
+        cordial_gpu_attachment_barrier(cmd);
+    }''')
+replace('''    sceGnmDrawCmdEventWriteEop(&cmd->gnm_cmd,
+        GNM_CACHE_FLUSH_AND_INV_TS_EVENT, 0,
+        GNM_DATA_SEL_DISCARD, 0);
+    sceGnmDrawCmdWaitGraphicsWrite(&cmd->gnm_cmd, 0);''', '''    cordial_gpu_attachment_barrier(cmd);''')
 output.write_text(text)

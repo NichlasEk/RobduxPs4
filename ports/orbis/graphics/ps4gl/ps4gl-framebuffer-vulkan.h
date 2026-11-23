@@ -81,6 +81,14 @@ static int ensure_target_pass(PS4GLContext* c,int depth,VkFormat format){
   return 1;
 }
 
+static unsigned ps4gl_gpu_local_memory_type(const VkPhysicalDeviceMemoryProperties *p, uint32_t bits) {
+  for(unsigned i=0;i<p->memoryTypeCount;++i) if((bits&(1u<<i)) &&
+      (p->memoryTypes[i].propertyFlags&(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT|VK_MEMORY_PROPERTY_HOST_CACHED_BIT))==VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) return i;
+  for(unsigned i=0;i<p->memoryTypeCount;++i) if((bits&(1u<<i)) &&
+      (p->memoryTypes[i].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) return i;
+  return p->memoryTypeCount;
+}
+
 #include "ps4gl-depth-storage-vulkan.h"
 
 static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
@@ -102,9 +110,7 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
   if(vkCreateImage(c->program_device,&ci,NULL,&t.image)!=VK_SUCCESS) goto cleanup;
   VkMemoryRequirements req; vkGetImageMemoryRequirements(c->program_device,t.image,&req);
   VkPhysicalDeviceMemoryProperties properties; vkGetPhysicalDeviceMemoryProperties(c->physical,&properties);
-  unsigned type;
-  for(type=0;type<properties.memoryTypeCount;++type) if((req.memoryTypeBits&(1u<<type)) &&
-      (properties.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) break;
+  unsigned type=ps4gl_gpu_local_memory_type(&properties,req.memoryTypeBits);
   if(type==properties.memoryTypeCount) goto cleanup;
   VkMemoryAllocateInfo ai={.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,.allocationSize=req.size,.memoryTypeIndex=type};
   if(vkAllocateMemory(c->program_device,&ai,NULL,&t.memory)!=VK_SUCCESS ||
@@ -118,8 +124,7 @@ static int create_target(PS4GLContext *c, PS4GLTexture *texture) {
     if(vkCreateImage(c->program_device,&ci,NULL,&t.depth_image)!=VK_SUCCESS) goto cleanup;
     vkGetImageMemoryRequirements(c->program_device,t.depth_image,&req);
     if(req.size>PS4GL_TEXTURE_BUDGET-c->target_bytes-bytes) goto cleanup;
-    for(type=0;type<properties.memoryTypeCount;++type) if((req.memoryTypeBits&(1u<<type)) &&
-        (properties.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) break;
+    type=ps4gl_gpu_local_memory_type(&properties,req.memoryTypeBits);
     if(type==properties.memoryTypeCount) goto cleanup;
     ai.allocationSize=req.size; ai.memoryTypeIndex=type;
     if(vkAllocateMemory(c->program_device,&ai,NULL,&t.depth_memory)!=VK_SUCCESS ||

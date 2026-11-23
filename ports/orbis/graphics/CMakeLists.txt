@@ -203,6 +203,26 @@ if(NOT CORDIAL_ORBIS AND CORDIAL_VULKAN_HEADER_DIR)
   target_link_options(fence_state_test PRIVATE -Wl,--gc-sections)
   add_test(NAME fence_state COMMAND fence_state_test)
   set_tests_properties(fence_state PROPERTIES TIMEOUT 10)
+  set(_command_host_source "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host/vk_ps4_command.c")
+  add_custom_command(OUTPUT "${_command_host_source}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_swapchain_donor}/vulkan-ps4/src/vk_ps4_command.c" "${_command_host_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_swapchain_donor}/vulkan-ps4/src/vk_ps4_command.c" VERBATIM)
+  set(_gnm_host_source "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host/drawcommandbuffer.c")
+  add_custom_command(OUTPUT "${_gnm_host_source}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/swapchain-host"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_swapchain_donor}/opengnm/src/drawcommandbuffer.c" "${_gnm_host_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_swapchain_donor}/opengnm/src/drawcommandbuffer.c" VERBATIM)
+  add_executable(depth_clear_command_test depth_clear_command_test.c "${_command_host_source}" "${_gnm_host_source}")
+  target_include_directories(depth_clear_command_test PRIVATE "${_swapchain_donor}/vulkan-ps4/include"
+    "${_swapchain_donor}/vulkan-ps4/src" "${_swapchain_donor}/opengnm/include"
+    "${_swapchain_donor}/opengnm/src" "${_swapchain_donor}/Vulkan-Headers/include")
+  target_compile_options(depth_clear_command_test PRIVATE -ffunction-sections -fdata-sections)
+  target_link_options(depth_clear_command_test PRIVATE -Wl,--gc-sections -lm)
+  add_test(NAME depth_clear_command COMMAND depth_clear_command_test)
+  set_tests_properties(depth_clear_command PROPERTIES TIMEOUT 10)
 endif()
 
 if(CORDIAL_ORBIS)

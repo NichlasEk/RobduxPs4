@@ -26,8 +26,7 @@ static int create_depth_store(PS4GLContext* c,PS4GLRenderbuffer* r){
   VkMemoryRequirements req;vkGetImageMemoryRequirements(c->program_device,s.image,&req);
   if(req.size>PS4GL_TEXTURE_BUDGET-c->target_bytes)goto fail;
   VkPhysicalDeviceMemoryProperties properties;vkGetPhysicalDeviceMemoryProperties(c->physical,&properties);
-  unsigned type;for(type=0;type<properties.memoryTypeCount;++type)
-    if((req.memoryTypeBits&(1u<<type)) && (properties.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))break;
+  unsigned type=ps4gl_gpu_local_memory_type(&properties,req.memoryTypeBits);
   if(type==properties.memoryTypeCount)goto fail;
   VkMemoryAllocateInfo ai={.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,.allocationSize=req.size,.memoryTypeIndex=type};
   if(vkAllocateMemory(c->program_device,&ai,NULL,&s.memory)!=VK_SUCCESS || vkBindImageMemory(c->program_device,s.image,s.memory,0)!=VK_SUCCESS)goto fail;

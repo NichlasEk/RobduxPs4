@@ -76,8 +76,10 @@ int ps4glDisplayInit(PS4GLDisplayOwner *d) {
     DISPLAY_TRY(vkCreateImage(d->device,&image,NULL,&d->depth_images[i]));
     VkMemoryRequirements req; vkGetImageMemoryRequirements(d->device,d->depth_images[i],&req);
     VkPhysicalDeviceMemoryProperties props; vkGetPhysicalDeviceMemoryProperties(d->physical,&props);
-    unsigned type;
-    for(type=0;type<props.memoryTypeCount;++type) if((req.memoryTypeBits&(1u<<type)) &&
+    unsigned type=props.memoryTypeCount;
+    for(unsigned m=0;m<props.memoryTypeCount;++m) if((req.memoryTypeBits&(1u<<m)) &&
+        (props.memoryTypes[m].propertyFlags&(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT|VK_MEMORY_PROPERTY_HOST_CACHED_BIT))==VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) { type=m; break; }
+    if(type==props.memoryTypeCount) for(type=0;type<props.memoryTypeCount;++type) if((req.memoryTypeBits&(1u<<type)) &&
         (props.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) break;
     if(type==props.memoryTypeCount) { result=VK_ERROR_FEATURE_NOT_PRESENT; goto fail; }
     VkMemoryAllocateInfo alloc={.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,.allocationSize=req.size,.memoryTypeIndex=type};
