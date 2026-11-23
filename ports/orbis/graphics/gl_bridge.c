@@ -18,7 +18,7 @@
 #include <errno.h>
 static PS4GLDisplayOwner display;
 static PS4GLPipeline pipeline={.queued=-1};
-static unsigned loading_frames,loading_done;
+static unsigned loading_frames,loading_done,extended_texture_cache;
 static unsigned loading_count;
 static uint64_t loading_previous;
 static int loading_enabled=-1,startup_loading;
@@ -312,7 +312,8 @@ int cordial_gl_start(FILE* log) {
     loading_frames=loading_done=loading_count=0;
     loading_previous=0;loading_enabled=-1;loading_phase="PREPARING GRAPHICS";
     loading_last_phase=NULL;loading_last_count=0;
-    vk_ps4_log_open("/data/cordial-vulkan.log");
+    if(access("/app0/client-vulkan-diagnostic",F_OK)==0)
+        vk_ps4_log_open("/data/cordial-vulkan.log");
     fprintf(log,"BEGIN native Vulkan display\n");
     if (ps4glDisplayInit(&display)) { fprintf(log,"FAIL display %d\n",display.last_result); return 1; }
     fprintf(log,"PASS native Vulkan display %ux%u\n",display.width,display.height);
@@ -323,6 +324,16 @@ int cordial_gl_start(FILE* log) {
     if (!context || !ps4glInit(context,display.width,display.height) || !ps4glGLSLInitialize()) return 3;
     if(startup_loading || access("/data/cordial-shader-worker",F_OK)==0)
         fprintf(log,"SHADER_WORKER started=%d\n",ps4glGLSLStartWorker(loading_pump));
+    FILE* extended=fopen("/app0/client-texture-cache-128","r");
+    extended_texture_cache=extended!=NULL;if(extended)fclose(extended);
+    if(extended_texture_cache){
+        context->texture_cache_large=1;
+        context->texture_cache_extended=1;
+        context->texture_lookup_scan=access("/data/cordial-texture-lookup-scan",F_OK)==0;
+        context->texture_sampler_variants=access("/data/cordial-texture-sampler-variants-disable",F_OK)!=0;
+        fprintf(log,"TEXTURE_CACHE budget_mib=128 lookup_scan=%u sampler_variants=%u\n",
+                context->texture_lookup_scan,context->texture_sampler_variants);
+    }
     if(access("/app0/client-frame-profile",F_OK)==0){
         frame_profile=fopen("/data/cordial-frame-times.log","w");
         frame_times_only=0;next_policy_poll=policy_polls=0;
@@ -775,6 +786,12 @@ int cordial_gl_reset(void) {
     ps4glDestroyPrograms(display.device,context);
     if (!ps4glInit(context,display.width,display.height)) return 1;
     next_policy_poll=0;
+    if(extended_texture_cache){
+        context->texture_cache_large=1;
+        context->texture_cache_extended=1;
+        context->texture_lookup_scan=access("/data/cordial-texture-lookup-scan",F_OK)==0;
+        context->texture_sampler_variants=access("/data/cordial-texture-sampler-variants-disable",F_OK)!=0;
+    }
     context->timing.enabled=frame_profile!=NULL && !frame_times_only && profile_records<4096;
     profile_start=ps4glProfileClock();profile_frames=presented_frames;
     context->default_depth_stencil=1; context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands; context->insert_sync=insert_sync; context->wait_sync=wait_sync;

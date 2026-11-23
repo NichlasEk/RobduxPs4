@@ -143,8 +143,16 @@ int __wrap_poll(struct pollfd* fds,nfds_t count,int timeout){
  size_t networks=0;for(size_t i=0;i<count;++i)if(cordial_native_socket_owned(fds[i].fd))++networks;
  if(!networks)return __real_poll(fds,count,timeout);
  NET_NOTE("poll_enter",networks,0);
- struct pollfd* files=calloc(count,sizeof(*files));struct Watch* watches=calloc(networks,sizeof(*watches));struct NetEvent* events=calloc(networks,sizeof(*events));
- if(!files||!watches||!events){free(files);free(watches);free(events);errno=ENOMEM;return -1;}
+ struct pollfd stack_files[64];struct Watch stack_watches[64];struct NetEvent stack_events[64];
+ struct pollfd* files=count<=64?stack_files:calloc(count,sizeof(*files));
+ struct Watch* watches=count<=64?stack_watches:calloc(networks,sizeof(*watches));
+ struct NetEvent* events=count<=64?stack_events:calloc(networks,sizeof(*events));
+ if(!files||!watches||!events){
+  if(files!=stack_files)free(files);
+  if(watches!=stack_watches)free(watches);
+  if(events!=stack_events)free(events);
+  errno=ENOMEM;return -1;
+ }
  int ep=-1,answer=-1,saved=0;size_t n=0,others=0;
  for(size_t i=0;i<count;++i){fds[i].revents=0;files[i]=fds[i];if(cordial_native_socket_owned(fds[i].fd)){watches[n++]=(struct Watch){fds[i].fd,((fds[i].events&0xc1)?1:0)|((fds[i].events&0x104)?2:0)|0x18};files[i].fd=-1;}else if(files[i].fd>=0)++others;}
  qsort(watches,n,sizeof(*watches),compare_watch);ep=ep_create("cordial-poll",0);if(ep<0){result(ep);goto done;}
@@ -160,5 +168,9 @@ int __wrap_poll(struct pollfd* fds,nfds_t count,int timeout){
   answer=0;for(size_t i=0;i<count;++i)answer+=fds[i].revents!=0;
   if(answer||timeout==0||(timeout>0&&millis()-start>=timeout))break;
  }
- done:saved=errno;NET_NOTE("poll_result",answer,answer<0?saved:0);if(answer>0){NET_NOTE("poll_ready",answer,0);}else if(answer<0){NET_NOTE("poll_error",answer,saved);}if(ep>=0)ep_destroy(ep);free(files);free(watches);free(events);errno=saved;return answer;
+ done:saved=errno;NET_NOTE("poll_result",answer,answer<0?saved:0);if(answer>0){NET_NOTE("poll_ready",answer,0);}else if(answer<0){NET_NOTE("poll_error",answer,saved);}if(ep>=0)ep_destroy(ep);
+ if(files!=stack_files)free(files);
+ if(watches!=stack_watches)free(watches);
+ if(events!=stack_events)free(events);
+ errno=saved;return answer;
 }

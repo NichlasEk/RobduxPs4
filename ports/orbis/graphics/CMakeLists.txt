@@ -263,7 +263,12 @@ if(CORDIAL_ORBIS)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
       "${_native}/vulkan-ps4/src/vk_ps4_queue.c" "${_queue_source}"
     DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_native}/vulkan-ps4/src/vk_ps4_queue.c" VERBATIM)
-  add_library(cordial_vertex_driver OBJECT "${_vertex_source}" "${_pipeline_source}" "${_swapchain_source}" "${_sync_source}" "${_queue_source}")
+  set(_instance_source "${CMAKE_CURRENT_BINARY_DIR}/vk_ps4_instance.c")
+  add_custom_command(OUTPUT "${_instance_source}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare-vertex-driver.py"
+      "${_native}/vulkan-ps4/src/vk_ps4_instance.c" "${_instance_source}"
+    DEPENDS prepare-vertex-driver.py vertex-driver-origin.json "${_native}/vulkan-ps4/src/vk_ps4_instance.c" VERBATIM)
+  add_library(cordial_vertex_driver OBJECT "${_vertex_source}" "${_pipeline_source}" "${_swapchain_source}" "${_sync_source}" "${_queue_source}" "${_instance_source}")
   target_compile_options(cordial_vertex_driver PRIVATE -O2)
   target_compile_definitions(cordial_vertex_driver PRIVATE ORBIS __ORBIS__ __PS4__ VK_USE_PLATFORM_PS4 VK_PS4_HAVE_PSBC=1)
   target_include_directories(cordial_vertex_driver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${_native}/vulkan-ps4/include"
@@ -272,7 +277,7 @@ if(CORDIAL_ORBIS)
   set(_vertex_archive "${CMAKE_CURRENT_BINARY_DIR}/libvulkan_vertex.a")
   add_custom_command(OUTPUT "${_vertex_archive}"
     COMMAND "${CMAKE_COMMAND}" -E copy "${_native}/vulkan-ps4/libvulkan_ps4.a" "${_vertex_archive}"
-    COMMAND "${CMAKE_AR}" d "${_vertex_archive}" vk_ps4_command.orbis.o vk_ps4_pipeline.orbis.o vk_ps4_swapchain.orbis.o vk_ps4_sync.orbis.o vk_ps4_queue.orbis.o
+    COMMAND "${CMAKE_AR}" d "${_vertex_archive}" vk_ps4_command.orbis.o vk_ps4_pipeline.orbis.o vk_ps4_swapchain.orbis.o vk_ps4_sync.orbis.o vk_ps4_queue.orbis.o vk_ps4_instance.orbis.o
     COMMAND "${CMAKE_AR}" r "${_vertex_archive}" $<TARGET_OBJECTS:cordial_vertex_driver>
     DEPENDS cordial_vertex_driver $<TARGET_OBJECTS:cordial_vertex_driver> "${_native}/vulkan-ps4/libvulkan_ps4.a" COMMAND_EXPAND_LISTS VERBATIM)
   add_custom_target(cordial_vertex_archive DEPENDS "${_vertex_archive}")

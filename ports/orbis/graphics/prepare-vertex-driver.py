@@ -15,6 +15,17 @@ def replace(old, new):
     if text.count(old) != 1:
         raise SystemExit('donor source changed; review: ' + old[:80])
     text = text.replace(old, new)
+if source.name == 'vk_ps4_instance.c':
+    # Keep per-command Vulkan breadcrumb logging strictly opt-in via
+    # /app0/client-vulkan-diagnostic in gl_bridge.c instead of auto-opening
+    # /data/vk_ps4_breadcrumb.log with synchronous fflush() on every instance.
+    replace('''    /* Open breadcrumb log on first instance creation if not already open */
+    if (!vk_ps4_log_is_open()) {
+        vk_ps4_log_open(NULL);
+        vk_ps4_log_raw("CreateInstance: log opened");
+    }''', '''    /* Breadcrumb log is opened explicitly by client-vulkan-diagnostic only. */''')
+    output.write_text(text)
+    raise SystemExit(0)
 if source.name == 'drawcommandbuffer.c':
     # GNM context register addresses are bytes, not register indices. The
     # donor's +rtindex rewrites BLEND0 for slots 1..3 after its >>2 packing.

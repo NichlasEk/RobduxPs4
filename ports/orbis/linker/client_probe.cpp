@@ -67,8 +67,11 @@ jint invoke_attach(JavaVM*,JNIEnv** env,void* args){return owned_invocation->Att
 jint invoke_daemon(JavaVM*,JNIEnv** env,void* args){return owned_invocation->AttachCurrentThreadAsDaemon(owned_vm,env,args);}
 jint invoke_detach(JavaVM*){return owned_invocation->DetachCurrentThread(owned_vm);}
 jint invoke_getenv(JavaVM* supplied,void** env,jint version){
-    cordial::diagnostic_report(jni_report,"JNI GetEnv version=0x%x public_vm=%d reserved_owner=%d\n",version,supplied==&public_vm,supplied&&supplied->functions&&supplied->functions->reserved0!=nullptr);
-    return owned_invocation->GetEnv(owned_vm,env,version);
+    const jint rc=owned_invocation->GetEnv(owned_vm,env,version);
+    static std::atomic<unsigned> logged{0};
+    if(rc!=JNI_OK || cordial::jni_call_trace::output || logged.fetch_add(1,std::memory_order_relaxed)<4)
+        cordial::diagnostic_report(jni_report,"JNI GetEnv version=0x%x public_vm=%d reserved_owner=%d\n",version,supplied==&public_vm,supplied&&supplied->functions&&supplied->functions->reserved0!=nullptr);
+    return rc;
 }
 JavaVM* invocation_vm(jnivm::VM* vm){
     owned_vm=vm->GetJavaVM();owned_invocation=owned_vm->functions;
@@ -552,7 +555,7 @@ int main(int argc, char** argv) {
                         if(poll(pad_enabled||scripted_click||control_enabled?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
                         if(session&&cordial::MonotonicClock::now()>=session_tick){
                             bool saved=session->save();if(!saved||!session_saved)cordial::diagnostic_report(out,"SESSION snapshot %s (contents withheld)\n",saved?"saved":"failed");
-                            session_saved=saved;session_tick=cordial::MonotonicClock::now()+std::chrono::seconds(2);
+                            session_saved=saved;session_tick=cordial::MonotonicClock::now()+std::chrono::seconds(saved?15:2);
                         }
                         if(control_enabled){
                             if(FILE* command=std::fopen("/data/cordial-game-seed-command","r")){
