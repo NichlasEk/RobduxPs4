@@ -1,11 +1,13 @@
 #include "app_start_trace.h"
 #include "surface_trace.h"
 #include "file_trace.h"
+#include "asset_io_trace.h"
 #include "epoll_ownership.h"
 #include "providers.h"
 #include "event_counter.h"
 #include "message_errors.h"
 #include "error.h"
+#include "save_cache_allocation.h"
 #include "paths.h"
 #include "../linker/io.h"
 #include <cstdlib>
@@ -63,9 +65,14 @@ int bridge_open(const char* path,int flags,...) {
     int native=0;int invalid=open_flags(flags,native);if(invalid)return reject(invalid);
     mode_t mode=0;
     if(flags&00000100){va_list a;va_start(a,flags);mode=va_arg(a,unsigned int);va_end(a);}
-    Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);
-    int fd=::open(p.c_str(),native,mode);
+    Error e;std::string p;if(!cordial::guest_path(path,p)){cordial::asset_io::opened("open-path",path,-1,errno);return e.finish(-1);}
+    // PS4 SaveData rejects owner-only modes. The mounted volume belongs to this title.
+#ifdef CORDIAL_ORBIS
+    if((native&O_CREAT) && cordial::save_cache::contains(p))mode=0666;
+#endif
+    int fd=cordial::save_cache::target(p)?cordial::save_cache::open_scratch(p,native,mode): ::open(p.c_str(),native,mode);
     cordial::note_system_path_op("open",p,fd,fd<0?errno:0,__builtin_return_address(0));
+    cordial::asset_io::opened("open",p.c_str(),fd,fd<0?errno:0);
     auto traced_result=e.finish(fd);if(traced_result>=0 && (native&O_ACCMODE)!=O_RDONLY)cordial::remember_player_log(p);cordial::app_start_result("open",traced_result<0?*cordial_guest_errno():0,traced_result>=0,__builtin_return_address(0));cordial::file_event("open",-1,0,traced_result,__builtin_return_address(0));return traced_result;
 }
 int bridge___open_2(const char* path,int flags) {
@@ -104,6 +111,14 @@ int bridge_fcntl(int fd,int command,...) {
         struct flock native{};native.l_type=input.type==0?F_RDLCK:input.type==1?F_WRLCK:F_UNLCK;
         native.l_whence=input.whence;native.l_start=input.start;native.l_len=input.length;native.l_pid=input.pid;
         Error error;int result=error.finish(cordial_loader_fcntl(fd,command==5?F_GETLK:command==6?F_SETLK:F_SETLKW,&native));
+#ifdef CORDIAL_ORBIS
+        if(result<0 && errno!=EAGAIN && errno!=EACCES){
+            static std::atomic<unsigned> lock_errors{0};
+            unsigned ev=lock_errors.fetch_add(1,std::memory_order_relaxed)+1;
+            if(ev<=8 && cordial::save_cache::report)
+                std::fprintf(cordial::save_cache::report,"FILE_LOCK_ERROR event=%u cmd=%d errno=%d\n",ev,command,errno);
+        }
+#endif
         if(result==0&&command==5){input.type=native.l_type==F_RDLCK?0:native.l_type==F_WRLCK?1:2;input.whence=native.l_whence;input.start=native.l_start;input.length=native.l_len;input.pid=native.l_pid;std::memcpy(pointer,&input,sizeof(input));}
         return result;
     }
@@ -196,8 +211,11 @@ int bridge_pipe(int* output){
     // Publish both descriptors only after creation succeeds.
     std::memcpy(output,pair,sizeof(pair));return 0;
 }
-int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::net::forget_message_error(fd);auto traced_result=e.finish(::close(fd));cordial::file_event("close",fd,0,traced_result,__builtin_return_address(0));return traced_result;}
-ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);cordial::surface_trace("read",fd,n,0,__builtin_return_address(0));auto traced_result=e.finish(::read(fd,p,n));cordial::surface_trace("read-return",fd,n,traced_result,__builtin_return_address(0));cordial::file_event("read",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
+int bridge_close(int fd){int result;if(cordial::events::close(fd,result))return result;Error e;cordial::save_cache::forget(fd);cordial::net::forget_message_error(fd);cordial::asset_io::forget(fd);auto traced_result=e.finish(::close(fd));cordial::file_event("close",fd,0,traced_result,__builtin_return_address(0));return traced_result;}
+ssize_t bridge_read(int fd,void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd))return reject(22);if(cordial_timer_owned(fd))return cordial_timer_read(fd,p,n);ssize_t result;if(cordial::events::read(fd,p,n,result))return result;Error e;if(int pending=cordial::net::take_message_error(fd))return reject(pending);cordial::surface_trace("read",fd,n,0,__builtin_return_address(0));auto actual=::read(fd,p,n);
+    if(actual>0)cordial::asset_io::first_read(fd,p,actual);
+    cordial::asset_io::read_result("read",fd,n,actual,actual<0?errno:0);
+    auto traced_result=e.finish(actual);cordial::surface_trace("read-return",fd,n,traced_result,__builtin_return_address(0));cordial::file_event("read",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
 ssize_t bridge_write(int fd,const void* p,size_t n){if(n>SSIZE_MAX)return reject(22);if(cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);ssize_t result;if(cordial::events::write(fd,p,n,result))return result;Error e;cordial::surface_trace("write",fd,n,0,__builtin_return_address(0));auto result_written=e.finish(::write(fd,p,n));cordial::surface_trace("write-return",fd,n,result_written,__builtin_return_address(0));return result_written;}
 ssize_t bridge_writev(int fd,const void* vectors,int count){
     Error preserve;
@@ -246,7 +264,10 @@ ssize_t bridge___write_chk(int fd,const void* buffer,size_t count,size_t availab
     if(count>SSIZE_MAX||count>available)std::abort();
     return bridge_write(fd,buffer,count);
 }
-ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;auto traced_result=e.finish(::pread(fd,p,n,at));cordial::file_event("pread",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
+ssize_t bridge_pread(int fd,void* p,size_t n,off_t at){if(at<0||n>SSIZE_MAX)return reject(22);if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(29);Error e;auto actual=::pread(fd,p,n,at);
+    if(actual>0)cordial::asset_io::first_read(fd,p,actual);
+    cordial::asset_io::read_result("pread",fd,n,actual,actual<0?errno:0,at);
+    auto traced_result=e.finish(actual);cordial::file_event("pread",fd,n,traced_result,__builtin_return_address(0));return traced_result;}
 ssize_t bridge___pread_chk(int fd, void* buffer, size_t count, off_t offset, size_t available) {
     if (count > SSIZE_MAX || count > available) std::abort();
     return bridge_pread(fd, buffer, count, offset);
@@ -263,6 +284,7 @@ int bridge_posix_fallocate(int fd, off_t offset, off_t length) {
     int result = ::posix_fallocate(fd, offset, length);
     int error=result ? cordial::guest_error(result < 0 ? (errno ? errno : EIO) : result, false) : 0;
 #ifdef CORDIAL_ORBIS
+    if(error==38)error=cordial::save_cache::allocate_fresh(fd,offset,length,error);
     if(error){
         static std::atomic<unsigned> rejected{0};
         unsigned event=rejected.fetch_add(1,std::memory_order_relaxed)+1;
@@ -271,8 +293,22 @@ int bridge_posix_fallocate(int fd, off_t offset, off_t length) {
 #endif
     return error;
 }
-int bridge_ftruncate(int fd,off_t length){if(length<0||cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::ftruncate(fd,length));}
-int bridge_fsync(int fd){if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);Error e;return e.finish(::fsync(fd));}
+int bridge_ftruncate(int fd,off_t length){
+    if(length<0||cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);
+    Error e;int rc=::ftruncate(fd,length);
+#ifdef CORDIAL_ORBIS
+    if(rc<0){static std::atomic<unsigned> n{0};unsigned ev=n.fetch_add(1,std::memory_order_relaxed)+1;if(ev<=16&&cordial::save_cache::report)std::fprintf(cordial::save_cache::report,"STORAGE_IO_ERR op=ftruncate errno=%d\n",errno);}
+#endif
+    return e.finish(rc);
+}
+int bridge_fsync(int fd){
+    if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd))return reject(22);
+    Error e;int rc=::fsync(fd);
+#ifdef CORDIAL_ORBIS
+    if(rc<0){static std::atomic<unsigned> n{0};unsigned ev=n.fetch_add(1,std::memory_order_relaxed)+1;if(ev<=16&&cordial::save_cache::report)std::fprintf(cordial::save_cache::report,"STORAGE_IO_ERR op=fsync errno=%d\n",errno);}
+#endif
+    return e.finish(rc);
+}
 ssize_t bridge_readlink(const char* path,char* buffer,size_t size) {
     if(!size||size>SSIZE_MAX)return reject(22);
     if(!buffer)return reject(14);
@@ -317,8 +353,14 @@ int bridge_remove(const char* path){
     errno=unlink_error;return error.finish(result);
 }
 int bridge_unlink(const char* path){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::unlink(p.c_str()));}
-int bridge_rename(const char* from,const char* to){Error e;std::string a,b;if(!cordial::guest_path(from,a)||!cordial::guest_path(to,b))return e.finish(-1);return e.finish(::rename(a.c_str(),b.c_str()));}
-int bridge_mkdir(const char* path,mode_t mode){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::mkdir(p.c_str(),mode));}
+int bridge_rename(const char* from,const char* to){Error e;std::string a,b;if(!cordial::guest_path(from,a)||!cordial::guest_path(to,b))return e.finish(-1);int result=::rename(a.c_str(),b.c_str());
+    cordial::asset_io::mutation("rename",a.c_str(),b.c_str(),result);return e.finish(result);}
+int bridge_mkdir(const char* path,mode_t mode){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);
+#ifdef CORDIAL_ORBIS
+    if(cordial::save_cache::contains(p))mode=0777;
+#endif
+    int result=::mkdir(p.c_str(),mode);
+    cordial::asset_io::mutation("mkdir",p.c_str(),nullptr,result);return e.finish(result);}
 int bridge_rmdir(const char* path){Error e;std::string p;if(!cordial::guest_path(path,p))return e.finish(-1);return e.finish(::rmdir(p.c_str()));}
 }
 namespace cordial {

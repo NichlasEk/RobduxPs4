@@ -1,4 +1,5 @@
 #include "file_trace.h"
+#include "asset_io_trace.h"
 #include "providers.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
@@ -25,8 +26,23 @@ int main(int argc,char** argv){
     // Repeat the existing guest buffer/EOF/errno contract with tracing enabled.
     // This catches diagnostics accidentally changing errno or stream positions.
     cordial::file_trace_enabled.store(true);
+    FILE* asset_log=std::tmpfile();
+    if(!asset_log)return 1;
+    cordial::asset_io::output.store(asset_log);
+    auto guest_open=reinterpret_cast<FILE*(*)(const char*,const char*)>(streams.at("fopen"));
+    if(guest_open("absent-asset-probe/missing.bin","rb"))return 1;
     errno=1234;int result=test?test(path):-1;bool isolated=errno==1234;
     std::fprintf(output,"%s Android block I/O result=%d native_errno_preserved=%d\n",result||!isolated?"FAIL":"PASS",result,isolated);
+    cordial::asset_io::output.store(nullptr);
+    std::rewind(asset_log);
+    bool missing=false,short_read=false;
+    char line[512];
+    while(std::fgets(line,sizeof(line),asset_log)){
+        missing |= std::strstr(line,"op=fopen ") && std::strstr(line,"result=-1 error=2 ");
+        short_read |= std::strstr(line,"op=fread ") && std::strstr(line,"error=0 ");
+    }
+    std::fclose(asset_log);
+    if(!missing || !short_read)return 1;
     if(result||!isolated||cordial::file_trace_count.load()==0)return 1;
     errno=1234;*cordial_guest_errno()=88;
     cordial::file_trace_count.store(200000);

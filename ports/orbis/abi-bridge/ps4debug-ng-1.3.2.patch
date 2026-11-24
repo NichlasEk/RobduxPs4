@@ -1,0 +1,203 @@
+diff --git a/debugger/Makefile b/debugger/Makefile
+index 57a0a16..4a5b021 100644
+--- a/debugger/Makefile
++++ b/debugger/Makefile
+@@ -16,7 +16,7 @@ LDIRS	:=	-L$(LIBPS4) -L. -Llib -L$(CXXRT)/lib -L$(KSDIR)/lib
+ LDIRS	:=	-L$(LIBPS4) -L. -Llib -L$(CXXRT)/lib -L$(KSDIR)/lib
+ 
+ ZYDEFS	:=	-DZYAN_NO_LIBC
+ 
+-ARCHFLAGS := -fPIE -nostartfiles -nostdlib -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -ffunction-sections -fdata-sections
++ARCHFLAGS := -fPIE -fno-stack-protector -nostartfiles -nostdlib -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -ffunction-sections -fdata-sections
+ 
+ CFLAGS	:=	$(IDIRS) -O2 -std=c11 -fno-builtin $(ARCHFLAGS) -Wall $(ZYDEFS)
+ SFLAGS	:=	-nostartfiles -nostdlib -march=btver2 -mtune=btver2
+diff --git a/installer/Makefile b/installer/Makefile
+index 5cde85e..47414ba 100644
+--- a/installer/Makefile
++++ b/installer/Makefile
+@@ -10,7 +10,7 @@ SDIR	:=	source
+ IDIRS	:=	-I$(KSDK)/include -I. -Iinclude
+ LDIRS	:=	-L$(KSDK) -L. -Llib
+ 
+-CFLAGS	:=	$(IDIRS) -Os -std=gnu11 -ffunction-sections -fdata-sections -fno-builtin -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fpie
++CFLAGS	:=	$(IDIRS) -Os -std=gnu11 -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fpie
+ SFLAGS	:=	-nostartfiles -nostdlib -march=btver2 -mtune=btver2
+ LFLAGS	:=	$(LDIRS) -Xlinker -T linker.x -Wl,--build-id=none -Wl,--gc-sections
+ CFILES	:=	$(wildcard $(SDIR)/*.c)
+diff --git a/kdebugger/Makefile b/kdebugger/Makefile
+index 5baea79..f62c90e 100644
+--- a/kdebugger/Makefile
++++ b/kdebugger/Makefile
+@@ -11,7 +11,7 @@ ODIR	:=	build
+ SDIR	:=	source
+ IDIRS	:=	-I$(KSDK)/include -I. -Iinclude
+ LDIRS	:=	-L$(KSDK) -L. -Llib
+-CFLAGS	:=	$(IDIRS) -O3 -std=gnu11 -fno-builtin -fno-exceptions -fno-asynchronous-unwind-tables -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fPIE
++CFLAGS	:=	$(IDIRS) -O3 -std=gnu11 -fno-builtin -fno-exceptions -fno-asynchronous-unwind-tables -fno-stack-protector -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fPIE
+ SFLAGS	:=	-nostartfiles -nostdlib -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small
+ LFLAGS	:=	$(LDIRS) -Xlinker -T $(LFILE) -Wl,--build-id=none -pie
+ CFILES	:=	$(wildcard $(SDIR)/*.c)
+diff --git a/kdebugger/include/hooks.h b/kdebugger/include/hooks.h
+index 86cf547..7ccaf3b 100644
+--- a/kdebugger/include/hooks.h
++++ b/kdebugger/include/hooks.h
+@@ -119,6 +119,29 @@ struct sys_console_cmd_args {
+ } __attribute__((packed));
+ int sys_console_cmd(struct thread *td, struct sys_console_cmd_args *uap);
+ 
++#define ROBDUX_BRIDGE_REGISTER 1
++#define ROBDUX_BRIDGE_DEACTIVATE 2
++#define ROBDUX_BRIDGE_RESTORE_257 3
++#define ROBDUX_BRIDGE_FIXTURE_MODE 0x52424458u
++#define ROBDUX_BRIDGE_FIXTURE_RESULT 4242
++
++struct robdux_bridge_control_args {
++    uint64_t token;
++    uint64_t action;
++} __attribute__((packed));
++
++struct robdux_bridge_openat_args {
++    int64_t directory_fd;
++    const char *path;
++    int64_t flags;
++    uint64_t mode;
++} __attribute__((packed));
++
++int robdux_bridge_control(struct thread *td,
++                          struct robdux_bridge_control_args *uap);
++int robdux_bridge_openat(struct thread *td,
++                         struct robdux_bridge_openat_args *uap);
++
+ void hook_trap_fatal(struct trapframe *tf);
+ void install_syscall(uint32_t n, void *func);
+ int install_hooks();
+diff --git a/kdebugger/source/hooks.c b/kdebugger/source/hooks.c
+index 04ef42b..bad0a91 100644
+--- a/kdebugger/source/hooks.c
++++ b/kdebugger/source/hooks.c
+@@ -3,6 +3,96 @@
+ #include "hooks.h"
+ #include "../../syscalls.h"
+ 
++#define EINVAL 22
++#define EBUSY 16
++#define EPERM 1
++#define ROBDUX_FW_960_SLOT_263_CALL_OFFSET 0x28BB50ull
++
++static struct sysent robdux_previous_257;
++static struct sysent robdux_previous_263;
++static int robdux_bridge_pid = -1;
++static uint64_t robdux_bridge_token = 0;
++static int robdux_bridge_installed = 0;
++static int robdux_bridge_active = 0;
++
++static int robdux_slot_263_is_expected(const struct sysent *entry) {
++    return entry && entry->sy_narg == 0 &&
++           entry->sy_call == (void *)(get_kbase() +
++                                      ROBDUX_FW_960_SLOT_263_CALL_OFFSET) &&
++           entry->sy_auevent == 0 && entry->sy_systrace_args_func == 0 &&
++           entry->sy_entry == 0 && entry->sy_return == 0 &&
++           entry->sy_flags == 0 && entry->sy_thrcnt == 4;
++}
++
++static int robdux_chain(struct sysent *previous, struct thread *td, void *uap) {
++    if (!previous || !previous->sy_call) {
++        return 78;
++    }
++    return ((int (*)(struct thread *, void *))previous->sy_call)(td, uap);
++}
++
++int robdux_bridge_openat(struct thread *td,
++                         struct robdux_bridge_openat_args *uap) {
++    if (!td || !td->td_proc || !uap || !robdux_bridge_installed ||
++        !robdux_bridge_active ||
++        td->td_proc->pid != robdux_bridge_pid || robdux_bridge_token == 0) {
++        return robdux_chain(&robdux_previous_257, td, uap);
++    }
++
++    if (uap->directory_fd != -100 || uap->flags != 0 ||
++        uap->mode != ROBDUX_BRIDGE_FIXTURE_MODE) {
++        return robdux_chain(&robdux_previous_257, td, uap);
++    }
++
++    td->td_retval[0] = ROBDUX_BRIDGE_FIXTURE_RESULT;
++    return 0;
++}
++
++int robdux_bridge_control(struct thread *td,
++                          struct robdux_bridge_control_args *uap) {
++    if (!td || !td->td_proc || !uap || uap->token == 0) {
++        return EINVAL;
++    }
++
++    const int pid = td->td_proc->pid;
++    if (uap->action == ROBDUX_BRIDGE_REGISTER) {
++        if (robdux_bridge_token != 0 &&
++            (robdux_bridge_pid != pid || robdux_bridge_token != uap->token)) {
++            return EBUSY;
++        }
++        robdux_bridge_pid = pid;
++        robdux_bridge_token = uap->token;
++        robdux_bridge_active = 1;
++        td->td_retval[0] = 0;
++        return 0;
++    }
++
++    if (robdux_bridge_pid != pid || robdux_bridge_token != uap->token) {
++        return EPERM;
++    }
++
++    if (uap->action == ROBDUX_BRIDGE_DEACTIVATE) {
++        robdux_bridge_active = 0;
++        td->td_retval[0] = 0;
++        return 0;
++    }
++
++    if (uap->action == ROBDUX_BRIDGE_RESTORE_257) {
++        robdux_bridge_pid = -1;
++        robdux_bridge_token = 0;
++        robdux_bridge_active = 0;
++        uint64_t original_cr0 = read_cr0();
++        write_cr0(original_cr0 & ~X86_CR0_WP);
++        sysents[PS4DEBUG_SYS_PROC_LIST] = robdux_previous_257;
++        write_cr0(original_cr0);
++        robdux_bridge_installed = 0;
++        td->td_retval[0] = 0;
++        return 0;
++    }
++
++    return EINVAL;
++}
++
+ inline void write_jmp(uint64_t address, uint64_t destination) {
+ 
+     *(uint8_t *)(address) = 0xFF;
+@@ -486,6 +576,16 @@ int install_hooks() {
+ 
+     install_syscall(PS4DEBUG_SYS_CONSOLE_CMD, sys_console_cmd);
+ 
++    robdux_previous_263 = sysents[ROBDUX_SYS_BRIDGE_CONTROL];
++    if (!robdux_slot_263_is_expected(&robdux_previous_263)) {
++        cpu_enable_wp();
++        return EBUSY;
++    }
++    robdux_previous_257 = sysents[PS4DEBUG_SYS_PROC_LIST];
++    install_syscall(PS4DEBUG_SYS_PROC_LIST, robdux_bridge_openat);
++    install_syscall(ROBDUX_SYS_BRIDGE_CONTROL, robdux_bridge_control);
++    robdux_bridge_installed = 1;
++
+     cpu_enable_wp();
+ 
+     return 0;
+diff --git a/syscalls.h b/syscalls.h
+index 40194f5..2b56116 100644
+--- a/syscalls.h
++++ b/syscalls.h
+@@ -8,5 +8,6 @@
+ #define PS4DEBUG_SYS_KERN_BASE    260
+ #define PS4DEBUG_SYS_KERN_RW      261
+ #define PS4DEBUG_SYS_CONSOLE_CMD  262
++#define ROBDUX_SYS_BRIDGE_CONTROL 263
+ 
+ #endif

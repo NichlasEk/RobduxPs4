@@ -1,0 +1,224 @@
+diff --git a/include/jnivm/class.h b/include/jnivm/class.h
+index dd096c3..8eda497 100644
+--- a/include/jnivm/class.h
++++ b/include/jnivm/class.h
+@@ -72,8 +72,8 @@ namespace jnivm {
+             static void install(ENV* env, Class* cl, const std::string& id, T&& t) {
+                 // Filter false positives at runtime
+                 if((int)bind & (int)FunctionType::Instance ? !std::is_same<Object*, typename Function<T>::template Parameter<1>>::value && !std::is_same<jobject, typename Function<T>::template Parameter<1>>::value : !std::is_same<Class*, typename Function<T>::template Parameter<1>>::value && !std::is_same<jclass, typename Function<T>::template Parameter<1>>::value) {
+-                    auto oc = env->GetVM()->typecheck.find(typeid(std::remove_pointer_t<typename Function<T>::template Parameter<1>>));
+-                    if(oc == env->GetVM()->typecheck.end() || oc->second.get() != cl) {
++                    auto oc = env->GetVM()->FindType(typeid(std::remove_pointer_t<typename Function<T>::template Parameter<1>>));
++                    if(!oc || oc.get() != cl) {
+                         return;
+                     }
+                 }
+@@ -85,8 +85,8 @@ namespace jnivm {
+             static void install(ENV* env, Class* cl, const std::string& id, T&& t) {
+                 // Filter false positives at runtime
+                 if((int)bind & (int)FunctionType::Instance ? !std::is_same<Object*, typename Function<T>::template Parameter<0>>::value && !std::is_same<jobject, typename Function<T>::template Parameter<0>>::value : !std::is_same<Class*, typename Function<T>::template Parameter<0>>::value && !std::is_same<jclass, typename Function<T>::template Parameter<0>>::value) {
+-                    auto oc = env->GetVM()->typecheck.find(typeid(std::remove_pointer_t<typename Function<T>::template Parameter<0>>));
+-                    if(oc == env->GetVM()->typecheck.end() || oc->second.get() != cl) {
++                    auto oc = env->GetVM()->FindType(typeid(std::remove_pointer_t<typename Function<T>::template Parameter<0>>));
++                    if(!oc || oc.get() != cl) {
+                         return;
+                     }
+                 }
+diff --git a/include/jnivm/env.h b/include/jnivm/env.h
+index 5505207..0028ae6 100644
+--- a/include/jnivm/env.h
++++ b/include/jnivm/env.h
+@@ -62,10 +62,7 @@ namespace jnivm {
+             static_assert(std::is_base_of<Object, T>::value, "You have to public extend jnivm::Object / FakeJni::JObject");
+             return [](ENV* env) -> std::shared_ptr<jnivm::Object> {
+                 auto res = std::make_shared<T>();
+-                auto f = env->GetVM()->typecheck.find(typeid(T));
+-                if(f != env->GetVM()->typecheck.end()) {
+-                    res->clazz = f->second;
+-                }
++                res->clazz = env->GetVM()->FindType(typeid(T));
+                 return res;
+             };
+         }
+@@ -86,9 +83,10 @@ namespace jnivm {
+ 
+ template<class T> std::shared_ptr<jnivm::Class> jnivm::ENV::GetClass(const char *name) {
+     std::lock_guard<std::mutex> lock(vm->mtx);
+-    auto& c = vm->typecheck[typeid(T)] = GetClass(name);
++    auto c = GetClass(name);
+     c->Instantiate = jnivm::Factory<T>::CreateLambda();
+     IsClass<T>::AddInherience(c, this);
++    vm->RegisterType(typeid(T), c);
+     return c;
+ }
+ #endif
+\ No newline at end of file
+diff --git a/include/jnivm/extends.h b/include/jnivm/extends.h
+index d7b7aad..5ada97c 100644
+--- a/include/jnivm/extends.h
++++ b/include/jnivm/extends.h
+@@ -1,40 +1,40 @@
+-#pragma once
+-#include "object.h"
+-#include "env.h"
+-#include "arrayBase.h"
+-#include <typeindex>
+-#include <stdexcept>
+-
+-namespace jnivm {
+-
+-    namespace impl {
+-        template<class, class... BaseClasses> class Extends : public virtual BaseClasses... {
+-        public:
+-            using BaseClasseTuple = std::tuple<BaseClasses...>;
+-            template<class T>
+-            using ArrayBaseType = ArrayBase<T, BaseClasses...>;
+-            static std::vector<std::shared_ptr<Class>> GetBaseClasses(ENV* env) {
+-                std::vector<std::shared_ptr<Class>> ret = { env->GetVM()->typecheck[typeid(BaseClasses)]... };
+-#ifndef NDEBUG
+-                for(size_t i = 0, size = ret.size(); i < size; ++i) {
+-                    if(!ret[i]) {
+-                        static const std::type_info* const types[] = {&typeid(BaseClasses)...};
+-                        throw std::runtime_error("Fatal BaseClass not registred!" + std::string(types[i]->name()));
+-                    }
+-                }
+-#endif
+-                return ret;
+-            }
+-        };
+-
+-        // template<class Base, class Result, class...Interfaces> struct ExtendsResolver;
+-        // template<class Base, class Result, class Interface, class...Interfaces> struct ExtendsResolver<Base, Result, Interface, Interfaces...> {
+-        //     using Resolver = std::conditional_t<std::is_base_of<Interface, Base>::value, typename ExtendsResolver<Base, Result, Interfaces...>::Resolver, typename ExtendsResolver<Base, decltype(std::tuple_cat(Result{}, std::tuple<Interface>{})), Interfaces...>::Resolver>;
+-        // };
+-        // template<class Base, class...Interfaces> struct ExtendsResolver<Base, std::tuple<Interfaces...>> {
+-        //     using Resolver = impl::Extends<void, Base, Interfaces...>;
+-        // };
+-    }
+-    template<class Base = Object, class... Interfaces>
+-    using Extends = /* typename impl::ExtendsResolver<Base, std::tuple<>, Interfaces...>::Resolver; */impl::Extends<void, Base, Interfaces...>;
+-}
+\ No newline at end of file
++#pragma once
++#include "object.h"
++#include "env.h"
++#include "arrayBase.h"
++#include <typeindex>
++#include <stdexcept>
++
++namespace jnivm {
++
++    namespace impl {
++        template<class, class... BaseClasses> class Extends : public virtual BaseClasses... {
++        public:
++            using BaseClasseTuple = std::tuple<BaseClasses...>;
++            template<class T>
++            using ArrayBaseType = ArrayBase<T, BaseClasses...>;
++            static std::vector<std::shared_ptr<Class>> GetBaseClasses(ENV* env) {
++                std::vector<std::shared_ptr<Class>> ret = {env->GetVM()->FindType(typeid(BaseClasses))...};
++#ifndef NDEBUG
++                for(size_t i = 0, size = ret.size(); i < size; ++i) {
++                    if(!ret[i]) {
++                        static const std::type_info* const types[] = {&typeid(BaseClasses)...};
++                        throw std::runtime_error("Fatal BaseClass not registred!" + std::string(types[i]->name()));
++                    }
++                }
++#endif
++                return ret;
++            }
++        };
++
++        // template<class Base, class Result, class...Interfaces> struct ExtendsResolver;
++        // template<class Base, class Result, class Interface, class...Interfaces> struct ExtendsResolver<Base, Result, Interface, Interfaces...> {
++        //     using Resolver = std::conditional_t<std::is_base_of<Interface, Base>::value, typename ExtendsResolver<Base, Result, Interfaces...>::Resolver, typename ExtendsResolver<Base, decltype(std::tuple_cat(Result{}, std::tuple<Interface>{})), Interfaces...>::Resolver>;
++        // };
++        // template<class Base, class...Interfaces> struct ExtendsResolver<Base, std::tuple<Interfaces...>> {
++        //     using Resolver = impl::Extends<void, Base, Interfaces...>;
++        // };
++    }
++    template<class Base = Object, class... Interfaces>
++    using Extends = /* typename impl::ExtendsResolver<Base, std::tuple<>, Interfaces...>::Resolver; */impl::Extends<void, Base, Interfaces...>;
++}
+diff --git a/include/jnivm/jnitypes.h b/include/jnivm/jnitypes.h
+index 473101e..b7e47ee 100644
+--- a/include/jnivm/jnitypes.h
++++ b/include/jnivm/jnitypes.h
+@@ -275,20 +275,18 @@ template<class T> struct ClassName<T, true> {
+ 
+ template<class T, class B, class orgtype> std::string jnivm::JNITypesObjectBase<T, B, orgtype>::GetJNISignature(jnivm::ENV *env){
+     std::lock_guard<std::mutex> lock(env->GetVM()->mtx);
+-    auto r = env->GetVM()->typecheck.find(typeid(T));
+-    if(r != env->GetVM()->typecheck.end()) {
+-        return "L" + r->second->nativeprefix + ";";
++    auto cls = env->GetVM()->FindType(typeid(T));
++    if(cls) {
++        return "L" + cls->nativeprefix + ";";
+     } else {
+         return "L" + ClassName<T, hasname<T>::value>::getClassName() + ";";
+     }
+ }
+ 
+ template<class T, class B, class orgtype> std::shared_ptr<jnivm::Class> jnivm::JNITypesObjectBase<T, B, orgtype>::GetClass(jnivm::ENV *env) {
+-    // ToDo find the deadlock or replace with recursive_mutex
+-    // std::lock_guard<std::mutex> lock(env->GetVM()->mtx);
+-    auto r = env->GetVM()->typecheck.find(typeid(T));
+-    if(r != env->GetVM()->typecheck.end()) {
+-        return r->second;
++    auto cls = env->GetVM()->FindType(typeid(T));
++    if(cls) {
++        return cls;
+     } else {
+         return nullptr;
+     }
+diff --git a/include/jnivm/vm.h b/include/jnivm/vm.h
+index 0e8a3e3..272ac0c 100644
+--- a/include/jnivm/vm.h
++++ b/include/jnivm/vm.h
+@@ -63,8 +63,27 @@ namespace jnivm {
+         std::mutex mtx;
+         // Stores all global references
+         std::vector<std::shared_ptr<Object>> globals;
+-        // Stores all classes by c++ typeid
++    private:
++        // Independent of mtx: callers may already hold the VM lock.
++        std::mutex typecheck_mutex;
+         std::unordered_map<std::type_index, std::shared_ptr<Class>> typecheck;
++    public:
++        std::shared_ptr<Class> FindType(std::type_index type) {
++            std::lock_guard<std::mutex> lock(typecheck_mutex);
++            auto found = typecheck.find(type);
++            return found == typecheck.end() ? nullptr : found->second;
++        }
++        void RegisterType(std::type_index type, const std::shared_ptr<Class>& cls) {
++            std::lock_guard<std::mutex> lock(typecheck_mutex);
++            typecheck[type] = cls;
++        }
++        bool HasType(const std::shared_ptr<Class>& cls) {
++            std::lock_guard<std::mutex> lock(typecheck_mutex);
++            for (const auto& entry : typecheck) {
++                if (entry.second == cls) return true;
++            }
++            return false;
++        }
+         VM(const VM&) = delete;
+         VM(VM&&) = delete;
+         // Initialize the native VM instance
+diff --git a/src/jnivm/internal/method.cpp b/src/jnivm/internal/method.cpp
+index a9fe678..88424ef 100644
+--- a/src/jnivm/internal/method.cpp
++++ b/src/jnivm/internal/method.cpp
+@@ -132,13 +132,7 @@ template<> jobject jnivm::defaultVal(ENV* env, std::string signature) {
+                 return JNITypes<std::shared_ptr<Object>>::ToJNIReturnType(env, c->Instantiate(env));
+             } else {
+                 std::lock_guard<std::mutex> guard(env->GetVM()->mtx);
+-                bool safetocreatedummy = true;
+-                for(auto&& ty : env->GetVM()->typecheck) {
+-                    if(ty.second == c) {
+-                        safetocreatedummy = false;
+-                        break;
+-                    }
+-                }
++                bool safetocreatedummy = !env->GetVM()->HasType(c);
+                 if(safetocreatedummy) {
+ #ifdef JNI_TRACE
+                     LOG("JNIVM", "Construct dummy object=`%s`, no native type attached to this Class", &signature.data()[off + 1]);

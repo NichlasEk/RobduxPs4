@@ -1,5 +1,6 @@
 target/
 build/
+/artifacts/
 *.o
 *.so
 .cache/

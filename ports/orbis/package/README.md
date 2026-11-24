@@ -23,6 +23,14 @@ APK/library remain local under ignored `build/`; do not publish the package.
 No desktop cookies, credentials or session are bundled. The generated 512x512
 RGB icon is original project artwork made with imagegen on 2026-11-02.
 
+Weekend packages retain native heap redzones and quarantine checks while the
+reported shader-loading failures without them remain unresolved. These checks
+can affect startup timing; emulator success without them is insufficient to
+remove them from console packages. Allocator serialisation and graphics
+resource-ownership guards are separate controls.
+GL version-query replay is explicitly diagnostic and does not certify GLES3
+conformance; it no longer requires per-call GL tracing.
+
 The current SDK's bundled PkgTool fails to locate its .NET runtime here, so the
 script uses the working local PacBrew PkgTool with the configured OpenOrbis
 create-fself/create-gp4 and support modules. All 618 staged files were extracted
@@ -91,3 +99,52 @@ both directories, saved an empty session and rendered the Roblox sign-in screen.
 The 120-second smoke test is intentionally stopped, not a successful full
 600-second observation/finalizer test. See `emulator-check.json` and
 `first-boot.png` beside the package. Physical PS4 remains pending.
+
+The optional `--menu-profile` switch packages bounded native menu timing. See
+[menu profiling](../graphics/MENU_PROFILE.md) for measured boundaries and the
+unobserved engine image-decoding stage. It does not disable heap guards.
+
+`--disk-shader-cache` selects a disk-only compiler cache and omits the RAM
+retention marker. It uses `/data/cordial-shader-cache-v4`, separate from the
+previous opt-in cache. Compiler fingerprint, full source, stage, SPIR-V length,
+magic and checksum are checked before reuse; invalid entries compile normally.
+The package emits `SHADER_DISK_CACHE requested=... ready=...`. This option is
+a physical-console test candidate, not a demonstrated white-screen fix.
+
+Native session restore reads the saved `identity.json` directly; the host-only
+bootstrap converter is no longer required after a PS4 login. An existing empty
+JSON snapshot overrides an old bootstrap (logout tombstone). Snapshotting reads
+and validates every domain before writing; null/empty getters or missing auth
+cookies cannot erase a previous authenticated jar. Explicit logout and
+unauthorized-logout notifications still clear it. Session diagnostics report
+only presence flags, never token values. Multi-file writes are individually
+atomic, not a transaction across every domain.
+
+## English menu and game-cache clearing (0.97)
+
+The bundled-client menu displays “by Apothic TECH and AI”. Cross starts the
+bundled client and Options starts the configured client. The existing external
+module tests retain Square, Triangle and Circle.
+
+L1 opens Clear game cache. Cross confirms and Circle cancels. Clearing removes
+only /data/robdux-weekend-activity-v2/cache and the current user's dedicated
+RobduxCacheV1 and RobduxCacheV2 SaveData slots. Old manually preserved cache
+backups remain available. Login/session data and disk shader caches are kept.
+The operation runs before the client starts. An incomplete operation displays
+an error screen and logs per-volume results, since some files may have already
+been removed. The cache for the separately configured client is outside this
+operation's scope.
+
+R1 switches the menu music on or off for this launch. The original 16-second
+Robdux chiptune is synthesized at package-build time by weekend/chiptune.py
+into 48 kHz stereo signed 16-bit PCM. The audio thread closes its stream before
+client launch or menu exit. Missing or failed audio is logged and leaves menu
+input available.
+
+Host cache-deletion tests exercised nested files, missing paths and links to a
+preserved account directory. The exact extracted 0.97 package passed an isolated
+shadPS4 menu test covering music toggle, cancelled clearing, confirmed clearing,
+repeated clearing, preserved account sentinel and client launch. Emulated audio
+used a dummy output device, so audible quality remains a hardware check. The
+652-file package extraction audit passed. Physical menu, sound and SaveData
+removal remain unverified at this stage.

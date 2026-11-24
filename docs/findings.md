@@ -133,9 +133,12 @@ it exactly — the reasoning is sound and can be trusted on the next question of
 
 ## 2. Task B — multi-arch strategy
 
-Decision recorded in [`multiarch.md`](multiarch.md). Summary: execute natively when the
-host ABI matches an ABI the APK ships; do not build a translation layer. x86-64 is the
-only supported target for Phases 1–2. ARM64 hosts are a later build-flag concern.
+Current implementation recorded in [`multiarch.md`](multiarch.md): execute phone-engine
+machine code natively when the host CPU architecture matches an ABI the APK ships.
+This is not a permanent limit; an architecture translator remains available as a
+future design choice when measurement supports it. Syscall and platform ABI translation
+remain required across operating systems. x86-64 is the only supported target for
+Phases 1–2. ARM64 hosts are a later build-flag concern.
 *2026-10-01:* the phone build still follows this; the Quest build is translated, for
 VR ([ADR-053](adr/ADR-053-vr-is-a-mode-of-the-android-runtime.md)).
 

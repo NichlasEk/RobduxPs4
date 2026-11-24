@@ -3,6 +3,7 @@
  * planar modes. Keep compressed identity separate from native RGBA8 backing. */
 #include "../third_party/detex/detex.h"
 static int etc2_decode(GLenum format,unsigned width,unsigned height,const void* data,unsigned char* pixels){
+  PS4GL_PROFILE(current?&current->timing:NULL,PS4GL_TIME_TEXTURE_DECODE);
   unsigned stride=format==0x9278?16:8;
   const unsigned char* source=data;
   for(unsigned by=0;by<height;by+=4)for(unsigned bx=0;bx<width;bx+=4,source+=stride){
@@ -30,9 +31,10 @@ static void etc2_sub_image(GLenum target,GLint level,GLint x,GLint y,GLsizei wid
   if(current->next_texture_revision==UINT64_MAX){error(GL_OUT_OF_MEMORY);return;}
   unsigned char* pixels=ps4glBufferAlloc((size_t)width*height*4);if(!pixels){error(GL_OUT_OF_MEMORY);return;}
   /* No partially decoded texture or revision change on rejected input. */
-  if(!etc2_decode(format,width,height,data,pixels)){ps4glBufferFree(pixels);error(GL_INVALID_VALUE);return;}
+  if(!etc2_decode(format,width,height,data,pixels)){if(cordial_resource_event)cordial_resource_event(GL_DECODE,t->name,t->revision,GL_INVALID_VALUE,data,size);ps4glBufferFree(pixels);error(GL_INVALID_VALUE);return;}
   unsigned char* destination=level?t->mip_pixels+offset:t->pixels;
   for(GLsizei row=0;row<height;++row)memcpy(destination+((size_t)(y+row)*w+x)*4,pixels+(size_t)row*width*4,(size_t)width*4);
   t->revision=++current->next_texture_revision;if(!level)t->cpu_contents_defined=GL_TRUE;
+  if(cordial_resource_event)cordial_resource_event(GL_DECODE,t->name,t->revision,0,data,size);
   ps4glBufferFree(pixels);
 }

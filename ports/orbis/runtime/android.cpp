@@ -1,5 +1,6 @@
 #include "app_start_trace.h"
 #include "android.h"
+#include "menu_profile.h"
 #include "surface.h"
 #include <ziparchive/zip_archive.h>
 #include <zlib.h>
@@ -9,12 +10,20 @@
 #include <cstdio>
 #include <unistd.h>
 #include <fcntl.h>
+#include "resource_event.h"
 #include <cerrno>
 
 namespace {
 struct Configuration { int width, height, size, nav; char language[2], country[2]; };
 struct Manager { ZipArchiveHandle archive; char* path; } manager{};
-struct Asset { unsigned char* bytes; ZipEntry entry; };
+struct Asset { unsigned char* bytes; ZipEntry entry; uint64_t profile_key; };
+struct AssetTiming {
+    unsigned slot,status=1;
+    AssetTiming(uint64_t key,unsigned kind):slot(cordial_menu_profile_asset_begin(key,kind)){}
+    ~AssetTiming(){cordial_menu_profile_asset_end(slot,status);}
+    void phase(unsigned p){cordial_menu_profile_asset_phase(slot,p);}
+    void size(const ZipEntry& e){cordial_menu_profile_asset_size(slot,e.uncompressed_length,e.compressed_length);}
+};
 Configuration current{};
 std::atomic_flag state_lock = ATOMIC_FLAG_INIT;
 struct Guard {
@@ -44,24 +53,36 @@ void* manager_from_java(void*, void*) {
 }
 static void* open_asset(void* handle, const char* name, int mode) {
     if (handle != &manager || mode < 0 || mode > 3 || !asset_name(name)) return nullptr;
+    uint64_t profile_key=cordial_menu_profile_asset_id(name);
+    if(cordial_resource_event)cordial_resource_event(APK_REQUEST,profile_key,0,0,nullptr,0);
+    AssetTiming timing(profile_key,0);
     Guard guard;
+    timing.phase(2);
     if (!manager.archive) return nullptr;
     char path[4096];
     std::snprintf(path, sizeof(path), "assets/%s", name);
     ZipEntry entry{};
-    if (FindEntry(manager.archive, path, &entry) != 0) return nullptr;
+    if (FindEntry(manager.archive, path, &entry) != 0){
+        if(cordial_resource_event)cordial_resource_event(APK_READY,profile_key,0,1,nullptr,0);
+        return nullptr;
+    }
+    timing.size(entry);timing.phase(3);timing.status=2;
     auto* asset = static_cast<Asset*>(std::calloc(1, sizeof(Asset)));
     if (!asset) return nullptr;
     asset->bytes = static_cast<unsigned char*>(std::malloc(entry.uncompressed_length ? entry.uncompressed_length : 1));
-    if (!asset->bytes || ExtractToMemory(manager.archive, &entry, asset->bytes, entry.uncompressed_length) != 0 ||
-        crc32(0, asset->bytes, entry.uncompressed_length) != entry.crc32) {
+    bool valid=asset->bytes!=nullptr;
+    if(valid){timing.phase(4);timing.status=3;valid=ExtractToMemory(manager.archive,&entry,asset->bytes,entry.uncompressed_length)==0;}
+    if(valid){timing.phase(5);timing.status=4;valid=crc32(0,asset->bytes,entry.uncompressed_length)==entry.crc32;}
+    timing.phase(0);
+    if(cordial_resource_event)cordial_resource_event(APK_READY,profile_key,0,valid?0:timing.status,valid?asset->bytes:nullptr,entry.uncompressed_length);
+    if (!valid) {
         std::free(asset->bytes);
         std::free(asset);
         return nullptr;
     }
     // Upstream ziparchive disables CRC validation. Verify it at this boundary
     // so a corrupt asset is never presented as successfully decompressed data.
-    asset->entry = entry;
+    asset->entry = entry;asset->profile_key=profile_key;timing.status=0;
     return asset;
 }
 void* asset_open(void* handle,const char* name,int mode){
@@ -78,7 +99,9 @@ void asset_close(Asset* asset) {
 }
 int asset_descriptor(Asset* asset, int64_t* offset, int64_t* length) {
     if (!asset || asset->entry.method != kCompressStored) return -1;
+    AssetTiming timing(asset->profile_key,1);timing.size(asset->entry);timing.status=5;
     Guard guard;
+    timing.phase(6);
     // Reopen the installed, immutable APK: Orbis/shadPS4 does not provide a
     // usable dup on every target. Verify the exact stored range before handing
     // ownership to the guest, so replacing the path cannot silently substitute
@@ -100,7 +123,7 @@ int asset_descriptor(Asset* asset, int64_t* offset, int64_t* length) {
     }
     if (offset) *offset = asset->entry.offset;
     if (length) *length = asset->entry.uncompressed_length;
-    return fd;
+    timing.status=0;return fd;
 }
 void* config_new() { return std::calloc(1, sizeof(Configuration)); }
 void config_delete(void* config) { std::free(config); }

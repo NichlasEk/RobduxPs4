@@ -664,6 +664,13 @@ int cordial_statvfs_test(const char* path,const uint64_t* expected){
     CHECK(out.before==UINT64_C(0xa5a5a5a5a5a5a5a5) && out.after==out.before);
     CHECK(out.value.f_bsize==expected[0] && out.value.f_frsize==expected[1] && out.value.f_blocks==expected[2]);
     CHECK(out.value.f_files==expected[3] && out.value.f_fsid==expected[4] && out.value.f_flag==expected[5] && out.value.f_namemax==expected[6]);
+    int fsfd=open(path,O_RDONLY|O_DIRECTORY);
+    CHECK(fsfd>=0);
+    struct statvfs by_fd;
+    CHECK(fstatvfs(fsfd,&by_fd)==0 && by_fd.f_blocks==out.value.f_blocks &&
+          by_fd.f_frsize==out.value.f_frsize && by_fd.f_fsid==out.value.f_fsid);
+    CHECK(close(fsfd)==0);
+    CHECK(fstatvfs(-1,&by_fd)==-1 && errno==EBADF);
     CHECK(out.value.f_bfree<=out.value.f_blocks && out.value.f_bavail<=out.value.f_blocks);
     for(unsigned i=0;i<6;++i)CHECK(out.value.__f_reserved[i]==0);
     memset(&out,0xa5,sizeof(out));errno=77;

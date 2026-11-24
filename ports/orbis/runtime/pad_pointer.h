@@ -7,10 +7,10 @@ namespace cordial {
 struct GameplayPad {
     unsigned held=0;
     template<class Send> bool keys(uint32_t buttons,uint8_t x,uint8_t y,Send send){
-        const int codes[]={17,30,31,32,57,18}; // W A S D Space E
+        const int codes[]={17,30,31,32,57,18,42}; // W A S D Space E LeftShift
         const bool pressed[]={y<80,x<80,y>176,x>176,(buttons&(0x8000|0x100000))!=0,
-                              (buttons&(0x1000|0x100))!=0};
-        for(unsigned i=0;i<6;++i){
+                              (buttons&(0x1000|0x100))!=0,(buttons&0x0002)!=0};
+        for(unsigned i=0;i<sizeof(codes)/sizeof(codes[0]);++i){
             const unsigned bit=1u<<i;
             if(pressed[i]==bool(held&bit))continue;
             if(!send(pressed[i],codes[i]))return false;

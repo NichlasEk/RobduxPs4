@@ -34,5 +34,28 @@ int main(void){
  assert(!cache_read(source,0,&out,&bytes,log,sizeof(log)));
  cache_write(source,0,words,sizeof(words),"");f=fopen(path,"r+b");assert(f);fputc('X',f);fclose(f);
  assert(!cache_read(source,0,&out,&bytes,log,sizeof(log)));
- unlink(path);unlink(marker);rmdir(dir);rmdir(root);puts("PASS compile cache: roundtrip, collision, stage, corruption, truncation, build mismatch");
+ unlink(path);unlink(marker);
+ /* Package-enabled disk-only cache survives a stop/start without RAM entries,
+  * with no dependency on the legacy enable marker. */
+ assert(ps4glGLSLSetDiskCache(1));
+ cache_write(source,2,words,sizeof(words),"disk-only");
+ assert(session_cache_bytes==0);
+ assert(cache_path(path,sizeof(path),source,2));
+ assert(ps4glGLSLSetDiskCache(0));
+ assert(!cache_read(source,2,&out,&bytes,log,sizeof(log)));
+ assert(ps4glGLSLSetDiskCache(1));
+ assert(cache_read(source,2,&out,&bytes,log,sizeof(log))&&bytes==sizeof(words)&&!memcmp(out,words,bytes));free(out);out=NULL;
+ assert(session_cache_bytes==0);
+ f=fopen(path,"r+b");assert(f);assert(!fseek(f,-1,SEEK_END));fputc(1,f);fclose(f);
+ assert(!cache_read(source,2,&out,&bytes,log,sizeof(log)));
+ unlink(path);assert(ps4glGLSLSetDiskCache(0));
+ snprintf(path,sizeof(path),"%s/cordial-shader-cache-v4",root);assert(!rmdir(path));
+ ps4glGLSLSetSessionCache(1);
+ session_write(source,2,words,sizeof(words),"memory");
+ assert(session_read(source,2,&out,&bytes,log,sizeof(log)));free(out);out=NULL;
+ SessionShader* bucket=session_bucket(cache_hash(source,strlen(source)),2);
+ for(unsigned i=0;i<SESSION_WAYS;++i)if(bucket[i].key)bucket[i].key[bucket[i].source_size+bucket[i].log_size+1]^=1;
+ assert(!session_read(source,2,&out,&bytes,log,sizeof(log)));
+ ps4glGLSLSetSessionCache(0);assert(session_cache_bytes==0);
+ rmdir(dir);rmdir(root);puts("PASS compile cache: roundtrip, collision, stage, corruption, truncation, build mismatch");
 }

@@ -40,6 +40,7 @@ def main():
     p.add_argument('--disconnect-context', action='store_true', help='Enable lightweight disconnect reason recovery')
     p.add_argument('--save-cache', action='store_true', help='Use the dedicated SaveData cache volume with storage measurements')
     p.add_argument('--menu-profile', action='store_true', help='Bounded native menu timing, without payloads or URLs')
+    p.add_argument('--raw-syscall-probe', action='store_true', help='Log the native Orbis result of Android raw syscall numbers 257 and 138')
     p.add_argument('--version', help='SFO version as NN.NN; defaults to the stable package version')
     a = p.parse_args()
     title = 'RBDX00002' if a.weekend else TITLE
@@ -105,6 +106,7 @@ def main():
     if a.disconnect_context: markers['client-disconnect-context']='1'
     if a.save_cache: markers['client-save-cache']='1'
     if a.menu_profile: markers['client-menu-profile']='1'
+    if a.raw_syscall_probe: markers['client-raw-syscall-probe']='1'
     for name, value in markers.items():
         (stage/name).write_text(value+'\n')
     shutil.copy2(ROOT/'LICENSE', stage/'licenses/Cordial-LICENSE')

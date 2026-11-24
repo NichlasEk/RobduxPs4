@@ -37,7 +37,7 @@ int main(){
  CHECK(protect(a,page,PROT_NONE)==0&&protect(a,page,PROT_READ)==0&&a[17]==91);
  CHECK(protect(a,page,PROT_READ|PROT_WRITE)==-1&&*cordial_guest_errno()==95);
  CHECK(advise(a,page,4)==-1&&*cordial_guest_errno()==95&&a[17]==91);
- CHECK(sync(a,page,4)==-1&&*cordial_guest_errno()==95);
+ CHECK(sync(a,page,4)==0);
  CHECK(remap(a,3*page,4*page,1,nullptr)==MAP_FAILED&&*cordial_guest_errno()==95);
  CHECK(unmap(a+page,page)==0);CHECK(a[17]==91&&a[2*page+172]==data[3*page+172]);
  CHECK(advise(a+2*page,page,4)==-1&&*cordial_guest_errno()==95);
@@ -48,9 +48,20 @@ int main(){
  CHECK(unmap(a,page)==0&&unmap(a+2*page,page)==0&&unmap(b,page)==0);
  CHECK(map(nullptr,page,PROT_READ,1,-1,0)==MAP_FAILED&&*cordial_guest_errno()==9);
  reader=::open(path,O_RDONLY);CHECK(reader>=0);
- CHECK(map(nullptr,page,PROT_READ|PROT_WRITE,1,reader,0)==MAP_FAILED&&*cordial_guest_errno()==95);
+ CHECK(map(nullptr,page,PROT_READ|PROT_WRITE,1,reader,0)==MAP_FAILED&&*cordial_guest_errno()==13);
  CHECK(map(nullptr,page,PROT_READ,2,reader,0)==MAP_FAILED&&*cordial_guest_errno()==95);
  CHECK(map(nullptr,page,PROT_READ,1|0x10,reader,0)==MAP_FAILED&&*cordial_guest_errno()==95);
+ CHECK(::close(reader)==0);
+ writer=::open(path,O_RDWR);CHECK(writer>=0);
+ a=static_cast<unsigned char*>(map(nullptr,page,PROT_READ|PROT_WRITE,1,writer,0));CHECK(a!=MAP_FAILED);
+ b=static_cast<unsigned char*>(map(nullptr,page,PROT_READ,1,writer,0));CHECK(b!=MAP_FAILED);
+ a[19]=123;CHECK(b[19]==123);CHECK(sync(a,page,4)==0);
+ unsigned char readback=0;CHECK(::pread(writer,&readback,1,19)==1&&readback==123);
+ CHECK(protect(a,page,PROT_READ)==0&&protect(a,page,PROT_READ|PROT_WRITE)==0);
+ CHECK(::close(writer)==0);a[20]=91;CHECK(sync(a,page,4)==0&&b[20]==91);
+ CHECK(unmap(a,page)==0&&unmap(b,page)==0);
+ reader=::open(path,O_RDONLY);CHECK(reader>=0);
+ CHECK(::pread(reader,&readback,1,20)==1&&readback==91);
  CHECK(::close(reader)==0&&::unlink(path)==0);
  std::fprintf(out,"PASS shared readonly file mmap offsets/aliases/writes/close/protection/partial-unmap/guards\n");if(out!=stdout)std::fclose(out);return 0;
 }

@@ -1,7 +1,12 @@
 #include "app_start_trace.h"
 #include "providers.h"
 #include "stat_abi.h"
+#ifdef CORDIAL_ORBIS
+#include "save_cache_mount.h"
+#endif
 #include <limits>
+#include <cstdlib>
+#include <unistd.h>
 extern "C" int* cordial_guest_errno();
 #include "app_params.h"
 #include "native_textbox.h"
@@ -55,6 +60,7 @@ public:
     void showKeyboard(jlong handle,jboolean,std::shared_ptr<Array<jbyte>> current,std::shared_ptr<cordial::NativeTextBoxInfo> info){
         cordial::TextBoxSnapshot next;next.handle=handle;next.requested=true;
         next.password=!info||info->input_type==5||info->input_type==9||info->input_type==10;
+        if(info){next.multiline=info->multiline;next.manual_release=info->manual_release;}
         if(current)for(jsize i=0;i<current->getSize()&&(*current)[i];++i)next.text.push_back(char((*current)[i]));
         std::lock_guard<std::mutex> lock(textbox->mutex);next.generation=textbox->value.generation+1;textbox->value=std::move(next);
     }
@@ -125,6 +131,9 @@ class LocalStorage:public Object {
 public:
     std::string files;
     jlong getAllocatableBytes(){
+#ifdef CORDIAL_ORBIS
+        if(!cordial::save_cache::mount.empty())return std::max<int64_t>(0,cordial::save_cache::available());
+#endif
         // Use the audited native filesystem adapter; the SDK statvfs wrapper
         // does not populate its output on Orbis. This measures free bytes,
         // not Android cache eviction or a promise to reserve disk space.
@@ -132,6 +141,25 @@ public:
         cordial::AndroidStatvfs stats{};
         auto query=reinterpret_cast<int(*)(const char*,cordial::AndroidStatvfs*)>(cordial::stat_symbols().at("statvfs"));
         int result=query(files.c_str(),&stats);
+#ifdef CORDIAL_ORBIS
+        if(result && (*cell==EPERM || *cell==EACCES)){
+            const int directory_error=*cell;
+            std::string name=files+"/.cordial-space-XXXXXX";
+            int fd=::mkstemp(&name[0]);
+            if(fd>=0){
+                auto query_fd=reinterpret_cast<int(*)(int,cordial::AndroidStatvfs*)>(cordial::stat_symbols().at("fstatvfs"));
+                result=query_fd(fd,&stats);
+                ::close(fd);
+                if(::unlink(name.c_str())<0){
+                    if(FILE* report=cordial::app_start_log.load())
+                        cordial::diagnostic_report(report,"STORAGE_SPACE cleanup_error=%d\n",errno);
+                }
+            }
+            if(FILE* report=cordial::app_start_log.load())
+                cordial::diagnostic_report(report,"STORAGE_SPACE directory_error=%d file_open=%d file_query_error=%d\n",
+                    directory_error,fd>=0,fd>=0 && result?*cell:0);
+        }
+#endif
         const int failure=*cell;
         *cell=saved;
         if(result||!stats.frsize){
@@ -143,7 +171,10 @@ public:
         }
         if(static_cast<int64_t>(stats.bavail)<0)return 0;
         const uint64_t limit=std::numeric_limits<jlong>::max();
-        return stats.bavail>limit/stats.frsize?limit:stats.bavail*stats.frsize;
+        const jlong bytes=stats.bavail>limit/stats.frsize?limit:stats.bavail*stats.frsize;
+        if(FILE* report=cordial::app_start_log.load())
+            cordial::diagnostic_report(report,"STORAGE_SPACE available=%lld measured=1\n",(long long)bytes);
+        return bytes;
     }
 };
 class JavaLocale:public Object {
@@ -373,7 +404,7 @@ bool ActivityBoundary::configure_storage(const std::array<void*,5>& exports,cons
 TextBoxSnapshot ActivityBoundary::textbox_snapshot()const{
     std::lock_guard<std::mutex> lock(textbox_->mutex);return textbox_->value;
 }
-bool ActivityBoundary::finish_text(void* sync,void* finish,jlong handle,const std::u16string& text){
+bool ActivityBoundary::finish_text(void* sync,void* finish,jlong handle,const std::u16string& text,void* return_pressed){
     if(state_!=State::started||!app_ready_||!sync||!finish||text.size()>2048){error_="invalid text input state";return false;}
     auto current=textbox_snapshot();if(!current.requested||current.handle!=handle){error_="stale text focus";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending text exception";return false;}
@@ -382,7 +413,11 @@ bool ActivityBoundary::finish_text(void* sync,void* finish,jlong handle,const st
         auto value=e->NewString(reinterpret_cast<const jchar*>(text.data()),text.size());
         if(!cls||!value){error_="text JNI allocation failed";return false;}
         reinterpret_cast<void(*)(JNIEnv*,jclass,jstring,jint)>(sync)(e,cls,value,text.size());
-        if(!e->ExceptionCheck())reinterpret_cast<void(*)(JNIEnv*,jclass,jlong,jstring,jboolean,jint)>(finish)(e,cls,handle,value,JNI_FALSE,text.size());
+        const bool submit=return_pressed && !current.multiline;
+        if(submit && !e->ExceptionCheck())
+            reinterpret_cast<void(*)(JNIEnv*,jclass,jlong)>(return_pressed)(e,cls,handle);
+        if(!e->ExceptionCheck() && (!submit || !current.manual_release))
+            reinterpret_cast<void(*)(JNIEnv*,jclass,jlong,jstring,jboolean,jint)>(finish)(e,cls,handle,value,submit?JNI_TRUE:JNI_FALSE,text.size());
         if(e->ExceptionCheck()){error_="text callback exception";return false;}
         return true;
     }catch(...){error_="text callback threw";return false;}

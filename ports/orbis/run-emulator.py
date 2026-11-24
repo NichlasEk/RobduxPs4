@@ -150,6 +150,9 @@ def main():
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
     parser.add_argument("--client-settings", type=Path, help="explicit local official settings JSON for Activity bootstrap")
     parser.add_argument("--client-gl-diagnostic", choices=["trace","gles3","gles3-integer-conversions"], help="explicit trace/version/integer-dialect experiment; never GLES3 acceptance")
+    parser.add_argument("--client-gl-integer-compatibility", action="store_true", help="enable the production integer shader dialect without GL tracing")
+    parser.add_argument("--client-gl-guarded-dispatch", action="store_true", help="preserve frame/resource ownership without GL tracing")
+    parser.add_argument("--client-gl-version-diagnostic", action="store_true", help="replay GLES3 version query values without tracing; no conformance claim")
     parser.add_argument("--client-activity", action="store_true", help="explicit Activity/Surface diagnostic after JNI; requires client APK")
     parser.add_argument("--client-apk", type=Path, help="local APK for explicit asset_audit or client Activity diagnostic")
     parser.add_argument("--client-external-data", action="store_true", help="stage the complete local client under /data instead of /app0; no downloader")
@@ -226,12 +229,14 @@ def main():
             parser.error("invalid Cordial diagnostic engine version")
         if not args.client_session_dir or args.client_android_api_diagnostic!=33:
             parser.error("Cordial identity diagnostic requires --client-session-dir and --client-android-api-diagnostic 33")
-    if args.client_android_api_diagnostic and args.client_gl_diagnostic not in ("gles3","gles3-integer-conversions"):
-        parser.error("--client-android-api-diagnostic requires --client-gl-diagnostic gles3")
+    if args.client_android_api_diagnostic and not (args.client_gl_integer_compatibility or args.client_gl_diagnostic in ("gles3","gles3-integer-conversions")):
+        parser.error("--client-android-api-diagnostic requires a GLES3 compatibility mode")
     if args.client_observation_seconds!=5 and not args.client_activity:
         parser.error("--client-observation-seconds requires --client-activity")
     if args.client_gl_diagnostic and not args.client_activity:
         parser.error("--client-gl-diagnostic requires --client-activity")
+    if (args.client_gl_integer_compatibility or args.client_gl_guarded_dispatch or args.client_gl_version_diagnostic) and not args.client_activity:
+        parser.error("GL controls require --client-activity")
     if args.client_settings and not args.client_activity:
         parser.error("--client-settings requires --client-activity")
     if args.client_activity and (args.probe != "client_probe" or not args.client_jni_onload):
@@ -663,6 +668,9 @@ def main():
             if args.client_native_allocation_profile:(stage / "client-native-allocation-profile").write_text("1\n")
             if args.client_direct_memory:(stage / "client-direct-memory").write_text("1\n")
             if args.client_gl_diagnostic:(stage / "client-gl-diagnostic").write_text("2\n" if args.client_gl_diagnostic=="gles3-integer-conversions" else "1\n" if args.client_gl_diagnostic=="gles3" else "0\n")
+            if args.client_gl_integer_compatibility:(stage / "client-gl-integer-compatibility").write_text("1\n")
+            if args.client_gl_guarded_dispatch:(stage / "client-gl-guarded-dispatch").write_text("1\n")
+            if args.client_gl_version_diagnostic:(stage / "client-gl-version-diagnostic").write_text("1\n")
             if args.client_jni_onload:(stage / "client-jni-onload").write_text("1\n")
             if args.client_activity:
                 (stage / "client-activity").write_text("1\n")
@@ -768,7 +776,8 @@ def main():
         for user in range(1000, 1004):
             for directory in ("savedata", "trophy", "inputs"):
                 (profile / "shadPS4/home" / str(user) / directory).mkdir(parents=True)
-        env = dict(os.environ, SDL_VIDEODRIVER="x11",
+        video_driver = os.environ.get("SDL_VIDEODRIVER", "wayland") if args.visible else "x11"
+        env = dict(os.environ, SDL_VIDEODRIVER=video_driver,
                    XDG_DATA_HOME=str(profile), XDG_CONFIG_HOME=str(stage / "config"),
                    XDG_CACHE_HOME=str(stage / "cache"))
         if args.emulator_videoout_timing:
@@ -945,7 +954,7 @@ def main():
                                              for path in sorted(stage.glob("*.so"))},
                             webbridge_requested=args.client_webbridge, firefox_requested=args.firefox_webbridge, client_pad_requested=args.client_pad, vulkan_validation_requested=args.vulkan_validation, emulator_present_mode=args.emulator_present_mode, emulator_vblank_hz=args.emulator_vblank_hz, emulator_videoout_timing=args.emulator_videoout_timing, client_control_requested=args.client_control, client_file_trace_requested=args.client_file_trace, client_tls_trace_requested=args.client_tls_trace, client_jni_call_trace_requested=args.client_jni_call_trace, synthetic_click_requested=args.client_input_click_test, text_dialog_test_requested=args.client_text_dialog_test, text_roundtrip_test_requested=args.client_text_roundtrip_test, visible=args.visible,
                             staged_data={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-native-allocation-profile"), *stage.glob("client-frame-profile"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-cordial-identity-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-direct-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-tls-trace"), *stage.glob("client-jni-call-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
+                                         for path in sorted([*stage.glob("*.apk"), *stage.glob("*.manifest"), *stage.glob("cordial-uniform-varying-control"), *stage.glob("stack-corrupt"), *stage.glob("fd-readonly"), *stage.glob("client-jni-onload"), *stage.glob("client-activity"), *stage.glob("client-direct-memory"), *stage.glob("client-native-allocation-profile"), *stage.glob("client-frame-profile"), *stage.glob("client-gl-diagnostic"), *stage.glob("client-gl-integer-compatibility"), *stage.glob("client-gl-guarded-dispatch"), *stage.glob("client-gl-version-diagnostic"), *stage.glob("client-observation-seconds"), *stage.glob("client-android-api-diagnostic"), *stage.glob("client-cordial-identity-diagnostic"), *stage.glob("client-pad"), *stage.glob("client-direct-pad"), *stage.glob("client-control"), *stage.glob("client-file-trace"), *stage.glob("client-tls-trace"), *stage.glob("client-jni-call-trace"), *stage.glob("client-webbridge"), *stage.glob("client-text-dialog-test"), *stage.glob("client-text-roundtrip-test"), *stage.glob("client-input-click-test"), *stage.glob("client-settings.json"), *stage.glob("native-flag-names.txt"), *stage.glob("immediate-exit"), *stage.glob("epoll-force-level"), *stage.glob("epoll-bad-data"), *stage.glob("timer-drop-interval"), *stage.glob("properties-empty"), *stage.glob("renderbuffer-skip-clear"), *stage.glob("mipmap-nearest-level"), *stage.glob("mipmap-stale-capture"), *stage.glob("mipmap-skip-generation"), *stage.glob("mipmap-clamp-base"), *stage.glob("renderbuffer-break-alpha"), *stage.glob("renderbuffer-ignore-depth"), *stage.glob("renderbuffer-ignore-stencil")])},
                             log=str(guest_log), command=command))
         checkpoint()
         label="DIAGNOSTIC ONLY " if args.client_gl_diagnostic else ""

@@ -1,5 +1,6 @@
 #include "cordial_identity_diagnostic.h"
 #include "session.h"
+#include "session_identity_json.h"
 #include "framework.h"
 #include <fstream>
 #include <unistd.h>
@@ -9,8 +10,9 @@ using namespace cordial;
 static unsigned sets;
 static bool wrong,drop_get,auth;
 static unsigned users;
+static unsigned get_calls,fail_get_call;
 static void set_user(JNIEnv* e,jclass,jstring value){auto p=e->GetStringUTFChars(value,nullptr);wrong|=std::strcmp(p,"42")!=0;e->ReleaseStringUTFChars(value,p);++users;}
-static jstring get(JNIEnv* e,jclass,jstring){if(drop_get)return e->NewStringUTF("");if(auth)return e->NewStringUTF(".roblox.com\tTRUE\t/\tTRUE\t0\t.ROBLOSECURITY\tdummy-test");return e->NewStringUTF("#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\ta\tb; .roblox.com\tTRUE\t/\tFALSE\t0\tc\td");}
+static jstring get(JNIEnv* e,jclass,jstring){if(++get_calls==fail_get_call)return nullptr;if(drop_get)return e->NewStringUTF("");if(auth)return e->NewStringUTF(".roblox.com\tTRUE\t/\tTRUE\t0\t.ROBLOSECURITY\tdummy-test");return e->NewStringUTF("#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\ta\tb; .roblox.com\tTRUE\t/\tFALSE\t0\tc\td");}
 static void set(JNIEnv* e,jclass,jstring,jstring value){auto p=e->GetStringUTFChars(value,nullptr);wrong|=std::strcmp(p,auth?".ROBLOSECURITY=dummy-test":"a=b; c=d")!=0;e->ReleaseStringUTFChars(value,p);++sets;}
 static std::string read(const std::string& p){std::ifstream f(p);return {std::istreambuf_iterator<char>(f),{}};}
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL session test line=%d\n",__LINE__);return 1;}}while(0)
@@ -64,8 +66,23 @@ CHECK(first.restore()&&sets==0&&session_identity().id==0);CHECK(first.save());
  auto method=e->GetStaticMethodID(c,"onDataModelNotificationCallback","(Ljava/lang/String;Ljava/lang/String;)V");CHECK(method);
  auto kind=e->NewStringUTF("DID_LOG_IN"),data=e->NewStringUTF("{\"dummy\":true}");
  e->CallStaticVoidMethod(c,method,kind,data);CHECK(!e->ExceptionCheck()&&first.save());CHECK(read(path+"/identity.json")=="{\"dummy\":true}");
+ // Empty or failed getters cannot destroy an existing authenticated snapshot.
+ drop_get=true;CHECK(!first.save());drop_get=false;
+ for(unsigned i=0;i<4;++i)CHECK(read(path+"/cookies-"+std::to_string(i))==".ROBLOSECURITY=dummy-test");
+ get_calls=0;fail_get_call=4;CHECK(!first.save());fail_get_call=0;
+ auth=false;CHECK(!first.save());auth=true;
+ for(unsigned i=0;i<4;++i)CHECK(read(path+"/cookies-"+std::to_string(i))==".ROBLOSECURITY=dummy-test");
+ // A native login must survive reconstruction without the host Python helper.
+ const std::string login=R"({"userId":42,"membershipType":1,"isUnder13":true,"username":"Dummy","displayName":"D\u00e4\ud83d\ude00","countryCode":"SE","extra":{"a":[1,null,false]}})";
+ auto logged=e->NewStringUTF(login.c_str());e->CallStaticVoidMethod(c,method,kind,logged);CHECK(first.save());
+ unlink((path+"/identity-bootstrap").c_str());
+ SessionBoundary restarted(env.get(),resolve,path,stdout);CHECK(restarted.restore()&&session_identity().id==42&&session_identity().username=="Dummy"&&session_identity().display=="Dä😀");
+ for(const char* bad:{"{}",R"({"userId":true})",R"({"userId":42,"membershipType":1,"isUnder13":false,"username":"a","userId":43})",R"({"userId":9223372036854775808,"membershipType":1,"isUnder13":false,"username":"a"})",R"({"userId":42,"membershipType":1,"isUnder13":false,"username":"\ud800"})"}){SessionIdentity parsed;CHECK(!SessionJson(bad).parse(parsed));}
  auto logout=e->NewStringUTF("LUA_UNAUTHORIZED_LOG_OUT");e->CallStaticVoidMethod(c,method,logout,data);CHECK(!e->ExceptionCheck()&&first.save());
  CHECK(read(path+"/identity.json").empty()&&session_identity().id==0);
+ {std::ofstream f(path+"/identity-bootstrap",std::ios::binary);f.write(identity.data(),identity.size());}
+ SessionBoundary logged_out(env.get(),resolve,path,stdout);CHECK(session_identity().id==0);
+ unlink((path+"/identity-bootstrap").c_str());
  for(unsigned i=0;i<4;++i){auto p=path+"/cookies-"+std::to_string(i);CHECK(read(p).empty());unlink(p.c_str());}
  unlink((path+"/identity.json").c_str());CHECK(rmdir(path.c_str())==0);
  std::puts("PASS session cookie conversion/restore/capture/logout/private atomic files");

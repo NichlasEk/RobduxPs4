@@ -4,7 +4,19 @@
 #include "../runtime/tls_trace.h"
 #include "../runtime/jni_call_trace.h"
 #include "../runtime/file_trace.h"
+#include "../runtime/asset_io_trace.h"
+#include "../runtime/resource_timeline.h"
+#ifdef CORDIAL_ORBIS
+extern "C" void cordial_flow_start(void);
+extern "C" void cordial_flow_report(void);
+#endif
+#include "../runtime/player_resource_events.h"
+#include "../runtime/cache_permission_probe.h"
+#include "../runtime/activity_directory.h"
 #include "../runtime/shared_prefs.h"
+#ifdef CORDIAL_ORBIS
+#include "../runtime/save_cache_mount.h"
+#endif
 #include "../runtime/session.h"
 #include "../runtime/client_bundle.h"
 #include "../runtime/diagnostic_report.h"
@@ -33,6 +45,7 @@
 #ifdef CORDIAL_NATIVE_GL
 #include "gl_bridge.h"
 #include "../runtime/pad_pointer.h"
+#include "../runtime/menu_profile.h"
 #include "../runtime/text_dialog.h"
 #include <orbis/Pad.h>
 #include <orbis/Sysmodule.h>
@@ -135,6 +148,10 @@ jclass traced_find_class(JNIEnv* env,const char* name){
 #if defined(CORDIAL_ORBIS) && defined(CORDIAL_NETWORK_PROBE)
 extern "C" int cordial_network_compare(void);
 #endif
+#ifdef CORDIAL_ORBIS
+extern "C" int cordial_memory_read_probe(void);
+#include "../runtime/raw_syscall_probe.h"
+#endif
 int main(int argc, char** argv) {
     FILE* out = stdout;
 #ifdef CORDIAL_ORBIS
@@ -142,6 +159,13 @@ int main(int argc, char** argv) {
     if (!out) return 1;
     cordial::set_finalizer_trace(out);
     cordial_native_heap_guard_enable();
+    if(FILE* marker=std::fopen("/app0/client-menu-profile","r")){
+        std::fclose(marker);
+        FILE* profile=std::fopen("/data/cordial-menu-profile.log","w");
+        if(!profile){std::fprintf(out,"FAIL menu profile log errno=%d\n",errno);return 1;}
+        cordial_menu_profile_start(profile);
+        std::fprintf(out,"MENU_PROFILE runtime enabled\n");
+    }
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
 #if defined(CORDIAL_ORBIS) && defined(CORDIAL_NETWORK_PROBE)
@@ -162,8 +186,15 @@ int main(int argc, char** argv) {
         if(!marker)return false;
         std::fclose(marker);return true;
     };
+    if(marker_exists("/app0/client-raw-syscall-probe"))
+        cordial::raw_syscall_probe(out);
+    if(marker_exists("/app0/client-memory-read-probe"))
+        std::fprintf(out,"MEMORY_READ_PROBE result=%d\n",cordial_memory_read_probe());
     const bool boot_progress=marker_exists("/app0/client-startup-progress");
     cordial_gl_startup_progress(boot_progress,marker_exists("/app0/client-session-shader-cache"));
+    const bool disk_shader_cache=marker_exists("/app0/client-disk-shader-cache");
+    const bool disk_shader_ready=cordial_gl_disk_shader_cache(disk_shader_cache);
+    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d\n",disk_shader_cache,disk_shader_ready);
     FILE *weekend_screen=std::fopen("/app0/weekend/menu.gray","rb");
     std::fprintf(out,"START weekend menu present=%d\n",weekend_screen!=nullptr);
     if(weekend_screen){
@@ -197,7 +228,20 @@ int main(int argc, char** argv) {
     cordial::boundary_trace_log.store(out,std::memory_order_release);
     const auto client_library = client_root + "/libroblox.so";
     const auto client_content = client_root + "/assets/content";
-    cordial::trace_large_mappings(stderr);
+    cordial::trace_large_mappings(out);
+#ifdef CORDIAL_ORBIS
+    if(marker_exists("/app0/client-socket-activity"))cordial_flow_start();
+    if(marker_exists("/app0/client-resource-timeline"))cordial::timeline::start();
+    if(marker_exists("/app0/client-cache-permission-probe"))
+        cordial::asset_io::mutations.store(std::fopen("/data/cordial-cache-mutations.log","w"));
+    if(marker_exists("/app0/client-asset-io-trace")){
+        if(FILE* log=std::fopen("/data/cordial-asset-io.log","w")){
+            std::fputs("ASSET_IO version=1 path_hash=fnv1a64\n",log);
+            std::fflush(log);
+            cordial::asset_io::output.store(log);
+        }
+    }
+#endif
     if(FILE* marker=std::fopen("/app0/client-file-trace","r")){
         std::fclose(marker);cordial::file_trace_enabled.store(true);
         cordial::diagnostic_report(out,"DIAGNOSTIC file boundary trace enabled\n");
@@ -231,6 +275,24 @@ int main(int argc, char** argv) {
         cordial::diagnostic_report(out,"DIAGNOSTIC Android API parameter=%u; platform compatibility unverified\n",level);
     }
 #ifdef CORDIAL_NATIVE_GL
+    if(FILE* mode=std::fopen("/app0/client-gl-version-diagnostic","r")){
+        int enabled=-1;int read=std::fscanf(mode,"%d",&enabled);std::fclose(mode);
+        if(read!=1 || (enabled!=0 && enabled!=1)){cordial::diagnostic_report(out,"FAIL GL version diagnostic setup\n");return 1;}
+        cordial_gl_version_diagnostic(enabled);
+        cordial::diagnostic_report(out,"DIAGNOSTIC GL version query replay=%d without API tracing; no GLES3 conformance claim\n",enabled);
+    }
+    if(FILE* mode=std::fopen("/app0/client-gl-guarded-dispatch","r")){
+        int enabled=-1;int read=std::fscanf(mode,"%d",&enabled);std::fclose(mode);
+        if(read!=1 || (enabled!=0 && enabled!=1)){cordial::diagnostic_report(out,"FAIL GL guarded dispatch setup\n");return 1;}
+        cordial_gl_guarded_dispatch(enabled);
+        cordial::diagnostic_report(out,"ENABLED GL guarded dispatch=%d without API tracing\n",enabled);
+    }
+    if(FILE* mode=std::fopen("/app0/client-gl-integer-compatibility","r")){
+        int enabled=-1;int read=std::fscanf(mode,"%d",&enabled);std::fclose(mode);
+        if(read!=1 || (enabled!=0 && enabled!=1)){cordial::diagnostic_report(out,"FAIL GL integer compatibility setup\n");return 1;}
+        cordial_gl_integer_compatibility(enabled);
+        cordial::diagnostic_report(out,"ENABLED GL integer compatibility=%d without API tracing\n",enabled);
+    }
     if(FILE* mode=std::fopen("/app0/client-gl-diagnostic","r")){
         cordial_egl_trace(1);
         int override_version=-1;int read=std::fscanf(mode,"%d",&override_version);std::fclose(mode);
@@ -246,8 +308,21 @@ int main(int argc, char** argv) {
 #endif
     const std::string activity_root=packaged_fallback?"/data/robdux-weekend-activity-v2":"/data/cordial-activity";
     cordial::shared_prefs::set_files_root(activity_root);
-    const std::string obb=activity_root+"/obb", external=activity_root+"/external", cache=activity_root+"/cache";
 #ifdef CORDIAL_ORBIS
+    if(marker_exists("/app0/client-disconnect-context")){
+        cordial::disconnect_report=std::fopen("/data/cordial-disconnect-context.log","w");
+        if(cordial::disconnect_report)cordial::recover_disconnect(activity_root+"/appData/logs",cordial::disconnect_report);
+    }
+#endif
+    const std::string obb=activity_root+"/obb", external=activity_root+"/external";
+    std::string cache=activity_root+"/cache";
+#ifdef CORDIAL_ORBIS
+    cordial::save_cache::root=activity_root;
+    cordial::save_cache::report=out;
+    if(marker_exists("/app0/client-save-cache")){
+        if(cordial::save_cache::start(out,activity_root))cache=cordial::save_cache::mount+"/cache";
+        else std::fprintf(out,"SAVE_CACHE fallback=activity-directory\n");
+    }
     if(FILE* activity=std::fopen("/app0/client-activity","r")){
         std::fclose(activity);
         const int created=mkdir(activity_root.c_str(),0700);
@@ -383,10 +458,16 @@ int main(int argc, char** argv) {
                     robdux_boot_phase("PREPARING ASSETS");
 #endif
                     if(!cordial::android_configure(1280,720,"en","US")||!cordial::android_open_apk((client_root+"/assets.apk").c_str())){cordial::diagnostic_report(out,"FAIL Activity APK install\n");return 1;}
-                    for(const char* path:{obb.c_str(),external.c_str(),cache.c_str()})
-                        if(mkdir(path,0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL Activity directory\n");return 1;}
+                    if(!cordial::ensure_activity_directory(out,"obb",obb.c_str()) ||
+                       !cordial::ensure_activity_directory(out,"external",external.c_str()) ||
+                       !cordial::ensure_activity_directory(out,"cache",cache.c_str()))return 1;
                     // A console package has no host runner to provision TLS roots.
                     // Replace atomically from the APK's immutable CA bundle.
+                    if(cordial::asset_io::mutations.load()){
+                        std::string probe_dir=cache+"/rbx-storage";
+                        if(!mkdir(probe_dir.c_str(),0700) || errno==EEXIST)
+                            cordial::cache_permission_probe(out,probe_dir,cordial::save_cache::contains(probe_dir)?0666:0600);
+                    }
                     if(mkdir((activity_root+"/exe").c_str(),0700)&&errno!=EEXIST){cordial::diagnostic_report(out,"FAIL certificate directory\n");return 1;}
                     {
                         std::ifstream source(client_root+"/assets/ssl/cacert.pem",std::ios::binary);
@@ -418,7 +499,11 @@ int main(int argc, char** argv) {
                         cache+"/rbx-storage",
                         cache+"/sounds",
                     }){
-                        if(mkdir(sub.c_str(),0700)&&errno!=EEXIST){
+                        mode_t dir_mode=0700;
+#ifdef CORDIAL_ORBIS
+                        if(cordial::save_cache::contains(sub))dir_mode=0777;
+#endif
+                        if(mkdir(sub.c_str(),dir_mode)&&errno!=EEXIST){
                             cordial::diagnostic_report(out,"FAIL Activity sub-directory errno=%d\n",errno);return 1;
                         }
                     }
@@ -509,6 +594,9 @@ int main(int argc, char** argv) {
                     cordial::diagnostic_report(out,"END client engine InitParams\n");
                     if(!activity->start()){cordial::diagnostic_report(out,"FAIL client Activity lifecycle: %s\n",activity->error());return 1;}
                     cordial::diagnostic_report(out,"PASS client Activity lifecycle and Surface delivered; rendering unverified\n");
+                    // Wait for bootstrapTheApp settings+flags delivery (matching load.rs
+                    // wait_for_settings_delivery) before calling policy/version/channel/webview/cookie
+                    // natives, which initialize the TaskScheduler and crash if flags are still loading.
                     if(bootstrap){
                         const auto wait_deadline=cordial::MonotonicClock::now()+std::chrono::seconds(5);
                         while(!bootstrap->status().complete && cordial::MonotonicClock::now()<wait_deadline)
@@ -603,7 +691,7 @@ int main(int argc, char** argv) {
                     if(FILE* marker=std::fopen("/app0/client-pad","r")){pad_enabled=true;std::fclose(marker);}
                     if(FILE* marker=std::fopen("/app0/client-input-click-test","r")){scripted_click=true;std::fclose(marker);}
                     std::array<void*,3> input_exports{};
-                    const bool direct_pad=pad_enabled && access("/app0/client-direct-pad",F_OK)==0;
+                    const bool direct_pad=pad_enabled && marker_exists("/app0/client-direct-pad");
                     int pad_handle=-1;
                     if(pad_enabled||scripted_click||control_enabled){
                         const char* names[]={"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseMove","Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseButton","Java_com_roblox_engine_jni_NativeGLInterface_nativePassKeyEvent"};
@@ -620,6 +708,7 @@ int main(int argc, char** argv) {
                     unsigned text_test_phase=0;auto text_test_time=cordial::MonotonicClock::now();
                     cordial::TextDialog text_dialog;
                     void* text_sync=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_syncTextboxTextAndCursorPosition2");
+                    void* text_return=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativeReturnPressedFromOnScreenKeyboard");
                     void* text_finish=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeGLInterface_nativePassText");
                     // The opening mouse press belongs to the editor until IME closes.
                     // A synthetic release while it owns focus can blur border/padding clicks.
@@ -665,7 +754,7 @@ int main(int argc, char** argv) {
                     // Zero explicitly selects an interactive run without a deadline.
                     while(observation_seconds==0 || cordial::MonotonicClock::now()<deadline){
                         if(poll(pad_enabled||scripted_click||control_enabled?16:50,nullptr,nullptr,nullptr)==-4){cordial::diagnostic_report(out,"FAIL client main looper poll\n");return 1;}
-                        if(session&&cordial::MonotonicClock::now()>=session_tick){
+                        if(session&&(session->take_dirty()||cordial::MonotonicClock::now()>=session_tick)){
                             bool saved=session->save();if(!saved||!session_saved)cordial::diagnostic_report(out,"SESSION snapshot %s (contents withheld)\n",saved?"saved":"failed");
                             session_saved=saved;session_tick=cordial::MonotonicClock::now()+std::chrono::seconds(saved?15:2);
                         }
@@ -719,7 +808,7 @@ int main(int argc, char** argv) {
                             ++key_keepalive_events;
                         }
                         const bool was_editing=text_dialog.active();
-                        if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed))return 1;
+                        if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed,text_return))return 1;
                         if(was_editing&&!text_dialog.active())pointer_rearmed=false;
                         if(text_dialog.active()){
                             if(!was_editing){if(!stop_gameplay())return 1;dialog_open_since=cordial::MonotonicClock::now();}
@@ -799,6 +888,9 @@ int main(int argc, char** argv) {
                         }
                         const auto notifications=activity->helper_snapshot();
                         if(notifications.experience_started!=experience_started||notifications.game_loaded!=game_loaded){
+                            if(notifications.game_loaded!=game_loaded && cordial::asset_io::mutations.load())
+                                cordial::cache_permission_probe(out,cache+"/rbx-storage",cordial::save_cache::contains(cache)?0666:0600);
+                            cordial_resource_event(JOIN_PHASE,notifications.experience_started,notifications.game_loaded,0,nullptr,0);
                             experience_started=notifications.experience_started;game_loaded=notifications.game_loaded;
                             cordial::diagnostic_report(out,"EXPERIENCE start_notifications=%u loaded_notifications=%u; gameplay unverified\n",experience_started,game_loaded);
                         }
@@ -819,12 +911,19 @@ int main(int argc, char** argv) {
                         }
                         ++polls;
                         if(cordial::MonotonicClock::now()>=heartbeat){
-                            cordial::set_looper_idle_backoff(cordial_egl_presentations()>=120 &&
+                            /* Physical 0.58/0.59 trials proved that Roblox needs the unthrottled
+                             * zero-timeout pump to reach its first client presentation on PS4.
+                             * After that boundary, the sampled Orbis cadence still relieves the
+                             * idle loop without blocking startup. */
+                            cordial::set_looper_idle_backoff(cordial_egl_presentations()>=1 &&
                                 access("/data/cordial-looper-spin",F_OK)!=0);
                             cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);
 #ifdef CORDIAL_ORBIS
                             cordial::diagnostic_report(out,"NATIVE heap_direct_backing=%zu\n",cordial_native_heap_backed_bytes());
 #endif
+                            cordial::poll_player_resources();
+                            cordial_flow_report();
+                            cordial_menu_profile_report(cordial_egl_presentations(),input_events);
                             heartbeat=cordial::MonotonicClock::now()+std::chrono::seconds(1);
                         }
                     }

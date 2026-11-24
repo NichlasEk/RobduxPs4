@@ -1,5 +1,6 @@
 #include "ps4gl-buffer-memory.h"
 #include "ps4gl.h"
+#include "../../runtime/resource_event.h"
 #include "ps4gl-native-vertex.h"
 #include <string.h>
 #include <stdlib.h>
@@ -13,16 +14,22 @@ static int framebuffer_has_texture(PS4GLContext* ctx,GLuint name){
   for(unsigned i=0;i<PS4GL_MAX_DRAW_BUFFERS;++i)if(fb->colors[i].texture==name)return 1;
   return 0;
 }
-static void trace_error(GLenum value, int line) {
+static void trace_error(GLenum value, int line,const char* function) {
+  if(cordial_resource_event){
+    uint64_t hash=14695981039346656037ULL;
+    for(const char* p=function;*p;++p)hash=(hash^(unsigned char)*p)*1099511628211ULL;
+    cordial_resource_event(GL_ERROR_SITE,hash,line,value,NULL,0);
+  }
   static unsigned char seen[2048]; if(line>=0 && line<2048 && !seen[line]) {seen[line]=1;fprintf(stderr,"PS4GL error %x line %d\n",value,line);}
   if (current && !current->error) current->error = value;
 }
-#define error(v) trace_error(v,__LINE__)
+#define error(v) trace_error(v,__LINE__,__func__)
 int ps4glInit(PS4GLContext *ctx, GLint width, GLint height) {
   if (!ctx || width <= 0 || height <= 0) return 0;
   memset(ctx, 0, sizeof(*ctx));
   ctx->descriptor_cache_limit=PS4GL_DESCRIPTOR_CACHE_SLOTS;
   ctx->texture_cache_large=1; /* 64 MiB reduces measured repeated in-game uploads. */
+  ctx->pack_skip_prefix_zero=1; /* Unreferenced vertex rows need no initialization. */
   ctx->pack_cache_enabled=1; /* Reuse bounded CPU packing; GPU snapshots stay per draw. */
   ctx->blend=(PS4GLBlend){.src_rgb=GL_ONE,.src_alpha=GL_ONE,.equation_rgb=GL_FUNC_ADD,.equation_alpha=GL_FUNC_ADD};
   ctx->depth_write_mask=GL_TRUE; ctx->raster=(PS4GLRaster)PS4GL_RASTER_DEFAULT; ctx->clear_depth=1.f;
@@ -739,7 +746,7 @@ static void pack_uncached_instances(PS4GLContext *ctx, const PS4GLProgram *p, GL
   /* Keep the original vertex addressing. Only CPU packing of an unused prefix
    * is skipped. The experimental policy leaves unreachable per-vertex bytes
    * untouched; instance attributes and constants still write from row zero.
-   * The default keeps zeroing for deterministic full-payload diagnostics. */
+   * The zero-fill control keeps full-payload diagnostics deterministic. */
   if(first_used && !ctx->pack_skip_prefix_zero){
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_PREFIX);
     memset(dest,0,(size_t)first_used*p->vertex_stride);
@@ -1606,6 +1613,7 @@ static void texture_image(GLenum target, GLint level, GLint internal, GLsizei wi
   else if(rgb || ps4glFormatMask(internal)!=15) for(size_t i=3;i<(size_t)width*height*4;i+=4) destination[i]=255;
   end_target(); t->render_target=0; t->revision=++current->next_texture_revision;
   ps4glBufferFree(t->pixels); t->compressed_storage=GL_FALSE; t->compressed_format=0; t->cpu_contents_defined=pixels!=NULL || ps4glFormatMask(internal)!=15; t->rgb_storage=rgb; t->internal_format=internal; t->pixels=copy; t->width=width; t->height=storage_height;if(face>=0)t->cube_faces|=1u<<face; current->texture_bytes+=bytes; current->texture_bytes-=old;
+  if(cordial_resource_event && pixels && bytes)cordial_resource_event(GL_PIXELS,t->name,t->revision,0,pixels,(size_t)width*height*bpp);
 }
 void glTexImage1D(GLenum target, GLint level, GLint internal, GLsizei width, GLint border, GLenum format, GLenum type, const void *pixels) {
   if(target!=GL_TEXTURE_1D) {error(GL_INVALID_ENUM);return;}
@@ -1671,6 +1679,7 @@ void glTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei width
   unsigned char *destination=level?t->mip_pixels+offset:t->pixels;
   if(face>=0)destination+=(size_t)face*tw*th*4;
   texture_copy(destination+((size_t)y*tw+x)*4,(size_t)tw*4,pixels,width,height,bpp,format,t->internal_format);
+  if(cordial_resource_event)cordial_resource_event(GL_PIXELS,t->name,t->revision,0,pixels,(size_t)width*height*bpp);
 }
 
 static PS4GLFramebuffer *framebuffer_name(PS4GLContext *ctx, GLuint name) {

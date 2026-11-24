@@ -59,10 +59,12 @@ static int run_session_cache(void){
 int main(int argc,char**argv){
  if(argc==2 && !strcmp(argv[1],"--session"))return run_session_cache();
  char root[]="/tmp/cordial-pipeline-cache-XXXXXX",dir[160],marker[160];
- int warm=argc==2;const char* path=warm?argv[1]:mkdtemp(root);assert(path);
+ int explicit_disk=argc>=2&&!strcmp(argv[1],"--disk");
+ int warm=explicit_disk?argc==3:argc==2;const char* path=warm?argv[explicit_disk?2:1]:mkdtemp(root);assert(path);
  assert(!setenv("CORDIAL_TEST_CACHE_ROOT",path,1));
  snprintf(dir,sizeof(dir),"%s/cordial-shader-cache",path);snprintf(marker,sizeof(marker),"%s/cordial-shader-cache-enabled",path);
- if(!warm){assert(!mkdir(dir,0700));FILE*f=fopen(marker,"w");assert(f);assert(!fclose(f));}
+ if(explicit_disk){snprintf(dir,sizeof(dir),"%s/cordial-shader-cache-v4",path);assert(ps4glGLSLSetDiskCache(1));}
+ else if(!warm){assert(!mkdir(dir,0700));FILE*f=fopen(marker,"w");assert(f);assert(!fclose(f));}
  assert(ps4glGLSLInitialize());assert(ps4glGLSLStartWorker(NULL));
  double start=seconds();exercise(path,warm);double elapsed=seconds()-start;
  PS4GLCompilerStats stats;ps4glGLSLGetStats(&stats);
@@ -81,11 +83,11 @@ int main(int argc,char**argv){
  printf("PASS %s process: %.3f ms, hits=%llu preprocesses=%llu compiles=%llu links=%llu\n",warm?"warm":"cold",elapsed*1000,(unsigned long long)stats.hits,(unsigned long long)stats.preprocesses,(unsigned long long)stats.compiles,(unsigned long long)stats.links);fflush(stdout);
  ps4glGLSLFinalize();
  if(!warm){
-  pid_t child=fork();assert(child>=0);if(!child){execl(argv[0],argv[0],path,(char*)NULL);_exit(127);}
+  pid_t child=fork();assert(child>=0);if(!child){if(explicit_disk)execl(argv[0],argv[0],"--disk",path,(char*)NULL);else execl(argv[0],argv[0],path,(char*)NULL);_exit(127);}
   int status;assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
   DIR*d=opendir(dir);assert(d);struct dirent*e;char file[256];
   while((e=readdir(d)))if(e->d_name[0]!='.'){snprintf(file,sizeof(file),"%s/%s",dir,e->d_name);assert(!unlink(file));}
-  closedir(d);assert(!rmdir(dir));assert(!unlink(marker));
+  closedir(d);assert(!rmdir(dir));if(!explicit_disk)assert(!unlink(marker));
   remove_references(path);
   assert(!rmdir(path));
  }

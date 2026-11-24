@@ -1,4 +1,5 @@
 #include "android.h"
+#include "menu_profile.h"
 #include <mcpelauncher/linker.h>
 #include <cstdio>
 #include <cstring>
@@ -38,6 +39,7 @@ int main(int argc, char** argv) {
     if (!out) return 1;
 #endif
     std::setvbuf(out, nullptr, _IONBF, 0);
+    cordial_menu_profile_start(out);
     linker::init();
     if (cordial::android_open_apk("/cordial-does-not-exist.apk") ||
         !cordial::android_open_apk(argc > 2 ? argv[2] : "/app0/cordial-assets.apk") ||
@@ -85,6 +87,7 @@ int main(int argc, char** argv) {
     }
     if (!passed || linker::dlclose(guest)) { std::fprintf(out, "FAIL concurrent Android asset reads\n"); return 1; }
     std::fprintf(out, "PASS Android asset four workers/32 reads each; no client startup\n");
+    cordial_menu_profile_report(0,0);
     if (out != stdout) std::fclose(out);
     return 0;
 }

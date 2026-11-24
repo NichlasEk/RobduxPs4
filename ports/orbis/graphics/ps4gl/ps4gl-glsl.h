@@ -11,6 +11,7 @@ typedef struct PS4GLCompilerStats {
 void ps4glGLSLGetStats(PS4GLCompilerStats*);
 /* Configure while the owner is idle. Zero also clears the session cache. */
 void ps4glGLSLSetSessionCache(int enabled);
+int ps4glGLSLSetDiskCache(int enabled);
 int ps4glGLSLInitialize(void);
 void ps4glGLSLFinalize(void);
 /* Opt-in worker. Call only from the compiler owner after Initialize. Progress

@@ -30,6 +30,8 @@ void sync_text(JNIEnv* e,jclass cls,jstring text,jint cursor){
     e->ReleaseStringChars(text,chars);++text_calls;
 }
 void finish_text(JNIEnv*,jclass,jlong handle,jstring,jboolean flag,jint cursor){valid=valid&&text_calls==1&&handle==4321&&!flag&&cursor==4;++text_calls;}
+void editor_return(JNIEnv*,jclass,jlong handle){valid=valid&&text_calls==1&&handle==4321;++text_calls;}
+void editor_done(JNIEnv*,jclass,jlong handle,jstring,jboolean flag,jint cursor){valid=valid&&text_calls==2&&handle==4321&&flag&&cursor==4;++text_calls;}
 int asset_calls=0;bool asset_throws=false;
 int stage=0,fail_stage=-1;void* window=nullptr;jobject activity=nullptr;
 void step(JNIEnv* e,jobject self,jlong handle,int expected){
@@ -204,6 +206,9 @@ int test_activity_boundary(){
         CHECK(pad.keys(0x100,255,0,send)&&count==3);
         CHECK(pad.keys(0x8000,128,128,send)&&count==7&&keys[3]==-17&&keys[4]==-32&&keys[5]==57&&keys[6]==-18);
         CHECK(pad.keys(0,128,128,send)&&count==8&&keys[7]==-57);
+        CHECK(pad.keys(0x0002,128,128,send)&&count==9&&keys[8]==42);
+        CHECK(pad.keys(0x0002,128,128,send)&&count==9);
+        CHECK(pad.keys(0,128,128,send)&&count==10&&keys[9]==-42);
         CHECK(GameplayPad::look(128)==0&&GameplayPad::look(200)>.5f&&GameplayPad::look(0)==-1);
         PadPointer p;auto c=p.update(true,0,128,128,.1f);CHECK(!c.moved&&!c.click_changed);
         c=p.update(true,0x4000,128,128,.1f);CHECK(c.click_changed&&c.click);
@@ -368,6 +373,8 @@ int test_activity_boundary(){
                         auto focus=context.textbox_snapshot();CHECK(focus.requested&&focus.handle==4321&&focus.text=="ab"&&focus.password==(type!=0));
                         text_calls=0;CHECK(!context.finish_text((void*)sync_text,(void*)finish_text,999,u"test")&&!text_calls);
                         CHECK(context.finish_text((void*)sync_text,(void*)finish_text,4321,u"A\u00e5\U0001f680")&&text_calls==2&&valid);
+                        text_calls=0;
+                        CHECK(context.finish_text((void*)sync_text,(void*)editor_done,4321,u"A\u00e5\U0001f680",(void*)editor_return)&&text_calls==3&&valid);
                         e->CallVoidMethod(helper,hide);CHECK(!context.textbox_snapshot().requested&&context.textbox_snapshot().text.empty());
                         CHECK(!context.finish_text((void*)sync_text,(void*)finish_text,4321,u"x"));
                         e->DeleteLocalRef(spec);

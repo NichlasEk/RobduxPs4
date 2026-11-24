@@ -9,6 +9,13 @@ a ported AOSP bionic linker, a bionic/glibc shim, libjnivm in place of Android's
 ART, and a framework layer that answers the calls the client makes into the
 platform.
 
+## Project objective
+
+Read `PROJECT_GOAL.md` before choosing architecture. The objective is a working
+physical PS4 system, and the design remains open to ABI bridges, emulation and
+CPU architecture translation when measurements justify them. A current native
+path or an older architecture decision is not a permanent project limitation.
+
 ## Reach for the MCP first
 
 **`tools/cordial-mcp.py` is how this client is driven, inspected and debugged.

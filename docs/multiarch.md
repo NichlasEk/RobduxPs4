@@ -3,10 +3,13 @@
 <!-- description: Which CPU architectures Cordial runs on, how the Roblox build is chosen, and what has and has not been checked on aarch64. -->
 <!-- icon: microchip -->
 
-Cordial runs Roblox's Android build **natively**: it loads the engine built for
-the host's own architecture and never translates machine code. There is no
-translation layer, and none is planned
-([ADR-043](adr/ADR-043-the-roblox-build-is-the-binarys-architecture.md)).
+Cordial's current phone mode loads the engine built for the host's own CPU
+architecture. That is the measured implementation path, not a permanent
+project restriction. The project may add a CPU architecture translator when it
+is the best measured route to a working target; VR already does this for the
+Quest build ([ADR-053](adr/ADR-053-vr-is-a-mode-of-the-android-runtime.md)).
+Syscall, libc, structure and platform ABI translation remain necessary even
+when the machine-code architecture already matches.
 
 | Host | Phone build | State |
 |---|---|---|

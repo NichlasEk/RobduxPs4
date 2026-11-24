@@ -291,7 +291,12 @@ int poll_once(int timeout,int* fd,int* events,void** data){
     const bool coalesce=idle_backoff.load(std::memory_order_relaxed);
     // Match desktop Cordial's bounded idle-spin relief. Always poll the real
     // descriptors after sleeping: no cached readiness and no skipped callbacks.
-    if(looper && coalesce && timeout==0 && looper->empty_zero_streak>=64){
+    /* Orbis rounds the requested 250 us sleep close to a scheduler tick.  A
+     * sleep before every poll reduced a physical client's pump from roughly
+     * 700k to 1k polls/s and prevented its first frame.  Keep the initial
+     * threshold, then yield once per additional 64 empty polls. */
+    if(looper && coalesce && timeout==0 && looper->empty_zero_streak>=64 &&
+       (looper->empty_zero_streak&63u)==0){
         timespec delay{0,250000};
         nanosleep(&delay,nullptr);
         looper->idle_sleeps.fetch_add(1,std::memory_order_relaxed);
@@ -309,7 +314,7 @@ int poll_once(int timeout,int* fd,int* events,void** data){
 #endif
     if(looper){
         if(coalesce && timeout==0 && result==-3){
-            if(looper->empty_zero_streak<64)++looper->empty_zero_streak;
+            if(looper->empty_zero_streak<std::numeric_limits<unsigned>::max())++looper->empty_zero_streak;
         }else looper->empty_zero_streak=0;
     }
     if(looper&&result==-3)looper->timeouts.fetch_add(1,std::memory_order_relaxed);

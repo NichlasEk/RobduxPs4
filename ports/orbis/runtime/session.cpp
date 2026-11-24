@@ -1,5 +1,7 @@
 #include "cordial_identity_diagnostic.h"
 #include "session.h"
+#include "session_identity_json.h"
+#include <array>
 #include <mutex>
 #include <set>
 #include <fstream>
@@ -49,6 +51,15 @@ void load_identity(const std::string& raw){
  if(p!=raw.size()||id.username.empty())return;
  std::lock_guard<std::mutex> lock(state->mutex);state->identity=std::move(id);
 }
+bool has_auth_cookie(const std::string& header){
+ size_t at=0;
+ while(at<header.size()){
+  size_t end=header.find("; ",at);if(end==std::string::npos)end=header.size();
+  constexpr size_t name_size=sizeof(".ROBLOSECURITY=")-1;
+  if(end-at>name_size&&header.compare(at,name_size,".ROBLOSECURITY=")==0)return true;
+  if(end==header.size())break;at=end+2;
+ }return false;
+}
 struct Frame {JNIEnv* e;explicit Frame(JNIEnv* p):e(p){if(e->PushLocalFrame(16)<0)throw std::runtime_error("session JNI frame");}~Frame(){e->PopLocalFrame(nullptr);}};
 }
 SessionIdentity session_identity(){std::lock_guard<std::mutex> lock(state->mutex);return state->identity;}
@@ -65,7 +76,14 @@ bool session_cookie_header(const std::string& raw,std::string& out){
  return true;
 }
 SessionBoundary::SessionBoundary(ENV* env,const std::function<void*(const char*)>& resolve,std::string directory,FILE* report):env_(env),directory_(std::move(directory)),report_(report){
- state=std::make_shared<State>();load_identity(read_file(directory_+"/identity-bootstrap"));
+ state=std::make_shared<State>();
+ // Native launches do not run the host session_store.py conversion step.
+ // A present JSON snapshot (including an empty logout tombstone) is authoritative.
+ struct stat snapshot{};
+ if(::stat((directory_+"/identity.json").c_str(),&snapshot)==0){
+  SessionIdentity identity;
+  if(SessionJson(read_file(directory_+"/identity.json")).parse(identity))state->identity=std::move(identity);
+ }else load_identity(read_file(directory_+"/identity-bootstrap"));
  get_=resolve("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeGetCookiesForDomain");
  set_=resolve("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetMultipleCookies");
  user_=resolve("Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetUserId");
@@ -124,7 +142,7 @@ bool SessionBoundary::restore(){
   for(unsigned i=0;i<4;++i){
    std::string value=read_file(directory_+"/cookies-"+std::to_string(i));if(value.empty())continue;
    if(value.find_first_of("\r\n\t")!=std::string::npos||value.find('\0')!=std::string::npos)return false;
-   has_session|=value.rfind(".ROBLOSECURITY=",0)==0||value.find("; .ROBLOSECURITY=")!=std::string::npos;
+   has_session|=has_auth_cookie(value);
    auto domain=e->NewStringUTF(hosts[i]),cookies=e->NewStringUTF(value.c_str());
    reinterpret_cast<void(*)(JNIEnv*,jclass,jstring,jstring)>(set_)(e,c,domain,cookies);
    if(e->ExceptionCheck())return false;
@@ -147,7 +165,7 @@ bool SessionBoundary::restore(){
    e->DeleteLocalRef(uid);if(e->ExceptionCheck())return false;
    std::fprintf(report_,"SESSION native user supplied; authentication unverified\n");
   }
-  ready_=true;std::fprintf(report_,"SESSION restore domains=%u identity_present=%d; authentication unverified\n",restored,session_identity().id>0);return true;
+  ready_=true;std::fprintf(report_,"SESSION restore domains=%u identity_present=%d auth_cookie_present=%d; authentication unverified\n",restored,session_identity().id>0,has_session);return true;
  }catch(...){return false;}
 }
 bool SessionBoundary::save(){
@@ -156,20 +174,33 @@ bool SessionBoundary::save(){
   bool logout;std::string identity;
   {std::lock_guard<std::mutex> lock(state->mutex);logout=state->logout;identity=state->notification;}
   if(logout){
+   std::lock_guard<std::mutex> lock(state->mutex);
+   if(!state->logout)return false;
    if(!store(directory_+"/identity.json",""))return false;
    ::unlink((directory_+"/identity-bootstrap").c_str());
    for(unsigned i=0;i<4;++i)if(!store(directory_+"/cookies-"+std::to_string(i),""))return false;
    return true;
   }
   auto* e=env_->GetJNIEnv();Frame frame(e);auto c=e->FindClass("com/roblox/engine/jni/NativeSettingsInterface");if(!c)return false;
+  std::array<std::string,4> headers;
   for(unsigned i=0;i<4;++i){
    auto domain=e->NewStringUTF(hosts[i]);auto value=reinterpret_cast<jstring(*)(JNIEnv*,jclass,jstring)>(get_)(e,c,domain);
    if(e->ExceptionCheck())return false;
+   if(!value)return false;
    std::string raw;if(value){auto text=e->GetStringUTFChars(value,nullptr);if(!text)return false;raw=text;e->ReleaseStringUTFChars(value,text);}
    std::string header;if(!session_cookie_header(raw,header))return false;
-   if(!store(directory_+"/cookies-"+std::to_string(i),header))return false;
+   // Do not erase a saved jar during startup/transient empty getter results.
+   // Explicit logout notifications above remain authoritative and clear it.
+   const auto previous=read_file(directory_+"/cookies-"+std::to_string(i));
+   if((header.empty()&&!previous.empty())||(has_auth_cookie(previous)&&!has_auth_cookie(header)))return false;
+   headers[i]=std::move(header);
    e->DeleteLocalRef(domain);if(value)e->DeleteLocalRef(value);
   }
+  // Validate every getter before changing any domain's snapshot.
+  // Serialize with logout callbacks so an older capture cannot resurrect logout.
+  std::lock_guard<std::mutex> lock(state->mutex);
+  if(state->logout||state->notification!=identity)return false;
+  for(unsigned i=0;i<4;++i)if(!store(directory_+"/cookies-"+std::to_string(i),headers[i]))return false;
   if(!identity.empty()&&!store(directory_+"/identity.json",identity))return false;
   return true;
  }catch(...){return false;}

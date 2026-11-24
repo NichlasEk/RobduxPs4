@@ -1,5 +1,6 @@
 #include "app_start_trace.h"
 #include "file_trace.h"
+#include "asset_io_trace.h"
 #include "epoll_ownership.h"
 #include "providers.h"
 #include "event_counter.h"
@@ -50,9 +51,10 @@ struct ErrnoScope {
 #define STDIO(ret, name, args, call) ret bridge_##name args { ErrnoScope error; return ::name call; }
 FILE* bridge_fopen(const char* path,const char* mode) {
     ErrnoScope error;std::string absolute;
-    if(!cordial::guest_path(path,absolute))return nullptr;
+    if(!cordial::guest_path(path,absolute)){cordial::asset_io::opened("fopen-path",path,-1,errno);return nullptr;}
     FILE* result=::fopen(absolute.c_str(),mode);
     cordial::note_system_path_op("fopen",absolute,result?0:-1,result?0:errno,__builtin_return_address(0));
+    if(cordial::asset_io::output.load()) cordial::asset_io::opened("fopen",absolute.c_str(),result?::fileno(result):-1,result?0:errno);
     if(result && (mode[0]!='r'||std::strchr(mode,'+')))cordial::remember_player_log(absolute);cordial::app_start_result("fopen",result?0:errno,result!=nullptr,__builtin_return_address(0));cordial::file_event("fopen",reinterpret_cast<intptr_t>(result),0,result?1:0,__builtin_return_address(0));return result;
 }
 FILE* bridge_fdopen(int fd,const char* mode) {
@@ -62,7 +64,7 @@ FILE* bridge_fdopen(int fd,const char* mode) {
     if(cordial::events::owns(fd)||cordial_epoll_owned(fd)||cordial_timer_owned(fd)){errno=ENOTSUP;return nullptr;}
     return ::fdopen(fd,mode);
 }
-int bridge_fclose(FILE* f){ErrnoScope error;FILE* native=native_stream(f);cordial::net::forget_message_error(::fileno(native));return cordial_native_fclose(native);}
+int bridge_fclose(FILE* f){ErrnoScope error;FILE* native=native_stream(f);cordial::asset_io::forget(::fileno(native));cordial::net::forget_message_error(::fileno(native));return cordial_native_fclose(native);}
 STDIO(int, fflush, (FILE* f), (native_stream(f)))
 bool block_overflow(size_t size,size_t count,FILE* stream) {
     if(!size||count<=SIZE_MAX/size)return false;
@@ -80,7 +82,10 @@ bool block_overflow(size_t size,size_t count,FILE* stream) {
 size_t bridge_fread(void* p,size_t s,size_t n,FILE* f) {
     ErrnoScope error;f=native_stream(f);
     if(block_overflow(s,n,f))return 0;
-    size_t result=::fread(p,s,n,f);cordial::file_event("fread",reinterpret_cast<intptr_t>(f),s*n,result*s,__builtin_return_address(0));return result;
+    size_t result=::fread(p,s,n,f);
+    if(result && cordial::asset_io::output.load())cordial::asset_io::first_read(::fileno(f),p,s*result);
+    if(s && result<n && cordial::asset_io::output.load()) cordial::asset_io::read_result("fread",::fileno(f),s*n,result*s,::ferror(f)?errno:0);
+    cordial::file_event("fread",reinterpret_cast<intptr_t>(f),s*n,result*s,__builtin_return_address(0));return result;
 }
 size_t bridge_fwrite(const void* p,size_t s,size_t n,FILE* f) {
     ErrnoScope error;

@@ -1,9 +1,154 @@
-# Robdux PS4 handoff — 2026-11-24 (`1.07` & `304` kernel-boundary analysis)
+# Robdux PS4 handoff — 2026-11-24 (v5 restart handoff written)
+
+Current restart-safe console state, exact artifacts and continuation commands
+are in `HANDOFF-2026-11-24-ABI-BRIDGE-V5.md`. The open project objective is in
+`PROJECT_GOAL.md`.
 
 This section supersedes the 2026-11-23 pause summary below for `1.00`–`1.07`
 storage, lifecycle, ELF protection, Android identity and `reason=304` findings.
 
-## Current status (`1.07`, engine `2.748.0.1527`)
+## Current status (clean reboot; no Robdux process)
+
+- The user rebooted the console. The old blocked PID 183 is gone.
+- Upstream ps4debug-NG 1.3.2 was loaded once for read-only inspection. Firmware
+  is 9.60; Receiver `RMTT00001` PID 68 is the only `eboot.bin`; no
+  `RBDX00002` process is running.
+- A title-verified, read-only sysent snapshot captured slots 257 and 263 under
+  `build/sysent-owner-readback/clean-title-verified-2026-11-24T103422Z/`.
+  It sent zero writes. Slot 257 has the ps4debug owner shape; slot 263 is the
+  stock kernel entry at relative call offset `0x28bb50`.
+- The pinned ps4debug-NG 1.3.2 adapter patch is in
+  `ports/orbis/abi-bridge/ps4debug-ng-1.3.2.patch`. It preserves foreign-owner
+  chaining, gates slot 263 against the measured firmware-9.60 shape, binds the
+  fixture to PID plus token, and restores both captured entries while preserving
+  the original CR0 value.
+- The OpenOrbis physical fixture package is
+  `build/kernel-bridge-fixture-001/Robdux-Kernel-Bridge-Fixture-0.01.pkg`,
+  SHA-256
+  `302d8a996a7b339b2ebf5f78907c3630d26b09b95b37fc01952b7a94fe807864`.
+  Its full FTP readback at
+  `/data/pkg/Robdux-Kernel-Bridge-Fixture-0.01.pkg` matched this hash. It has not
+  been installed or run.
+- A clean patched checkout built successfully with upstream's own script in a
+  SHA-verified official Ubuntu Base 24.04 environment using GCC 13.3.0 and
+  Clang 18. The exact payload is
+  `build/ps4debug-ng-1.3.2-robdux-bridge-fw960-v3.bin` (3,172,944 bytes), SHA-256
+  `890077761eedc53a8f9469283717619c6024d65ab97419a8707263750fd3ec06`.
+  Do not load it over the currently loaded debugger. A user-performed reboot is
+  the next physical prerequisite; never reboot automatically.
+
+### ABI bridge physical run 001 — rejected, reboot required
+
+- The preserved v1 bridge payload loaded only after port 744 was confirmed
+  closed. Identity and firmware passed, and post-load readback showed wrapper
+  handlers in slots 257 and 263.
+- Fixture `RBDX00902` PID 68 registered successfully. The host completed 186
+  foreign process-list calls through slot 257 without an error.
+- The fixture log stopped after `REGISTER carry=0 rax=0`; it never reached
+  `OWN_OPENAT`. Both wrapper entries remained active, so rollback did not run.
+- Root cause: the adapter packed 32-bit `flags` and `mode` into one argument
+  slot, but the kernel syscall argument block uses separate 64-bit slots. It
+  read the fixture magic from the wrong offset, declined the request, and
+  chained to ps4debug's process-list handler, which blocked on the openat-shaped
+  arguments.
+- v2 corrects both members to 64-bit syscall slots and was rebuilt in the exact
+  Ubuntu 24.04/GCC 13.3.0 environment. Do not retry in the current boot: the
+  v1 fixture PID and registration remain active. A user-performed reboot is
+  required before loading v2.
+
+### ABI bridge physical run 003 — routing and rollback pass
+
+- Exact fixture 0.02 SHA-256:
+  `86b8d2eb92edc84ae6ef8987eaa1b5ac9233f9f3b0061cdafc16ee4a1ceae072`.
+- Exact v3 payload SHA-256:
+  `890077761eedc53a8f9469283717619c6024d65ab97419a8707263750fd3ec06`.
+- PID 69 returned `4242` for its own raw syscall 257. Register, deactivate,
+  reactivate and slot-257 restore all returned with carry clear and RAX zero.
+- 108 foreign ps4debug process-list calls passed. An eight-second quiet window
+  prevented dispatch traffic during slot-257 restoration; debugger reconnect
+  and fixture exit then passed.
+- Pre-host-restore readback showed ps4debug restored in slot 257 and only the
+  bridge control remaining in slot 263. The host wrote exactly 48 stock bytes
+  to slot 263 after a second comparison and verified exact readback. Slot 257
+  remained byte-identical.
+- Evidence: `build/abi-bridge-physical/fixture-run-003/` and
+  `build/abi-bridge-physical/v3-safe-monitor-001.json`.
+- This proves process routing, foreign-owner chaining, and bounded rollback on
+  hardware. The real Linux openat/fstatfs/read/lseek/close sequence and Roblox
+  304 outcome remain unverified.
+
+### ABI bridge v4-r2 — full fixture sequence prepared, hardware pending
+
+- Clean Ubuntu 24.04/GCC 13.3 payload:
+  `build/ps4debug-ng-1.3.2-robdux-bridge-fw960-v4-r2.bin`, 3,175,120 bytes,
+  SHA-256 `ba3f1f4ed78ec184a0707e0c0e895e40433723bcb6093a742211813351996bf3`.
+- Standalone package 0.03:
+  `build/kernel-bridge-fixture-003/Robdux-Kernel-Bridge-Fixture-0.03.pkg`,
+  6,619,136 bytes, SHA-256
+  `346a347996179d54d1eb3433d3e71c4965a445d52db96a33cdc63b6a1f2b8fbf`.
+  Full FTP readback at `/data/pkg/Robdux-Kernel-Bridge-Fixture-0.03.pkg`
+  matched.
+- The registered fixture owns the source bytes. V4 routes raw Linux numbers
+  `257`, `138`, `0`, `8`, and `3`, reports the resource's own `RBDX` statfs
+  type, and binds activation to both PID and kernel process identity. It does
+  not claim Orbis has procfs.
+- A read-only preflight recorded the exact stock shapes of slots `0`, `3`, `8`,
+  `138`, and `263`, plus ps4debug's slot `257`, under
+  `build/sysent-owner-readback/v4-preflight-2026-11-24/` with zero writes.
+- Hardware execution is pending. Do not load v4-r2 over the currently active
+  standard ps4debug; a user-performed reboot is required first.
+
+### ABI bridge physical run 004 — syscall-0 multiplexer measured and recovered
+
+- V4-r2 loaded with its exact hash. Fixture 0.03 recorded successful register,
+  `openat` returning 4242, and `fstatfs`, then exited before the first `read`
+  result.
+- The measured cause is the FreeBSD/Orbis ABI: syscall 0 is `SYSMUX`, handled
+  before `sysent[0]`. The first argument 4242 became the indirect syscall
+  number, so the v4 slot-0 wrapper was unreachable.
+- Because fixture rollback had not run, the crash-recovery tool required the
+  exact complete v4-r2 wrapper layout, compared every entry twice, then restored
+  slots `0`, `3`, `8`, `138`, `257`, and `263`. Six 48-byte writes passed
+  immediate readback. The final read-only snapshot returned 60 processes and
+  exact stock/ps4debug shapes. Evidence is under
+  `build/abi-bridge-physical/fixture-run-004/`.
+- V5-r2 returns descriptor 264. Linux syscall 0 then uses the native multiplexer
+  to reach wrapper slot 264 with only buffer and length remaining. The exact
+  payload is 3,175,152 bytes, SHA-256
+  `f5b68e8fdef57a8170bd310ed65101467d7a6338720ccec48a1199fa267a9f84`.
+- Fixture 0.04 is
+  `build/kernel-bridge-fixture-005/Robdux-Kernel-Bridge-Fixture-0.04.pkg`,
+  6,619,136 bytes, SHA-256
+  `035e5f3638a097b22e28a0f5e844462d68377e123c7426d0fdc137d299032d08`.
+  Full FTP readback at `/data/pkg/Robdux-Kernel-Bridge-Fixture-0.04.pkg`
+  matched. Installation and physical v5-r2 execution are pending.
+
+### Physical `1.08` result — do not relaunch
+
+- `build/update-108-raw-syscall/Robdux-Guarded-1.08.pkg`
+  (`538,116,096` bytes), SHA-256
+  `a689e248c52b57bb344fd67b4527fe81cbd7b177ff444d4536f1020dcf9e1368`.
+- Built from the exact preserved `1.07` engine `2.748.0.1527`, APK and settings.
+  Full package extraction verified all `645` payload entries including the
+  generated keystone. Against `1.07`, payload hashes differ only for the new
+  `client-raw-syscall-probe` marker, `eboot.bin`, and versioned `param.sfo`.
+- Full FTP readback of `/user/app/RBDX00002/app.pkg` matched the package hash.
+  The exact installed package launched as PID 183.
+- Before loading `libroblox.so`, the probe wrote its `RAW_SYSCALL begin` marker
+  and blocked in its first raw call, Linux-shaped syscall 257. It wrote no
+  return-value line. A fingerprinted snapshot using the exact
+  `client_probe.elf` placed the only thread at `raw_syscall_probe.cpp:29`, the
+  instruction immediately after syscall 257, called from `main`. Debugger
+  detach succeeded.
+- The live console had ps4debug-NG 1.3.2 loaded, which owns custom syscall slots
+  257 through 262. The Linux-shaped `openat` therefore collided with that live
+  owner and did not return. This run does not measure the original Orbis
+  `lio_listio` entry. The system-service close request timed out, an independent
+  process inventory still showed PID 183, and the close was not retried. The
+  console may require the user to close the app or restart it; never reboot
+  automatically.
+- Private evidence is in `build/raw-syscall-108-physical/`, and the launch and
+  close journals are in `build/remote-control/`. Do not launch `1.08` again.
 
 - **Latest physical PS4 candidate (`RBDX00002`):**
   - `build/update-107-candidate/Robdux-Android-Identity-1.07.pkg` (`538,050,560` bytes, `645` payload entries including generated `sce_sys/keystone`).
@@ -35,14 +180,674 @@ storage, lifecycle, ELF protection, Android identity and `reason=304` findings.
    - Upstream also observed in its control (`docs/vr/dynarmic-design.md:1098-1101`) that the check does not run in every session (1 stop in 2 in control), matching why isolated physical PS4 runs (`0.94` at `230 s`, `0.96` fresh-cache run) could occasionally exceed 60 s without proving immunity.
 4. **Why Linux (`Cordial`, `Sober`, and `shadPS4` on Linux) differs from native Orbis OS:**
    - Real Android runs on a Linux kernel with Linux syscall numbers and real `procfs` (`/proc/self/maps`). On a Linux desktop (including `shadPS4` executing unpatched `x86_64` guest instructions on a Linux host), raw Linux `x86_64` `syscall` instructions (`257` = `openat`, `138` = `fstatfs`) execute directly against the real Linux kernel and read the process's real `/proc/self/maps` (`r-xp` when `0001-map-engine-text-read-only.patch` is applied).
-   - Native PS4 Orbis OS runs a **FreeBSD 9-derived kernel**, where syscall `257` is `sys_aio_return` (returning `-EFAULT` for `AT_FDCWD = -100`) and Linux `procfs` (`/proc/self/maps`) does not exist.
+   - Native PS4 Orbis OS runs a **FreeBSD 9-derived kernel**. The installed OpenOrbis syscall table identifies `257` as `lio_listio` and `138` as `utimes`, not Linux `openat`/`fstatfs`; Linux `procfs` (`/proc/self/maps`) does not exist. Exact raw return values and carry flags remain a physical measurement for the opt-in probe.
 
 ### Inference (`INFERRED`) and architectural boundary
 - **`INFERRED`:** Because `libroblox.so` is never disassembled, patched, or hooked (`AGENTS.md`, `ADR-001`), the exact raw `syscall` instruction site in `2.748.0.1527` (`x86_64`) on physical PS4 is **inferred** from upstream's §9.6 `svc #0` trace, our identical ~60.5 s `reason=304` timing across `1.03`–`1.07`, zero post-startup `libc`/`__system_property_get` activity, and the Linux-vs-Orbis kernel ABI split.
 - **Hard boundary on native Orbis OS:** Under `AGENTS.md` and `ADR-001`, we must not patch or hook `libroblox.so`, intercept anti-cheat/integrity checks, or fabricate a synthetic `/proc/self/maps`. Native Orbis OS has no real Linux `procfs` to expose honestly; running on PS4 Linux provides a real Linux kernel, whereas a native Orbis `.pkg` remains blocked at `reason=304` whenever the server activates the ~60 s check.
 
+---
+
+# Robdux PS4 handoff — PAUSED, 2026-11-23
+
+This section is the current resume point and supersedes the historical entries
+below. The user explicitly paused work. Do not restart tests, deploy, clear any
+cache or touch the console until the user resumes.
+
+## Outcome and priorities
+
+Robdux can enter an actual experience on a physical PS4, but three problems
+remain unresolved: intermittent error 304, angle-dependent black graphics, and
+Leave/exit sometimes freezing or crashing. Do not describe any of these as fixed.
+The latest user test could NOT reproduce the same black graphics in a visible
+shadPS4 window. This is negative evidence from this test, not proof that the
+emulator cannot reproduce it. No exact camera/scene parity was established.
+
+The user's requested English launcher, cache-clear controls, credit and original
+cracktro-style music are implemented in 0.97 and delivered by FTP. Hardware
+installation, sound and native SaveData deletion still need testing.
+
+## Workspace and preservation
+
+- Repository: /run/media/nichlas/Kingston1TB/RobduxPs4/cordial (parent is not the Git root).
+- Branch main, HEAD at pause: 16b2af2890c67b89b83d5a3b97db01a33b647c89.
+- origin: https://github.com/NichlasEk/RobduxPs4.git; upstream: https://github.com/luohoa97/cordial.git.
+- Large dirty working tree and modified third_party/libjnivm predate this pause.
+  Many runtime/graphics/menu improvements are NOT represented by HEAD alone.
+  Do not reset, clean, blindly stash or commit everything. Inspect scoped diffs.
+- No commit or push was made for this pause. Existing packages are the exact
+  comparison artifacts; rebuilding from the dirty tree is a different candidate.
+- Private logs, account/session state, screenshots, downloaded assets and APKs
+  stay local. Never print credentials or commit raw captures. Preserve both
+  current and backup caches. The user wants vertex fixes retained as defaults.
+- Read AGENTS.md; prefer Cordial MCP when applicable. Its Linux client control
+  does not drive the native Orbis launcher/shadPS4; the existing file-command
+  bridge is used for those tests. No Roblox code patching or integrity bypass.
+
+## Exact artifacts — do not substitute an earlier candidate
+
+0.96, the physical graphics baseline and emulator comparison:
+
+- build/update-096-release/Robdux-Guarded-0.96.pkg
+- SHA256 f37b121e7f92fb40d2bb3158593b04ee5f530ce31fe3cf4147421d26dc69db17
+- FTP: /data/pkg/Robdux-Shared-File-Mapping-0.96.pkg (earlier full readback verified).
+- manifest.json and extraction-check.json in build/update-096-release.
+- Other update-096, update-096-final and update-096-verified candidates were
+  superseded. Do not pick one by filename or timestamp alone.
+
+0.97, new launcher/cache-clear candidate:
+
+- build/update-097/Robdux-Guarded-0.97.pkg, 537985024 bytes, 652 payload files.
+- SHA256 6e19bcf38a40bec6395dd1a39b79cb195cfeefd97b21d4ed2653245f0c713c55
+- FTP: /data/pkg/Robdux-Menu-Cache-Chiptune-0.97.pkg, full readback verified
+  during delivery. Not confirmed installed/tested on physical console.
+- build/menu-097/build-candidate.py, package.log, verify.log, test-menu.py,
+  test-menu.log and menu-artwork.png contain the build and launcher evidence.
+
+Hashes above were checked against current manifests at pause; delivery status
+comes from the completed delivery, not a new console check during the pause.
+
+## 0.97 implementation and limits
+
+ports/orbis/package/weekend/menu.cpp and assets.py provide English text and
+exact credit "by Apothic TECH and AI". L1 opens Clear Game Cache confirmation,
+Circle cancels, Cross confirms. R1 toggles music. Music stops before launch.
+chiptune.py generates an original 16-second loop; music.h streams 48 kHz stereo
+PCM via AudioOutput. This is original generated music, not an imported track.
+SFO still says "Robdux - Helgtest"; English conversion covers the launcher UI.
+
+cache_clear.h targets only /data/robdux-weekend-activity-v2/cache and this
+app's RobduxCacheV1/V2 SaveData. Recursive cleanup does not follow symlinks;
+missing SaveData is accepted, partial failure is reported. Login/session,
+shader cache and named A/B backup directories are preserved. The separately
+configured client's /data/cordial-activity/cache is NOT covered. Do not claim
+that the button clears every Roblox storage location or fixes 304.
+
+Tests passed for recursive/missing/symlink/account-sentinel cases and the exact
+extracted package's toggle/cancel/clear/repeat/launch flow in shadPS4. Native
+SaveData deletion and audible playback remain physical-test gates.
+client_probe.cpp recurring cache checks now use mode 0666 on SaveData, as the
+startup check already did. This fixes false diagnostic failures after startup;
+it is not a demonstrated fix for 304.
+
+## Graphics: strongest physical evidence
+
+Exact 0.96, one uninterrupted PID 77 session in Build a Keyboard!, after a
+fresh activity cache. Rotating the character/camera produced black world and
+avatar silhouettes plus dense horizontal bands; rotating back right restored
+colour and removed the bands. HUD stayed legible. These were stable paused
+VideoOut reads, not torn unpaused framebuffer reads. Each pause was about
+1.2 seconds and the debugger detached successfully.
+
+Private evidence under build/cache-ab-first-playing-zo789z1_:
+
+- display-1795436540493795417/frame-0.png: black, frame 4033.
+- display-1795436567786971027/frame-0.png: black, frame 4546.
+- display-1795436589893530489/frame-0.png: clean, frame 5026.
+
+Prioritise rendering state, depth/shadows, uniform/resource sampling and
+synchronisation as hypotheses. None is isolated. Fresh cache did not prevent
+this defect. That does not establish that all cache/resource contents are valid
+or that graphics and 304 have no common cause.
+
+## Latest emulator test, and shutdown state
+
+build/graphics-096-emulator/test.py verified the exact 0.96 package and all
+646 payloads, copied an isolated stage and added only client-control. Separate
+profile lives in build/graphics-096-emulator/profile; login was copied privately
+from ~/.local/state/robdux-ps4/session. Initial Xvfb run reached first presentation
+in 31.741 s and entered Build a Keyboard! via recent games. Daily rewards appeared.
+No proven reproduction of physical black geometry was recorded.
+
+At the user's request, the hidden run was stopped using its done sentinel and
+the same stage/profile/cache relaunched in a visible Wayland window, workspace 2.
+The user tried it and reported not getting the same defect. The visible session
+is already stopped at pause: systemd unit was inactive and then collected;
+no live MainPID. Its termination cause was not established. Do not call it a
+clean game exit based only on that status. The hidden run result.json records
+returncode 0 and 2301 final presentations. Visible final sampled counter: 1065
+presentations, 9274 polls, 393 input events; not a performance measurement.
+
+Evidence:
+
+- build/graphics-096-emulator/run.log and result.json: hidden harness.
+- before-visible/: preserved guest logs before restart.
+- visible.log: visible emulator stdout/stderr.
+- profile/shadPS4/data/: latest guest profiling/resource/disconnect logs.
+- snapshot.py and window.png: hidden X11 screenshot helper and last image.
+  This helper is NOT a Wayland screenshot tool.
+- PAUSE-STATE.json and git-status-at-pause.txt: pause inventory.
+
+Both runs were bounded by MemoryMax=6G, MemoryHigh=5G. Do not launch another
+unbounded emulator. Visible process used build/emulator-fd-build/shadps4-buffer-fault-wide,
+SDL_VIDEODRIVER=wayland, and redirected all three XDG data/config/cache roots
+into this profile. Unit name was robdux-graphics-visible-096.service. Reuse only
+one process per profile. The old hidden harness cannot simply rerun in the same
+root: stage/profile creation assumes fresh destinations, and done is present.
+
+## 304, cache and storage: facts versus hypotheses
+
+304 is named AndroidAnticheatKick in the archived official ConnectionError enum.
+Upstream Cordial's docs/HANDOVER.md describes approximately 60 seconds per
+server connection, including on Linux. Longer total experience times can include
+teleports/new connections. Do not label this a proven texture timeout, disk-full
+error, missing local file or a solved problem merely because one run lasted.
+Sources and earlier measurements are in ports/orbis/CLIENT-UPDATES.md.
+No integrity bypass is part of this work; investigate truthful platform behaviour.
+
+Real storage bugs were found and fixed independently:
+
+- Native SaveData file create mode 0600 returned EINVAL; 0666/0777 worked.
+  Own-process tests wrote/read/verified 64 KiB and free blocks changed
+  8146 -> 8144 -> 8146 after cleanup.
+- 0.95 still got 304 at 63.05 s with measured positive available capacity
+  (~146 MiB after 100 MiB allocation). Free-space reporting alone did not solve it.
+- SaveData V1/V2 later both returned BROKEN (0x809f000f). Long-lived mount and
+  crash recovery need review; no demonstrated lifecycle fix exists yet.
+- 0.96 adds writable shared file mappings and msync in runtime/mapping.cpp,
+  including access-mode validation and retained read-only promotion guards.
+  Emulator native probe passed at build/orbis-loader-opt/emulator-runs/run-ksbn3wtp;
+  earlier host mapping tests passed. Current memprof-storage errors disappeared
+  from captured context, but 304 and graphics defects remained.
+
+Fresh-cache test on 0.96 preserved the old activity cache at:
+/data/robdux-weekend-activity-v2/cache-before-ab-1795436086922017231
+and created an empty replacement. Account/shader state was untouched. Native
+fingerprints and zero presentations/inactive Activity were checked before mutation.
+Script/journal: build/cache-ab-096/prepare.py. It refuses clearing a running client.
+Both SaveData mounts were BROKEN, so this run really used activity fallback.
+
+Fresh cache allowed extended gameplay, including the reversible graphics defect.
+Leave then stalled at 8407 presentations while polls continued. Evidence:
+build/leave-096-mtdhl4ql (29-thread sample, no proven deadlock owner).
+After console and Roblox restart following the crash, the user got 304 twice.
+build/cache-ab-late-304-g2lm2_8x records first 304 63.354074 s after experience
+start. Monotonic clocks reset and presentation count was 1008: these are NOT
+one uninterrupted Leave session. Persistent cache/crash-recovery is a plausible
+hypothesis, but restart/session changes confound causality. Preserve old and newly
+filled caches; inventory/readability/hashes before any controlled comparison.
+
+## Resume plan, in order
+
+1. Ask which physical test the user is ready for; do not auto-resume after pause.
+   Re-read this section and CLIENT-UPDATES.md, verify current tree and console.
+2. Preserve exact 0.96 for graphics comparisons. 0.97 is available for launcher
+   and cache-clear testing, but installing it changes the executable and must
+   be recorded. Keep login and cache backups. Do not claim a hardware pass yet.
+3. For graphics, use the captured physical black/clean views as the reference.
+   The visible emulator attempt did not reproduce it. Establish same experience,
+   scene, asset-loading state and camera angle before comparing renderer data.
+   Prefer bounded instrumentation in our bridge (state/resource/depth/indices)
+   with minimal timing disturbance. Change one factor and retain rollback.
+4. For 304, separately log join/connection transitions and actual selected cache
+   backend. Compare fresh versus reused cache with the same executable and
+   experience, while preserving inventories and capturing before restart.
+   Do not infer per-connection age from total experience time.
+5. Review SaveData mount/unmount and crash recovery; test native errors truthfully.
+   Apollo's brief mount/write/unmount is a comparison, not a proven solution.
+6. Revisit Leave completion separately; a frame counter stalled with advancing
+   polls and one stack sample is insufficient to name the blocking owner.
+7. Update the docs with measured outcomes. Commit/push scoped verified changes
+   only when requested, preserving unrelated dirty work and proprietary artifacts.
+
+## Console/debugger procedures
+
+See ports/orbis/remote/README.md and /home/nichlas/ps4-remote-devkit.
+Last known console IP 192.168.32.229, FTP 2121, ps4debug 744, BinLoader 9090.
+These are historical addresses; rediscover process IDs, mappings and fingerprints
+before any call/write. PID 77 is NOT a reusable current identity after reboot.
+Do not probe 9090 with an empty TCP connection; that can consume the receiver.
+If debugger is absent and user has resumed, the existing payload loader is:
+
+    python3 /home/nichlas/ps4-remote-devkit/tools/ps4remote/probe/debug_client.py load
+
+It uses the pinned ps4debug-ng-1.3.2 payload; instructions/journals are in remote
+README. Do not ask the user to manually start something that the authorised
+remote workflow already handles. No console changes were made during this pause.
+For screenshots, adapt the existing capture-paused.py to the actual executable,
+verify VideoOut metadata and always detach in finally. Do not reuse old addresses.
 
 ---
+
+# Historical handoff entries (superseded by the pause section above)
+
+## 2026-11-22: 0.67 cache-off comparison installed and running
+
+Exact `build/cache-off-client-v1/Robdux-Shader-Cache-Off-0.67.pkg` uploaded and
+full transfer/installed readback matched SHA256
+`c262d5e561ef7dc98333ca9acf21451114fc175a3a6c74a2a4a3c5138ee1fd93`,
+524091392 bytes. BGFT1253 bits403/error0/fullbytes. Launch ticket32 collected,
+PID137 in this uninterrupted boot; rediscover/fingerprint before later use.
+Fallback command consumed. Current run has no first presentation yet.
+
+Read-only exact-ELF verification confirms session_cache_enabled=0,
+session_cache_bytes=0, cache_hits=0, cache_writes=0 at startup. FTP confirms both
+packaged session marker and /data disk-cache enable marker absent. Cache listing
+remains1331 entries with the exact before/after listing fingerprint. No cache
+files, saves or unrelated settings were modified by tools. Heap guard enabled
+header verified. Program/ELF byte-identical to0.66; only SFO and removal of the
+session-cache marker changed, retaining menu profiling and heap diagnostics.
+Evidence: `build/cache-off-067-physical/` (launch, cache-state-started,
+cache-preservation-before/after, installed readback via remote-control journal).
+
+Visual outcome pending after loading: ask whether the white view/blue artifact
+returns. Do not call it fixed merely because cache-off is verified. Note0.66
+baseline had session enabled and11MB populated but ZERO cache hits, so a stale
+cached result was not observed; this off test also removes cache allocations.
+0.66 exact package retained for reversing the comparison; disk marker was
+already absent and needs no restoration. Earlier delivery-in-progress notes
+below are historical and superseded by this section.
+
+## 2026-11-22: authorised shader-cache-off A/B delivery in progress
+
+User reports this white/blue startup symptom resembled an earlier cache issue
+and authorised a cache-bypassed comparison with diagnostics retained.
+Physical 0.66 currently has disk-cache enable marker ABSENT, 1331 cache directory
+entries retained, session_cache_enabled=1, session_cache_bytes=11118718, but
+cache_hits=0/cache_writes=0 (1412 misses,682 compiles,48 links). Thus reusing a
+cached shader was not observed in this current white-view run. Memory cache
+population/allocation effects are still part of the proposed off comparison;
+do not present the cache as an established cause.
+
+Candidate: `build/cache-off-client-v1/Robdux-Shader-Cache-Off-0.67.pkg`,
+SHA256 `c262d5e561ef7dc98333ca9acf21451114fc175a3a6c74a2a4a3c5138ee1fd93`,
+524091392 bytes. Exact ELF and eboot are byte-identical to 0.66. Only SFO changes
+and removal of `client-session-shader-cache` differ in payload; 628-file
+extraction verified. No source/rendering policy/guard changes. Disk marker is
+already absent and no disk-cache files or settings are modified. The prior
+0.66 logs are saved under `build/cache-off-067-physical/baseline-066/`.
+Read-only baseline counters and cache listing fingerprint are saved beside them.
+
+Upload/preflight currently in progress via preflight-cache-off-client-v1.py.
+Do not assume installed yet; inspect the one-shot replacement and launch journals.
+After installation/launch, use cache-state.py with a fresh output path to confirm
+session_cache_enabled=0 and hits/writes stay0; check disk marker still absent and
+cache listing unchanged. Visual acceptance of cache-off remains pending.
+
+## 2026-11-22: 0.66 physical timing identifies buffer-map cost; white view reported
+
+User asked to measure and then reported a white image, pointer and rotating
+blue artifact. No screenshot was available: screenshot requests are gated on
+GL tracing, which is off; no request was queued or tracing enabled. Frames
+continue advancing. No confirmed game start; helper log still only reports
+start_notifications=0 loaded_notifications=1. Treat the visual symptom as
+unresolved, separate from a proven timing bottleneck.
+
+Fresh evidence: `build/menu-profile-066-measure/findings.json` and timestamped
+log directories, plus read-only buffer metadata samples. Approximately one
+minute of graphic reports shows ~6-7 presentations/s, ~42 s total in buffer_map
+plus buffer_unmap, and ~0.09 s texture work. No socket bytes moved in the matching
+runtime window; this does NOT rule out pending network requests. The matching
+render-thread futex completed wait is small, unlike earlier sparse stack
+observations. Current input count stayed at1: this is the current view, not an
+active-input gameplay FPS benchmark. Inclusive nested phases must not be summed;
+map/unmap are separate operations on the same owner thread.
+
+Twelve read-only metadata snapshots from exact fingerprinted0.66 found 240000-byte
+maps with access=0x0a (WRITE|INVALIDATE_BUFFER). ps4gl-map.inc always copies old
+bytes into staging even for these discard mappings; end_buffer_mapping copies
+back on commit. Skipping the old-data copy for valid write-only invalidating
+maps is a concrete next optimisation candidate. Preserve read maps and explicit
+flush semantics, test untouched bytes/out-of-range writes, compare against the
+current exact package. It is NOT demonstrated to explain the white/blue visual
+symptom. No code, marker, package or process policy changed during measurement.
+Heap guard log contains enabled header and no violation records.
+
+## 2026-11-22: 0.66 installed and running; physical measurement activation verified
+
+Exact `build/menu-profile-client-v3/Robdux-Menu-Profile-0.66.pkg` uploaded,
+full FTP readback and installed readback match SHA256
+`ea8bd2d83468ef111014fdfd8c9808c390b4e92cb8dbc75941c401ca4205ee12`,
+524156928 bytes. BGFT1251 finished bits403/error0/fullbytes. Receiver local slot
+released only after verification. Launch ticket29 collected, live PID134 in
+this boot (rediscover/fingerprint later). Fallback command consumed.
+
+Physical evidence `build/menu-profile-066-physical/activation.json`: runtime
+profile header exists (124 bytes), graphics profile FLIP_INITIAL exists (22
+bytes), graphics activation logged, heap guard log explicitly enabled. This
+resolves 0.65 marker detection failure using fopen. Activation is verified,
+not yet complete timing reports or a visible client menu. At initial sample:
+loading_frames=1, loading_count=0, client presentations=0. Startup remains in
+progress. Read latest samples/result and retrieve fresh logs before diagnosis.
+No savedata/cache removal. Exact0.64 and hardware-accepted0.56 retained locally.
+
+0.65 was installed and launched during this authorised delivery, but its
+access-based profiling checks stayed disabled physically; do not restore it as
+an instrumented build. 0.66 is the current correction. User has renewed consent
+for console testing; earlier unavailable-user note is superseded for this task.
+
+## 2026-11-22: 0.65 physical activation failed; 0.66 correction in delivery
+
+User explicitly authorised upload, installation and launch. Exact0.65 was FTP
+and installed readback verified, BGFT1249, PID131, launch ticket26 collected.
+Fallback selection was consumed. However neither measurement log was created:
+physical read-only check found graphics menu_profile=0/frame_profile=null,
+although FTP verified the packaged marker exists (2 bytes). Emulator success
+had not proved physical marker detection. Do not use 0.65 for measurements.
+
+0.66 changes only the new marker checks to fopen, matching existing startup
+markers, and reports log-open failures explicitly. Runtime header is flushed
+immediately. Artifact `build/menu-profile-client-v3/Robdux-Menu-Profile-0.66.pkg`,
+SHA256 `ea8bd2d83468ef111014fdfd8c9808c390b4e92cb8dbc75941c401ca4205ee12`,
+524156928 bytes. Native build, fresh menu_profile host test, exact629-file
+extraction passed. Upload/readback preflight currently in progress. Inspect
+replacement-preflight-menu-profile-client-v3.json and subsequent journals
+before acting. 0.64 and0.56 remain retained rollback artifacts.
+
+## 2026-11-22: 0.65 menu measurement candidate prepared, not installed
+
+User authorised preparing the next measurement build after ending interactive
+console testing. Candidate: `build/menu-profile-client-v2/Robdux-Menu-Profile-0.65.pkg`.
+SHA-256 `b36d977f1e2d85f6f273a7d262487da2276898e56db656813ce8531c8fff5d7d`,
+524156928 bytes. Exact extraction verified 629 files/SFO. Payload differs from
+0.64 only by eboot, SFO and `client-menu-profile`. Heap guard marker unchanged.
+`build/menu-profile-client-v1` is an earlier local build, superseded before any
+emulator/physical acceptance; use v2 only. 0.64 remains installed on PS4.
+No FTP staging, installation, restart, memory write or input was sent to PS4.
+
+New runtime/menu_profile.c uses fixed atomic per-thread wait counters, latest
+notifying-thread/time and native socket I/O bytes/errors/durations. Reports
+share a monotonic clock with graphics phases. Native futex semantics are
+unchanged; enabled timing adds clock/counter overhead. 64 lifetime thread slots,
+explicit overflow, max 1800 one-second runtime reports. Frame reports use
+30 presentations or one elapsed second after at least one new presentation.
+They stop after 4096 reports. The dedicated mode suppresses API clocks and
+bypasses the old live graphics-policy polling, preserving 0.64 rendering flags.
+ETC2/S3TC conversion has its own phase. Closed-engine image decoding and per-HTTP
+request latency remain unobserved; socket traffic cannot be labelled per image.
+See `ports/orbis/graphics/MENU_PROFILE.md` for all scope/interpretation limits.
+
+Validation: native client link passed; 26 targeted host tests passed, followed
+by fresh menu_profile/android_futex passes after latest-waker addition. New
+profiling fixture passed ASan/UBSan. Exact v2 PKG Wayland shadPS4 run used a 13 GiB
+MemoryMax, MemorySwapMax=0 scope. First present 15.872 s, final observed 94;
+this is emulator startup, not physical speed. Both logs parse: 26 wait slots,
+8 graphics reports, received network bytes advance, latest-waker fields populated,
+API clocks suppressed, heap guards enabled, no GL/Vulkan command trace files.
+Emulator process exited cleanly and no test session remains.
+Evidence: `build/menu-profile-065-emulator/{result.json,log-validation.json,timing-summary.json}`.
+Exact ELF/source snapshot in candidate directory; shared dirty worktree preserved.
+
+Next hardware test, when user is available: install this exact v2 package with
+existing verified replacement procedure, preserve saves/cache and rollback0.64
+(or hardware-accepted0.56), let user reproduce slow menu images with continuous
+input, retrieve only cordial-menu-profile.log and cordial-frame-times.log.
+Run `ports/orbis/remote/summarize-menu-profile.py <local-log-directory>`.
+Correlate input, socket activity, current render-thread wait/last waker, texture
+conversion/upload and presentation gaps. Do not call instrumentation a speed fix.
+
+## 2026-11-22: game start not established; user ended interactive testing
+
+User reports the menu remains/stalls and images load too slowly; they have
+stopped testing. Do not request another interactive trial or restart the app
+without renewed availability. No game-start acceptance.
+Evidence: `build/game-064-transition/summary.json`, counter samples, sanitized
+heartbeat/looper signals and 12 symbolicated snapshots. Render thread waited
+in 11/12 snapshots; one buffer copy. Only two new presentations in the observed
+transition window, shader compiles/links unchanged. The interval includes short
+debugger stops, so it is not a performance benchmark. All attachments detached.
+Main loop continued receiving input. No new experience-start notification
+was observed. Slow menu-image appearance could involve asset retrieval,
+decode/upload, or render wakeup; no causal stage has been isolated yet.
+No package replacement, marker change, process-memory write or restart occurred.
+Heap diagnostics remain enabled. Continue with offline analysis before asking
+for more user effort. The app is left running on the console.
+
+## 2026-11-22: active-input menu slowness confirmed physically
+
+Following user-confirmed continuous pointer motion, physical 0.64 PID 128
+remained very slow. Evidence: `build/menu-064-active/summary.json`, input log
+snapshots, unpaused counters, and 12 symbolicated stack snapshots.
+Unpaused counter window: 22 presentations in 24.283 s (approximately 0.91/s).
+The surrounding 33.662-second log window recorded 527 new pad input events.
+These windows differ; do not quote their durations as identical. Shader compile
+and GL link counts did not change. All debugger snapshots detached before this
+unpaused window. In the separate active-input sample set, render thread waited
+in condition/futex code in 10/12 snapshots; two were buffer copies (map/unmap).
+No GPU compiler or cube packing occurred in this sample set.
+
+This supersedes interpreting the current menu slowness as merely no input.
+Input reaches the platform dispatch, but correct engine wakeup/frame scheduling
+is not established. Investigate wait/wakeup and frame scheduling next; waiting
+stacks are not CPU percentages, proof of GPU saturation, or proof of a specific
+lost wake. Detailed frame timing is still disabled in 0.64. No memory, marker,
+package or runtime policy changes were made; heap diagnostics remain enabled.
+
+## 2026-11-22: further menu sampling distinguishes idle from active input
+
+Physical 0.64 remains running, diagnostics unchanged. Evidence:
+`build/menu-064-deep/{summary.json,heartbeats.json,symbolicated.json,samples.jsonl}`.
+24 additional bounded snapshots all detached. Render thread: 17 condition/futex
+waits, 4 memcpy via glUnmapBuffer, 1 texture lookup, 1 validate_instances,
+1 collect_targets. No cube packing or GPU compiler in this later sample set.
+Read-only context offsets came from the exact installed ELF's DWARF.
+Texture cache stays at 50,318,080 bytes with a 64 MiB budget. Detailed profile
+counters are gated off; their zero values must NOT be interpreted as no work.
+
+Heartbeat log shows input_events stays at 42 throughout these later tests.
+The earlier 41 added input events arrived while presentations stayed at 3.
+Thus neither the earlier 5 presentations/22 seconds nor the later approximately
+one presentation/second establishes active-input menu FPS. The later waits and
+regular updates are consistent with idle throttling, not proof of GPU saturation.
+User was asked to continuously move/scroll; active-input confirmation remains
+pending. No injected input, memory changes, marker changes or restart performed.
+Detailed per-frame timing still requires an instrumented run. Do not promote
+sparse stack counts to milliseconds or CPU percentages.
+
+## 2026-11-22: physical 0.64 menu sluggishness sampled
+
+User confirms the menu is visible but very slow. Read-only measurements of
+fingerprinted 0.64 PID 128 are saved in `build/menu-064-physical/`.
+Twenty-four short register/stack snapshots all detached successfully.
+First 12 render-thread snapshots: 9 GPU shader compiler (Mesa NIR validation,
+optimisation, ACO), 1 GL link wait, 1 uniform upload, 1 cube texture packing.
+Later 12: 6 futex/condition waits, 2 cube texture packing, 1 GL link memset,
+1 command submission, 2 external/unresolved. These are sample counts, not
+CPU-time percentages. Initial texture-only suspicion was superseded by the
+full sample set. There is no evidence here that heap scanning dominates menus.
+
+In a 22.225-second interval before debugger attachment, presentations advanced
+31 -> 36 while GL compiles stayed at 682 and links at 80. Input cadence was not
+controlled, so this is observed presentation progress, not gameplay FPS.
+The heap guard log confirms it remains enabled; allocator_serialized is zero.
+Frame timing instrumentation is absent in this package (no frame-times log).
+No package, marker, process memory or graphics policy was changed for this test.
+
+Next discriminating work: instrument per-frame CPU phases and wait durations
+with controlled user input, inspect GPU compiler caching/validation cost, and
+measure repeated cube-texture snapshot construction. Wait stacks alone do not
+prove deadlock or GPU saturation. Preserve diagnostics and exact 0.56 rollback.
+
+## 2026-11-22: physical 0.64 first presentation measured; TV confirmation pending
+
+0.64 is installed and fully read back on PS4, SHA-256
+`a75fa04eebc9ae376b6a9daf5bf6c4362296830c5780006d9a7f5690f8a72e02`,
+524091392 bytes. Artifact: `build/guard-fast-client-v1/Robdux-Guarded-Fast-0.64.pkg`.
+BGFT task 1247 completed (bits 403, error 0). Fresh launch ticket 23 was
+collected successfully; current process in this boot is PID 128. Rediscover
+and fingerprint it before any later action. Savedata and shader cache preserved.
+
+The user explicitly wants physical debugger measurements and reminded us of
+shader-loading failures when heap diagnostics were removed. Keep diagnostics
+on. 0.63 was built, emulator-tested and FTP-staged as a control, but NOT
+installed; do not promote it. Weekend packaging still enables heap guards.
+
+Physical 0.62, PID 125, was sampled before replacement. Of 15 short debugger
+snapshots during shader counts 598-619, ten found the shader worker in evict
+and one in check. Lookup-table sampling found mean 1.04 probes, max 4. These
+are sparse stack observations, not CPU percentages. 0.62 was still linking
+(682 compiles, 42 links, zero cache hits/presents at last sample) when closed.
+
+0.64 checks every byte using bounded word comparisons instead of a scalar
+byte loop. Redzones, poisoning, 32 MiB/4096-entry quarantine, ownership and
+allocator locking remain intact. It differs from 0.62 only in eboot and SFO.
+Native build, 23 relevant host tests, ASan/UBSan guard fixture, 628-file package
+extraction and Wayland shadPS4 startup pass. The guard test checks every changed
+byte up to 97 bytes, unaligned tails and an inaccessible following page.
+
+First physical interval result: 0.62 shaders 92-218 took 124.372 s; 0.64 shaders
+94-220 took 60.866 s, both 126 completions, approximately 2.04x throughput.
+Both have diagnostics enabled and cold compilation. This is not whole-startup
+or gameplay performance. The bounded observer completed: first client presentation
+at epoch 1795366882.888103, 719.597 seconds after the fallback selection was
+queued (727.653 seconds after observer attachment). This is approximately
+12 minutes for this cold physical startup, not an emulator measurement.
+At that point: 682 compiles, 61 links, loading_done=1, allocator_serialized=0.
+Only one presentation was recorded during the following ten seconds, so this
+does not establish sustained rendering or a visible menu. TV confirmation was
+requested and remains pending. Evidence:
+`build/guard-fast-064-physical/{samples.jsonl,result.json,selection.json}`.
+
+Permanent callback relay installed at
+`/etc/systemd/system/robdux-debug-callback.service`, enabled and active. It runs
+socat as nichlas with only CAP_NET_BIND_SERVICE: PS4 192.168.32.229 -> host
+192.168.32.88:755 -> localhost:1755. Other source addresses are denied (tested).
+No global unprivileged-port policy or Python capabilities were changed.
+`ports/orbis/remote/sample-registers.py` now fingerprints the exact ELF, uses
+the relay, samples without waiting for the deliberately suppressed SIGSTOP
+interrupt, and detaches in finally. Verified on both physical 0.62 and 0.64.
+Admin access was explicitly authorised for the host relay; no passwords stored.
+
+All source changes remain local and uncommitted alongside earlier work.
+Exact 0.56 remains available for rollback. Do not reset the dirty submodule.
+
+## 2026-11-22: post-reboot version-query regression fixed in 0.62
+
+The workstation now runs kernel `7.3.5-arch1-1`; loaded NVIDIA and userspace
+both report `620.73.04`. Vulkan enumerates the RTX 4090.
+
+Three exact extracted-package runs used Wayland, fresh signed-out profiles and
+13 GiB cgroups (`MemorySwapMax=0`):
+
+- 0.61: menu and Vulkan startup passed, but zero client presentations for
+  120 seconds; displayed image became black. Guarded dispatch alone is not
+  the startup fix. No physical 0.61 install was performed.
+- 0.56 control: first client present at 15.113 seconds, last sampled count 232;
+  displayed Roblox menu verified and user confirmed it worked.
+- 0.62: first client present at 18.393 seconds, last sampled count 255;
+  displayed sign-in view verified. No GL/Vulkan trace files. Visible input
+  differed, so these are not pixel-equivalence or gameplay-speed results.
+
+The removed diagnostic dispatch also overrode GL/GLSL version queries. The
+integer-dialect flag did not preserve them; raw PS4GL reports an experimental
+subset. New explicit `client-gl-version-diagnostic` preserves the old query
+replay independently of tracing. This is not GLES3 conformance. Native PS4
+build, 23 targeted host tests and Python syntax checks passed.
+
+Candidate: `build/version-replay-client-v1/Robdux-Version-Replay-0.62.pkg`,
+524091392 bytes, SHA-256
+`3f6157cdab12fb09c353280010dc14bddbca30d19b1fd3d4c50af4934f450d09`.
+628 extracted payload files/SFO verified. Emulator evidence is under
+`build/{guarded-061,control-056,version-062}-postreboot/`.
+Exact 0.56 remains the rollback artifact listed below. Preserve savedata/cache.
+
+Fresh console discovery verified ShellCore and Receiver identity/code before
+new RPC setup. Closing 0.56 initially returned EAGAIN: older launch tickets
+14 and 17 had been incorrectly labelled collected after pending responses.
+Querying those known pending results returned final values; close then passed.
+The local `launch-current-robdux.py` now polls only explicit EAGAIN responses
+for its known ticket and records pending separately from collected.
+
+0.62 FTP staging passed full readback. BGFT task 1245 accepted installation;
+installed package readback and physical boot verification are in progress.
+Do not interpret this line as physical acceptance. Relevant source changes
+remain uncommitted alongside pre-existing work; do not broadly reset/commit.
+
+## 2026-11-22: reboot handoff — visible 0.56 restored, guarded 0.61 held locally
+
+### Physical PS4 state
+
+- Console: `192.168.32.229`; FTP was reachable on port `2121`, debugger on
+  `744`, Receiver title `RMTT00001`.
+- The exact 0.56 package was restored, fully read back over FTP and matched:
+  `build/phased-allocator-client-v1/Robdux-Phased-Allocator-0.56.pkg`,
+  523960320 bytes,
+  SHA-256 `5e853aa6682a8e579a69eace6ab6103246ba6a74086fc138bf579f4695c4cd10`.
+- It launched as PID 122 in that boot and the fallback command was accepted.
+  The user then confirmed the display was no longer black. This is physical
+  proof of visible 0.56 output, not proof of acceptable speed or gameplay.
+- Leave 0.56 installed. 0.61 has not been uploaded or installed. Savedata and
+  the restored `/data/cordial-shader-cache` were not deleted.
+- After the workstation reboot, do not reuse PID 122, tickets, mappings or a
+  debugger session blindly. Rediscover the live console state and fingerprint
+  the process/package before reads or writes.
+
+### Black-screen result and fix direction
+
+- Physical 0.58, 0.59 and 0.60 all stayed black at zero client presentations.
+  0.60 used the unthrottled pre-presentation looper; moving the active shader
+  cache aside did not alter the result. It completed 682 shader compiles and
+  77 links, so neither looper throttling nor cache contents explain the black
+  screen.
+- Restoring byte-exact 0.56 restored visible output on the same console. The
+  first matching regression is 0.57 removing the diagnostic GL dispatch.
+- The diagnostic wrappers call `diagnostic_pending_guard()` before resource
+  mutations. Raw dispatch can mutate/delete resources still owned by pending
+  frame recording. New `client-gl-guarded-dispatch` reuses that ownership guard
+  without opening the GL log. Compile/link use lightweight progress wrappers,
+  not shader-object scans. GL API tracing, Vulkan command logging, frame
+  profiling and framebuffer readback remain disabled.
+- Design/evidence note: `ports/orbis/graphics/GUARDED_DISPATCH.md`.
+
+### 0.61 local artifact — do not promote yet
+
+- Package:
+  `build/guarded-dispatch-client-v1/Robdux-Guarded-0.61.pkg`
+- Size: 524025856 bytes
+- SHA-256: `c0cd2a9d35a163a9ab61ca04523e4854ab57bc92289fd164c8988dfadbf1f451`
+- Local extraction passed 627/627 payload files and SFO title `RBDX00002`.
+- Native PS4 `client_probe` build passed. A targeted host suite passed 23/23:
+  heap guards, both loopers, sync/pipeline/frame ownership, recording,
+  textures, all cache/compiler paths and swapchain ownership.
+- Physical boot remains untested. Do not install 0.61 until the emulator gate
+  below passes; retain exact 0.56 as rollback.
+
+### Workstation reboot blocker and first checks
+
+The running system was internally mismatched:
+
+- running kernel: `7.3.4-arch1-2`;
+- installed kernel: `7.3.5.arch1-1`;
+- loaded NVIDIA module: `620.70.06`;
+- installed `nvidia-utils`: `620.73.04-1`.
+
+`vulkaninfo --summary` therefore failed to enumerate a GPU. The first headless
+shadPS4 attempt stopped before guest entry because Xvfb exposed no Vulkan
+device. The Wayland retry also stopped before guest entry; its 12 GiB cgroup
+then recorded a memcg OOM. There was no `cordial-client-probe.log`, so neither
+run is evidence about guarded dispatch.
+
+After reboot, first run:
+
+```sh
+uname -r
+modinfo -F version nvidia
+pacman -Q nvidia-utils
+vulkaninfo --summary
+```
+
+Require a real GPU from `vulkaninfo` and matching NVIDIA kernel/userspace
+versions before starting shadPS4. Use Wayland (`--visible`) and an actual
+memory cgroup; inspect the captured run and kernel OOM history before retrying
+if it freezes or exits. The runner now selects Wayland in visible mode and has
+explicit production switches for integer compatibility and guarded dispatch.
+Only after an emulator client run reaches guest startup/presentation should
+0.61 be installed on the physical PS4 and compared against 0.56.
+
+### Repository state
+
+The Cordial worktree is intentionally dirty. Relevant modified files include
+`gl_bridge.c/.h`, `client_probe.cpp`, `package-client.py`, `run-emulator.py`,
+looper/heap guard work and the new guarded-dispatch document. There is also an
+existing dirty `third_party/libjnivm` submodule and untracked `artifacts/`.
+Do not reset or broadly commit them. Review and commit only the verified scope
+after the post-reboot gate.
+
+The separate reusable toolkit exists at `/home/nichlas/ps4-remote-devkit`.
+Its root commit is `1a3234d` (`Extract reusable PS4 remote development
+toolkit`), its worktree is clean, and 6 package/FTP, 15 debugger/guard and 4
+native receiver tests pass. It has no Git remote yet; no external repository
+was created or pushed.
 
 ## 2026-11-22: 0.52 staged locally with staged loading view and session shader cache
 
@@ -8803,3 +9608,314 @@ different permissions sharing one 16 KiB PS4 page still needs a deliberate polic
 The separate `vm.c` API is not wired in as the loader's full memory manager.
 
 No test processes should remain running. No console deployment was made. Older failed probe runs are retained under `build/` as diagnostics.
+
+
+## 2026-11-22: 0.67 image returned; session repair and disk-only cache candidate
+
+User confirmed image returned with 0.67 RAM shader cache disabled, but login
+was lost. Do not call cache root cause established: the preceding 0.66 run
+had zero cache hits and about 11 MiB RAM retention. Current physical PID 137
+was read-only fingerprint-verified against exact 0.67: RAM cache disabled,
+0 bytes/hits/writes, 682 compiles, 45 links, 558 presentations. No live code
+patch, token read, cache deletion or current-app replacement was performed.
+
+Found a concrete native persistence gap: native saved identity.json but only
+loaded identity-bootstrap, which was generated solely by the host Python
+helper. Native now parses the bounded saved JSON directly. An empty/invalid
+present JSON never falls back to stale bootstrap. Save validates all four
+getters before writes and rejects null/empty or auth-dropping snapshots; explicit
+logout still clears. Own synthetic tests cover reconstruction without bootstrap,
+empty/null getters, missing auth, Unicode, malformed identity, and logout.
+FTP LIST proves /data/cordial-session is a directory mode 0700 owner 1. FTP
+cannot traverse it; SIZE 550 does NOT establish absent files. Corrected local
+metadata report. No cookie or identity contents inspected via tools.
+
+Disk-only shader cache can be enabled with client-disk-shader-cache or the
+package helper --disk-shader-cache. New directory cordial-shader-cache-v4
+preserves the old 1331-file cache. RAM retention is off for the candidate.
+Existing disk format verifies compiler identity, source, stage, size, magic and
+checksum; added RAM payload checksum and valid-SPIR-V admission. This is
+isolation/hardening, NOT proof of the white-screen cause or a physical fix.
+Seven targeted session/compiler/cache tests passed including a fresh-process
+disk-only warm run and exact SPIR-V comparisons; cache fixture also passed
+ASan+UBSan. Native client_probe built successfully. Candidate package work
+and private evidence: build/cache-session-investigation and
+build/disk-cache-session-client-v1; build helper in build/remote-control.
+Current 0.67 must remain running until user state is known (async question
+asks signed-out, menu, or active game). No permission re-ask needed for already
+authorized installation, but do not disrupt an unknown active login/game.
+Next: finish candidate verification/upload, then physical cold/warm comparison
+and user-visible image check. Session fix needs a real login/restart test; it
+does not recover a lost or revoked token. Do not claim menu-speed improvement.
+
+0.68 candidate finished: `build/disk-cache-session-client-v1/Robdux-Disk-Cache-Session-0.68.pkg`,
+524222464 bytes, SHA256 `ad1245463697781c07ba228e205c09ca45a7adfe264f9e98328a0364467b2b8b`.
+Only eboot.bin, SFO and added client-disk-shader-cache differ from 0.67.
+Full FTP upload/readback succeeded; prior installed 0.67 full hash confirmed.
+Uploaded only, NOT installed or launched. 0.67 PID137 left running; current user
+UI state unanswered. Preflight record: build/remote-control/replacement-preflight-disk-cache-session-client-v1.json.
+Read-only 0.68 measurement helper prepared at build/disk-cache-068-physical/cache-state.py.
+Identity JSON parser also passed 100000 synthetic mutations under ASan/UBSan.
+
+Physical game-start stall in 0.67: user reached a real game selection and
+reported shader compilation then suspected hang. Four read-only snapshots
+over 96.609 seconds show presentations fixed at 1096, compiles 1364, links 87,
+loading_done 0. RAM cache disabled, bytes/hits/writes 0. Two bounded debugger
+samples (~1.2 s each) captured 46 threads and detached successfully. Shader
+worker waits in compiler_thread in both. Main changed from SessionBoundary::save
+to another wait, Worker A also changed: process not wholly frozen, but no
+frame/compile progress. Worker B same engine PC both samples; no engine
+disassembly or modification. Cause NOT established. App left running; 0.68
+still uploaded only. Evidence build/cache-session-investigation/game-067-*.json.
+
+User authorized installing 0.68 after the first physical game-start test and
+reported a total crash when trying to close 0.67. All four ports 2121/744/12801/9090
+on 192.168.32.229 now refuse connection. Do NOT reuse PID137, ShellCore PID41,
+receiver PID101, RPC stub/scratch or old BGFT/launch tickets after this crash.
+Rediscover all identities/mappings and allocate a fresh validated session once
+GoldHEN is restored. Async user request sent to restore GoldHEN and open receiver.
+0.68 local package size/hash reverified; earlier uploaded/readback verified but
+no install submitted this turn. Shutdown-crash cause unknown, not claimed fixed
+by 0.68. Evidence: build/cache-session-investigation/post-close-crash-install-preflight.json.
+
+0.68 installation completed after user restored BinLoader. Verified debugger
+payload loaded, fresh ShellCore PID41 / Receiver PID68 identities and code
+fingerprints verified; fresh RPC session created. AppInstUtil was initially
+unloaded: first replacement attempt stopped at module lookup BEFORE uninstall
+or registration; preserved as replace-<068sha>-preflight-module-missing.json.
+Loaded/fingerprinted module, then submitted replacement once: uninstall=0,
+BGFT task1255, final bits403/error0/524222464 bytes. Full installed app.pkg
+readback SHA256 ad1245463697781c07ba228e205c09ca45a7adfe264f9e98328a0364467b2b8b
+matches exact 0.68. Receiver local task slot released after verification.
+0.68 installed but not launched by assistant this turn; physical cache/session
+behavior remains unverified, and previous closing crash is not claimed fixed.
+Evidence build/remote-control/installed-disk-cache-068.json and
+build/disk-cache-068-physical/. Preserved remaining prelaunch profiling logs.
+
+0.68 physical menu measurement, PID71: user says session fix appears to work
+and is in menu, but graphics extremely slow. Exact-ELF fingerprint verified.
+Disk cache enabled, RAM cache disabled/0 bytes; 1508 then1516 writes, no write
+errors, 8 hits, compiler compiles fixed682; links72 then76. Three bounded
+debugger snapshots of 33 threads detached successfully. Shader worker waits;
+main in poll_once. Worker A/B stacks change in closed engine (no disassembly).
+Initial completed menu frames took54.65s and55.87s (exclude first718.68s startup
+report containing loading progress). Timestamp-aligned render-thread futex
+wait accounted54.78s across56.35s sample window for frame3; buffer map+unmap
+0.107s, present0.007s. Frame4:29.71s with28.79s futex wait; frame5:34.62s
+with34.18s wait. These locate long producer/synchronization delays before
+rendering, not a proven worker cause or GPU percentage. Network continues;
+no shader compilation during these waits. Later cadence improved:22 new
+presentations over60.355s, no new input events; recent reports1-3frames over
+1-2s with an11.4s gap. Do NOT quote early55s as steady-state or passive cadence
+as active gameplay FPS. Async user request sent to move pointer/scroll20s;
+no response yet. User has not been asked to close/restart; app remains running.
+Raw timing evidence build/menu-profile-068-measure/, findings.json and
+latest-window.json. Stack/counter evidence build/disk-cache-068-physical/menu-*.json.
+Next discriminate worker work vs wake/scheduling delay with active input;
+render wait dominance alone does not prove futex implementation defective.
+
+User correction: severe graphics-loading pauses affect the signed-out menu
+as well as signed-in. Do not restrict reproduction to authenticated content.
+User said "kor pa" for wait-chain measurement. Implemented profile v2 event
+chain + native TIDs, bounded 256-entry try-lock recorder with drop counters,
+active-wait metadata, per-thread non-socket-read/socket times and 1-in-256
+outer allocator lock wait/hold samples. No guest code changes/hooks. Existing
+heap guards/quarantine/locks and disk/session behavior preserved.
+Five targeted tests passed (profile, native guard with profiling enabled,
+bionic mutex/futex, native session, host session); native client_probe built.
+Initial semantic fixture could drop concurrent completion events by design;
+serialized only fixture completion assertions, retaining explicit overflow test.
+Sanitizer fixture passed; not evidence of physical performance improvement.
+Building 0.69 measurement candidate, not yet installed. User is away from PS4
+and prior close caused total crash; preserve current 0.68 rather than attempting
+an unattended close. Upload and verify candidate; next physical install/run
+requires user availability, not another permission question about scope.
+
+0.69 exact PKG built and extracted: 629 files verified; SHA256
+8328ef5d72c7adc10a23c0ae411391fd14ac1994b60cd4877458c2c036138f6f,
+524222464 bytes. Only eboot/SFO differ from0.68; shader compiler fingerprint
+identical, prior disk cache eligible. Full FTP staging/readback verified.
+Six targeted tests passed plus ASan/UBSan profile fixture. Exact extracted PKG
+Wayland emulator with isolated empty session and13GiB/swap0 cap reached first
+presentation22.172s;308 additional presentations over45s; exitedcleanly.
+195 wait events,0drops,40registeredthreads,3689allocator samples; renderTID8
+post-start maxwait0.989s, maxsignal-to-return60us. This is inactive signed-out
+control, not equivalently active gameplay or a physical fix. Evidence
+build/wait-chain-069-emulator/. Other project's emulator left untouched.
+User came to console and authorised swap.0.68 already absent at close preflight
+(no foreground bigapp); no kill submitted. ReceiverPID68 resumed, health verified.
+BGFT1257 installed0.69(bits403/error0/fullsize); full installed hash matches.
+Receiverlocaltaskslotreleased. New processPID74 fingerprinted against0.69;
+launch ticket1 result collected. Fresh MENUready then fallback command queued.
+New profileversion2 and heapguard32MiB/4096 logs verified physically. Initial
+startup watcher running at build/wait-chain-069-physical/watch.py; inspect
+samples.jsonl/result.json before another watcher. No debugger attachment held.
+User instructed to stay in menu for first measurement, not launchgame yet.
+
+0.69 physical evidence now decisive on wait direction: renderTID101268
+waited246.338s for Worker B TID101265, then returned20us after signal; next
+waits65.481s/16us and18.904s/19us, same producer. Frames4/5/6 intervals
+247.279s/66.818s/19.819s; draw times0.418s/0.605s/0.440s; presents19/13/23ms.
+33inputevents recorded, no wait-chain drops. Thus late producer signal, not
+slow post-signal resumption, dominates these gaps. Root work inside Worker B
+not fully established: menu-stack1 caught B in crc32_z -> asset_open and A
+in Guard::Guard android.cpp:21 atomic spinlock (addr2line verified). That
+lock covers allocation/extraction/CRC. Later stacks2/3 showed B inside closed
+engine, A timedfutex, renderfutex; do NOT claim CRC explains all246s. Earlier
+startup stacks2/3 caught render inside nir_validate_shader/radv_optimize_nir
+-> PSBC -> vkCreateGraphicsPipelines -> ps4glCreateProgramSPIRV, a distinct
+GPU-code compilation stage outside SPIR-V disk-cache counters.
+Cache:682initial hits/12compiles vs682cold, later752hits/129misses/132writes,
+0writeerrors. User says cache probably accepted, some more graphics eventually
+appear; no exhaustive visual validation, no cache purge or live patch.
+User specifically wants waits BETWEEN drawing fixed, not a tangent on missing
+graphics. Latest request asks whether measurements have produced a result:
+answer with246s producer wait and20us resume, while keeping root-work uncertainty.
+Live own-profile read helper build/wait-chain-069-physical/live/read.py uses
+exact ELF/DWARF WaitSlot offsets and fingerprinted reads; no injection or
+sensitive data. Latest capture path in latest-capture.txt; all sampler sessions
+detached. User at console; appPID74 remains running. Overall instrumentation
+overhead on PS4 has not been A/B quantified. Do not blame/prove it from sparse
+thread samples. Next focus producer B and asset-open phase/lifetime/cache costs;
+do not silently disable heapguard or CRC verification.
+
+
+## 2026-11-22: CPU heap memory-type investigation, 0.70 candidate
+
+0.69 physical evidence separates long producer waits from wake latency: render
+waited 246.338 s for WorkerB and returned 20 us after its signal. Another sample
+places WorkerB in crc32_z/asset_open and WorkerA spinning on our asset lock;
+this does not establish that CRC accounts for the entire interval.
+
+New asset profiling (MENU_PROFILE v3) records lock, lookup, allocation,
+extraction, CRC and descriptor verification with anonymous resource keys,
+repeat totals and active phases. Fixed queues/tables explicitly count drops.
+Existing locking and full CRC/descriptor checks remain enabled. Five targeted
+host tests passed; asset fixture also passes ASan/UBSan.
+
+native_heap.c currently requests literal memory type 3, SDK WC_GARLIC.
+Hypothesis: CPU reads from this backing explain severe console-only delays.
+No heap type change made. New opt-in memory_read_probe.c compares 1 MiB of
+synthetic identical data using the actual crc32 function, two timed reads each,
+ABBA type order WB_ONION(0), WC_GARLIC(3), 3, 0. Checksums and allocation cleanup
+must pass. Marker client-memory-read-probe runs it before launcher MENU ready;
+read /data/cordial-memory-read.log before selecting fallback on hardware.
+
+Candidate build/asset-profile-client-v1/Robdux-Asset-Profile-0.70.pkg:
+524288000 bytes, SHA256 30d5812fed93d8c14b27f5df5e8967f52abf72aba6acf587cc90ca62b3894b02.
+630 extracted files verified. Versus 0.69 only eboot, SFO and new probe marker
+change; complete-spv-v3 compiler identity unchanged. Native build passed.
+Isolated emulator probe passed: type0 2063/1940 us, type3 1961/1974 us;
+these are NOT hardware timing evidence. First graphics present 21.413 s.
+Physical installation/measurement pending at this checkpoint; inspect
+build/asset-profile-070-emulator/result.json and remote-control journals.
+Pre-close 0.69 logs preserved under build/asset-profile-070-physical/preclose-069.
+Rollback exact 0.69 package remains untouched.
+
+Physical 0.70 installed/readback verified, BGFT1259, launcher started; did not
+select fallback. Console probe PASS: WB 4544/4533 us vs WC 50035/50089 us,
+identical checksums, unmap/release all zero. About 11x CRC-read penalty confirmed.
+Evidence build/asset-profile-070-physical/cordial-memory-read.log. This does not
+prove total menu speedup. 0.71 candidate now changes only native_heap.c and
+native_large_heap.c backing to ORBIS_KERNEL_WB_ONION; guest mapping.cpp and
+GPU-specific allocators unchanged. Native build passed; package underway.
+
+0.71 package built and 630-file extraction verified: 524288000 bytes,
+SHA256 ffa4e3b2357ad89004a949312a5caad68d9bc2447d59e17bd506ac946cf88b86.
+Isolated emulator passed, first present22.427s,601presentations at end,exit0;
+asset records168resources/no drops. Five targeted host tests passed. Shader
+compiler identity still matches0.70. Physical upload/fullreadback passed,
+0.70 closed cleanly,0.71 BGFT1261 installation started. Check current status,
+verify installed fullhash, release Receiver taskslot1261,launch and select
+fallback only after fresh launcher ready. All helpers under remote-control
+named cached-cpu-heap-071 or cached-cpu-heap-client-v1. Do not repeat mutation
+without examining existing journal. Own counter observers adapted to exact
+0.71ELF under build/cached-cpu-heap-071-physical. New summarize-assets.py
+processes only our phase metadata; cumulative totals are thread-time, not wall.
+
+0.71 installed fullhash verified, BGFT1261, physicalPID80. Synthetic ABBA probe
+repeated the11x ratio (4540,49988,50355,4535us), all checks/cleanup passed. Client
+started through fresh launcher; first FRAME_TIMING233.280s, then20.170s and29.347s.
+User says menu is not appreciably faster; 0.71 is NOT accepted as symptom fix.
+No debugger left attached. 132asset resources/0drops, aggregate CRC8.64s does
+not explain the long gaps. Third active CPU allocation path discovered in
+mapping.cpp (client-direct-memory marker confirmed enabled). 0.72 now changes
+that CPU anonymous direct backing to WB_ONION too. Native build, shared file
+mapping and direct ownership tests pass. User explicitly says "prova nästa";
+prepare/install/run0.72 autonomously. GPU allocators unchanged. Candidate naming
+cached-guest-heap-client-v1 / cached-guest-heap-072 under build; scripts prepared.
+0.71 exactpackage is rollback, preserve all captured evidence. Do not claim
+233vs321s provesheap-only speedup because shadercachewarmstate also differs.
+
+0.72 package built, 630-file extraction verified, shader compiler identity
+unchanged. SHA2568baf2ec39ccb94e350b728c22e7af47ef306e394da73323b5b7d1a3c6c01108b,
+524288000bytes. Upload/fullreadback preflight completed; rollback0.71.
+First emulator attempt exited1 in launcher paint/present before MENU ready and
+before guest direct mapping activation; retained under cached-guest-heap-072-emulator.
+Fresh isolated retry under cached-guest-heap-072-emulator-retry reached MENU ready,
+probePASS, firstpresent21.645s; observation still underway at this checkpoint.
+No native crash or OOM observed in the failed launcher attempt; root cause of
+that intermittent launch failure not established. Do not claim repeated stability.
+User reports0.71notfaster and explicitly authorized nextversioninstallation.
+
+0.72 emulator retry completed:261presents,exit0; first attempt failure retained. Physical replacement started BGFT1263. Old0.71closed cleanly. Continue status/fullinstalledhash/release/launch/fallback using cached-guest-heap-072 helpers.
+
+
+### 0.72 physical result / current running state
+
+Installed package fullhash verified, BGFT1263completed/error0, Receiver slot
+released after verification. ShellCore/Receiver remain sameboot current-session
+files. Launched PID83; ELF fingerprints verified. Fresh launcher, then fallback
+selected; all observers finished and debugger detached. Current running app0.72.
+ABBA synthetic checksum/cleanup passed again; WB4533/4549us,WC49984/49901us.
+
+Major observed improvement after changing guest anonymous CPU backing to
+WB_ONION: first FRAME_TIMING interval27.459s versus233.280s on0.71; following
+14images arrived over7.590s. At61presentations, post-first medianinterval1.001s,
+max3.353s; subsequent owncounter73presents/input_events1 indicates idle menu.
+Do not call idle1Hz an interactive FPS result. User confirmation of0.72navigation
+still pending; they rejected0.71asnotnoticeablyfaster and authorized0.72.
+No controlled cache-state-matched benchmark/repeated physical boots yet; do not
+claim exact universal speedup or solved gameplay. Heap guards still enabled;
+latest guard log captured separately; no diagnostic bypass.
+
+Evidence build/cached-guest-heap-072-physical/menu-summary-1.json,
+latest-capture.txt -> phase/wait/frame summaries, interval-summary.json;
+result.json own counterobserver; privateclientlog contains only locally stored
+runtime data. NativeCPU backing policy now WB_ONION in native_heap.c,
+native_large_heap.c,mapping.cpp. Graphics memory allocations unchanged.
+Exact tested0.72pkg sha8baf2ec39ccb94e350b728c22e7af47ef306e394da73323b5b7d1a3c6c01108b
+must be preserved; do not silently replace it with a rebuiltartifact.
+Next: user moves pointer/scrolls, capture ownframe/wait/assetlogs and correlate
+actual input; the largest earlier inter-draw gaps no longer appear in this
+initial0.72capture. Keep0.71exactrollback; no further deployment while gathering
+this interactive result unless requested. No commits/push performed.
+
+### Physical game reached, CPU policy pushed, texture bottleneck measured
+
+User confirms0.72menu much faster and first entry into a real game. In-game
+loading remains slow. User describes3Dgray/grid surfaces but colouredHUD.
+CPU memory fix ONLY (native_heap,native_large_heap,mapping + CPU_MEMORY_POLICY.md)
+committed/pushed d87c865cae106e7e638cdf950edf155d035f4841; origin/main verified.
+Other existingdirty session/cache/profiling work remains local, not allcommitted.
+
+PID83 fingerprintedstill0.72. Three game snapshots each detachedsuccessfully.
+Game-framewindow79.513s/97images:draw55.591s includingtexture51.163s; presentation
+1.132s,decode0.001s. Nestedtimers:do NOT sumdraw+uniform+texture. Cache64MiB,
+197newbuilds,97budgetadmissionrejects (+1056999424bytes repeatedattempts),0slot
+rejects,largest16MiB. Reuses+10641,cachehits+30051. Texturecacheactive, butworking
+setpressurecausesrebuilds; notproofmissingtextures. Render sampledThin32packing
+underuncachedsnapshot,thenmemcpytwice. Detailed findings TEXTURE_GAME_PROFILE.md.
+
+User askeddebuggerscreenshots. Implemented privatecapture-display.py and
+capture-display-paused.py underbuild/cached-guest-heap-072-physical; resolveDWARF
+offsets/currentPID/maps/fingerprint before readingdisplay.swap->video_out.
+GPUbufferlinear1280x720RGBA,readboundedchunks<=MAX_READ. Initialunpausedcaptures
+metadatachanged; do notuseastear-freeproof. Consistentcapture:
+build/cached-guest-heap-072-physical/display-1795380558871536913/frame-0.png
+frame905,index0,metadataunchanged,paused0.917seconds,detachedtrue. Screenshotshows
+colouredHUD/bluesky,palegridfloor/walls,whiteobjects. Thisalonecannotprovewrong
+materials; ownunbound2Dfallbackissolidblack,notthegrid. Screenshotscontainplayer
+names:keeplocalprivate,nevercommit. Capturepauseoutsideearlierperformancewindow.
+Do notclose/reinstall:userrunningfirstgame. Nextcontrolledtexturecacheexperiment
+and3Dcorrectnessinvestigationcanuseownadapterpaths;noenginepatching.

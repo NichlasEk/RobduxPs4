@@ -2,6 +2,8 @@
  * on hash collision. Corrupt/truncated entries are misses, never successes. */
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/stat.h>
+#include <errno.h>
 #ifndef PS4GL_CACHE_ROOT
 #define PS4GL_CACHE_ROOT "/data"
 #endif
@@ -9,6 +11,18 @@
 #define PS4GL_COMPILER_ID "standalone-cache-test"
 #endif
 static const char cache_build[] = "complete-spv-v3 " PS4GL_COMPILER_ID;
+/* Explicit package policy is independent of the legacy /data marker and RAM
+ * retention. A new namespace preserves the previous experiment for rollback. */
+static int disk_cache_enabled;
+int ps4glGLSLSetDiskCache(int enabled){
+ disk_cache_enabled=0;
+ if(!enabled)return 1;
+ char directory[256];snprintf(directory,sizeof(directory),"%s/cordial-shader-cache-v4",PS4GL_CACHE_ROOT);
+ if(mkdir(directory,0700)&&errno!=EEXIST)return 0;
+ struct stat st;
+ if(stat(directory,&st)||!S_ISDIR(st.st_mode))return 0;
+ disk_cache_enabled=1;return 1;
+}
 static uint64_t cache_hits,cache_misses,cache_writes,cache_write_errors;
 #define CACHE_COUNT(counter) __atomic_fetch_add(&(counter),1,__ATOMIC_RELAXED)
 static unsigned long long cache_hash(const void *p,size_t n){
@@ -23,7 +37,7 @@ static unsigned long long cache_hash(const void *p,size_t n){
 typedef struct SessionShader {
     char* key;
     size_t source_size, bytes, log_size;
-    uint64_t hash, last_use;
+    uint64_t hash, last_use, digest;
     int stage;
 } SessionShader;
 static SessionShader session_cache[SESSION_SETS][SESSION_WAYS];
@@ -53,6 +67,9 @@ static int session_read(const char*source,int stage,uint32_t**words,size_t*bytes
         SessionShader* entry=&entries[way];
         if(!entry->key||entry->hash!=hash||entry->stage!=stage||entry->source_size!=length||
            memcmp(entry->key,source,length))continue;
+        if(entry->bytes<20||entry->bytes>1048576||entry->bytes%4||entry->log_size>4096)continue;
+        const char* payload=entry->key+length+entry->log_size+1;
+        if(cache_hash(payload,entry->bytes)!=entry->digest||entry->key[length+entry->log_size]!=0)continue;
         uint32_t* out=malloc(entry->bytes);
         if(!out)return 0;
         memcpy(out,entry->key+length+entry->log_size+1,entry->bytes);
@@ -64,7 +81,7 @@ static int session_read(const char*source,int stage,uint32_t**words,size_t*bytes
     return 0;
 }
 static void session_write(const char*source,int stage,const uint32_t*words,size_t bytes,const char*log){
-    if(!session_cache_enabled||stage<2||bytes>1048576)return;
+    if(!session_cache_enabled||stage<2||!words||bytes<20||bytes>1048576||bytes%4||words[0]!=0x07230203)return;
     size_t length=strnlen(source,65537),log_size=log?strnlen(log,4097):0;
     if(length>65536||log_size>4096)return;
     size_t cost=length+log_size+1+bytes;
@@ -86,14 +103,14 @@ static void session_write(const char*source,int stage,const uint32_t*words,size_
     data[length+log_size]=0;
     memcpy(data+length+log_size+1,words,bytes);
     free(chosen->key);
-    *chosen=(SessionShader){data,length,bytes,log_size,hash,++session_clock,stage};
+    *chosen=(SessionShader){data,length,bytes,log_size,hash,++session_clock,cache_hash(words,bytes),stage};
     session_cache_bytes=session_cache_bytes-prior+cost;
 }
 static int cache_path(char *path,size_t cap,const char*source,int stage){
  char marker[256];snprintf(marker,sizeof(marker),"%s/cordial-shader-cache-enabled",PS4GL_CACHE_ROOT);
- int fd=open(marker,O_RDONLY);if(fd<0)return 0;close(fd);
+ if(!disk_cache_enabled){int fd=open(marker,O_RDONLY);if(fd<0)return 0;close(fd);}
  size_t n=strlen(source);if(n>65536)return 0;
- snprintf(path,cap,"%s/cordial-shader-cache/%04llx-%d.bin",PS4GL_CACHE_ROOT,cache_hash(source,n)%2048,stage);return 1;
+ snprintf(path,cap,"%s/%s/%04llx-%d.bin",PS4GL_CACHE_ROOT,disk_cache_enabled?"cordial-shader-cache-v4":"cordial-shader-cache",cache_hash(source,n)%2048,stage);return 1;
 }
 static int cache_read_entry(const char*source,int stage,uint32_t**words,size_t*bytes,char*log,size_t cap){
  char path[128],build[sizeof(cache_build)];if(!cache_path(path,sizeof(path),source,stage))return 0;
@@ -117,7 +134,7 @@ static int cache_read(const char*source,int stage,uint32_t**words,size_t*bytes,c
 }
 static void cache_write(const char*source,int stage,const uint32_t*words,size_t bytes,const char*log){
  session_write(source,stage,words,bytes,log);
- char path[128],tmp[144];if(!cache_path(path,sizeof(path),source,stage)||bytes>1048576)return;
+ char path[128],tmp[144];if(!cache_path(path,sizeof(path),source,stage)||!words||bytes<20||bytes>1048576||bytes%4||words[0]!=0x07230203)return;
  snprintf(tmp,sizeof(tmp),"%s.tmp",path);
  int fd=open(tmp,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);if(fd<0){CACHE_COUNT(cache_write_errors);return;}
  FILE*f=fdopen(fd,"wb");if(!f){close(fd);CACHE_COUNT(cache_write_errors);return;}

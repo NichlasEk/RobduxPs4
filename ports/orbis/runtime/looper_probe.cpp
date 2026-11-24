@@ -44,7 +44,7 @@ static void* worker(void*){
         if(sleeps()!=before)result=-11; // Off by default, even after a long empty burst.
         cordial::set_looper_idle_backoff(true);
         for(int i=0;i<128;++i)if(poll(0,nullptr,nullptr,nullptr)!=-3)result=-12;
-        if(sleeps()!=before+64)result=-13;
+        if(sleeps()!=before+1)result=-13;
         wake(current());if(poll(0,nullptr,nullptr,nullptr)!=-1)result=-14;
         const auto reset=sleeps();
         for(int i=0;i<64;++i)if(poll(0,nullptr,nullptr,nullptr)!=-3)result=-15;

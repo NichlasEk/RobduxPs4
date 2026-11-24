@@ -1,4 +1,5 @@
 #include "ps4gl-texture-transition.h"
+#include "../../runtime/resource_event.h"
 int ps4glCreateMipSnapshot(PS4GLContext*,const PS4GLTexture*,unsigned,const unsigned char*const*,PS4GLTextureSnapshot*);
 /* Immutable coherent textures. Transitions either use the serial uploader or
  * defer into the complete draw snapshot, outside its active render pass. */
@@ -105,6 +106,7 @@ static int texture_snapshot(PS4GLContext *ctx,const PS4GLTexture *source,PS4GLTe
   uint64_t start=trace?ps4glProfileClock():0;
   unsigned uploads=ctx->texture_snapshot_uploads;
   int ok=uncached_texture_snapshot(ctx,source,t);
+  if(cordial_resource_event)cordial_resource_event(GL_SNAPSHOT,source->name,source->revision,ok?0:1,NULL,t->allocation_bytes);
   if(trace){
     --ctx->texture_build_trace_remaining;
     fprintf(stderr,"PS4GL_TEXTURE_BUILD remaining=%u name=%u revision=%llu target=%u format=%u width=%d height=%d depth=%u mips=%u mip_bytes=%zu rt=%u min_filter=%u ok=%d uploaded=%u borrowed_view=%u allocation=%zu elapsed_us=%llu\n",

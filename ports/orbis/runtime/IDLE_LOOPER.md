@@ -1,17 +1,52 @@
 # Idle zero-timeout looper relief
 
-The Orbis client now uses desktop Cordial's idle-spin policy: after 120
-presentations, 64 consecutive empty zero-timeout polls permit a 250 us sleep
-before the next real poll. An event, wake, error or nonzero timeout resets the
-streak. No descriptor readiness is cached. A wake arriving during that short
-sleep is handled by the subsequent real poll; this adds bounded requested
-sleep latency, not a real-time latency guarantee from the host scheduler.
+The Orbis client uses a PS4-specific cadence derived from desktop Cordial's
+idle-spin policy. After 64 consecutive empty zero-timeout polls, one 250 us
+sleep is requested per further 64 empty polls. An event, wake, error or nonzero
+timeout resets the streak. No descriptor readiness is cached. A wake arriving
+during that short sleep is handled by the subsequent real poll; this adds
+bounded requested sleep latency, not a real-time latency guarantee from the
+host scheduler.
 
-The client enables the gate at its one-second heartbeat and disables it during
-teardown. The looper provider defaults to disabled. Create the private data
+The client enables the gate at its first-presentation boundary and disables it
+during teardown. The looper provider defaults to disabled. Create the private data
 marker `/data/cordial-looper-spin` to restore continuous polling, or remove it
 to enable the gate again. Changes take effect on the next heartbeat. The
 `LOOPER` metadata now includes `idle_sleeps`; no event payloads are recorded.
+
+The original 120-presentation gate was retained from emulator development. A
+physical PS4 menu run later measured only one presentation per roughly ten
+seconds while a zero-timeout looper advanced by about 7.7 million polls in the
+same interval. That made the old threshold a twenty-minute-class delay rather
+than startup protection. A follow-up still measured about 7.7 million empty
+polls per ten seconds before the first client presentation, so the remaining
+frame gate was removed. Actual events, wakes, errors and nonzero timeouts still
+reset the backoff.
+
+Physical 0.58 then showed why the desktop cadence could not be copied literally:
+the PS4 scheduler reduced the affected loop from roughly 700,000 polls/s to
+roughly 1,000 polls/s, and Roblox remained before its first client frame on a
+black display. The sleep is therefore sampled once per 64 empty polls on Orbis.
+This retains frequent engine pumps while still giving competing workers regular
+scheduling opportunities. The physical effect and first-frame behaviour remain
+to be measured in the next package. Physical 0.59 retained several hundred
+thousand polls per ten seconds but still remained at zero client presentations.
+Both trials had finished shader statistics (682 compiled, 77 linked), so the
+unthrottled startup pump is retained until the first real client presentation;
+only the post-startup idle loop is eligible for relief.
+
+Physical 0.60 restored the completely unthrottled pre-presentation loop and
+still remained black at zero client presentations. Moving the active shader
+cache aside did not change that result. Restoring the byte-exact 0.56 package
+restored visible output on the same boot, cache and console. The black-screen
+regression is therefore not attributed to the looper cadence or shader-cache
+contents. It follows the 0.57 removal of the GL diagnostic dispatch path.
+
+The next candidate keeps the wrapper dispatch that guards pending frame and
+resource ownership, while leaving GL API logging, Vulkan command logging,
+frame profiling and framebuffer readback disabled. This is deliberately a
+separate variable from looper relief: first-frame acceptance and post-startup
+idle-spin performance must be measured independently.
 
 ## Why this followed the memory investigation
 
@@ -45,13 +80,12 @@ poll subtree); this is sampled user-space CPU, not frame wall time or kernel
 cost. Looper logs independently showed approximately ten million empty polls
 per ten seconds, with no callbacks, one registration and timeout zero.
 Desktop Cordial already handles this pattern in
-`crates/cordial-runtime/src/android/looper.rs`. Its 120-presentation startup
-gate is retained here rather than applying a delay during early bootstrap.
+`crates/cordial-runtime/src/android/looper.rs`.
 
 ## Verification
 
 The extended looper probe checks disabled/default behaviour, the exact 64-call
-threshold, wake reset, nonzero-timeout exclusion, runtime disable and errno
+threshold and 64-poll sleep cadence, wake reset, nonzero-timeout exclusion, runtime disable and errno
 preservation across four thread lifecycles. Existing guest tests cover FD
 callbacks, pending events, recursive polling, HUP/NVAL and descriptor cleanup.
 87 host tests pass; native run-erbzvoqb passes with cleanup complete.

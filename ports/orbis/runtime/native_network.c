@@ -19,6 +19,7 @@
 #include <limits.h>
 #include <stdio.h>
 #include "native_network_trace.h"
+#include "menu_profile.h"
 #ifdef CORDIAL_ORBIS
 void cordial_native_network_note(const char* operation,long value,int error){
  int saved=errno;char line[160];int n=snprintf(line,sizeof(line),"pid=%d op=%s result=%ld error=%d\n",getpid(),operation,value,error);
@@ -29,6 +30,7 @@ void cordial_native_network_note(const char* operation,long value,int error){
 #define OWNED 0x10000
 #define QUEUE 0x20000
 static atomic_int descriptors[FD_LIMIT];
+#include "socket_activity.inc"
 extern int* net_error(void) __asm__("sceNetErrnoLoc");
 static int result(int rc){if(rc<0){errno=*net_error();return -1;}return rc;}
 int cordial_native_socket_owned(int fd){return fd>=0&&fd<FD_LIMIT&&(atomic_load(&descriptors[fd])&OWNED);}
@@ -79,9 +81,11 @@ int __wrap_socket(int family,int type,int protocol){
  if(base!=SOCK_STREAM&&base!=SOCK_DGRAM){errno=EPROTONOSUPPORT;return -1;}
  int fd=remember(sceNetSocket("cordial",family,base,protocol),(type&SOCK_CLOEXEC)?FD_CLOEXEC:0);
  if(fd>=0&&(type&SOCK_NONBLOCK)){int out;cordial_native_descriptor_fcntl(fd,F_SETFL,O_NONBLOCK,&out);if(out<0){int e=errno;sceNetSocketClose(fd);atomic_store(&descriptors[fd],0);errno=e;return -1;}}
+ flow_open(fd,base);
  NET_NOTE("socket",fd,fd<0?errno:0);NET_NOTE("socket_family",family,0);NET_NOTE("socket_type",base,0);return fd;
 }
-int __wrap_close(int fd){int tracked=fd>=0&&fd<FD_LIMIT?atomic_load(&descriptors[fd]):0;int rc=(tracked&OWNED)?result(sceNetSocketClose(fd)):__real_close(fd);if(!rc&&(tracked&(OWNED|QUEUE)))atomic_store(&descriptors[fd],0);return rc;}
+int __wrap_close(int fd){unsigned id=flow_id(fd);int tracked=fd>=0&&fd<FD_LIMIT?atomic_load(&descriptors[fd]):0;int rc=(tracked&OWNED)?result(sceNetSocketClose(fd)):__real_close(fd);if(!rc && id){atomic_store(&flows[id].closed,1);atomic_fetch_add(&flows[id].changes,1);atomic_compare_exchange_strong(&flow_ids[fd],&id,0);}
+ if(!rc&&(tracked&(OWNED|QUEUE)))atomic_store(&descriptors[fd],0);return rc;}
 #define WRAP(name,params,args,native) extern int __real_##name params; int __wrap_##name params {if(!cordial_native_socket_owned(fd))return __real_##name args;int rc=result(native);NET_NOTE(#name,rc,rc<0?errno:0);return rc;}
 extern int __real_connect(int,const struct sockaddr*,socklen_t);
 int __wrap_connect(int fd,const struct sockaddr* a,socklen_t n){
@@ -93,7 +97,8 @@ int __wrap_connect(int fd,const struct sockaddr* a,socklen_t n){
   int category=bytes[4]==127?1:bytes[4]==10|| (bytes[4]==172&&bytes[5]>=16&&bytes[5]<=31)|| (bytes[4]==192&&bytes[5]==168)?2:bytes[4]==0?3:4;
   NET_NOTE("connect_address_kind",category,0);
  }
- int rc=result(sceNetConnect(fd,(OrbisNetSockaddr*)a,n));NET_NOTE("connect",rc,rc<0?errno:0);return rc;
+ unsigned id=flow_id(fd);flow_peer(id,a,n);
+ int rc=result(sceNetConnect(fd,(OrbisNetSockaddr*)a,n));flow_note(id,3,rc,rc<0?errno:0,cordial_menu_profile_begin());NET_NOTE("connect",rc,rc<0?errno:0);return rc;
 }
 WRAP(bind,(int fd,const struct sockaddr* a,socklen_t n),(fd,a,n),sceNetBind(fd,(OrbisNetSockaddr*)a,n))
 WRAP(listen,(int fd,int n),(fd,n),sceNetListen(fd,n))
@@ -110,22 +115,22 @@ int __wrap_getsockopt(int fd,int level,int opt,void* p,socklen_t* n){
 WRAP(setsockopt,(int fd,int level,int opt,const void* p,socklen_t n),(fd,level,opt,p,n),sceNetSetsockopt(fd,level,opt,p,n))
 extern int __real_accept(int,struct sockaddr*,socklen_t*);
 int __wrap_accept(int fd,struct sockaddr* a,socklen_t* n){if(!cordial_native_socket_owned(fd))return __real_accept(fd,a,n);return remember(sceNetAccept(fd,(OrbisNetSockaddr*)a,n),0);}
-#define IO(name,params,args,native) extern ssize_t __real_##name params; ssize_t __wrap_##name params {if(!cordial_native_socket_owned(fd))return __real_##name args;int rc=result(native);NET_NOTE(#name,rc,rc<0?errno:0);return rc;}
-IO(send,(int fd,const void* p,size_t n,int flags),(fd,p,n,flags),sceNetSend(fd,p,n,flags))
-IO(recv,(int fd,void* p,size_t n,int flags),(fd,p,n,flags),sceNetRecv(fd,p,n,flags))
-IO(sendto,(int fd,const void* p,size_t n,int flags,const struct sockaddr* a,socklen_t len),(fd,p,n,flags,a,len),sceNetSendto(fd,p,n,flags,(OrbisNetSockaddr*)a,len))
-IO(recvfrom,(int fd,void* p,size_t n,int flags,struct sockaddr* a,socklen_t* len),(fd,p,n,flags,a,len),sceNetRecvfrom(fd,p,n,flags,(OrbisNetSockaddr*)a,len))
-IO(read,(int fd,void* p,size_t n),(fd,p,n),sceNetRecv(fd,p,n,0))
-IO(write,(int fd,const void* p,size_t n),(fd,p,n),sceNetSend(fd,p,n,0))
-IO(_read,(int fd,void* p,size_t n),(fd,p,n),sceNetRecv(fd,p,n,0))
+#define IO(name,params,args,peer,native) extern ssize_t __real_##name params; ssize_t __wrap_##name params {if(!cordial_native_socket_owned(fd)){uint64_t begin=(#name[0]=='r'||#name[0]=='_')?cordial_menu_profile_begin():0;ssize_t rc=__real_##name args;cordial_menu_profile_file_read(begin,rc);return rc;}uint64_t start=cordial_menu_profile_begin();unsigned id=flow_id(fd);peer;int rc=result(native);int error=rc<0?errno:0;flow_note(id,(#name[0]=='r'||#name[0]=='_')?1:2,rc,error,start);cordial_menu_profile_network(#name[0]=='r'||#name[0]=='_',start,rc,error);NET_NOTE(#name,rc,error);return rc;}
+IO(send,(int fd,const void* p,size_t n,int flags),(fd,p,n,flags),(void)0,sceNetSend(fd,p,n,flags))
+IO(recv,(int fd,void* p,size_t n,int flags),(fd,p,n,flags),(void)0,sceNetRecv(fd,p,n,flags))
+IO(sendto,(int fd,const void* p,size_t n,int flags,const struct sockaddr* a,socklen_t len),(fd,p,n,flags,a,len),flow_peer(id,a,len),sceNetSendto(fd,p,n,flags,(OrbisNetSockaddr*)a,len))
+IO(recvfrom,(int fd,void* p,size_t n,int flags,struct sockaddr* a,socklen_t* len),(fd,p,n,flags,a,len),(void)0,sceNetRecvfrom(fd,p,n,flags,(OrbisNetSockaddr*)a,len))
+IO(read,(int fd,void* p,size_t n),(fd,p,n),(void)0,sceNetRecv(fd,p,n,0))
+IO(write,(int fd,const void* p,size_t n),(fd,p,n),(void)0,sceNetSend(fd,p,n,0))
+IO(_read,(int fd,void* p,size_t n),(fd,p,n),(void)0,sceNetRecv(fd,p,n,0))
 /* runtime/messages.cpp already supplies the native BSD message layout. */
-IO(sendmsg,(int fd,const OrbisNetMsghdr* p,int flags),(fd,p,flags),sceNetSendmsg(fd,p,flags))
-IO(recvmsg,(int fd,OrbisNetMsghdr* p,int flags),(fd,p,flags),sceNetRecvmsg(fd,p,flags))
+IO(sendmsg,(int fd,const OrbisNetMsghdr* p,int flags),(fd,p,flags),if(id && p)flow_peer(id,p->msg_name,p->msg_namelen),sceNetSendmsg(fd,p,flags))
+IO(recvmsg,(int fd,OrbisNetMsghdr* p,int flags),(fd,p,flags),(void)0,sceNetRecvmsg(fd,p,flags))
 extern ssize_t __real_readv(int,const struct iovec*,int),__real_writev(int,const struct iovec*,int);
-ssize_t __wrap_readv(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real_readv(fd,v,n);OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};int rc=result(sceNetRecvmsg(fd,&m,0));NET_NOTE("readv",rc,rc<0?errno:0);return rc;}
-ssize_t __wrap_writev(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real_writev(fd,v,n);OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};int rc=result(sceNetSendmsg(fd,&m,0));NET_NOTE("writev",rc,rc<0?errno:0);return rc;}
+ssize_t __wrap_readv(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd)){uint64_t start=cordial_menu_profile_begin();ssize_t rc=__real_readv(fd,v,n);cordial_menu_profile_file_read(start,rc);return rc;}OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};uint64_t start=cordial_menu_profile_begin();unsigned id=flow_id(fd);int rc=result(sceNetRecvmsg(fd,&m,0));flow_note(id,1,rc,rc<0?errno:0,start);cordial_menu_profile_network(1,start,rc,rc<0?errno:0);NET_NOTE("readv",rc,rc<0?errno:0);return rc;}
+ssize_t __wrap_writev(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real_writev(fd,v,n);OrbisNetMsghdr m={.msg_iov=(OrbisNetIovec*)v,.msg_iovlen=n};uint64_t start=cordial_menu_profile_begin();unsigned id=flow_id(fd);int rc=result(sceNetSendmsg(fd,&m,0));flow_note(id,2,rc,rc<0?errno:0,start);cordial_menu_profile_network(0,start,rc,rc<0?errno:0);NET_NOTE("writev",rc,rc<0?errno:0);return rc;}
 extern ssize_t __real__readv(int,const struct iovec*,int);
-ssize_t __wrap__readv(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd))return __real__readv(fd,v,n);return __wrap_readv(fd,v,n);}
+ssize_t __wrap__readv(int fd,const struct iovec* v,int n){if(!cordial_native_socket_owned(fd)){uint64_t start=cordial_menu_profile_begin();ssize_t rc=__real__readv(fd,v,n);cordial_menu_profile_file_read(start,rc);return rc;}return __wrap_readv(fd,v,n);}
 /* Mixed waits retain file/pipe readiness, sampling those at most 10 ms apart.
  * Network readiness comes from sceNetEpoll, never the rejected POSIX path. */
 struct NetEvent {uint32_t events,pad;uint64_t ident,data;};

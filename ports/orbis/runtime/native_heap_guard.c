@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include "menu_profile.h"
 #define SLOTS 262144u
 #define PAD 32u
 #define QUARANTINE_SLOTS 4096u
@@ -39,11 +40,26 @@ static void report(const char*kind,struct entry*e,uintptr_t caller,long offset){
  abort();
 }
 static void check(struct entry*e,uintptr_t caller);
+/* Scan every byte, but do the common unchanged case a word at a time. memcpy
+ * permits unaligned user sizes without aliasing or reads beyond the region. */
+static size_t changed_byte(const unsigned char*p,size_t bytes,unsigned char fill){
+ const uint64_t expected=UINT64_C(0x0101010101010101)*fill;
+ size_t i=0;
+ for(;bytes-i>=sizeof(uint64_t);i+=sizeof(uint64_t)){
+  uint64_t word;memcpy(&word,p+i,sizeof(word));
+  if(word!=expected){
+   for(size_t j=0;j<sizeof(word);++j)if(p[i+j]!=fill)return i+j;
+  }
+ }
+ for(;i<bytes;++i)if(p[i]!=fill)return i;
+ return bytes;
+}
 static void evict(uintptr_t caller){
  struct entry*e=&entries[quarantine[quarantine_head]];
  check(e,caller);
  unsigned char*p=e->user;
- for(size_t i=0;i<e->bytes;++i)if(p[i]!=0xdd)report("write-after-free",e,caller,(long)i);
+ size_t changed=changed_byte(p,e->bytes,0xdd);
+ if(changed!=e->bytes)report("write-after-free",e,caller,(long)changed);
  void*base=e->base;quarantine_bytes-=e->bytes;
  *e=(struct entry){.user=(void*)1};
  quarantine_head=(quarantine_head+1)%QUARANTINE_SLOTS;--quarantine_count;
@@ -53,7 +69,9 @@ static void evict(uintptr_t caller){
 }
 static void check(struct entry*e,uintptr_t caller){
  unsigned char*user=e->user,*base=user-PAD;
- for(unsigned i=0;i<PAD;++i){if(base[i]!=0xa7)report("prefix",e,caller,(long)i-PAD);if(user[e->bytes+i]!=0x5d)report("suffix",e,caller,(long)(e->bytes+i));}
+ size_t prefix=changed_byte(base,PAD,0xa7),suffix=changed_byte(user+e->bytes,PAD,0x5d);
+ if(prefix<PAD && prefix<=suffix)report("prefix",e,caller,(long)prefix-PAD);
+ if(suffix<PAD)report("suffix",e,caller,(long)(e->bytes+suffix));
 }
 void cordial_native_heap_guard_enable(void){
  // libkernel access() can reject an existing app0 file on hardware. Use the
@@ -79,26 +97,30 @@ static void* aligned(size_t alignment,size_t bytes,uintptr_t caller){
  if(empty)*empty=(struct entry){.user=user,.base=base,.bytes=bytes,.caller=caller};unlock();
  if(!empty){__real_free(base);errno=ENOMEM;return NULL;}return user;
 }
-void* cordial_guard_malloc(size_t bytes,uintptr_t caller){
+void* cordial_guard_malloc(size_t bytes,uintptr_t caller);
+void __wrap_free(void*p);
+void* __wrap_memalign(size_t alignment,size_t bytes);
+static void* guard_malloc_impl(size_t bytes,uintptr_t caller){
  if(!__atomic_load_n(&enabled,__ATOMIC_ACQUIRE))return __real_malloc(bytes);
  return aligned(16,bytes,caller);
 }
-void* __wrap_memalign(size_t alignment,size_t bytes){
+static void* guard_memalign_impl(size_t alignment,size_t bytes){
  if(!__atomic_load_n(&enabled,__ATOMIC_ACQUIRE))return __real_memalign(alignment,bytes);
  return aligned(alignment,bytes,(uintptr_t)__builtin_return_address(0));
 }
-void* __wrap___memalign(size_t alignment,size_t bytes){return __wrap_memalign(alignment,bytes);}
-int __wrap_posix_memalign(void**out,size_t alignment,size_t bytes){
+static void* guard_internal_memalign_impl(size_t alignment,size_t bytes){return __wrap_memalign(alignment,bytes);}
+static int guard_posix_memalign_impl(void**out,size_t alignment,size_t bytes){
  if(!__atomic_load_n(&enabled,__ATOMIC_ACQUIRE))return __real_posix_memalign(out,alignment,bytes);
  if(!out||alignment<sizeof(void*)||(alignment&(alignment-1)))return EINVAL;
  int saved=errno;void*p=aligned(alignment,bytes,(uintptr_t)__builtin_return_address(0));int error=p?0:errno;errno=saved;if(p)*out=p;return error;
 }
-void* __wrap_aligned_alloc(size_t alignment,size_t bytes){
+static void* guard_aligned_alloc_impl(size_t alignment,size_t bytes){
  if(!alignment||(alignment&(alignment-1))||bytes%alignment){errno=EINVAL;return NULL;}
  return __wrap_memalign(alignment,bytes);
 }
-void __wrap_free(void*p){
+static void guard_free_impl(void*p){
  if(!p)return;
+ if(!__atomic_load_n(&enabled,__ATOMIC_ACQUIRE)){__real_free(p);return;}
  lock();struct entry*e=find(p);void*base=p;
  if(e){
   uintptr_t caller=(uintptr_t)__builtin_return_address(0);
@@ -114,12 +136,13 @@ void __wrap_free(void*p){
  }
  unlock();__real_free(base);
 }
-void* __wrap_calloc(size_t n,size_t size){
+static void* guard_calloc_impl(size_t n,size_t size){
  if(!__atomic_load_n(&enabled,__ATOMIC_ACQUIRE))return __real_calloc(n,size);
  if(size&&n>SIZE_MAX/size){errno=ENOMEM;return NULL;}
  size_t bytes=n*size;void*p=cordial_guard_malloc(bytes,(uintptr_t)__builtin_return_address(0));if(p)memset(p,0,bytes);return p;
 }
-void* __wrap_realloc(void*p,size_t bytes){
+static void* guard_realloc_impl(void*p,size_t bytes){
+ if(!__atomic_load_n(&enabled,__ATOMIC_ACQUIRE))return __real_realloc(p,bytes);
  if(!p)return cordial_guard_malloc(bytes,(uintptr_t)__builtin_return_address(0));
  lock();struct entry*e=find(p);size_t old=0;int owned=e!=NULL;
  if(e){if(e->freed)report("realloc-after-free",e,(uintptr_t)__builtin_return_address(0),0);check(e,(uintptr_t)__builtin_return_address(0));old=e->bytes;}unlock();
@@ -128,7 +151,156 @@ void* __wrap_realloc(void*p,size_t bytes){
  void*next=cordial_guard_malloc(bytes,(uintptr_t)__builtin_return_address(0));if(!next)return NULL;
  memcpy(next,p,old<bytes?old:bytes);__wrap_free(p);return next;
 }
-size_t __wrap_malloc_usable_size(void*p){
+static size_t guard_usable_size_impl(void*p){
  if(!p)return 0;
+ if(!__atomic_load_n(&enabled,__ATOMIC_ACQUIRE))return __real_malloc_usable_size(p);
  lock();struct entry*e=find(p);size_t bytes=e?e->bytes:0;int owned=e!=NULL;unlock();return owned?bytes:__real_malloc_usable_size(p);
+}
+
+// Serialize native allocator entry points independently of heap diagnostics.
+// Initialization can allocate, so the gate opens only after mutex creation.
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#include <pthread.h>
+static OrbisPthreadMutex allocator_mutex;
+#else
+#include <pthread.h>
+static pthread_mutex_t allocator_mutex;
+#endif
+static int allocator_ready;
+static unsigned allocator_serialized;
+__attribute__((constructor)) static void allocator_init(void) {
+#ifdef CORDIAL_ORBIS
+ OrbisPthreadMutexattr attr;
+ if(scePthreadMutexattrInit(&attr) ||
+    scePthreadMutexattrSettype(&attr,PTHREAD_MUTEX_RECURSIVE) ||
+    scePthreadMutexInit(&allocator_mutex,&attr,"cordial-allocator"))abort();
+ if(scePthreadMutexattrDestroy(&attr))abort();
+#else
+ pthread_mutexattr_t attr;
+ if(pthread_mutexattr_init(&attr) ||
+    pthread_mutexattr_settype(&attr,PTHREAD_MUTEX_RECURSIVE) ||
+    pthread_mutex_init(&allocator_mutex,&attr))abort();
+ if(pthread_mutexattr_destroy(&attr))abort();
+#endif
+ allocator_ready=1;
+}
+static _Thread_local unsigned allocator_profile_depth;
+static _Thread_local uint64_t allocator_profile_start,allocator_profile_acquired;
+void cordial_allocator_lock(void) {
+ if(!allocator_ready)return;
+ if(allocator_profile_depth++==0)allocator_profile_start=cordial_menu_profile_allocator_begin();
+#ifdef CORDIAL_ORBIS
+ if(scePthreadMutexLock(&allocator_mutex))abort();
+#else
+ if(pthread_mutex_lock(&allocator_mutex))abort();
+#endif
+ if(allocator_profile_depth==1&&allocator_profile_start)allocator_profile_acquired=cordial_menu_profile_clock();
+}
+void cordial_allocator_unlock(void) {
+ if(!allocator_ready)return;
+ if(--allocator_profile_depth==0&&allocator_profile_start){
+  cordial_menu_profile_allocator_end(allocator_profile_start,allocator_profile_acquired);
+  allocator_profile_start=0;
+ }
+#ifdef CORDIAL_ORBIS
+ if(scePthreadMutexUnlock(&allocator_mutex))abort();
+#else
+ if(pthread_mutex_unlock(&allocator_mutex))abort();
+#endif
+}
+void cordial_allocator_serialization(int enabled) {
+ cordial_allocator_lock();
+ __atomic_store_n(&allocator_serialized,!!enabled,__ATOMIC_RELEASE);
+ cordial_allocator_unlock();
+}
+static int allocator_enter(void) {
+ if(!__atomic_load_n(&allocator_serialized,__ATOMIC_ACQUIRE))return 0;
+ cordial_allocator_lock();
+ if(__atomic_load_n(&allocator_serialized,__ATOMIC_ACQUIRE))return 1;
+ cordial_allocator_unlock();
+ return 0;
+}
+static void allocator_leave(int locked) {
+ if(locked)cordial_allocator_unlock();
+}
+
+void* cordial_guard_malloc(size_t bytes,uintptr_t caller) {
+ int locked=allocator_enter();
+ void* result=guard_malloc_impl(bytes,caller);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
+}
+
+void* __wrap_memalign(size_t alignment,size_t bytes) {
+ int locked=allocator_enter();
+ void* result=guard_memalign_impl(alignment,bytes);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
+}
+
+void* __wrap___memalign(size_t alignment,size_t bytes) {
+ int locked=allocator_enter();
+ void* result=guard_internal_memalign_impl(alignment,bytes);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
+}
+
+int __wrap_posix_memalign(void**out,size_t alignment,size_t bytes) {
+ int locked=allocator_enter();
+ int result=guard_posix_memalign_impl(out,alignment,bytes);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
+}
+
+void* __wrap_aligned_alloc(size_t alignment,size_t bytes) {
+ int locked=allocator_enter();
+ void* result=guard_aligned_alloc_impl(alignment,bytes);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
+}
+
+void __wrap_free(void*p) {
+ int locked=allocator_enter();
+ guard_free_impl(p);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+}
+
+void* __wrap_calloc(size_t n,size_t size) {
+ int locked=allocator_enter();
+ void* result=guard_calloc_impl(n,size);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
+}
+
+void* __wrap_realloc(void*p,size_t bytes) {
+ int locked=allocator_enter();
+ void* result=guard_realloc_impl(p,bytes);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
+}
+
+size_t __wrap_malloc_usable_size(void*p) {
+ int locked=allocator_enter();
+ size_t result=guard_usable_size_impl(p);
+ int saved_errno=errno;
+ allocator_leave(locked);
+ errno=saved_errno;
+ return result;
 }

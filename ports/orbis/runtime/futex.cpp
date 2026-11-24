@@ -1,4 +1,5 @@
 #include "futex.h"
+#include "menu_profile.h"
 #include "monotonic_clock.h"
 #include <mutex>
 #include <condition_variable>
@@ -11,7 +12,7 @@
 #include <pthread.h>
 extern "C" int* cordial_guest_errno();
 namespace {
-struct Waiter {uint32_t* word;uint32_t mask;bool ready=false;std::condition_variable changed;};
+struct Waiter {uint32_t* word;uint32_t mask;bool ready=false;std::condition_variable changed;unsigned profile_slot=0;};
 std::mutex mutex;std::list<Waiter*> waiting;
 long fail(int e){*cordial_guest_errno()=e;return -1;}
 struct SavedErrno {int value=errno;~SavedErrno(){errno=value;}};
@@ -53,8 +54,9 @@ long futex(uint32_t* word,int operation,int value,const FutexTime* timeout,uint3
             if(value<0)return fail(22);
             int count=0;for(auto* w:waiting){
                 if(count==value)break;
-                if(w->word==word&&!w->ready&&(w->mask&mask)){w->ready=true;++count;w->changed.notify_one();}
+                if(w->word==word&&!w->ready&&(w->mask&mask)){w->ready=true;++count;cordial_menu_profile_wake_target(w->profile_slot);w->changed.notify_one();}
             }
+            cordial_menu_profile_wake(count);
             return count;
         }
         if(timeout&&(timeout->seconds<0||timeout->nanoseconds<0||timeout->nanoseconds>=1000000000||timeout->seconds>(INT64_MAX-timeout->nanoseconds)/1000000000))return fail(22);
@@ -63,6 +65,13 @@ long futex(uint32_t* word,int operation,int value,const FutexTime* timeout,uint3
         // Comparison and queue insertion share the wake lock: no lost wake.
         waiting.push_back(&waiter);
         struct Remove {Waiter* waiter;~Remove(){waiting.remove(waiter);}} remove{&waiter};
+        struct ProfileWait {
+            unsigned slot;Waiter& waiter;
+            ~ProfileWait(){cordial_menu_profile_wait_end(slot,waiter.ready);}
+        } profile{cordial_menu_profile_wait_begin(),waiter};
+        waiter.profile_slot=profile.slot;
+        cordial_menu_profile_wait_context(profile.slot,reinterpret_cast<uintptr_t>(word),operation,timeout!=nullptr,
+            timeout?static_cast<uint64_t>(timeout->seconds)*1000000000u+timeout->nanoseconds:0);
         if(!timeout){waiter.changed.wait(lock,[&]{return waiter.ready;});return 0;}
         using Nanoseconds=std::chrono::nanoseconds;
         int64_t ns=timeout->seconds*1000000000+timeout->nanoseconds;

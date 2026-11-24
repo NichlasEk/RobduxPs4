@@ -8,6 +8,7 @@ static void s3tc_rgb(unsigned value,unsigned char *out) {
   out[0]=(r<<3)|(r>>2); out[1]=(g<<2)|(g>>4); out[2]=(b<<3)|(b>>2); out[3]=255;
 }
 static void s3tc_decode(GLenum format,unsigned width,unsigned height,const void* data,unsigned char* pixels){
+  PS4GL_PROFILE(current?&current->timing:NULL,PS4GL_TIME_TEXTURE_DECODE);
   unsigned stride=format<=0x83f1?8:16;
   size_t blocks_x=(width+3)/4,blocks_y=(height+3)/4;
   const unsigned char *src=data;
@@ -57,6 +58,7 @@ void glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei w
   PS4GLTexture* object=bound_texture(target);uint64_t revision=object?object->revision:0;
   glTexImage2D(target,0,GL_RGBA,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
   if(object && object->revision!=revision){object->compressed_storage=GL_TRUE;object->compressed_format=format;}
+  if(cordial_resource_event && object)cordial_resource_event(GL_DECODE,object->name,object->revision,object->revision==revision?1:0,data,size);
   current->unpack_alignment=align; ps4glBufferFree(pixels);
 }
 
@@ -78,6 +80,8 @@ void glCompressedTexSubImage2D(GLenum target,GLint level,GLint x,GLint y,GLsizei
    * preserve both its pixels and the revision used by cached GPU snapshots. */
   s3tc_decode(format,width,height,data,pixels);
   unsigned align=current->unpack_alignment;current->unpack_alignment=1;
+  uint64_t revision=t->revision;
   glTexSubImage2D(target,0,x,y,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+  if(cordial_resource_event)cordial_resource_event(GL_DECODE,t->name,t->revision,t->revision==revision?1:0,data,size);
   current->unpack_alignment=align;ps4glBufferFree(pixels);
 }

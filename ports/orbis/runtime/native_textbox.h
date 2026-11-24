@@ -6,9 +6,11 @@ using namespace jnivm;
 class NativeTextBoxInfo:public Object {
 public:
     jint input_type=0;
+    bool multiline=false,manual_release=false;
     static std::shared_ptr<NativeTextBoxInfo> init(ENV*,Class*,jfloat,jfloat,jfloat,jfloat,jfloat,
-        jboolean,jint,jint,jint,jint,jint input_type,jint,jboolean,jboolean,jboolean){
-        auto value=std::make_shared<NativeTextBoxInfo>();value->input_type=input_type;return value;
+        jboolean multiline,jint,jint,jint,jint,jint input_type,jint,jboolean manual_release,jboolean,jboolean){
+        auto value=std::make_shared<NativeTextBoxInfo>();value->input_type=input_type;
+        value->multiline=multiline;value->manual_release=manual_release;return value;
     }
 };
 inline void register_native_textbox(ENV* env){

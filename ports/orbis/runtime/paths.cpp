@@ -1,4 +1,5 @@
 #include "paths.h"
+#include "save_cache.h"
 #include "../linker/io.h"
 #include <mutex>
 #include <cerrno>
@@ -45,6 +46,7 @@ bool guest_path(const char* path,std::string& absolute) {
     // Lexical normalisation would incorrectly fold a symlink followed by '..'.
     if(!*path||*path=='/')absolute=path;
     else absolute=base+(base=="/"?"":"/")+path;
+    cordial::save_cache::translate(absolute);
     return true;
 }
 }

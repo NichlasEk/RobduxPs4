@@ -1,10 +1,10 @@
-# Unused vertex prefix zero-fill experiment
+# Unused vertex prefix zero-fill
 
-The private profiling marker `/data/cordial-pack-skip-prefix-zero` opts out of
-zeroing the unused prefix of packed vertex uploads. Default remains zero-fill.
-The frame log records `pack_skip_prefix_zero`; policy changes clear the CPU
-packed cache and restart timing windows. The policy also belongs to cache keys.
-Remove the marker to restore zero-fill at the next profiling frame boundary.
+From 0.85 the client skips zeroing the unused vertex prefix by default.
+The frame log records `pack_skip_prefix_zero=1`. To restore zero-fill for a
+control or full-payload diagnostic, create `/data/cordial-pack-zero-prefix`
+before launch. Remove it before the next launch to restore the default.
+Live changes in the profiling harness clear the packed cache.
 
 Index validation computes the minimum referenced vertex before packing. Original
 indices and buffer addressing are unchanged. Exact, UNORM8, typed and generic
@@ -44,8 +44,7 @@ are 12.589 versus 12.803 FPS (+1.70%). Pack time falls by 1.719 and 0.833 ms.
 The frame-time range summarises 30-frame interval averages, not individual
 frame percentiles. Presentation costs vary independently (13.16–13.72 ms/frame
 in these windows). This is a small measured improvement in one scene; it does
-not establish a general speedup or meet the 30 FPS gate. Keep the experiment
-opt-in pending broader reuse/pressure coverage and a default-policy decision.
+not establish a general speedup or meet the 30 FPS gate. This was an opt-in experiment at the time of that measurement.
 
 Post-window captures verify world rendering and forward movement with skip-zero
 enabled. The input controller acknowledges automatic key release. Separate
