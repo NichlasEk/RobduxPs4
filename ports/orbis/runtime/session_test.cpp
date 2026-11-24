@@ -57,7 +57,7 @@ CHECK(first.restore()&&sets==0&&session_identity().id==0);CHECK(first.save());
  }
  {auto e=env->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/user/NativeUserJavaInterface");auto m=e->GetStaticMethodID(c,"getPlatformName","()Ljava/lang/String;");CHECK(m);
  auto get_platform=[&](){auto v=(jstring)e->CallStaticObjectMethod(c,m);auto p=e->GetStringUTFChars(v,nullptr);std::string result=p;e->ReleaseStringUTFChars(v,p);e->DeleteLocalRef(v);return result;};
- CHECK(get_platform().empty());cordial_identity_diagnostic.configure("2.742.0.1059",31935);CHECK(get_platform()=="Windows");cordial_identity_diagnostic={};CHECK(get_platform().empty());}
+ CHECK(get_platform().empty());cordial_identity_diagnostic.configure("2.742.0.1059",31935);CHECK(get_platform()=="Windows");cordial_identity_diagnostic.configure("2.742.0.1059",8192,true);CHECK(get_platform()=="Android");cordial_identity_diagnostic={};CHECK(get_platform().empty());}
  auto missing_user=[&](const char* name)->void*{return std::strstr(name,"nativeSetUserId")?nullptr:resolve(name);};
  SessionBoundary missing(env.get(),missing_user,path,stdout);CHECK(!missing.restore()&&!missing.save()&&users==1);
  auto e=env->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/NativeGLJavaInterface");

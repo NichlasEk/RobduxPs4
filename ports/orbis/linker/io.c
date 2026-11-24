@@ -199,6 +199,17 @@ void *cordial_loader_mmap(void *address, size_t length, int protection,
     }
     size_t rounded = (length + page - 1) & ~(page - 1);
     if (flags & MAP_ANONYMOUS) {
+        if ((protection & PROT_EXEC) && !(protection & PROT_WRITE)) {
+            void *mapped = mmap(address, rounded, PROT_READ | PROT_WRITE, flags, fd, offset);
+            if (mapped == MAP_FAILED) return mapped;
+            if (mprotect(mapped, rounded, protection)) {
+                int saved = errno;
+                munmap(mapped, rounded);
+                errno = saved;
+                return MAP_FAILED;
+            }
+            return mapped;
+        }
         return mmap(address, rounded, protection, flags, fd, offset);
     }
     /* Orbis needs complete host pages. Eager copying avoids a short file map

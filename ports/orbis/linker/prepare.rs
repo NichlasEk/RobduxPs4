@@ -11,7 +11,7 @@ fn main() {
         "bionic",
         &upstream,
         &root.join("patches"),
-        &["0005-parse-relr-dynamic-tags", "0006-link-guest-arch-objects"],
+        &["0001-map-engine-text-read-only", "0005-parse-relr-dynamic-tags", "0006-link-guest-arch-objects"],
     );
     patched_overlay(
         &upstream,

@@ -1,3 +1,49 @@
+# Robdux PS4 handoff — 2026-11-24 (`1.07` & `304` kernel-boundary analysis)
+
+This section supersedes the 2026-11-23 pause summary below for `1.00`–`1.07`
+storage, lifecycle, ELF protection, Android identity and `reason=304` findings.
+
+## Current status (`1.07`, engine `2.748.0.1527`)
+
+- **Latest physical PS4 candidate (`RBDX00002`):**
+  - `build/update-107-candidate/Robdux-Android-Identity-1.07.pkg` (`538,050,560` bytes, `645` payload entries including generated `sce_sys/keystone`).
+  - SHA-256: `1a551759f4a5166463e99481db184822f2d780eb48f6c0527a41f725fe96302c` (full `verify-package.py` extraction check + full FTP readback at `/data/pkg/Robdux-Android-Identity-1.07.pkg` verified).
+  - Rollback packages `1.00`, `1.02`, `1.03`, `1.04`, `1.05`, and `1.06` remain preserved in `/data/pkg/`.
+- **Resolved in `1.00`–`1.07`:**
+  - Startup `"WAITING FOR FIRST FRAME"` 78.5 s stall in `1.04` was caused by `--save-cache` zero-filling + `fsync`ing two app-cache files (`100 MiB` + `63.5 MiB`) on encrypted `/savedata0` (`60,336 ms + 18,150 ms`). Restoring `/data` cache mode in `1.05`–`1.07` reduced allocation to `3.57 s + 1.12 s` with `0` `STORAGE_IO_ERR`.
+  - `/data` and `/savedata0` `lstat` `EPERM -> stat` fallback (`ports/orbis/linker/io.c`) + Android `SharedPreferences` + `LocalStorage` roots allow `RbxStorage` SQLite (`rbxstorage::init sqlite multicache dbopencount=1`) to initialize cleanly.
+  - All 9 `JNIActivityLifecycleCallbacks` and `ActivityBoundary::update_surfaces` (`nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams` + `nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams`) run cleanly (`surfaces updated app=1 game=1`, `0` `JNI_THROWABLE`).
+  - `1.07` enables upstream `patches/0001-map-engine-text-read-only.patch` in `ports/orbis/linker/prepare.rs` (with Orbis `W^X` anonymous `PROT_EXEC` support in `ports/orbis/linker/io.c`), mapping `libroblox.so` `.text` as `PROT_READ | PROT_EXEC` (`RX`) rather than `RWX`, and aligns JNI/User-Agent/`ro.*` system properties to a consistent Android API 33 `android-tablet` Cordial profile (`getPlatformName() == "Android"`, `isTablet == true`).
+
+## `reason=304` (`AndroidAnticheatKick`) root-cause analysis: observed facts vs inference
+
+### Observed facts
+1. **Consistent ~60.5 s per-connection server disconnect on physical PS4:**
+   - Across five instrumented physical PS4 captures on engine `2.748.0.1527`, `reason=304` (`ID_DISCONNECTION_NOTIFICATION`, `connectMode: Peer Disconnected`) arrived at:
+     - `1.03`: `60.59 s` and `60.76 s`
+     - `1.04`: `217,723 - 157,291 = 60,432 ms` (`60.43 s`)
+     - `1.05`: `107,554 - 47,070 = 60,484 ms` (`60.48 s`)
+     - `1.06`: `110,247 - 49,688 = 60,559 ms` (`60.56 s`)
+     - `1.07`: `101,094 - 40,576 = 60,518 ms` (`60.52 s`)
+   - `cordial-native-network.log` recorded `0` socket errors (`SO_ERROR=0`) and active RakNet + 1 Hz ping UDP traffic up to the server's disconnect packet.
+2. **Zero post-startup `libc` boundary or `__system_property_get` calls:**
+   - `1.06` and `1.07` `BOUNDARY_TRACE` (`open`, `fopen`, `stat`, `lstat`, `statvfs`, `access`, `readlink`, `opendir`, `syscall`, `prctl`, `sysinfo`, `ptrace`, `waitpid`) recorded **zero** `libc` calls to `/proc`, `/sys`, `/dev`, `/etc` or `syscall()` after startup (`11.19 s` in `1.06`, `13.09 s` in `1.07`).
+   - `1.07` `PROP_TRACE` recorded **zero** `__system_property_get` calls from `libroblox.so`.
+3. **Upstream direct measurement (`docs/vr/dynarmic-design.md` §9.6):**
+   - Under `cordial-guest` (`CORDIAL_GUEST_SVC_LOG=1`), upstream observed a worker thread inside `libroblox.so` executing 77 **inlined raw Linux syscalls** (not calling the `libc.so` `syscall()` import) ~62–67 s after joining: `openat(AT_FDCWD, "/proc/self/maps", O_RDONLY)` -> `fstatfs(fd, ...)` -> `read` (x36) -> `lseek(fd, 0, SEEK_SET)` -> `read` (x37) -> `close(fd)`.
+   - Upstream observed that when `openat` returned `ENOSYS`, or when `openat` succeeded but `fstatfs` returned `ENOSYS`, the process did not crash and **the server disconnected the client at ~67 s with `reason=304`**. Once both mapped to the host Linux kernel's real `/proc/self/maps` and `fstatfs`, 6/6 300-second runs succeeded without `304`.
+   - Upstream also observed in its control (`docs/vr/dynarmic-design.md:1098-1101`) that the check does not run in every session (1 stop in 2 in control), matching why isolated physical PS4 runs (`0.94` at `230 s`, `0.96` fresh-cache run) could occasionally exceed 60 s without proving immunity.
+4. **Why Linux (`Cordial`, `Sober`, and `shadPS4` on Linux) differs from native Orbis OS:**
+   - Real Android runs on a Linux kernel with Linux syscall numbers and real `procfs` (`/proc/self/maps`). On a Linux desktop (including `shadPS4` executing unpatched `x86_64` guest instructions on a Linux host), raw Linux `x86_64` `syscall` instructions (`257` = `openat`, `138` = `fstatfs`) execute directly against the real Linux kernel and read the process's real `/proc/self/maps` (`r-xp` when `0001-map-engine-text-read-only.patch` is applied).
+   - Native PS4 Orbis OS runs a **FreeBSD 9-derived kernel**, where syscall `257` is `sys_aio_return` (returning `-EFAULT` for `AT_FDCWD = -100`) and Linux `procfs` (`/proc/self/maps`) does not exist.
+
+### Inference (`INFERRED`) and architectural boundary
+- **`INFERRED`:** Because `libroblox.so` is never disassembled, patched, or hooked (`AGENTS.md`, `ADR-001`), the exact raw `syscall` instruction site in `2.748.0.1527` (`x86_64`) on physical PS4 is **inferred** from upstream's §9.6 `svc #0` trace, our identical ~60.5 s `reason=304` timing across `1.03`–`1.07`, zero post-startup `libc`/`__system_property_get` activity, and the Linux-vs-Orbis kernel ABI split.
+- **Hard boundary on native Orbis OS:** Under `AGENTS.md` and `ADR-001`, we must not patch or hook `libroblox.so`, intercept anti-cheat/integrity checks, or fabricate a synthetic `/proc/self/maps`. Native Orbis OS has no real Linux `procfs` to expose honestly; running on PS4 Linux provides a real Linux kernel, whereas a native Orbis `.pkg` remains blocked at `reason=304` whenever the server activates the ~60 s check.
+
+
+---
+
 ## 2026-11-22: 0.52 staged locally with staged loading view and session shader cache
 
 Option client-startup-progress keeps the menu's VideoOut screen alive and

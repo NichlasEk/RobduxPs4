@@ -9,6 +9,7 @@ execute_process(COMMAND "${CMAKE_CURRENT_BINARY_DIR}/prepare-linker" "${_root}" 
   COMMAND_ERROR_IS_FATAL ANY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/prepare.rs" "${_root}/patches/apply.rs"
+  "${_root}/patches/0001-map-engine-text-read-only.patch"
   "${_root}/patches/0005-parse-relr-dynamic-tags.patch"
   "${_root}/patches/0006-link-guest-arch-objects.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS

@@ -67,3 +67,27 @@ in the packaged APK. The separate open/read trace reached its 32768-event
 limit. It cannot exclude a later miss. The last recorded graphics counters
 show zero texture-cache budget or slot rejections. These measurements do
 not identify the visible surfaces or establish the reason for disconnect.
+
+## 2026-11-24: `1.04`–`1.07` storage/AppBridge/ELF RX/Android identity and `304` kernel boundary
+
+### Summary of `1.04`–`1.07` physical PS4 results (`2.748.0.1527`)
+
+- **`1.04` (`Robdux-Storage-Policy-1.04.pkg`, `build/physical-104-304-capture`):**
+  - `RbxStorage` SQLite initialized (`dbopencount=1`), `SharedPreferences` persisted cleanly, and `"WAITING FOR FIRST FRAME"` stalled for `78.49 s` (`60,336 ms + 18,150 ms`) due to `--save-cache` zero-filling + `fsync`ing `100 MiB` + `63.5 MiB` on encrypted `/savedata0`, plus `lstat` `EPERM` on `/savedata0`.
+  - Disconnected with `reason=304` at `217,723 - 157,291 = 60,432 ms` (`60.43 s`).
+- **`1.05` (`Robdux-Surface-Bridge-1.05.pkg`, SHA-256 `5a74338127202c715216703b5ebdeadfff8fdef969c1f82e7e803c799aba4a7c`, `build/physical-105-304-capture`):**
+  - Restored fast `/data` cache mode (`6.14 s + 3.31 s` allocation, `0` `STORAGE_IO_ERR`), added `/savedata0` to `cordial_loader_lstat` `EPERM -> stat` fallback, wired all 9 `JNIActivityLifecycleCallbacks`, and added `ActivityBoundary::update_surfaces` (`surfaces updated app=1 game=1`).
+  - Disconnected with `reason=304` at `107,554 - 47,070 = 60,484 ms` (`60.48 s`), with `0` socket errors in `cordial-native-network.log`.
+- **`1.06` (`Robdux-Boundary-Trace-1.06.pkg`, SHA-256 `6e8ef0ddeb8fdf9123888534d2a9c8b5c0806e3331f00220f88a54bd45fccd77`, `build/physical-106-304-capture`):**
+  - Added deduplicated `BOUNDARY_TRACE` instrumentation across `open`, `fopen`, `stat`, `lstat`, `statvfs`, `access`, `readlink`, `opendir`, `syscall`, `prctl`, `sysinfo`, `ptrace`, and `waitpid`.
+  - Recorded **zero** `libc` calls to `/proc`, `/sys`, `/dev`, `/etc`, or `syscall()` between `11.19 s` and disconnect (`110,247 - 49,688 = 60,559 ms`, `60.56 s`).
+- **`1.07` (`Robdux-Android-Identity-1.07.pkg`, SHA-256 `1a551759f4a5166463e99481db184822f2d780eb48f6c0527a41f725fe96302c`, `build/physical-107-304-capture`):**
+  - Enabled upstream `patches/0001-map-engine-text-read-only.patch` in `ports/orbis/linker/prepare.rs` and `W^X` anonymous `PROT_EXEC` support in `ports/orbis/linker/io.c` so `libroblox.so` `.text` maps `PROT_READ | PROT_EXEC` (`RX`, never `RWX`).
+  - Aligned `CordialIdentityDiagnostic`, `InitParams`, `SessionBoundary::getPlatformName`, and `properties.cpp` (`ro.build.version.sdk=33`, `ro.build.version.release=13`, `ro.build.type=user`, `ro.build.tags=release-keys`, `ro.debuggable=0`, `ro.secure=1`) to a consistent `android-tablet` Cordial profile, plus `PROP_TRACE`.
+  - `PROP_TRACE` recorded **zero** `__system_property_get` calls, `BOUNDARY_TRACE` recorded **zero** `libc` calls after `13.09 s`, `JNI_THROWABLE` = `0`, and `reason=304` still arrived at `101,094 - 40,576 = 60,518 ms` (`60.52 s`).
+
+### `reason=304` root cause: raw Linux syscalls vs FreeBSD/Orbis kernel
+
+- **Observed upstream (`docs/vr/dynarmic-design.md` §9.6):** Approximately 62–67 s after joining, an engine worker thread executes raw Linux syscalls directly (`openat("/proc/self/maps")` -> `fstatfs` -> `read` -> `lseek` -> `read` -> `close`) without calling `libc.so`. When `openat` or `fstatfs` fails (`ENOSYS`), the client does not crash and the server disconnects with `reason=304` at ~67 s; when answered by real Linux `procfs`, 6/6 300 s runs pass. Upstream's control also showed the check does not run in every session (1 stop in 2), explaining occasional longer runs (`0.94`, `0.96` fresh cache).
+- **Linux vs Orbis OS:** Android uses the Linux kernel, Linux syscall numbers, and `procfs` (`/proc/self/maps`), so Linux hosts (including `shadPS4` on Linux) execute raw `x86_64` `syscall 257` (`openat`) and `138` (`fstatfs`) against a real `/proc/self/maps`. Native PS4 Orbis OS runs a FreeBSD 9-derived kernel where syscall `257` is `sys_aio_return` (`-EFAULT`) and Linux `procfs` does not exist.
+- **`INFERRED` & project boundary:** It is **inferred** from the matching ~60.5 s `reason=304` deadline, zero post-startup `libc`/`__system_property_get` calls, and upstream §9.6 that `2.748.0.1527` (`x86_64`) fails the same inlined raw-syscall `/proc/self/maps` check on Orbis OS. Per `AGENTS.md` and `ADR-001`, `libroblox.so` is never patched/hooked and synthetic `/proc/self/maps` state is never fabricated; native Orbis OS therefore remains blocked on `reason=304` whenever the server schedules that check.

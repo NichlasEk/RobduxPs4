@@ -90,7 +90,7 @@ def main():
                'client-gl-guarded-dispatch':'1',
                'client-gl-version-diagnostic':'1',
                'client-android-api-diagnostic':'33',
-               'client-cordial-identity-diagnostic':f"{release['engine_version']} 8192"}
+               'client-cordial-identity-diagnostic':f"{release['engine_version']} 8192 android"}
     if a.weekend:
         from package.weekend.assets import build
         build(output,stage,a.sdk)

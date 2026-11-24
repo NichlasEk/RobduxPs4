@@ -75,7 +75,7 @@ SessionBoundary::SessionBoundary(ENV* env,const std::function<void*(const char*)
  c->Hook(env,"getUsername",[](ENV*,Class*){return std::make_shared<String>(session_identity().username);});
  c->Hook(env,"getDisplayName",[](ENV*,Class*){return std::make_shared<String>(session_identity().display);});
  c->Hook(env,"getAlternateName",[](ENV*,Class*){return std::make_shared<String>(std::string());});
- c->Hook(env,"getPlatformName",[](ENV*,Class*){return std::make_shared<String>(cordial_identity_diagnostic.enabled?"Windows":"");});
+ c->Hook(env,"getPlatformName",[](ENV*,Class*){return std::make_shared<String>(cordial_identity_diagnostic.enabled?(cordial_identity_diagnostic.android_profile?"Android":"Windows"):"");});
  c->Hook(env,"getTheme",[](ENV*,Class*){return std::make_shared<String>(std::string("Dark"));});
  c->Hook(env,"getIsUnder13",[](ENV*,Class*)->jboolean{return session_identity().under13;});
  c->Hook(env,"getMembershipType",[](ENV*,Class*)->jint{return session_identity().membership;});

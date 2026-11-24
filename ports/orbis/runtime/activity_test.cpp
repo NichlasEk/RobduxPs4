@@ -242,6 +242,14 @@ int test_activity_boundary(){
         CHECK(e->GetIntField(sd,e->GetFieldID(dc,"deviceTotalMemoryMB","I"))==8192);
         auto sp=e->CallObjectMethod(sample,e->GetMethodID(sc,"platformParams","()Lcom/roblox/engine/jni/model/PlatformParams;"));auto pc=e->GetObjectClass(sp);
         CHECK(e->GetBooleanField(sp,e->GetFieldID(pc,"isMouseDevice","Z"))&&e->GetIntField(sp,e->GetFieldID(pc,"viewportWidthMm","I"))==338);
+        CHECK(!e->GetBooleanField(sample,e->GetFieldID(sc,"isTablet","Z")));
+        cordial_identity_diagnostic.configure("2.748.0.1527",8192,true);
+        auto android_sample=make_init_params(env.get(),"/",1280,720,"33");
+        auto aua=(jstring)e->CallObjectMethod(android_sample,e->GetMethodID(sc,"userAgent","()Ljava/lang/String;"));
+        const char* au=e->GetStringUTFChars(aua,nullptr);
+        CHECK(au&&std::string(au)==cordial_identity_diagnostic.user_agent(1280,720)&&std::strstr(au,"ROBLOX Android App 2.748.1527 Tablet Hybrid()")&&std::strstr(au,"; Cordial; 33)"));
+        e->ReleaseStringUTFChars(aua,au);
+        CHECK(e->GetBooleanField(android_sample,e->GetFieldID(sc,"isTablet","Z")));
         CHECK(!e->ExceptionCheck());cordial_identity_diagnostic={};
         for(const char* api:{"8.0",static_cast<const char*>(nullptr)}){
             bool rejected=false;try{make_init_params(env.get(),"/",640,480,api);}catch(const std::exception&){rejected=true;}CHECK(rejected);

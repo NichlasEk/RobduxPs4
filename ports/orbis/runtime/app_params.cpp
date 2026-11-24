@@ -165,6 +165,7 @@ jobject make_init_params(ENV* env,const char* content,int width,int height,const
     d->displayResolution=S((std::to_string(width)+"x"+std::to_string(height)).c_str());d->displayPhysicalWidthPixels=width;d->displayPhysicalHeightPixels=height;
     if(cordial_identity_diagnostic.enabled){
         p->buildVariant=S("release");p->userAgent=S(cordial_identity_diagnostic.user_agent(width,height).c_str());
+        p->isTablet=cordial_identity_diagnostic.android_profile;
         d->appBuildVariant=S("release");d->appVersion=S(cordial_identity_diagnostic.app_version.c_str());
         d->osVersion=S("33");d->deviceName=S("Cordial");d->deviceSku=S("cordial");d->socModel=S("cordial");d->networkType=S("WIFI");
         d->deviceTotalMemoryMB=8192;d->largeMemoryClass=512;d->memoryClass=256;

@@ -207,11 +207,21 @@ int main(int argc, char** argv) {
         cordial::diagnostic_report(out,"DIAGNOSTIC TLS metadata trace enabled\n");
     }
     if(FILE* profile=std::fopen((client_root+"/client-cordial-identity-diagnostic").c_str(),"r")){
-        char version[49]={};unsigned ram=0;char extra=0;
-        int count=std::fscanf(profile,"%48s %u %c",version,&ram,&extra);std::fclose(profile);
-        try{if(count!=2)throw std::invalid_argument("identity profile");cordial::cordial_identity_diagnostic.configure(version,ram);}
+        char version[49]={};unsigned ram=0;char mode[17]={};char extra=0;
+        int count=std::fscanf(profile,"%48s %u %16s %c",version,&ram,mode,&extra);std::fclose(profile);
+        bool android_mode=false;
+        try{
+            if(count==3){
+                if(std::strcmp(mode,"android")==0)android_mode=true;
+                else if(std::strcmp(mode,"windows")!=0)throw std::invalid_argument("identity mode");
+            }else if(count!=2){
+                throw std::invalid_argument("identity profile");
+            }
+            cordial::cordial_identity_diagnostic.configure(version,ram,android_mode);
+        }
         catch(...){cordial::diagnostic_report(out,"FAIL Cordial identity diagnostic setup\n");return 1;}
-        cordial::diagnostic_report(out,"DIAGNOSTIC Linux pc-windows-11 parameter replay; engine=%s host_memory_mb=%u; not PS4 capabilities\n",version,ram);
+        cordial::diagnostic_report(out,"DIAGNOSTIC Cordial %s parameter replay; engine=%s host_memory_mb=%u; not PS4 capabilities\n",
+            android_mode?"android-tablet":"pc-windows-11",version,ram);
     }
     std::string android_api_diagnostic;
     if(FILE* api=std::fopen("/app0/client-android-api-diagnostic","r")){
