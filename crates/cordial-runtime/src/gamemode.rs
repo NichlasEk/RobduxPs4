@@ -1,30 +1,20 @@
 //! Feral Interactive's GameMode, asked for over D-Bus.
 //!
-//! GameMode is a request rather than a wrapper. There is nothing to link and
-//! nothing to `LD_PRELOAD`: `gamemoded` owns `com.feralinteractive.GameMode` on
-//! the session bus and takes `RegisterGame(i pid)` / `UnregisterGame(i pid)`.
-//! While a client is registered it puts the CPU governor in performance, raises
-//! the process's I/O and scheduling priority, puts the GPU in its performance
-//! profile and inhibits the screensaver. That last one is not a footnote for a
-//! game the user plays with a controller and does not touch the keyboard for.
+//! `gamemoded` owns `com.feralinteractive.GameMode` on the session bus and takes
+//! `RegisterGame(i pid)` / `UnregisterGame(i pid)`; there is nothing to link or
+//! `LD_PRELOAD`. While registered it puts the CPU governor and GPU in their
+//! performance profiles, raises priority and inhibits the screensaver, which
+//! matters for a controller player.
 //!
-//! **Absence is the ordinary case and must not fail a launch.** Most machines
-//! do not have gamemoded, and this is an optimisation rather than a dependency
-//! -- a client that refused to start because a performance daemon was missing
-//! would be a far worse bug than the frame it was trying to save. Every failure
-//! here is reported in one line and stepped over.
+//! **Absence is the ordinary case and must not fail a launch.** Every failure is
+//! reported in one line and stepped over.
 //!
-//! On by default, which is what Sober does. `CORDIAL_GAMEMODE=0` turns it off,
-//! and that is the control: it is the only way to show, in the same session,
-//! that a timing difference came from this and not from something else.
-//!
-//! **This lived in `load.rs` and moved here so a live `settings.set` can
-//! reach it (ADR-044).** The setting is a request to a daemon and registration
-//! is per pid, so it can be made and withdrawn at any time; the only thing that
-//! ever made it launch-only was that nothing outside the binary could call it.
+//! On by default, as Sober does. `CORDIAL_GAMEMODE=0` turns it off, which is the
+//! control. It lives here rather than in `bin/load/` so a live `settings.set` can
+//! reach it (ADR-044): registration is per pid and can be withdrawn at any time.
 
-use std::sync::Mutex;
 use std::sync::mpsc;
+use std::sync::Mutex;
 use std::time::Duration;
 
 const SERVICE: &str = "com.feralinteractive.GameMode";
@@ -42,8 +32,7 @@ const LIVE_WAIT: Duration = Duration::from_millis(1500);
 /// teardown, and opening a bus connection is the wrong thing to be doing at
 /// the point where the engine's own destructors are already known to be unsafe
 /// to run.
-static CONNECTION: std::sync::OnceLock<Option<zbus::blocking::Connection>> =
-    std::sync::OnceLock::new();
+static CONNECTION: std::sync::OnceLock<Option<zbus::blocking::Connection>> = std::sync::OnceLock::new();
 
 fn connection() -> Option<&'static zbus::blocking::Connection> {
     CONNECTION.get_or_init(|| zbus::blocking::Connection::session().ok()).as_ref()
@@ -57,9 +46,7 @@ fn connection() -> Option<&'static zbus::blocking::Connection> {
 fn call_daemon(method: &str) -> Result<i32, String> {
     let conn = connection().ok_or_else(|| "no session bus".to_string())?;
     let pid = std::process::id() as i32;
-    let reply = conn
-        .call_method(Some(SERVICE), OBJECT, Some(SERVICE), method, &(pid,))
-        .map_err(|e| e.to_string())?;
+    let reply = conn.call_method(Some(SERVICE), OBJECT, Some(SERVICE), method, &(pid,)).map_err(|e| e.to_string())?;
     reply.body().deserialize::<i32>().map_err(|e| e.to_string())
 }
 
@@ -118,7 +105,7 @@ fn reconcile(
             Ok(0) => {
                 st.registered = true;
                 say(format!(
-                    "[gamemode] registered pid {}: performance governor, raised priority, \
+                    "registered pid {}: performance governor, raised priority, \
                      GPU performance profile, screensaver inhibited",
                     std::process::id()
                 ));
@@ -129,12 +116,12 @@ fn reconcile(
             // one that is not there, and only the second is the ordinary case.
             Ok(rc) => {
                 let msg = format!("gamemoded declined to register this process (rc {rc})");
-                say(format!("[gamemode] {msg}"));
+                say(msg.clone());
                 Some(msg)
             }
             Err(e) => {
                 let msg = format!("not available, continuing without it: {e}");
-                say(format!("[gamemode] {msg}"));
+                say(msg.clone());
                 Some(msg)
             }
         }
@@ -142,7 +129,7 @@ fn reconcile(
         match call("UnregisterGame") {
             Ok(0) => {
                 st.registered = false;
-                say("[gamemode] unregistered".to_string());
+                say("unregistered".to_string());
                 None
             }
             // Whatever it answered, this process is no longer asking. Keeping
@@ -151,13 +138,13 @@ fn reconcile(
             Ok(rc) => {
                 st.registered = false;
                 let msg = format!("UnregisterGame returned {rc}");
-                say(format!("[gamemode] {msg}"));
+                say(msg.clone());
                 Some(msg)
             }
             Err(e) => {
                 st.registered = false;
                 let msg = format!("UnregisterGame failed: {e}");
-                say(format!("[gamemode] {msg}"));
+                say(msg.clone());
                 Some(msg)
             }
         }
@@ -165,7 +152,7 @@ fn reconcile(
 }
 
 fn print(line: String) {
-    println!("{line}");
+    tracing::info!(target: "gamemode", "{line}");
 }
 
 /// Startup: register if the setting says so. Called once, before the engine
@@ -176,7 +163,7 @@ pub fn register() {
     st.started = true;
     let want = *st.enabled.get_or_insert_with(enabled_from_env);
     if !want {
-        println!("[gamemode] off (CORDIAL_GAMEMODE=0)");
+        tracing::info!(target: "gamemode", "off (CORDIAL_GAMEMODE=0)");
         return;
     }
     reconcile(&mut st, true, &call_daemon, &print);

@@ -51,6 +51,8 @@ CRATES = [
     "cordial-runtime",
     "cordial-linker-sys",
     "cordial-shell",
+    "cordial-host-core",
+    "cordial-window",
     "cordial-plugins",
     "cordial-update",
 ]

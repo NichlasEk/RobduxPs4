@@ -9,21 +9,22 @@ order a newcomer would want it.
 
 | | |
 |---|---|
-| [`NEXT.md`](NEXT.md) | Where to start, what is blocking, and what has already been ruled out |
+| [`NEXT.md`](NEXT.md) | What is open, and links to the record of what has been ruled out |
+| [`agents/`](agents/) | The long form of [`AGENTS.md`](../AGENTS.md): driving, debugging, testing, writing |
 | [`status.md`](status.md) | The current feature table, what changed recently, and three of the harder bugs it took to get here |
 | [`install.md`](install.md) | Full install detail: every package format, signing and repository trust, building from source |
 | [`fastflags.md`](fastflags.md) | Overriding Roblox's FastFlags, and how layering between user/plugin/base works |
 | [`controllers.md`](controllers.md) | Why controller button glyphs may show the wrong brand |
-| [`recording.md`](recording.md) | Saving a session as a video |
 | [`rich-presence.md`](rich-presence.md) | The bundled Discord Rich Presence plugin: what it does, and what is not wired up yet |
 | [`shaders.md`](shaders.md) | The vkBasalt switch: sharpening and anti-aliasing over the game, and its config file |
 | [`mangohud.md`](mangohud.md) | The MangoHUD switch: what it shows, and how to install the layer |
+| [`launch-wrapper.md`](launch-wrapper.md) | Starting the game behind `prime-run` or `obs-gamecapture`, setting environment variables, and which names are refused |
 | [`vr.md`](vr.md) | Play in VR: getting Roblox off your own Quest, choosing the OpenXR runtime, updating after Roblox updates, and what is still broken |
 | [`nvidia.md`](nvidia.md) | NVIDIA graphics: what is known, what Cordial does, the Flatpak driver extension, and how to report a problem. Two users' NVIDIA reports so far |
 | [`plugins.md`](plugins.md) | Installing a plugin from an archive, and why Cordial fetches Deno |
 | [`runtime-spec.md`](runtime-spec.md) | Draft `cordial.runtime/1`: the protocol between the launcher and a runtime. Nothing implements it yet |
 | [`architecture.md`](architecture.md) | How the pieces fit, as a diagram: shell, linker, symbol table, JNI, framework, plugins |
-| [`HANDOVER.md`](HANDOVER.md) | Written for whoever takes this on: every open thread, which claims are `INFERRED`, and the traps |
+| [`HANDOVER.md`](HANDOVER.md) | Written for whoever takes this on: releases, signing, the AUR, and the traps |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | What changed between releases, retractions included. [Releases](https://github.com/luohoa97/cordial/releases) |
 | [`findings.md`](findings.md) | Bootstrap analysis: the architecture verdict and what is unknown |
 | [`framework-api-inventory.md`](framework-api-inventory.md) | The framework backlog, enumerated from the shipping APK |
@@ -31,7 +32,7 @@ order a newcomer would want it.
 
 ## ADRs
 
-All 53. Status is marked where it is not plain "accepted"; [`HANDOVER.md`](HANDOVER.md#the-adr-index) carries every record's own status line.
+All 53. Status is marked where it is not plain "accepted"; [`analysis/handover.md`](analysis/handover.md#the-adr-index) lists their status lines as of 2026-09-30.
 
 | | |
 |---|---|
@@ -104,6 +105,7 @@ All 53. Status is marked where it is not plain "accepted"; [`HANDOVER.md`](HANDO
 | [`design/apt-repository.md`](design/apt-repository.md) | The APT repository: the key, how it is published, and why official Debian is a different question |
 | [`design/rpm-repository.md`](design/rpm-repository.md) | The dnf repository: `$releasever` layout, the key, and why official Fedora is a different question |
 | [`design/pacman-repository.md`](design/pacman-repository.md) | The pacman repository: the key, Chaotic-AUR and the AUR as separate routes |
+| [`analysis/startup-order.md`](analysis/startup-order.md) | Every step `cordial-run` starts in, what it needs and what breaks if it moves |
 | [`analysis/macos-runtime.md`](analysis/macos-runtime.md) | Spike: how Mac O' Blox runs the macOS client, what Metal on Vulkan would cost, and the draft runtime spec. Read-only, nothing run |
 | [`analysis/runtime-protocol-review.md`](analysis/runtime-protocol-review.md) | Review of the draft runtime spec against the code, the Flatpak and crate recommendations, and the commit order for ADR-055. Read-only, nothing run |
 | [`analysis/desktop-integration-audit.md`](analysis/desktop-integration-audit.md) | What is already native-feeling about the `.desktop` entry, icons and deep links, and what is not |

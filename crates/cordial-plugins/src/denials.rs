@@ -1,35 +1,17 @@
-//! A record of capabilities a plugin actually tried to use and was refused,
-//! kept where a process outside the one that refused them can read it.
+//! Capabilities a plugin tried to use and was refused, kept where another process can read
+//! them.
 //!
-//! [`crate::broker::Broker`] already tracks this — its own doc comment says
-//! why: *"A plugin quietly failing because it lacks a capability is otherwise
-//! indistinguishable from a plugin that is broken, and that distinction is the
-//! difference between a two-minute fix and an afternoon."* But a `Broker` is
-//! built fresh every launch, lives inside one plugin's serving thread in
-//! `cordial-runtime`, and is gone the moment that process exits — so
-//! `denials()` answered a question nobody outside that thread could ask.
-//! Settings, where a person could actually read the answer, runs in
-//! `cordial-shell`, a different process entirely. This file is the join: the
-//! runtime records a denial here when it happens, and Settings reads the same
-//! file later, the same division `grants` and `enablement` already draw
-//! between "decided at runtime" and "shown in a window that is not running".
+//! [`crate::broker::Broker`] tracks this but lives in the runtime and dies with it, while
+//! Settings runs in `cordial-shell`. The runtime records a denial here and Settings reads the
+//! file.
 //!
 //! ```json
 //! { "discord-presence": ["presence.set"] }
 //! ```
 //!
-//! **Cleared by granting, not by time.** A capability that was refused last
-//! week and has since been granted is no longer telling the user anything true
-//! — the plugin will succeed the next time it asks — so `grants::set` clears
-//! the matching entry here when it turns a capability on. Nothing else clears
-//! an entry: a denial that is still accurate should keep being shown, and
-//! guessing at an expiry would trade one silent state for another.
-//!
-//! **Cumulative rather than timestamped.** The question this answers is
-//! binary — has this plugin ever asked for something it does not have — and a
-//! plugin that is denied the same capability on every launch would otherwise
-//! grow an entry per launch for no reader's benefit. The one thing that does
-//! reset the record is being granted, above.
+//! **Cleared by granting, not by time**: `grants::set` clears the matching entry when it turns
+//! a capability on, and nothing else does. A denial that is still accurate should keep being
+//! shown. Entries are not timestamped, so repeated launches do not grow the file.
 
 use crate::capability::Capability;
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,8 +27,7 @@ pub fn path_in(profile_dir: &Path) -> PathBuf {
 /// what a plugin may do, so the safer failure is to lose one historical entry
 /// rather than the whole file's worth of otherwise-legible ones.
 fn parse(text: &str) -> Result<BTreeMap<String, BTreeSet<Capability>>, String> {
-    let raw: BTreeMap<String, Vec<String>> =
-        serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let raw: BTreeMap<String, Vec<String>> = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let mut out = BTreeMap::new();
     for (plugin, names) in raw {
         let caps: BTreeSet<Capability> = names.iter().filter_map(|n| Capability::parse(n)).collect();
@@ -69,10 +50,8 @@ pub fn load(path: &Path) -> BTreeMap<String, BTreeSet<Capability>> {
 }
 
 fn render(record: &BTreeMap<String, BTreeSet<Capability>>) -> String {
-    let raw: BTreeMap<&str, Vec<&str>> = record
-        .iter()
-        .map(|(id, caps)| (id.as_str(), caps.iter().map(|c| c.name()).collect()))
-        .collect();
+    let raw: BTreeMap<&str, Vec<&str>> =
+        record.iter().map(|(id, caps)| (id.as_str(), caps.iter().map(|c| c.name()).collect())).collect();
     serde_json::to_string_pretty(&raw).expect("a set of capability names always serialises")
 }
 

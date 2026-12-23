@@ -1,44 +1,19 @@
-// Classes the engine looks up and Cordial answered with nothing.
+// Classes the engine looks up that had no implementation here (the two djinni
+// local-storage ones are handled in `local_storage.cpp`).
 //
-// A `CORDIAL_JNI_TRACE=ON` capture of a landing-page run shows the engine
-// asking libjnivm for 39 distinct classes. Seven of them had no implementation
-// anywhere in `native/`. Five are here; the two djinni local-storage ones
-// (`ILocalStorageHandlerCore$CppProxy`, `com/snapchat/djinni/NativeObjectManager`)
-// belong to the RbxStorage investigation and are deliberately not touched here.
+// **Registering a class matters even when nothing calls it.** libjnivm invents a
+// class when `FindClass` misses, and an invented class invents its members: a
+// lookup resolves and returns null, which can crash far away
+// (docs/analysis/flag-init.md §40).
 //
-// **Why registering a class matters even when nothing calls its methods.**
-// libjnivm invents a class when `FindClass` misses, and an invented class
-// invents its members too. That is not a harmless placeholder: it is what
-// produced the crash in `docs/analysis/flag-init.md` §40, where djinni
-// constructed a `java.lang.ref.WeakReference`, libjnivm's fabricated `<init>`
-// returned null, and djinni asserted on the null and took the process down
-// with `RBXCRASH`. So "the lookup resolves" and "the class behaves" are
-// different states, and a resolved lookup against an invented class is the
-// more dangerous of the two because it looks fine.
-//
-// **What is deliberately not hooked, and why that is the honest choice.**
-// Only one method across all five is actually invoked on a landing-page run --
-// `NetworkUtils.getPublicIPv4Addresseses`, measured, twice. Everything else is
-// `FindClass`-only. Hooking a method nothing calls means inventing a return
-// value with no observation to check it against, and AGENTS.md's rule is that
-// a stub which reports success is worse than one which reports failure,
-// because the engine proceeds on an answer that is not true and fails
-// somewhere with no relationship to the cause.
-//
-// (`AppRtcDeviceWrapper` is the exception now: it is fully hooked, because a
-// voice place appeared to stall against its old "not valid" answer (INFERRED). Its own comment has
-// the reasoning.)
-//
-// So the rule applied here is: hook a method only where Cordial has a truthful
-// answer today. Everything else is left unhooked on purpose. An unhooked
-// method on a *registered* class surfaces through libjnivm's own unresolved
-// reporting and lands in Cordial's end-of-run table, which is exactly where a
-// gap should be visible -- rather than being papered over with a plausible
-// zero.
+// **Hook a method only where Cordial has a truthful answer.** An unhooked method
+// on a registered class still shows up in the end-of-run unresolved report, which
+// is better than a plausible zero.
 
 #include <jnivm.h>
 
 #include "pipewire_backend.h"
+#include "cordial_log.h"
 
 #include <arpa/inet.h>
 #include <ifaddrs.h>
@@ -83,31 +58,15 @@ std::shared_ptr<String> S(const char* v) {
 
 /// `com.roblox.engine.jni.util.NetworkUtils`
 ///
-/// The one method in this file that is observed being called: twice on a
-/// landing-page run, `Method=getPublicIPv4Addresseses` in the JNI trace. The
-/// spelling of the name is the engine's, not a typo introduced here -- the dex
-/// declares `getPublicIPv4Addresseses()Ljava/lang/String;` and libjnivm binds
-/// by exact name, so correcting it to something that reads better would make
-/// the hook silently never fire. That failure mode has cost this project five
-/// separate bugs.
+/// The name `getPublicIPv4Addresseses` is the engine's spelling and libjnivm binds
+/// by exact name: correcting it makes the hook silently never fire.
 ///
-/// **What "public" means here, and why this returns local interface
-/// addresses.** On Android this reads the device's own IPv4 addresses off its
-/// network interfaces; it does not call out to a service to discover an
-/// internet-facing address, and nothing here does either -- no packet leaves
-/// the machine to answer this. `getifaddrs` is the direct equivalent of what
-/// the platform does.
+/// As on Android, "public" means the device's own interface addresses, read with
+/// `getifaddrs`; nothing leaves the machine. Loopback is excluded, as Android
+/// does.
 ///
-/// Loopback is excluded because an Android device does not report `127.0.0.1`
-/// as one of its addresses and including it would be a different answer from
-/// the one the engine expects, not a more complete one.
-///
-/// **This does hand the engine the machine's LAN address**, which is a real
-/// privacy surface and worth stating plainly rather than burying. It is the
-/// same value the official Android client reports from the same call, so this
-/// is parity rather than new exposure, and answering falsely is not an option
-/// this project takes -- but anyone uncomfortable with it should know the call
-/// exists rather than discover it later.
+/// **This hands the engine the machine's LAN address**, the same value the
+/// official Android client reports.
 class NetworkUtils : public Object {
 public:
     static std::shared_ptr<String> getPublicIPv4Addresseses(ENV*, Class*) {
@@ -118,7 +77,7 @@ public:
             // about the failure that actually happened. Say so in the log and
             // still return empty, because the signature has nowhere else to
             // put the distinction.
-            fprintf(stderr, "[roblox] NetworkUtils: getifaddrs failed; reporting no addresses\n");
+            cordial_logf(CORDIAL_LOG_WARN, "roblox", "NetworkUtils: getifaddrs failed; reporting no addresses");
             if (list) freeifaddrs(list);
             return S("");
         }
@@ -165,72 +124,58 @@ public:
     }
 };
 
-/// `com.roblox.audio.AppRtcDeviceWrapper`
+/// `com.roblox.audio.AppRtcDeviceWrapper`: voice's output routing, the
+/// communication mode around a call and the microphone mute.
 ///
-/// Roblox's voice audio-routing wrapper: which output voice plays through, the
-/// communication mode around a call, and the call's microphone mute.
+/// `isValid()` answers true because there is a capture and playback path; that
+/// answering false stalled voice is **INFERRED**, so every method logs when
+/// called.
 ///
-/// **`isValid()` used to answer false, and that was the wrong honest answer.**
-/// It was written when Cordial had no capture path, on the reasoning that a
-/// wrapper with nothing behind it should say so. There is a path now -- the
-/// engine records voice through `AAudioStream_read` over PipeWire, and plays
-/// it through the same output as everything else -- and a mic button that did
-/// nothing and logged nothing in a voice place, with the microphone permission
-/// granted, is consistent with the engine giving up on a wrapper that says it
-/// is unusable. That link is `INFERRED`; nothing on this side has been seen
-/// being called yet, which is why every method now says so on stderr.
+/// On a desktop there is one device, the default, and no communication mode to
+/// enter, so start and stop change nothing. The mute is implemented
+/// (`audio::voice_muted`).
 ///
-/// What each answer means on a desktop, where routing belongs to the desktop:
-/// there is one device, the default one, and no communication mode to enter,
-/// so start and stop change nothing and say that. The mute is the one method
-/// with a real effect, and it is implemented rather than recorded -- see
-/// `audio::voice_muted`.
-///
-/// Prototypes are the dex's: `<init>(J)V`, `isValid()Z`,
-/// `getSelectedAudioDeviceAsInt()I`, `getSelectedAudioDeviceName()String`,
-/// `wrapStartCommunication()V`, `wrapStopCommunication()V`,
-/// `wrapSetCommunicationMute(Z)V`, all instance methods. The device answer is
-/// `SPEAKER_PHONE`, the name Android's own log gives as the default device in
-/// `docs/traces/waydroid-roblox-startup.log.gz`; that it is ordinal 0 is
-/// recalled from the public AppRTC device enum and is `INFERRED`.
+/// Prototypes are from the dex. The device is `SPEAKER_PHONE`, which the Waydroid
+/// trace shows as the default; that it is ordinal 0 is **INFERRED** from the
+/// public AppRTC enum.
 class AppRtcDeviceWrapper : public Object {
 public:
     jboolean isValid(ENV*) {
         static std::atomic<bool> said{false};
         if (!said.exchange(true)) {
-            std::fprintf(stderr,
-                "I/Cordial-Voice          AppRtcDeviceWrapper.isValid: yes. Voice uses the "
-                "desktop's default input and output; there is no device to route.\n");
+            cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+                "AppRtcDeviceWrapper.isValid: yes. Voice uses the "
+                "desktop's default input and output; there is no device to route.");
         }
         return JNI_TRUE;
     }
 
     jint getSelectedAudioDeviceAsInt(ENV*) {
-        std::fprintf(stderr, "I/Cordial-Voice          AppRtcDeviceWrapper.getSelectedAudioDeviceAsInt -> 0 (SPEAKER_PHONE)\n");
+        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.getSelectedAudioDeviceAsInt -> 0 (SPEAKER_PHONE)");
         return 0;
     }
 
     std::shared_ptr<String> getSelectedAudioDeviceName(ENV*) {
-        std::fprintf(stderr, "I/Cordial-Voice          AppRtcDeviceWrapper.getSelectedAudioDeviceName -> SPEAKER_PHONE\n");
+        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.getSelectedAudioDeviceName -> SPEAKER_PHONE");
         return std::make_shared<String>("SPEAKER_PHONE");
     }
 
     void wrapStartCommunication(ENV*) {
-        std::fprintf(stderr,
-            "I/Cordial-Voice          AppRtcDeviceWrapper.wrapStartCommunication: a voice call "
+        cordial_logf(CORDIAL_LOG_INFO, "audio",
+            "AppRtcDeviceWrapper.wrapStartCommunication: a voice call "
             "started. Nothing to switch on a desktop; the microphone opens when Roblox starts "
-            "recording.\n");
+            "recording.");
     }
 
     void wrapStopCommunication(ENV*) {
-        std::fprintf(stderr, "I/Cordial-Voice          AppRtcDeviceWrapper.wrapStopCommunication: the voice call ended.\n");
+        cordial_logf(CORDIAL_LOG_INFO, "audio", "AppRtcDeviceWrapper.wrapStopCommunication: the voice call ended.");
         audio::voice_muted().store(false);
     }
 
     void wrapSetCommunicationMute(ENV*, jboolean mute) {
         audio::voice_muted().store(mute != JNI_FALSE);
-        std::fprintf(stderr, "I/Cordial-Voice          AppRtcDeviceWrapper.wrapSetCommunicationMute(%s): "
-            "microphone samples are %s.\n", mute ? "true" : "false", mute ? "now silenced" : "passed through");
+        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.wrapSetCommunicationMute(%s): "
+            "microphone samples are %s.", mute ? "true" : "false", mute ? "now silenced" : "passed through");
     }
 
     static void Register(ENV* env) {
@@ -245,26 +190,13 @@ public:
     }
 };
 
-/// `com.roblox.engine.jni.memstorage.Connection`
+/// `com.roblox.engine.jni.memstorage.Connection`, registered so the lookup
+/// resolves against a real class.
 ///
-/// Registered so the lookup resolves against a real class, and nothing more.
-///
-/// This is not a subsystem Cordial implements: every method on `MemStorage`
-/// (`bind`, `fire`, `getItem`, `setItem`, `hasItem`, `removeItem`) is exported
-/// by `libroblox.so` as a `Java_com_roblox_engine_jni_memstorage_*` native, so
-/// the engine owns both sides and the app only holds the handle. `Connection`
-/// is what `bind` returns, which is why the engine resolves the class -- it
-/// needs it to construct the return value -- and `disconnect` and
-/// `releaseConnection` are likewise engine natives.
-///
-/// `<init>(J)V` takes the native handle. It is not hooked: libjnivm's own
-/// object construction is what the engine's native side expects to receive,
-/// and fabricating a constructor that discards the handle is precisely the
-/// §40 failure. Nothing is known to call it here in any case.
-///
-/// **In-memory, despite the shape of the name.** This is not the `rbx-storage`
-/// disk cache and should not be confused with it while that investigation is
-/// live -- see `docs/analysis/flag-init.md` §41.
+/// `MemStorage`'s methods are all engine natives; `Connection` is what `bind`
+/// returns. `<init>(J)V` is deliberately not hooked: a constructor that discards
+/// the native handle is the §40 failure. This is in-memory and unrelated to the
+/// `rbx-storage` disk cache (docs/analysis/flag-init.md §41).
 class MemStorageConnection : public Object {
 public:
     static void Register(ENV* env) {
@@ -341,6 +273,50 @@ public:
     }
 };
 
+/// `android.os.Debug`. False is true: there is no Java debugger to connect
+/// without ART, whatever ptrace is doing.
+class AndroidDebug : public Object {
+public:
+    static jboolean isDebuggerConnected(ENV*, Class*) { return JNI_FALSE; }
+
+    static void Register(ENV* env) {
+        env->GetClass<AndroidDebug>("android/os/Debug");
+        env->GetClass("android/os/Debug")
+            ->Hook(env, "isDebuggerConnected", &AndroidDebug::isDebuggerConnected);
+    }
+};
+
+/// `android.os.Build`, only the fields the engine has been seen reading
+/// (issue #279). Cordial's own name throughout, not a phone's: where
+/// `device_profile()` has an answer it is used, so these agree with WebRTC's
+/// `BuildInfo`, and the rest say `Cordial`.
+class AndroidBuild : public Object {
+public:
+#define BUILD_FIELD(name, value)                                               \
+    static std::shared_ptr<String> name(ENV*, Class*) { return S(value); }
+    BUILD_FIELD(BRAND, device_profile().brand)
+    BUILD_FIELD(MANUFACTURER, device_profile().manufacturer)
+    BUILD_FIELD(MODEL, device_profile().model)
+    BUILD_FIELD(DEVICE, device_profile().device)
+    BUILD_FIELD(PRODUCT, device_profile().product)
+    BUILD_FIELD(BOARD, "Cordial")
+    BUILD_FIELD(BOOTLOADER, "Cordial")
+    BUILD_FIELD(FINGERPRINT, "Cordial")
+    BUILD_FIELD(HARDWARE, "Cordial")
+    BUILD_FIELD(TAGS, "Cordial")
+    BUILD_FIELD(USER, "Cordial")
+#undef BUILD_FIELD
+
+    static void Register(ENV* env) {
+        env->GetClass<AndroidBuild>("android/os/Build");
+        auto c = env->GetClass("android/os/Build");
+#define F(name) c->HookGetterFunction(env, #name, &AndroidBuild::name)
+        F(BRAND); F(MANUFACTURER); F(MODEL); F(DEVICE); F(PRODUCT); F(BOARD);
+        F(BOOTLOADER); F(FINGERPRINT); F(HARDWARE); F(TAGS); F(USER);
+#undef F
+    }
+};
+
 } // namespace
 
 /// Registered from `register_platform_classes`, which already runs at the
@@ -360,6 +336,8 @@ void register_unanswered_classes(ENV* env) {
     MemStorageConnection::Register(env);
     WebRtcBuildInfo::Register(env);
     WebRtcAudioTrack::Register(env);
+    AndroidDebug::Register(env);
+    AndroidBuild::Register(env);
 }
 
 } // namespace cordial

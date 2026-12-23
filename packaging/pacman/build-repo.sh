@@ -10,8 +10,7 @@
 # repository for AUR-shaped consumption); this script starts after that
 # package already exists, the same relationship packaging/rpm/build-repo.sh
 # has to packaging/rpm/build-rpm.sh. See docs/design/pacman-repository.md for
-# what this is, why AUR is a different question with its sign-ups currently
-# closed, and the procedure for the key.
+# what this is, how it differs from the AUR, and the procedure for the key.
 #
 # Usage:
 #     packaging/pacman/build-repo.sh [--outdir DIR] [--allow-unsigned] PKG [PKG...]
@@ -53,7 +52,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # asking git is a dependency bought for nothing. It also breaks wherever there
 # is no `.git` at all, which is the AUR source package, the Flatpak's `type: dir`
 # source and any release tarball -- the same class of failure
-# `crates/cordial-shell/build.rs` documents at length for the version string.
+# `crates/cordial-host-core/build.rs` documents at length for the version string.
 #
 # packaging/rpm/build-repo.sh has the identical line and has not failed, because
 # yum.yml runs on `ubuntu-latest` rather than in a container. Same latent bug,

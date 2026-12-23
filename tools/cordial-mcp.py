@@ -43,6 +43,7 @@ import json
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -102,11 +103,23 @@ class Cordial:
         return reply[3:].strip() if reply.startswith("ok") else reply
 
     def pid(self):
-        """The pid, from `info`, so the debugger tools need no separate search."""
-        for field in self.send("info").split():
-            if field.startswith("pid="):
-                return int(field.split("=", 1)[1])
-        raise RuntimeError("info did not report a pid")
+        """The client's pid as this process sees it, for the debugger tools.
+
+        Asked of the kernel rather than of `info`: a client in a PID namespace
+        reports its number in there, which out here is some other process, and
+        the debugger attached to that one instead.
+        """
+        path = self.find_socket()
+        if not path:
+            raise RuntimeError(f"no devctl socket found under {self.profile_root}")
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(10.0)
+            s.connect(path)
+            cred = s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        pid = struct.unpack("3i", cred)[0]
+        if not pid:
+            raise RuntimeError("the client is in a PID namespace that cannot be seen from here")
+        return pid
 
 
 # ------------------------------------------------------------------- gdb
@@ -257,45 +270,6 @@ TOOLS = [
         },
     },
     {
-        "name": "cordial_tone",
-        "description": (
-            "Play a quiet sine of known frequency through Cordial's own audio path (the stream "
-            "AAudio uses, the recorder's tap and the host backend included), for checking what a "
-            "recording hears when the engine itself is silent, as it is on the landing page. "
-            "The level is capped at 0.05 by the client."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "hz": {"type": "number", "description": "Frequency, 20 to 20000."},
-                "seconds": {"type": "number", "description": "How long, at most 30."},
-                "level": {"type": "number", "description": "Amplitude, default 0.03, at most 0.05."},
-            },
-            "required": ["hz", "seconds"],
-        },
-    },
-    {
-        "name": "cordial_record",
-        "description": (
-            "Record the game's own frames to a video file (ADR-059). action=start begins; "
-            "path is a directory, or a file ending .mp4/.webm/.mkv, or empty for the default "
-            "folder. action=stop finishes the file and reports frames written, frames dropped "
-            "and the milliseconds each capture cost on the present thread. action=status says "
-            "what is running. Needs ffmpeg on the client's PATH. Sound is chosen by "
-            "CORDIAL_RECORD_AUDIO on the client, not here: game (what Cordial plays), "
-            "desktop (everything the default output plays) or off. F9 toggles recording "
-            "too: cordial_key with code 67."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "action": {"type": "string", "enum": ["start", "stop", "status"]},
-                "path": {"type": "string", "description": "For start: directory or file. Default: Videos/Cordial."},
-            },
-            "required": ["action"],
-        },
-    },
-    {
         "name": "cordial_info",
         "description": (
             "Live counters: presents, commands accepted, swapchain extent, pid. The present "
@@ -338,6 +312,18 @@ TOOLS = [
             "`fds=0` means nothing but a wake can ever make that poll return."
         ),
         "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "cordial_log_filter",
+        "description": (
+            "Say or change what the running client logs, without restarting it. `filter` is "
+            "CORDIAL_LOG syntax and replaces the current one: `input::mouse=trace` adds that "
+            "trace to the default, a bare level such as `debug` replaces the default, and "
+            "`default` goes back to it. Leave it out to read the current filter. The lines go "
+            "to the client's stderr, or the launcher's session file. `linker::*`, "
+            "`param_reads` and `audio` traces are set up at start and need CORDIAL_LOG."
+        ),
+        "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}}},
     },
     {
         "name": "cordial_click",
@@ -501,28 +487,18 @@ def tool_screenshot(c, args):
     return content
 
 
-def tool_record(c, args):
-    action = args.get("action", "status")
-    line = f"record {action}"
-    if action == "start" and args.get("path"):
-        line += f" {args['path']}"
-    # Stopping waits for the encoder to flush, which is longer than a frame.
-    return [{"type": "text", "text": c.send(line, timeout=60 if action == "stop" else 15)}]
-
-
-def tool_tone(c, args):
-    line = f"tone {float(args['hz'])} {float(args['seconds'])}"
-    if "level" in args:
-        line += f" {float(args['level'])}"
-    return [{"type": "text", "text": c.send(line)}]
-
-
 def tool_info(c, args):
     return [{"type": "text", "text": c.send("info")}]
 
 
 def tool_loopers(c, args):
     return [{"type": "text", "text": c.send("loopers").replace(" | ", "\n")}]
+
+
+def tool_log_filter(c, args):
+    # One word, so that a space or a newline cannot turn into a second command.
+    wanted = "".join(str(args.get("filter", "")).split())
+    return [{"type": "text", "text": c.send(f"logfilter {wanted}".strip())}]
 
 
 def tool_textbox(c, args):
@@ -740,11 +716,10 @@ def tool_gdb(c, args):
 
 HANDLERS = {
     "cordial_screenshot": tool_screenshot,
-    "cordial_record": tool_record,
-    "cordial_tone": tool_tone,
     "cordial_info": tool_info,
     "cordial_textbox": tool_textbox,
     "cordial_loopers": tool_loopers,
+    "cordial_log_filter": tool_log_filter,
     "cordial_click": tool_click,
     "cordial_move": tool_move,
     "cordial_key": tool_key,

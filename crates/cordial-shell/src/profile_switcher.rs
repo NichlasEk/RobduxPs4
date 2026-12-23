@@ -6,40 +6,18 @@
 //! directory and an instance a window; this is where one is picked for the
 //! other.
 //!
-//! **Why the header bar, reversing this file's earlier answer (2026-10-08).**
-//! The first version was an `AdwAvatar` in the top right, and the second an
-//! `AdwComboRow` above the Launch button with a create and a delete button
-//! beside it. The avatar was dropped as a browser convention, and the row
-//! replaced it on the argument that the profile is a launch parameter and so
-//! belongs beside the button it governs. That argument holds, and the row
-//! still cost more than it seemed to: a titled row, a subtitle and two icon
-//! buttons sitting over the one button the window exists for made the launcher
-//! read as a form with a button at the bottom. What the avatar got wrong was
-//! its *shape* and its far corner, not the header bar. A labelled menu button at the start says "this is the
-//! context the window is acting in" in words, takes no space from the body,
-//! and keeps the two actions that are not values out of the way of the list.
-//! GNOME's HIG still has no page for a profile switcher, so this follows its
-//! general header bar guidance and is `INFERRED` to be the right call rather
-//! than measured to be one.
+//! In the header bar because it names the context the window acts in and takes
+//! no space from the body, where a row above Launch made the launcher read as a
+//! form. GNOME's HIG has no page for a profile switcher, so that it is the right
+//! call is `INFERRED`. What needs saying about the chosen profile (not created,
+//! held elsewhere, pinned per ADR-033) is a caption under the version lines.
 //!
-//! What the old row's subtitle said -- an uncreated profile, one held by another
-//! window, a pin from ADR-033 -- is a caption under the Launch button, empty and
-//! hidden in the ordinary case, so none of it was lost with the row.
-//!
-//! **Why it is in the shell and not in a client.** A running client cannot
-//! change profile: `cordial_runtime::profile::set_active` refuses a second,
-//! different directory outright — "a profile cannot be changed while the client
-//! is up" — the `flock` is held for the lifetime of that process, and the
-//! engine's storage root is resolved before the first frame. A switcher in the
-//! engine's window would be a control that cannot do what it looks like it does,
-//! which is the interface version of the stub that reports success AGENTS.md
-//! rules out. Here it decides what the *next* launch runs, and running a second
-//! profile beside the first is the same gesture: pick another and press Roblox,
-//! which is all "two accounts at once" has ever been.
-//!
-//! There used to be a text entry for this in Settings and it is gone rather than
-//! kept beside this. Two ways to set one value drift, and the one that drifts is
-//! the one nobody is looking at.
+//! In the shell and not the client because a running client cannot change
+//! profile: `cordial_runtime::profile::set_active` refuses a second directory,
+//! the `flock` is held for the life of the process and the engine's storage root
+//! is resolved before the first frame. Two accounts at once means picking
+//! another profile here and launching again. This is deliberately the only
+//! control for it.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -148,24 +126,11 @@ fn offered() -> Vec<String> {
     profile::list()
 }
 
-/// What the caption under the Launch button says, given what is known about the
-/// profile.
+/// What the caption under the version lines says about the profile.
 ///
-/// **The ordinary case says nothing, and that is the change.** This used to read
-/// "One account's Roblox storage, held by one window at a time" whenever the
-/// selected profile was free — which is ADR-012's definition of the word rather
-/// than anything the person choosing needs. It was true of every entry in the
-/// list, so it distinguished nothing; it taught the data model to somebody who
-/// only wanted to press play; and a permanent two-line subtitle over a permanent
-/// group header is what made a launcher read as a settings page. An empty
-/// caption is hidden outright, which has the useful side effect that a line
-/// appearing at all is the signal that something is worth reading.
-///
-/// The three that remain are each a fact about *this* profile that changes what
-/// pressing the button will do. `None` is the profile with no directory yet:
-/// deliberately not probed, because [`profile::acquire`] creates the directory
-/// on its way to the lock, so asking whether an uncreated profile is free would
-/// create it.
+/// A free profile says nothing, so that a line appearing at all means something
+/// is worth reading. `None` is a profile with no directory yet, deliberately not
+/// probed: [`profile::acquire`] creates the directory on its way to the lock.
 fn subtitle(name: &str, availability: Option<&Availability>) -> String {
     match availability {
         None => format!("{name} will be created when you launch"),
@@ -213,7 +178,7 @@ fn menu_label(text: &str) -> String {
 /// What a profile's menu item says, and whether choosing it is allowed.
 ///
 /// A busy profile stays choosable and says so, for the reason it always has:
-/// pressing Roblox on it raises the dialog that offers to close the client
+/// pressing Play on it raises the dialog that offers to close the client
 /// holding it, which is the only way to clear a stray client from inside
 /// Cordial. An unusable one is not, because nothing can fix it from here.
 fn item_text(name: &str, availability: &Availability) -> (String, bool) {
@@ -243,7 +208,7 @@ struct Switcher {
     /// Disabled when there is no profile on disk to delete, which is the state
     /// of a fresh install.
     delete: gio::SimpleAction,
-    /// Under the Launch button. Empty, and hidden, in the ordinary case.
+    /// Under the version lines. Empty, and hidden, in the ordinary case.
     note: gtk::Label,
 }
 
@@ -326,7 +291,7 @@ impl Switcher {
 }
 
 /// ADR-033 says a pinned profile "says so in the launcher", and the caption under
-/// the Launch button is the launcher's only line about the profile. A pin is the
+/// the version lines is the launcher's only line about the profile. A pin is the
 /// one setting that stops Roblox updates reaching somebody, so it is shown even
 /// in the ordinary case that otherwise says nothing.
 fn with_pin(base: String, pin: Option<&str>) -> String {
@@ -337,8 +302,8 @@ fn with_pin(base: String, pin: Option<&str>) -> String {
     }
 }
 
-/// The switcher: a button for the header bar and a caption for under the Launch
-/// button, which share one state and are refreshed together.
+/// The switcher: a button for the header bar and a caption for the
+/// landing page, which share one state and are refreshed together.
 ///
 /// **The button is handed back rather than kept private**, because `win.profile`
 /// has to be able to open the menu. That action used to call `grab_focus()` on
@@ -385,7 +350,13 @@ pub fn build(config: Rc<RefCell<ShellConfig>>, config_path: Rc<PathBuf>) -> Choo
     none.set_enabled(false);
 
     let group = gio::SimpleActionGroup::new();
-    for action in [choose.upcast_ref::<gio::Action>(), new.upcast_ref(), delete.upcast_ref(), unavailable.upcast_ref(), none.upcast_ref()] {
+    for action in [
+        choose.upcast_ref::<gio::Action>(),
+        new.upcast_ref(),
+        delete.upcast_ref(),
+        unavailable.upcast_ref(),
+        none.upcast_ref(),
+    ] {
         group.add_action(action);
     }
     button.insert_action_group("profile", Some(&group));
@@ -451,7 +422,6 @@ pub fn build(config: Rc<RefCell<ShellConfig>>, config_path: Rc<PathBuf>) -> Choo
     let refresh: Rc<dyn Fn()> = Rc::new(move || switcher.refresh());
     Chooser { button, note, refresh }
 }
-
 
 /// What the confirmation says. Split from the dialog so the wording, which is
 /// the only thing standing between somebody and an unrecoverable deletion, is
@@ -751,7 +721,7 @@ mod tests {
     #[test]
     fn the_cases_that_change_what_the_button_does_all_still_say_so() {
         // Dropping the definition must not drop the three that are worth
-        // reading. Each of these changes what pressing Roblox will do.
+        // reading. Each of these changes what pressing Play will do.
         assert!(subtitle("alt", None).contains("will be created"), "an uncreated profile has to say so");
         // No longer asserts "refused": the row does not promise that any more,
         // because the button is live for a busy profile on purpose and the
@@ -824,10 +794,7 @@ mod tests {
         // Still choosable: the dialog behind the button offers to close the
         // client holding it, and a greyed item would hide the one profile that
         // needs that.
-        assert_eq!(
-            item_text("main", &Availability::Running),
-            ("main (opened in another window)".to_string(), true)
-        );
+        assert_eq!(item_text("main", &Availability::Running), ("main (opened in another window)".to_string(), true));
         let (text, choosable) = item_text("main", &Availability::Unusable("permission denied".into()));
         assert!(!choosable, "nothing can fix an unusable profile from here");
         assert!(text.contains("permission denied"), "{text}");

@@ -7,7 +7,7 @@ The steps for installing a plugin archive are in [Plugins](plugins-overview.md#i
 
 ## Deno
 
-Plugins are TypeScript run under [Deno](https://deno.com) ([ADR-008](adr/ADR-008-plugins-are-typescript-on-deno.md)), so a `deno` has to exist on the machine. Arch is the only distribution that packages one, and Cordial's AUR packages depend on it. Fedora and Debian ship none, and inside the Flatpak there is no host to install one on.
+Plugins are TypeScript run under [Deno](https://deno.com) ([ADR-008](adr/ADR-008-plugins-are-typescript-on-deno.md)), so a `deno` has to exist on the machine. Arch is the only distribution that packages one, and Cordial's AUR packages list it as optional: `sudo pacman -S deno`. Fedora and Debian ship none, and inside the Flatpak there is no host to install one on.
 
 Where there is no `deno` on `PATH`, **Settings → Plugins** shows a row offering to download it. The row is absent when you already have one, and a `deno` on `PATH` is always used in preference to the downloaded one.
 
@@ -31,7 +31,7 @@ To load a folder in place, open **Settings → Plugins → Developing a plugin �
 
 - It is listed under Installed with a Development tag and its path, with the same switch, permissions and health line as any other plugin. There is no update or uninstall, because there is no archive to replace.
 - The minus button on its row stops Cordial loading the folder. It asks first and never deletes the folder or anything in it. What you allowed the plugin stays on the profile.
-- Adding or removing a folder takes effect the next time you press Roblox. Edits inside a listed folder reload as you save. Why: [ADR-038](adr/ADR-038-plugin-hot-swap.md).
+- Adding or removing a folder takes effect the next time you press Play. Edits inside a listed folder reload as you save. Why: [ADR-038](adr/ADR-038-plugin-hot-swap.md).
 - A folder whose id an installed or built-in plugin already has, and one that has gone missing, are listed with the reason they did not load.
 - Folders you put in `CORDIAL_UNPACKED_PLUGINS` yourself, outside Settings, are not shown on this page and cannot be removed from it.
 

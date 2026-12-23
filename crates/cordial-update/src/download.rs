@@ -1,132 +1,46 @@
 //! The expensive half: getting the build onto the user's disk.
 //!
-//! This is the only part [`settings`](crate::settings) governs. Checking is one
-//! small request and runs regardless; downloading is 115 MB and runs when the
-//! user's settings and their connection both say it may.
+//! This is the only part [`settings`](crate::settings) governs. Checking is one small request and
+//! runs regardless; downloading is 115 MB and runs when the user's settings and their connection
+//! both say it may.
 //!
-//! ## There is no Roblox-hosted URL for the Android build, and that is now
-//! established rather than merely unfound
+//! ## There is no Roblox-hosted URL for the Android build
 //!
-//! ADR-015 permits fetching the official build *from Roblox's own distribution*.
-//! This section used to say that no such URL "could be established", which reads
-//! as an investigation that ran out of time and invites the next person to have
-//! another go. The investigation has now been done, on 2026-08-03, and the
-//! answer is that there is none — stated here strongly enough that nobody spends
-//! another afternoon on it.
+//! Roblox ships it through Google Play and the Amazon Appstore only; its CDN carries the desktop
+//! clients. This has been investigated and re-measured, so do not spend another afternoon looking:
+//! [ADR-015](../../../docs/adr/ADR-015-fetching-the-roblox-build.md) has the measurements. Google
+//! Play itself is not an option because it means holding the user's Google credentials. A
+//! third-party mirror is, because Roblox's own APK signature can be checked whoever served the
+//! bytes ([`crate::apk_signature`], [`crate::provider`],
+//! [ADR-025](../../../docs/adr/ADR-025-fetching-from-a-third-party-mirror.md)). A hash supplied by
+//! the mirror is not a check, and nothing in this crate relies on a provider-supplied hash.
 //!
-//! Roblox's deployment CDN carries the desktop clients and nothing else.
-//! [`DEPLOY_HISTORY`] answers 200 with 7210 lines of deployment records, whose
-//! product names are `Studio`, `Studio64`, `WindowsPlayer`, `RccService`,
-//! `Client`, `MFCStudio` and `StudioBeta`; the strings `android` and `apk` do
-//! not occur in it once. [`ANDROID_DEPLOY_HISTORY`] answers 403 `AccessDenied`,
-//! which is what that bucket says about a prefix it does not have.
-//!
-//! Roblox's own download page offers Android through Google Play and the Amazon
-//! Appstore and links no file at all, and the `client-version` endpoint answers
-//! HTTP 500 for `AndroidApp` ([`version`](crate::version) has that table). Three
-//! separate places where a public Android artefact would surface if there were
-//! one, and it is absent from all three, because Roblox ships the Android
-//! application through app stores.
-//!
-//! ## What Sober does, since it was the project assumed to know
-//!
-//! This section used to say Sober "documents nothing about where it gets it".
-//! Half of that was right and the useful half was wrong. Sober is closed source
-//! — `vinegarhq/sober` holds a README, an icon and issue templates, and no code
-//! — but it documents its distribution route plainly, in its own licence and
-//! privacy notices, and those say it goes to the app store:
-//!
-//! Sober does not redistribute the APK. Its optional Automatic Downloads
-//! feature asks VinegarHQ's own servers for a **Google Play** link, and the
-//! bundle comes from Google Play on the user's own account, after the user opted
-//! in during onboarding. VinegarHQ's one open-source component that touches the
-//! Android build, the `custard` deployment tracker, does not use a Roblox
-//! endpoint either: it watches `com.roblox.client` on Aptoide, a third-party APK
-//! mirror, and it queries `client-version` only for `WindowsPlayer` and
-//! `WindowsStudio64`. That is independent corroboration of the 500 above, from
-//! the project that would most like it to answer.
-//!
-//! So the one project known to obtain this file had not found a Roblox URL. It
-//! went to the store Roblox put the file in.
-//!
-//! ## Why neither of Sober's two routes is available here
-//!
-//! Fetching from Google Play means holding the user's Google credentials and
-//! speaking the Play protocol as a registered device. ADR-015 permits fetching
-//! from Roblox's own distribution, and a store account is not that; a Cordial
-//! that asked for a Google password would be a different program from the one
-//! that ADR was written about.
-//!
-//! A mirror looked worse rather than easier, and this paragraph used to end the
-//! argument there. **Half of it was right and the half that decided the outcome
-//! was wrong**, so it is corrected here rather than quietly dropped.
-//!
-//! What was right: an MD5 supplied by the mirror alongside the file is not a
-//! check, it is the mirror agreeing with itself, and a fetcher resting on one
-//! has no protection at all against the party it is protecting itself from.
-//! That still holds and nothing in this crate relies on a provider-supplied
-//! hash.
-//!
-//! What was wrong: that this left no way to make a mirror safe. Roblox signs
-//! its own APKs, the signature covers every byte of the archive, and the
-//! signing certificate is not something a mirror can forge. So the check that
-//! the mirror cannot fake is not a hash it hands over -- it is the one already
-//! inside the file. [`crate::apk_signature`] performs it and
-//! [`crate::provider`] is the fetcher built on it, permitted by
-//! [ADR-025](../../../docs/adr/ADR-025-fetching-from-a-third-party-mirror.md).
-//!
-//! Measured on 2026-08-26: the archive APKPure serves for 2.734.917 and the
-//! archive Sober downloaded from Google Play are different files -- 229 MB of
-//! every ABI against 97 MB of assets plus a 53 MB x86-64 split -- and both
-//! verify against the same Roblox signing certificate. That is the thing the
-//! old paragraph assumed could not be established.
-//!
-//! So there is no constant here holding a URL, guessed or borrowed.
-//! [`Source::official`] refuses — in three plain sentences, with all of the
-//! above left here as reasoning rather than said to a player — and
-//! [`Parts::configured`] takes URLs and hashes from the environment for a user
-//! who has chosen a location themselves. If Roblox ever publishes an Android
-//! deployment path, [`Source::official`] is the one function to fill in and
-//! nothing else here changes.
-//!
-//! **Re-measured 2026-08-20**: the desktop history answers 200 with 7230 lines
-//! and still no `android` or `apk` anywhere in it, and the Android prefix is
-//! still 403. Two measurements seventeen days apart, one of them with the
-//! control moving (7210 lines to 7230), which is what tells the two apart from
-//! one cached answer read twice.
+//! So no constant here holds a URL: [`Source::official`] refuses in plain words, and
+//! [`Parts::configured`] takes URLs and hashes from the environment for a user who has chosen a
+//! location themselves. If Roblox ever publishes an Android path, `Source::official` is the one
+//! function to fill in.
 //!
 //! ## A build is two files
 //!
-//! [`Parts`] is here because "the APK" is not one thing. `base.apk` has the
-//! assets and **no engine**; `split_config.x86_64.apk` has `libroblox.so`. A
-//! fetcher that takes one URL takes the half that cannot start, and this project
-//! has walked into that more than once. [`crate::install`] is where the pair is
-//! checked against what actually arrived rather than against its file names.
+//! `base.apk` has the assets and **no engine**; `split_config.x86_64.apk` has `libroblox.so`. A
+//! fetcher that takes one URL takes the half that cannot start. [`Parts`] is here for that, and
+//! [`crate::install`] checks the pair against what actually arrived rather than against file names.
 //!
 //! ## What is checked, and when
 //!
-//! The scheme must be `https`. ADR-014 rejects a `file:` or plain-HTTP download
-//! URL for the same reason: the hash is what makes a download trustworthy, so
-//! the scheme is defence in depth rather than the guarantee, but a URL is the
-//! one field a fetcher acts on and the set of schemes it can be talked into is
-//! worth being a short list.
+//! The scheme must be `https`: the hash is the guarantee and this is defence in depth, but a URL
+//! is the one field a fetcher acts on (ADR-014).
 //!
-//! The size is capped as it streams, not afterwards and not from the
-//! `Content-Length` header, which is whatever the server felt like sending.
+//! The size is capped as it streams, not from `Content-Length`, which is whatever the server felt
+//! like sending.
 //!
-//! The hash is computed over the stream and checked **before the file is given
-//! the name anything else looks for**. ADR-014 hashes a plugin archive in memory
-//! before a byte is written, and that is not available here — a 115 MB APK held
-//! whole to check it is 115 MB of resident memory on a machine that is about to
-//! run a game engine. The equivalent is a `.partial` staging file: nothing reads
-//! it, [`crate::apk`] is never pointed at it, and it is removed on any refusal.
-//! What ADR-014's rule protects against is a tampered archive that has already
-//! been parsed and unpacked, and that cannot happen here, because unpacking
-//! takes a path this function only produces after the digest matches.
+//! The hash is computed over the stream and checked **before the file is given the name anything
+//! else looks for**. ADR-014 hashes a plugin archive in memory first, which is not reasonable for
+//! 115 MB on a machine about to run a game engine, so the equivalent is a `.partial` staging file:
+//! nothing reads it, [`crate::apk`] is never pointed at it, and it is removed on any refusal.
+//! Unpacking takes a path this function only produces after the digest matches.
 
 use crate::http as _http;
-use crate::metered::Metered;
-use crate::settings::UpdateSettings;
 use crate::sha256::{Hasher, Sha256Hash};
 use crate::Unreachable;
 use std::fmt;
@@ -322,12 +236,20 @@ pub enum Refusal {
     /// this is the one a user actually meets.
     NoSource(String),
     NotHttps(String),
-    /// The settings and the connection between them say not now.
-    Blocked(String),
     Unreachable(Unreachable),
-    TooLarge { url: String, limit: u64 },
-    HashMismatch { url: String, expected: String, actual: String },
-    Io { path: String, why: String },
+    TooLarge {
+        url: String,
+        limit: u64,
+    },
+    HashMismatch {
+        url: String,
+        expected: String,
+        actual: String,
+    },
+    Io {
+        path: String,
+        why: String,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -337,9 +259,6 @@ impl fmt::Display for Refusal {
             Refusal::NotHttps(url) => {
                 write!(f, "Cordial only downloads over https, and {url} is not.")
             }
-            // The reason is already a sentence, so a lead-in would only push the
-            // part somebody needs further along the line.
-            Refusal::Blocked(why) => f.write_str(why),
             Refusal::Unreachable(u) => write!(f, "{u}"),
             Refusal::TooLarge { url, limit } => {
                 write!(f, "The download from {url} was over {limit} bytes, so Cordial stopped it.")
@@ -368,23 +287,6 @@ impl From<Unreachable> for Refusal {
 /// How far along a download is: bytes so far, and the total if the server said.
 pub type Progress<'a> = &'a mut dyn FnMut(u64, Option<u64>);
 
-/// Fetch, if the settings and the connection allow it.
-///
-/// The gate is here rather than at the call site so that "the settings govern
-/// the download" is a property of the download rather than of whoever remembered
-/// to ask. [`fetch`] is still public, because a user pressing Update in the
-/// header bar has answered the question the settings exist to answer.
-pub fn fetch_automatically(
-    source: &Source,
-    into: &Path,
-    settings: UpdateSettings,
-    metered: Metered,
-    progress: Progress<'_>,
-) -> Result<PathBuf, Refusal> {
-    settings.may_download(metered).map_err(Refusal::Blocked)?;
-    fetch(source, into, progress)
-}
-
 pub fn fetch(source: &Source, into: &Path, progress: Progress<'_>) -> Result<PathBuf, Refusal> {
     fetch_with(source, into, Limits::default(), progress)
 }
@@ -395,12 +297,7 @@ pub fn fetch(source: &Source, into: &Path, progress: Progress<'_>) -> Result<Pat
 /// the caller has no opinion. [`crate::install`] does: the directory has to end
 /// up holding `base.apk` and `split_config.x86_64.apk` whatever the distribution
 /// URLs look like, or nothing that goes looking for a split build will find one.
-pub fn fetch_named(
-    source: &Source,
-    into: &Path,
-    name: &str,
-    progress: Progress<'_>,
-) -> Result<PathBuf, Refusal> {
+pub fn fetch_named(source: &Source, into: &Path, name: &str, progress: Progress<'_>) -> Result<PathBuf, Refusal> {
     fetch_named_with(source, into, name, Limits::default(), progress)
 }
 
@@ -411,8 +308,7 @@ pub fn fetch_named_with(
     limits: Limits,
     progress: Progress<'_>,
 ) -> Result<PathBuf, Refusal> {
-    std::fs::create_dir_all(into)
-        .map_err(|e| Refusal::Io { path: into.display().to_string(), why: e.to_string() })?;
+    std::fs::create_dir_all(into).map_err(|e| Refusal::Io { path: into.display().to_string(), why: e.to_string() })?;
     let partial = into.join(format!("{name}.partial"));
     let final_path = into.join(name);
     match stream_to(source, &partial, limits, progress) {
@@ -439,21 +335,11 @@ pub fn fetch_named_with(
 /// the URL has nothing usable — never after anything the *server* said, because
 /// a `Content-Disposition` naming `../../.bashrc` is a filename this would
 /// otherwise be choosing on a remote host's say-so.
-pub fn fetch_with(
-    source: &Source,
-    into: &Path,
-    limits: Limits,
-    progress: Progress<'_>,
-) -> Result<PathBuf, Refusal> {
+pub fn fetch_with(source: &Source, into: &Path, limits: Limits, progress: Progress<'_>) -> Result<PathBuf, Refusal> {
     fetch_named_with(source, into, &file_name_for(&source.url), limits, progress)
 }
 
-fn stream_to(
-    source: &Source,
-    partial: &Path,
-    limits: Limits,
-    progress: Progress<'_>,
-) -> Result<(), Refusal> {
+fn stream_to(source: &Source, partial: &Path, limits: Limits, progress: Progress<'_>) -> Result<(), Refusal> {
     let mut response = agent()
         .get(&source.url)
         .call()
@@ -474,9 +360,8 @@ fn stream_to(
     let mut buf = vec![0u8; 256 * 1024];
     let mut total = 0u64;
     loop {
-        let n = body
-            .read(&mut buf)
-            .map_err(|e| Unreachable::Transport { url: source.url.clone(), why: e.to_string() })?;
+        let n =
+            body.read(&mut buf).map_err(|e| Unreachable::Transport { url: source.url.clone(), why: e.to_string() })?;
         if n == 0 {
             break;
         }
@@ -491,8 +376,7 @@ fn stream_to(
             .map_err(|e| Refusal::Io { path: partial.display().to_string(), why: e.to_string() })?;
         progress(total, declared);
     }
-    file.flush()
-        .map_err(|e| Refusal::Io { path: partial.display().to_string(), why: e.to_string() })?;
+    file.flush().map_err(|e| Refusal::Io { path: partial.display().to_string(), why: e.to_string() })?;
     drop(file);
 
     let actual = hasher.finish();
@@ -609,9 +493,7 @@ mod tests {
         let source = Source::for_test(&url, Sha256Hash::of(&body));
         let dir = scratch("good");
         let mut seen = Vec::new();
-        let path =
-            fetch_with(&source, &dir, Limits::default(), &mut |n, total| seen.push((n, total)))
-                .unwrap();
+        let path = fetch_with(&source, &dir, Limits::default(), &mut |n, total| seen.push((n, total))).unwrap();
         assert_eq!(path, dir.join("base.apk"));
         assert_eq!(std::fs::read(&path).unwrap(), body);
         assert!(!seen.is_empty(), "progress has to be reported, or the UI has nothing to show");
@@ -629,11 +511,7 @@ mod tests {
         let dir = scratch("mismatch");
         let e = fetch_with(&source, &dir, Limits::default(), &mut no_progress()).unwrap_err();
         assert!(matches!(e, Refusal::HashMismatch { .. }), "{e}");
-        assert_eq!(
-            std::fs::read_dir(&dir).unwrap().count(),
-            0,
-            "not even the partial should survive"
-        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "not even the partial should survive");
     }
 
     #[test]
@@ -644,8 +522,7 @@ mod tests {
         let url = serve("200 OK", vec![0u8; 64 * 1024]);
         let source = Source::for_test(&url, Sha256Hash::of(&[0u8; 64 * 1024]));
         let dir = scratch("toolarge");
-        let e = fetch_with(&source, &dir, Limits { max_bytes: 4096 }, &mut no_progress())
-            .unwrap_err();
+        let e = fetch_with(&source, &dir, Limits { max_bytes: 4096 }, &mut no_progress()).unwrap_err();
         assert!(matches!(e, Refusal::TooLarge { .. }), "{e}");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
@@ -665,10 +542,7 @@ mod tests {
     #[test]
     fn nothing_but_https_is_downloaded_from() {
         let h = Sha256Hash::of(b"");
-        assert!(matches!(
-            Source::new("http://example.invalid/base.apk", h),
-            Err(Refusal::NotHttps(_))
-        ));
+        assert!(matches!(Source::new("http://example.invalid/base.apk", h), Err(Refusal::NotHttps(_))));
         assert!(matches!(Source::new("file:///etc/passwd", h), Err(Refusal::NotHttps(_))));
         assert!(Source::new("https://example.invalid/base.apk", h).is_ok());
     }
@@ -773,10 +647,7 @@ mod tests {
         // claim and the desktop path is what makes a 403 on it legible, so
         // losing either quietly is losing the measurement.
         assert!(DEPLOY_HISTORY.starts_with("https://setup.rbxcdn.com/"), "{DEPLOY_HISTORY}");
-        assert!(
-            ANDROID_DEPLOY_HISTORY.starts_with("https://setup.rbxcdn.com/"),
-            "{ANDROID_DEPLOY_HISTORY}"
-        );
+        assert!(ANDROID_DEPLOY_HISTORY.starts_with("https://setup.rbxcdn.com/"), "{ANDROID_DEPLOY_HISTORY}");
         assert_ne!(DEPLOY_HISTORY, ANDROID_DEPLOY_HISTORY);
     }
 
@@ -793,24 +664,6 @@ mod tests {
         std::env::remove_var(URL_ENV);
         assert!(matches!(e, Refusal::NoSource(_)), "{e}");
         assert!(e.to_string().contains(HASH_ENV), "{e}");
-    }
-
-    #[test]
-    fn settings_govern_the_download_rather_than_the_caller_remembering_to_ask() {
-        let dir = scratch("blocked");
-        let source =
-            Source::new("https://example.invalid/base.apk", Sha256Hash::of(b"")).unwrap();
-        let e = fetch_automatically(
-            &source,
-            &dir,
-            UpdateSettings::default(),
-            Metered::GuessYes,
-            &mut no_progress(),
-        )
-        .unwrap_err();
-        assert!(matches!(e, Refusal::Blocked(_)), "{e}");
-        // And no request was made at all: the refusal comes before the socket.
-        assert!(!dir.join("base.apk").exists());
     }
 
     #[test]

@@ -3,82 +3,42 @@
 //!
 //! ## What this answers, and what it does not
 //!
-//! Android apps build a semantic UI tree for TalkBack out of
-//! `android.view.accessibility.*` objects; `native/accessibility.cpp` hooks
-//! that surface the way every other class in `native/android_classes.cpp`
-//! does, and mirrors whatever Roblox's engine populates into a small
-//! registry `cordial_linker_sys::accessibility` exposes to Rust. This module
-//! is the other half: it turns that registry into `org.a11y.atspi.*` objects
-//! on the accessibility bus, which is Linux's equivalent of the Android
-//! platform machinery that would otherwise hand TalkBack the same data.
+//! `native/accessibility.cpp` implements the `android.view.accessibility.*`
+//! surface and mirrors whatever the engine puts there into a registry
+//! (`cordial_linker_sys::accessibility`). This module turns that registry into
+//! `org.a11y.atspi.*` objects on the accessibility bus.
 //!
-//! **This was written without a Roblox APK available in the environment.**
-//! Every claim about what Roblox actually calls is labelled INFERRED in
-//! `native/accessibility.cpp`'s own header comment, and nothing in *this*
-//! file changes that — it faithfully republishes whatever the mirror
-//! contains, including "nothing", which is the honest state until someone
-//! runs `--dump-classes`/`CORDIAL_JNI_TRACE=1` against a real client with
-//! `CORDIAL_ACCESSIBILITY=1` forced on. What *is* independently verified,
-//! against a live AT-SPI bus on the machine this was written on (see the
-//! accompanying report): the D-Bus method/property signatures below, the
-//! `GetState` bit-packing (`au` as `[low32, high32]`, bit N = `AtspiStateType`
-//! ordinal N), and the `AtspiRole`/`AtspiStateType` ordinals themselves, all
-//! read from `/usr/include/at-spi-2.0/atspi/atspi-constants.h` and
-//! cross-checked with `gdbus introspect`/`gdbus call` against a running GTK4
-//! application's own AT-SPI objects.
+//! **The mirror is empty on real builds**: that file records, measured four ways,
+//! that Roblox exposes no accessibility tree on Android. This module republishes
+//! whatever the mirror contains, including nothing. What *is* verified, against a
+//! live AT-SPI bus, is the D-Bus signatures below, the `GetState` bit-packing
+//! (`au` as `[low32, high32]`, bit N = `AtspiStateType` ordinal N) and the
+//! `AtspiRole`/`AtspiStateType` ordinals, read from
+//! `at-spi-2.0/atspi/atspi-constants.h` and cross-checked against a running GTK4
+//! application.
 //!
-//! ## Why a hand-rolled D-Bus bridge, not `cordial-shell`'s GTK/libadwaita
+//! ## Why a hand-rolled D-Bus bridge and not GTK's
 //!
-//! GTK4 already runs an AT-SPI bridge for its own widgets — implementing
-//! `GtkAccessible` on a widget is usually far cheaper than speaking
-//! `org.a11y.atspi` by hand, and the task this module was written for asked
-//! that trade-off be evaluated explicitly rather than assumed. It does not
-//! apply here, for a structural reason: `cordial-shell` is the *chooser and
-//! settings* window (ADR-002) and has no dependency on `cordial-runtime` in
-//! the other direction — the actual game surface Roblox renders into is a
-//! raw Wayland client in `crates/cordial-runtime/src/android/wayland.rs`
-//! (registry binding, `xdg_shell`, `wl_seat`, by hand — confirmed by reading
-//! that crate's own `Cargo.toml`, which has no GTK/libadwaita dependency at
-//! all), not a GTK widget. `wayland.rs`/`window.rs`/`input.rs` were also
-//! explicitly out of scope for this change (a live deadlock investigation is
-//! using them). Even without that constraint, bolting a `GtkAccessible`
-//! implementation onto a window that is not a GTK widget would mean
-//! either rewriting the render window in GTK — a far larger, unrelated
-//! change — or running a second, invisible GTK widget purely to host
-//! accessibility, which is the hand-rolled-D-Bus cost with extra steps and a
-//! GTK dependency `cordial-runtime` does not otherwise need. Speaking
-//! `org.a11y.atspi` directly, over `zbus` (already a workspace dependency —
-//! `cordial-plugins` uses it for portals, pinned at the same 5.18.0), costs
-//! one more crate edge and is the same mechanism GTK's own bridge uses
-//! underneath, just without the GTK widget tree on top of it.
+//! The engine's canvas is a bare `wl_surface`, not a GTK widget, so there is
+//! nothing to implement `GtkAccessible` on, short of rewriting the render window
+//! or running an invisible widget just to host it. `zbus` speaks
+//! `org.a11y.atspi` directly, which is what GTK's bridge does underneath.
 //!
 //! ## Shape of the bridge
 //!
 //! One D-Bus object per accessible node, each a real (path, interface)
-//! registration on `zbus`'s `ObjectServer` rather than one object dispatching
-//! by hand — `org.a11y.atspi.Accessible` (every node), `Component` (bounds)
-//! and `Action` (whatever `AccessibilityAction`s the node carries), plus one
-//! `Application` object at `/org/a11y/atspi/accessible/root`, which is also
-//! what gets `Embed`-ed into the desktop's own accessible tree so Cordial
-//! shows up as an application at all.
+//! registration on `zbus`'s `ObjectServer`: `org.a11y.atspi.Accessible` (every
+//! node), `Component` (bounds) and `Action`, plus one `Application` object at
+//! `/org/a11y/atspi/accessible/root`, which is `Embed`-ed into the desktop's
+//! accessible tree so Cordial shows up at all.
 //!
-//! **The tree is flat.** Real `AccessibilityNodeInfo` has no
-//! object-to-object child API (`addChild` takes a `View`/virtual-descendant
-//! id pair, not another node — see `native/accessibility.cpp`'s file
-//! comment), so there is no parent/child structure to recover from the mirror
-//! even in principle without knowing more about how Roblox's engine actually
-//! calls this surface. Every node the engine builds is exposed as a direct
-//! child of the "Cordial" application object. Orca can still read and
-//! activate a flat list; it cannot yet walk a real widget hierarchy.
+//! **The tree is flat.** `AccessibilityNodeInfo` has no object-to-object child API
+//! (see `native/accessibility.cpp`), so every node is a direct child of the
+//! "Cordial" application.
 //!
-//! **`Action::DoAction` always returns `false`.** Real Android delivers an
-//! invoked action back to the app through `AccessibilityNodeProvider
-//! .performAction`, which nothing in this codebase constructs — see the
-//! push-vs-pull discussion in `native/accessibility.cpp`'s header comment.
-//! Reporting success here would be exactly the stub-that-lies AGENTS.md rules
-//! out: the action would not actually happen, and a screen reader user
-//! pressing Enter on a button that silently does nothing is worse than one
-//! that is readable but visibly inert.
+//! **`Action::DoAction` always returns `false`.** Android delivers an invoked
+//! action through `AccessibilityNodeProvider.performAction`, which nothing here
+//! constructs, so reporting success would be a stub that lies.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -185,9 +145,7 @@ fn guess_role(class_name: &str, password: bool) -> u32 {
     if c.contains("slider") || c.contains("scrollbar") {
         return role::SLIDER;
     }
-    if c.contains("edit") || c.contains("textbox") || c.contains("textfield")
-        || c.contains("input")
-    {
+    if c.contains("edit") || c.contains("textbox") || c.contains("textfield") || c.contains("input") {
         return role::ENTRY;
     }
     if c.contains("image") || c.contains("icon") {
@@ -266,10 +224,7 @@ impl RootAccessible {
     }
     #[zbus(property, name = "Parent")]
     fn parent(&self) -> (String, OwnedObjectPath) {
-        (
-            NULL_REF.0.to_string(),
-            OwnedObjectPath::try_from(NULL_REF.1).expect("a fixed valid path"),
-        )
+        (NULL_REF.0.to_string(), OwnedObjectPath::try_from(NULL_REF.1).expect("a fixed valid path"))
     }
     #[zbus(property, name = "ChildCount")]
     fn child_count(&self) -> i32 {
@@ -293,20 +248,12 @@ impl RootAccessible {
         let ids = self.children.lock().expect("not poisoned");
         match usize::try_from(index).ok().and_then(|i| ids.get(i)) {
             Some(&id) => (self.bus_name.clone(), node_path(id)),
-            None => (
-                NULL_REF.0.to_string(),
-                OwnedObjectPath::try_from(NULL_REF.1).expect("a fixed valid path"),
-            ),
+            None => (NULL_REF.0.to_string(), OwnedObjectPath::try_from(NULL_REF.1).expect("a fixed valid path")),
         }
     }
     #[zbus(name = "GetChildren")]
     fn get_children(&self) -> Vec<(String, OwnedObjectPath)> {
-        self.children
-            .lock()
-            .expect("not poisoned")
-            .iter()
-            .map(|&id| (self.bus_name.clone(), node_path(id)))
-            .collect()
+        self.children.lock().expect("not poisoned").iter().map(|&id| (self.bus_name.clone(), node_path(id))).collect()
     }
     #[zbus(name = "GetIndexInParent")]
     fn get_index_in_parent(&self) -> i32 {
@@ -342,17 +289,11 @@ impl RootAccessible {
     }
     #[zbus(name = "GetApplication")]
     fn get_application(&self) -> (String, OwnedObjectPath) {
-        (
-            self.bus_name.clone(),
-            OwnedObjectPath::try_from(ROOT_PATH).expect("a fixed valid path"),
-        )
+        (self.bus_name.clone(), OwnedObjectPath::try_from(ROOT_PATH).expect("a fixed valid path"))
     }
     #[zbus(name = "GetInterfaces")]
     fn get_interfaces(&self) -> Vec<String> {
-        vec![
-            "org.a11y.atspi.Accessible".to_string(),
-            "org.a11y.atspi.Application".to_string(),
-        ]
+        vec!["org.a11y.atspi.Accessible".to_string(), "org.a11y.atspi.Application".to_string()]
     }
 }
 
@@ -425,10 +366,7 @@ impl NodeAccessible {
     }
     #[zbus(property, name = "Parent")]
     fn parent(&self) -> (String, OwnedObjectPath) {
-        (
-            self.bus_name.clone(),
-            OwnedObjectPath::try_from(ROOT_PATH).expect("a fixed valid path"),
-        )
+        (self.bus_name.clone(), OwnedObjectPath::try_from(ROOT_PATH).expect("a fixed valid path"))
     }
     #[zbus(property, name = "ChildCount")]
     fn child_count(&self) -> i32 {
@@ -450,10 +388,7 @@ impl NodeAccessible {
 
     #[zbus(name = "GetChildAtIndex")]
     fn get_child_at_index(&self, _index: i32) -> (String, OwnedObjectPath) {
-        (
-            NULL_REF.0.to_string(),
-            OwnedObjectPath::try_from(NULL_REF.1).expect("a fixed valid path"),
-        )
+        (NULL_REF.0.to_string(), OwnedObjectPath::try_from(NULL_REF.1).expect("a fixed valid path"))
     }
     #[zbus(name = "GetChildren")]
     fn get_children(&self) -> Vec<(String, OwnedObjectPath)> {
@@ -490,10 +425,7 @@ impl NodeAccessible {
     }
     #[zbus(name = "GetApplication")]
     fn get_application(&self) -> (String, OwnedObjectPath) {
-        (
-            self.bus_name.clone(),
-            OwnedObjectPath::try_from(ROOT_PATH).expect("a fixed valid path"),
-        )
+        (self.bus_name.clone(), OwnedObjectPath::try_from(ROOT_PATH).expect("a fixed valid path"))
     }
     #[zbus(name = "GetInterfaces")]
     fn get_interfaces(&self) -> Vec<String> {
@@ -526,12 +458,7 @@ impl NodeComponent {
         // position through (see the file header comment on why
         // `window.rs`/`wayland.rs` were out of scope), so treat this as
         // relative to the game surface's own origin until that is checked.
-        (
-            self.left,
-            self.top,
-            self.right - self.left,
-            self.bottom - self.top,
-        )
+        (self.left, self.top, self.right - self.left, self.bottom - self.top)
     }
     #[zbus(name = "GetPosition")]
     fn get_position(&self, _coord_type: u32) -> (i32, i32) {
@@ -577,17 +504,11 @@ impl NodeAction {
     }
     #[zbus(name = "GetDescription")]
     fn get_description(&self, index: i32) -> String {
-        self.actions
-            .get(index.max(0) as usize)
-            .map(|a| a.1.clone())
-            .unwrap_or_default()
+        self.actions.get(index.max(0) as usize).map(|a| a.1.clone()).unwrap_or_default()
     }
     #[zbus(name = "GetName")]
     fn get_name(&self, index: i32) -> String {
-        self.actions
-            .get(index.max(0) as usize)
-            .map(|a| a.0.clone())
-            .unwrap_or_default()
+        self.actions.get(index.max(0) as usize).map(|a| a.0.clone()).unwrap_or_default()
     }
     #[zbus(name = "GetLocalizedName")]
     fn get_localized_name(&self, index: i32) -> String {
@@ -595,10 +516,7 @@ impl NodeAction {
     }
     #[zbus(name = "GetKeyBinding")]
     fn get_key_binding(&self, index: i32) -> String {
-        self.actions
-            .get(index.max(0) as usize)
-            .map(|a| a.2.clone())
-            .unwrap_or_default()
+        self.actions.get(index.max(0) as usize).map(|a| a.2.clone()).unwrap_or_default()
     }
     #[zbus(name = "GetActions")]
     fn get_actions(&self) -> Vec<(String, String, String)> {
@@ -627,25 +545,16 @@ pub fn start() {
 fn a11y_bus_address() -> Result<String, String> {
     let session = Connection::session().map_err(|e| format!("no session bus: {e}"))?;
     let reply = session
-        .call_method(
-            Some("org.a11y.Bus"),
-            "/org/a11y/bus",
-            Some("org.a11y.Bus"),
-            "GetAddress",
-            &(),
-        )
+        .call_method(Some("org.a11y.Bus"), "/org/a11y/bus", Some("org.a11y.Bus"), "GetAddress", &())
         .map_err(|e| format!("org.a11y.Bus.GetAddress failed: {e}"))?;
-    reply
-        .body()
-        .deserialize::<String>()
-        .map_err(|e| format!("GetAddress reply had an unexpected shape: {e}"))
+    reply.body().deserialize::<String>().map_err(|e| format!("GetAddress reply had an unexpected shape: {e}"))
 }
 
 fn run() {
     match connect() {
         Ok((conn, children)) => {
             ffi::set_bridge_connected(true);
-            eprintln!("[accessibility] connected to the AT-SPI bus as {:?}", conn.unique_name());
+            tracing::debug!(target: "accessibility", "connected to the AT-SPI bus as {:?}", conn.unique_name());
             poll_loop(conn, children);
         }
         Err(e) => {
@@ -654,7 +563,7 @@ fn run() {
             // for, but a bridge that never even tried would look identical
             // from inside the engine, so it prints once, at the volume the
             // rest of this tree's own diagnostics use, rather than aborting.
-            eprintln!("[accessibility] could not reach the AT-SPI bus: {e}");
+            tracing::info!(target: "accessibility", "could not reach the AT-SPI bus: {e}");
             ffi::set_bridge_connected(false);
         }
     }
@@ -674,35 +583,21 @@ fn connect() -> Result<(Connection, ChildIds), String> {
 
     let children: ChildIds = Arc::new(Mutex::new(Vec::new()));
     conn.object_server()
-        .at(
-            ROOT_PATH,
-            RootAccessible { bus_name: bus_name.clone(), children: children.clone() },
-        )
+        .at(ROOT_PATH, RootAccessible { bus_name: bus_name.clone(), children: children.clone() })
         .map_err(|e| format!("could not register the root Accessible object: {e}"))?;
     conn.object_server()
         .at(ROOT_PATH, RootApplication { id: Mutex::new(-1) })
         .map_err(|e| format!("could not register the root Application object: {e}"))?;
 
-    // Announce presence to the desktop's own accessible tree. Real toolkits
-    // call this once at startup (confirmed by reading GTK4's registration
-    // path indirectly — every live GTK4 application probed while writing
-    // this had exactly this Application+Accessible root shape); without it
-    // Cordial's objects exist and answer correctly to a direct D-Bus call,
-    // but nothing tells Orca or `busctl --user tree
-    // org.a11y.atspi.Registry` that Cordial exists at all.
+    // Announce presence to the desktop's own accessible tree. Without it
+    // Cordial's objects answer a direct D-Bus call, but nothing tells Orca or
+    // `busctl --user tree org.a11y.atspi.Registry` that Cordial exists.
     //
-    // `Embed`'s signature is `Embed(in (so) plug, out (so) socket)` — *one*
-    // struct-typed argument, verified by `gdbus introspect` against the
-    // live registry while writing this (see the file header comment). The
-    // first attempt here sent `&(bus_name, ROOT_PATH)` directly, which
-    // zbus/zvariant encodes as *two* top-level arguments of signature `ss`
-    // — the message body a method taking `(so)` never expected — and the
-    // registry's own daemon did not reply at all rather than erroring
-    // cleanly (`NoReply: Remote peer disconnected`), confirmed live before
-    // this fix. Wrapping in an extra one-element tuple makes the struct
-    // itself the sole argument, matching `(so)`; `OwnedObjectPath` rather
-    // than a bare `&str` for the path half makes the encoded member type
-    // `o` rather than `s`, which the same introspection output requires.
+    // `Embed`'s signature is `Embed(in (so) plug, out (so) socket)`: *one*
+    // struct-typed argument. Sending `&(bus_name, ROOT_PATH)` encodes two
+    // arguments of signature `ss`, and the registry then does not reply at all
+    // (`NoReply: Remote peer disconnected`). So wrap in a one-element tuple,
+    // and use `OwnedObjectPath` so the path half is `o` rather than `s`.
     let root_path = OwnedObjectPath::try_from(ROOT_PATH).expect("a fixed valid path");
     let embed_result = conn.call_method(
         Some("org.a11y.atspi.Registry"),
@@ -718,7 +613,7 @@ fn connect() -> Result<(Connection, ChildIds), String> {
             // enough to test the bridge itself (see the accompanying
             // report's verification section) even if the desktop's own
             // tree does not list Cordial as an application.
-            eprintln!("[accessibility] Registry.Embed failed (objects are still reachable directly): {e}");
+            tracing::warn!(target: "accessibility", "Registry.Embed failed (objects are still reachable directly): {e}");
         }
     }
 
@@ -777,26 +672,20 @@ fn poll_loop(conn: Connection, children: ChildIds) {
                 let password = n.state & ffi::state_bit::PASSWORD != 0;
                 let role = guess_role(&n.class_name, password);
                 let name = if !n.text.is_empty() { n.text.clone() } else { n.content_description.clone() };
-                let description =
-                    if n.text.is_empty() { String::new() } else { n.content_description.clone() };
+                let description = if n.text.is_empty() { String::new() } else { n.content_description.clone() };
 
                 let bus_name = conn.unique_name().map(|u| u.to_string()).unwrap_or_default();
-                if let Err(e) = conn.object_server().at(
-                    &path,
-                    NodeAccessible { bus_name, name, description, role, state: n.state },
-                ) {
-                    eprintln!("[accessibility] could not register node {}: {e}", n.id);
+                if let Err(e) =
+                    conn.object_server().at(&path, NodeAccessible { bus_name, name, description, role, state: n.state })
+                {
+                    tracing::warn!(target: "accessibility", "could not register node {}: {e}", n.id);
                     continue;
                 }
-                let _ = conn.object_server().at(
-                    &path,
-                    NodeComponent { left: n.left, top: n.top, right: n.right, bottom: n.bottom },
-                );
-                let actions = n
-                    .actions
-                    .iter()
-                    .map(|&id| (action_name(id).to_string(), String::new(), String::new()))
-                    .collect();
+                let _ = conn
+                    .object_server()
+                    .at(&path, NodeComponent { left: n.left, top: n.top, right: n.right, bottom: n.bottom });
+                let actions =
+                    n.actions.iter().map(|&id| (action_name(id).to_string(), String::new(), String::new())).collect();
                 let _ = conn.object_server().at(&path, NodeAction { actions });
 
                 known.insert(n.id, Registered { generation_signature: sig });
@@ -822,8 +711,11 @@ fn poll_loop(conn: Connection, children: ChildIds) {
         // announcement is a point-in-time event, not standing state, so it
         // has no generation counter of its own to gate on.
         while let Some((event_type, class_name, text)) = ffi::next_event() {
-            eprintln!(
-                "[accessibility] event type={event_type} class={class_name:?} text={text:?} (not yet forwarded as an AT-SPI signal — see NEXT.md)"
+            tracing::debug!(
+                target: "accessibility",
+                // The text is whatever the engine announces, chat included, so only its size.
+                "event type={event_type} class={class_name:?}, {} bytes of text (not yet forwarded as an AT-SPI signal — see docs/analysis/log-platform.md)",
+                text.len()
             );
         }
 
@@ -841,8 +733,13 @@ mod tests {
     /// correctly, not that one exists to round-trip with. CI and minimal
     /// containers commonly have neither a session bus nor `at-spi2-core`
     /// running.
+    ///
+    /// It connects rather than only asking for the address, because the
+    /// launcher goes on answering `GetAddress` after its socket file has been
+    /// replaced by a second `at-spi-bus-launcher` that has since exited. That
+    /// failed a package build's `check()` with `Connection refused`.
     fn have_a11y_bus() -> bool {
-        a11y_bus_address().is_ok()
+        a11y_bus_address().is_ok_and(|a| ConnectionBuilder::address(a.as_str()).and_then(|b| b.build()).is_ok())
     }
 
     /// `role_name` and `state_words` are the two places a typo in an
@@ -883,7 +780,7 @@ mod tests {
     /// as an independent client would, over the connection this process
     /// itself just made — the same round trip `busctl`/`gdbus` performed
     /// externally while this bridge was being written (see
-    /// `docs/NEXT.md`'s accessibility section for that session's own
+    /// `docs/analysis/log-platform.md`'s accessibility section for that session's own
     /// evidence), kept here as regression coverage rather than a one-off.
     #[test]
     fn connecting_registers_a_root_object_a_real_at_spi_client_can_read() {
@@ -915,8 +812,7 @@ mod tests {
                 &("org.a11y.atspi.Application", "ToolkitName"),
             )
             .expect("the root Application object should answer a property read");
-        let toolkit: zbus::zvariant::OwnedValue =
-            reply.body().deserialize().expect("a Get reply is a single variant");
+        let toolkit: zbus::zvariant::OwnedValue = reply.body().deserialize().expect("a Get reply is a single variant");
         let toolkit: String = toolkit.try_into().expect("ToolkitName is a string");
         assert_eq!(toolkit, "Cordial");
     }

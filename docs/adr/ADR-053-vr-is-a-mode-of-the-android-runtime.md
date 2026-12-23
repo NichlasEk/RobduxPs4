@@ -120,7 +120,8 @@ hands-on session is noted under "Not established" below.
    true; Sober's phone 2.737 profile reads false.
 
 7. **VR lives in Settings → VR, not on the launcher.** *(Revised 2026-10-04;
-   the earlier text is kept below.)* The launcher shows the Roblox button and
+   the earlier text is kept below. Since 2026-12-22 the launcher has Play and Join,
+   [ADR-081](ADR-081-the-launcher-is-play-and-join.md); VR stays in Settings.)* The launcher shows the Roblox button and
    nothing else, because the maintainer wants it kept to that one control. The
    page has a "Play in VR" row at the top whose button calls `win.launch-vr`,
    the same launch the launcher button used to make, and which is greyed with
@@ -144,8 +145,12 @@ hands-on session is noted under "Not established" below.
    Without the feature `crates/cordial-guest` compiles to nothing, the
    `guest_*` modules, the XR mirror and its Vulkan hooks are absent, and
    `cordial-run --guest-arm64` refuses by name. The feature also turns on
-   `cordial-shell/vr`, which the launcher reads as `vr::COMPILED_IN` and folds
-   into `HOST_SUPPORTED`, so it does not offer a mode its client would refuse.
+   `cordial-host-core/vr`, which the launcher reads as `vr::COMPILED_IN` and
+   folds into `HOST_SUPPORTED`, so it does not offer a mode its client would
+   refuse. It goes through the crate both programs depend on because a runtime
+   feature cannot reach the launcher's crate without depending on it
+   (ADR-055), and naming a dev-dependency's feature is accepted and does
+   nothing.
    A compile-time fact rather than asking `cordial-run` at startup, because
    both binaries come from one `cargo build` in every package, and a process
    spawn before the window opens would cost every launch for an answer fixed
@@ -209,6 +214,16 @@ the end. Seen once.
   fixed upstream in WiVRn pull request #1131 and not yet released.
 - Pinning the Quest certificate is a trust decision for the maintainer; its
   provenance is the headset's store install, recorded beside the digest.
+
+## Amendment (0.35.2): the same mode is also a runtime row
+
+The Version page now lists "Cordial (android VR)" beside the others, its builds
+are the imported Quest builds, and the step that other runtimes call a download
+is the import from the headset (a `Runtime::acquire_title`/`acquire` pair, because
+the Quest build cannot be fetched). Choosing it stores `game_runtime =
+"android-vr"`, and Play then takes the VR path in `try_launch_tracked`. This does
+not change decision 1: it is still the Android runtime in a mode, and Play in VR
+on the VR page still exists. Not exercised on a headset.
 
 ## Reopen when
 

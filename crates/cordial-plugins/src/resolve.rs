@@ -1,40 +1,19 @@
 //! Working out what installing one plugin actually installs.
 //!
-//! Given an index and a list of things the user asked for, this produces an
-//! ordered plan — dependencies before the plugins that need them — or refuses,
-//! by name. It never fetches anything; resolution against an index somebody
-//! hands you is entirely offline, and that is a property worth keeping, because
-//! it is what makes every refusal below testable without a network.
+//! Given an index and what the user asked for, this produces an ordered plan, dependencies
+//! first, or refuses by name. It never fetches anything, so every refusal is testable without a
+//! network.
 //!
-//! ## The order here is the start order in ADR-006
+//! The order is also the start order of
+//! [ADR-006](../../../docs/adr/ADR-006-plugin-events-and-first-party.md): a subscriber whose
+//! declarer has not started is refused. Keep it one order. [`Plan::pending`] drops steps
+//! already installed at the exact version, but the full order still contains them, as they must
+//! still start first.
 //!
-//! [ADR-006](../../../docs/adr/ADR-006-plugin-events-and-first-party.md) already
-//! establishes that plugins have a start order: `events.subscribe` is filtered
-//! at subscribe time against types that have already been declared, so a
-//! subscriber whose declarer has not started yet is refused rather than parked.
-//! The order this module produces is the same order, and deliberately so —
-//! dependencies first, each plugin appearing after everything it depends on.
-//!
-//! They are the same order because they answer the same question. Install order
-//! exists because a plugin's dependency has to be on disk before the plugin is
-//! any use; start order exists because a plugin's dependency has to be running
-//! before the plugin is any use. Producing two orders from the same graph would
-//! be two chances to disagree, and the disagreement would surface as a plugin
-//! that installs cleanly and then fails to subscribe on every launch until
-//! something unrelated changed the enumeration order.
-//!
-//! The one difference: [`Plan::pending`] filters out steps already installed at
-//! the exact version, because those need no download. The *order* still
-//! contains them — what is already on disk still has to start first.
-//!
-//! ## Capabilities are still the user's to grant
-//!
-//! Resolution and approval are two calls, not one, because a user cannot
-//! approve a plan they have not been shown and the plan is what resolution
-//! produces. [`resolve`] builds it; [`Plan::refuse_ungranted`] is what refuses
-//! an install where some plugin in the plan asks for a capability the user has
-//! not granted it. [`plan`] does both and is what an installer should call:
-//! installing A must never quietly bring in B holding `assets.override`.
+//! [`resolve`] builds a plan and [`Plan::refuse_ungranted`] refuses one that needs an ungranted
+//! capability, separately because a user cannot approve a plan they have not seen. An installer
+//! should call [`plan`], which does both: installing A must never quietly bring in B holding
+//! `assets.override`.
 
 use crate::capability::Capability;
 use crate::manifest::{Dependency, Requirement};
@@ -81,11 +60,9 @@ impl fmt::Display for Refusal {
             Refusal::Cycle { path } => {
                 write!(f, "these plugins depend on each other in a loop: {}", path.join(" -> "))
             }
-            Refusal::Ungranted { id, missing, pulled_in_by: Some(by) } => write!(
-                f,
-                "installing {by} would also install {id}, which asks for {} — not granted",
-                names(missing)
-            ),
+            Refusal::Ungranted { id, missing, pulled_in_by: Some(by) } => {
+                write!(f, "installing {by} would also install {id}, which asks for {} — not granted", names(missing))
+            }
             Refusal::Ungranted { id, missing, pulled_in_by: None } => {
                 write!(f, "{id} asks for {} — not granted", names(missing))
             }
@@ -115,11 +92,7 @@ impl<'a> Plan<'a> {
     /// answering it here by quietly keeping the newer one would mean the plan
     /// the user approved is not the plan that ran.
     pub fn pending(&self, installed: &BTreeMap<String, Version>) -> Vec<&'a Entry> {
-        self.steps
-            .iter()
-            .copied()
-            .filter(|e| installed.get(&e.id) != Some(&e.version))
-            .collect()
+        self.steps.iter().copied().filter(|e| installed.get(&e.id) != Some(&e.version)).collect()
     }
 
     /// Every capability the whole plan asks for, per plugin.
@@ -142,10 +115,7 @@ impl<'a> Plan<'a> {
     /// Nothing here widens it: a dependency's capabilities are the user's to
     /// grant, and a plugin arriving as somebody else's dependency is the case
     /// where that is easiest to lose sight of.
-    pub fn refuse_ungranted(
-        &self,
-        granted: &BTreeMap<String, BTreeSet<Capability>>,
-    ) -> Result<(), Refusal> {
+    pub fn refuse_ungranted(&self, granted: &BTreeMap<String, BTreeSet<Capability>>) -> Result<(), Refusal> {
         let empty = BTreeSet::new();
         for step in &self.steps {
             let held = granted.get(&step.id).unwrap_or(&empty);
@@ -210,10 +180,7 @@ pub fn resolve<'a>(index: &'a Index, wanted: &[Dependency]) -> Result<Plan<'a>, 
                         available: index.offers(&id).map(|e| e.version.clone()).collect(),
                     }
                 } else {
-                    Refusal::Missing {
-                        id: id.clone(),
-                        needed_by: rs.iter().find_map(|(by, _)| by.clone()),
-                    }
+                    Refusal::Missing { id: id.clone(), needed_by: rs.iter().find_map(|(by, _)| by.clone()) }
                 });
             };
             if chosen.get(&id).map(|e| &e.version) != Some(&best.version) {
@@ -245,17 +212,13 @@ pub fn resolve<'a>(index: &'a Index, wanted: &[Dependency]) -> Result<Plan<'a>, 
 
 /// Depth-first post-order, which is dependencies-first and finds cycles in the
 /// same pass. Sorted at every branch so two runs over one index agree.
-fn order<'a>(
-    chosen: &BTreeMap<String, &'a Entry>,
-    roots: &BTreeSet<String>,
-) -> Result<Vec<&'a Entry>, Refusal> {
+fn order<'a>(chosen: &BTreeMap<String, &'a Entry>, roots: &BTreeSet<String>) -> Result<Vec<&'a Entry>, Refusal> {
     let mut marks: BTreeMap<&str, Mark> = BTreeMap::new();
     let mut out: Vec<&'a Entry> = Vec::new();
     // Roots first so a plan reads in the order the user asked for things, then
     // everything else, so a plugin reachable only from a cycle is still visited
     // and still reported.
-    let start: Vec<&str> =
-        roots.iter().map(|s| s.as_str()).chain(chosen.keys().map(|s| s.as_str())).collect();
+    let start: Vec<&str> = roots.iter().map(|s| s.as_str()).chain(chosen.keys().map(|s| s.as_str())).collect();
     for id in start {
         visit(id, chosen, &mut marks, &mut Vec::new(), &mut out)?;
     }
@@ -316,11 +279,7 @@ mod tests {
         let mut plugins = Vec::new();
         for (n, (id, version, caps, deps)) in entries.iter().enumerate() {
             let caps = caps.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(",");
-            let deps = deps
-                .iter()
-                .map(|(d, r)| format!("\"{d}\":\"{r}\""))
-                .collect::<Vec<_>>()
-                .join(",");
+            let deps = deps.iter().map(|(d, r)| format!("\"{d}\":\"{r}\"")).collect::<Vec<_>>().join(",");
             plugins.push(format!(
                 r#"{{"id":"{id}","version":"{version}","capabilities":[{caps}],
                     "dependencies":{{{deps}}},
@@ -329,8 +288,7 @@ mod tests {
                 n + 1
             ));
         }
-        Index::parse_unverified(&format!(r#"{{"format":1,"plugins":[{}]}}"#, plugins.join(",")))
-            .unwrap()
+        Index::parse_unverified(&format!(r#"{{"format":1,"plugins":[{}]}}"#, plugins.join(","))).unwrap()
     }
 
     fn want(id: &str, req: &str) -> Vec<Dependency> {
@@ -344,9 +302,7 @@ mod tests {
     fn granting(pairs: &[(&str, &[&str])]) -> BTreeMap<String, BTreeSet<Capability>> {
         pairs
             .iter()
-            .map(|(id, caps)| {
-                (id.to_string(), caps.iter().map(|c| Capability::parse(c).unwrap()).collect())
-            })
+            .map(|(id, caps)| (id.to_string(), caps.iter().map(|c| Capability::parse(c).unwrap()).collect()))
             .collect()
     }
 
@@ -354,10 +310,7 @@ mod tests {
     fn a_dependency_is_installed_before_the_plugin_that_needs_it() {
         // Which is also the order they have to start in: a subscriber whose
         // declarer has not started yet is refused at subscribe time (ADR-006).
-        let i = index(&[
-            ("app", "1.0.0", &[], &[("lib", "^1.0.0")]),
-            ("lib", "1.2.0", &[], &[]),
-        ]);
+        let i = index(&[("app", "1.0.0", &[], &[("lib", "^1.0.0")]), ("lib", "1.2.0", &[], &[])]);
         let p = resolve(&i, &want("app", "^1.0.0")).unwrap();
         assert_eq!(ids(&p), ["lib", "app"]);
     }
@@ -366,19 +319,12 @@ mod tests {
     fn a_missing_dependency_is_named_rather_than_skipped() {
         let i = index(&[("app", "1.0.0", &[], &[("lib", "^1.0.0")])]);
         let e = resolve(&i, &want("app", "^1.0.0")).unwrap_err();
-        assert_eq!(
-            e,
-            Refusal::Missing { id: "lib".into(), needed_by: Some("app".into()) },
-            "{e}"
-        );
+        assert_eq!(e, Refusal::Missing { id: "lib".into(), needed_by: Some("app".into()) }, "{e}");
     }
 
     #[test]
     fn an_unsatisfiable_constraint_is_refused_with_what_was_on_offer() {
-        let i = index(&[
-            ("app", "1.0.0", &[], &[("lib", "^2.0.0")]),
-            ("lib", "1.2.0", &[], &[]),
-        ]);
+        let i = index(&[("app", "1.0.0", &[], &[("lib", "^2.0.0")]), ("lib", "1.2.0", &[], &[])]);
         let e = resolve(&i, &want("app", "^1.0.0")).unwrap_err();
         match e {
             Refusal::Unsatisfiable { id, available, .. } => {
@@ -407,10 +353,7 @@ mod tests {
 
     #[test]
     fn a_cycle_is_refused_and_the_loop_is_named() {
-        let i = index(&[
-            ("a", "1.0.0", &[], &[("b", "^1.0.0")]),
-            ("b", "1.0.0", &[], &[("a", "^1.0.0")]),
-        ]);
+        let i = index(&[("a", "1.0.0", &[], &[("b", "^1.0.0")]), ("b", "1.0.0", &[], &[("a", "^1.0.0")])]);
         let e = resolve(&i, &want("a", "^1.0.0")).unwrap_err();
         match e {
             Refusal::Cycle { path } => {
@@ -468,17 +411,10 @@ mod tests {
 
     #[test]
     fn what_is_already_installed_is_not_downloaded_again_but_still_starts_first() {
-        let i = index(&[
-            ("app", "1.0.0", &[], &[("lib", "^1.0.0")]),
-            ("lib", "1.2.0", &[], &[]),
-        ]);
+        let i = index(&[("app", "1.0.0", &[], &[("lib", "^1.0.0")]), ("lib", "1.2.0", &[], &[])]);
         let p = resolve(&i, &want("app", "^1.0.0")).unwrap();
-        let installed: BTreeMap<String, Version> =
-            [("lib".to_string(), Version::new(1, 2, 0))].into_iter().collect();
-        assert_eq!(
-            p.pending(&installed).iter().map(|e| e.id.clone()).collect::<Vec<_>>(),
-            ["app"]
-        );
+        let installed: BTreeMap<String, Version> = [("lib".to_string(), Version::new(1, 2, 0))].into_iter().collect();
+        assert_eq!(p.pending(&installed).iter().map(|e| e.id.clone()).collect::<Vec<_>>(), ["app"]);
         assert_eq!(ids(&p), ["lib", "app"], "the start order still contains it");
     }
 
@@ -488,8 +424,7 @@ mod tests {
         // plan the user approved.
         let i = index(&[("lib", "1.0.0", &[], &[])]);
         let p = resolve(&i, &want("lib", "=1.0.0")).unwrap();
-        let installed: BTreeMap<String, Version> =
-            [("lib".to_string(), Version::new(2, 0, 0))].into_iter().collect();
+        let installed: BTreeMap<String, Version> = [("lib".to_string(), Version::new(2, 0, 0))].into_iter().collect();
         assert_eq!(p.pending(&installed).len(), 1);
     }
 

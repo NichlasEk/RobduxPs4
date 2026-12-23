@@ -261,15 +261,14 @@
 
           CORDIAL_GIT_SHA =
             # Best-effort provenance, never the version — see
-            # crates/cordial-shell/src/version.rs's own module comment for
+            # crates/cordial-host-core/src/version.rs's own module comment for
             # why those are two separate facts. `self.rev`/`self.shortRev`
             # exist only when the flake was fetched from a clean git commit;
             # `self.dirtyShortRev` exists for a dirty tree fetched with
             # `?submodules=1` from a local path. Neither exists for a source
-            # tarball, and `""` here is deliberately the same "supply
-            # nothing" signal `crates/cordial-shell/build.rs` already treats
-            # as absent — filtered out by its own `.filter(|s| !s.is_empty())`
-            # — so a build with no git identity present degrades to the
+            # tarball, and `""` here is read as no commit by
+            # `crates/cordial-host-core/src/version.rs`,
+            # so a build with no git identity present degrades to the
             # documented, correct behaviour: a clean "Cordial ${version}"
             # with no parenthesised commit, not a build error.
             self.shortRev or self.dirtyShortRev or "";
@@ -347,7 +346,7 @@
             install -Dm644 packaging/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg \
               "$out/share/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg"
             # Frostbite, the twice-a-year joke in
-            # crates/cordial-shell/src/branding.rs — installed unconditionally
+            # crates/cordial-host-core/src/branding.rs — installed unconditionally
             # for the same reason every other packaging script here installs
             # it unconditionally: the alternative is a name that resolves to
             # nothing on the one day nobody is watching for it.

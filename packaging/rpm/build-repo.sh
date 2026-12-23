@@ -34,7 +34,7 @@
 # createrepo-c package and from Fedora's own createrepo_c package; neither is
 # on this repository's own development host (Fedora Silverblue with no
 # createrepo_c on the base image and no room on disk for an rpm-ostree layer
-# to add one -- see AGENTS.md's note on gdb for the same class of constraint),
+# to add one -- see docs/agents/debugging.md on gdb for the same class of constraint),
 # so **the createrepo_c invocations in this script are INFERRED against its
 # documented CLI, not run**. CI's ubuntu-latest runner installs createrepo-c
 # specifically so this gets exercised for real the first time it runs there;
@@ -107,11 +107,9 @@ outdir=$(cd "$outdir" && pwd)
 # resolves for whichever release actually has a build in it and 404s for any
 # that does not, rather than a bare directory serving one release's .rpm to
 # every dnf version that asks. This is deliberately not a merged "latest wins"
-# tree: release.yml builds inside registry.fedoraproject.org/fedora:44 today
-# (packaging/rpm/build-rpm.sh's own header explains why -- gtk4 4.22 and
-# libadwaita 1.9, which Fedora 43 lacks), so as of this writing this script
-# only ever populates a "44" directory, and a dnf on Fedora 43 or 45 gets a
-# clean 404 from the baseurl rather than an fc44 binary it did not ask for.
+# tree: release.yml builds on Fedora 44 and 45 today, so this script populates
+# those two directories, and a dnf on any other release gets a clean 404 from
+# the baseurl rather than a binary it did not ask for.
 # See docs/design/rpm-repository.md for the fuller argument -- a 404 here is
 # the correct failure, not a gap to paper over with a "latest" symlink.
 #

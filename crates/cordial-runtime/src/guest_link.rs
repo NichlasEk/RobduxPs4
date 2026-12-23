@@ -78,8 +78,8 @@ pub enum Answer {
     Stop,
     /// Host storage for a data import.
     Data,
-    /// A weak import Android's own libraries do not define either, left for
-    /// the linker to resolve to zero exactly as it would on the Quest.
+    /// A weak import nothing here provides, left for the linker to resolve to
+    /// zero, which is what the engine tests for.
     WeakNull,
     /// Nothing: a data import no storage exists for, or one left out on
     /// purpose with `CORDIAL_GUEST_OMIT`. A strong one fails the load.
@@ -122,7 +122,7 @@ impl GuestTable {
     }
 }
 
-use Ty::{F32, F64, I32, I64, Ptr, U32, U64};
+use Ty::{Ptr, F32, F64, I32, I64, U32, U64};
 
 /// Functions the generic call builder can reach, with their C signatures.
 ///
@@ -155,7 +155,8 @@ const FUNCS: &[(&str, &[Ty], Ret)] = &[
     ("atan2f", &[F32, F32], Ret::F32), ("fmodf", &[F32, F32], Ret::F32),
     ("hypotf", &[F32, F32], Ret::F32), ("powf", &[F32, F32], Ret::F32),
     ("remainderf", &[F32, F32], Ret::F32), ("nextafterf", &[F32, F32], Ret::F32),
-    ("ldexp", &[F64, I32], Ret::F64), ("ldexpf", &[F32, I32], Ret::F32),
+    ("ldexp", &[F64, I32], Ret::F64), ("scalbn", &[F64, I32], Ret::F64),
+    ("nextafter", &[F64, F64], Ret::F64), ("ldexpf", &[F32, I32], Ret::F32),
     ("ilogb", &[F64], Ret::Int(I32)), ("finitef", &[F32], Ret::Int(I32)),
     ("frexp", &[F64, Ptr], Ret::F64), ("frexpf", &[F32, Ptr], Ret::F32),
     ("modf", &[F64, Ptr], Ret::F64), ("modff", &[F32, Ptr], Ret::F32),
@@ -291,7 +292,8 @@ const FUNCS: &[(&str, &[Ty], Ret)] = &[
     ("ftell", &[Ptr], Ret::Int(I64)), ("ftello", &[Ptr], Ret::Int(I64)),
     ("fputs", &[Ptr, Ptr], Ret::Int(I32)), ("fputc", &[I32, Ptr], Ret::Int(I32)),
     ("puts", &[Ptr], Ret::Int(I32)), ("fgets", &[Ptr, I32, Ptr], Ret::Int(Ptr)),
-    ("getc", &[Ptr], Ret::Int(I32)), ("ungetc", &[I32, Ptr], Ret::Int(I32)),
+    ("getc", &[Ptr], Ret::Int(I32)), ("fgetc", &[Ptr], Ret::Int(I32)),
+    ("ungetc", &[I32, Ptr], Ret::Int(I32)),
     ("fileno", &[Ptr], Ret::Int(I32)), ("feof", &[Ptr], Ret::Int(I32)), ("ferror", &[Ptr], Ret::Int(I32)),
     ("clearerr", &[Ptr], Ret::Void), ("setvbuf", &[Ptr, Ptr, I32, U64], Ret::Int(I32)),
 
@@ -346,7 +348,7 @@ const FUNCS: &[(&str, &[Ty], Ret)] = &[
     ("ANativeWindow_getWidth", &[Ptr], Ret::Int(I32)), ("ANativeWindow_getHeight", &[Ptr], Ret::Int(I32)),
     ("ALooper_forThread", &[], Ret::Int(Ptr)), ("ALooper_prepare", &[I32], Ret::Int(Ptr)),
     ("ALooper_acquire", &[Ptr], Ret::Void), ("ALooper_release", &[Ptr], Ret::Void),
-    ("ALooper_removeFd", &[Ptr, I32], Ret::Int(I32)),
+    ("ALooper_removeFd", &[Ptr, I32], Ret::Int(I32)), ("ALooper_wake", &[Ptr], Ret::Void),
     // Cordial's looper calls back only through host entries: the guest's
     // callbacks are wrapped when registered (`guest_sys`, `ALooper_addFd`).
     ("ALooper_pollOnce", &[I32, Ptr, Ptr, Ptr], Ret::Int(I32)),
@@ -369,11 +371,6 @@ const FUNCS: &[(&str, &[Ty], Ret)] = &[
 /// `_SC_*` selectors for `sysconf`. Answered by the host, these would be a
 /// wrong answer rather than a missing one, so they stop instead.
 const CORDIAL_ONLY: &[&str] = &["getaddrinfo", "freeaddrinfo", "gai_strerror", "sysconf"];
-
-/// Weak imports that bionic does not define either, so on the Quest they are
-/// null and the engine checks for that. A stub would turn "not present" into
-/// a call that stops.
-const WEAK_ABSENT_ON_ANDROID: &[&str] = &["__gcov_dump", "__gcov_flush"];
 
 /// Why a function has no dispatch yet, by what is missing. The first match
 /// wins. This is the M3 backlog in the order the design names it.
@@ -402,16 +399,20 @@ fn stop_reason(name: &str) -> String {
 /// The gaps named one function at a time.
 fn named_gap(name: &str) -> Option<&'static str> {
     let groups: &[(&[&str], &str)] = &[
-        (&["fmal", "powl"],
-         "long double is a 128-bit quad on arm64 and 80-bit x87 on x86-64 (design §3.1)"),
-        (&["__register_atfork"],
-         "takes or runs a guest callback, which needs a host-to-guest trampoline (design §3.1)"),
-        (&["raise"],
-         "signals are held virtually for the guest, and delivering one to a guest handler is not built (design §4)"),
-        (&["ptrace", "mremap"],
-         "variadic, and the numbers or requests are arm64's (design §3.1)"),
-        (&["fork", "execv", "execve", "waitpid", "exit", "_exit", "_Exit"],
-         "process lifecycle: guest atexit handlers, and an arm64 execve must fail with ENOEXEC (design §4)"),
+        (&["fmal", "powl"], "long double is a 128-bit quad on arm64 and 80-bit x87 on x86-64 (design §3.1)"),
+        (
+            &["__register_atfork"],
+            "takes or runs a guest callback, which needs a host-to-guest trampoline (design §3.1)",
+        ),
+        (
+            &["raise"],
+            "signals are held virtually for the guest, and delivering one to a guest handler is not built (design §4)",
+        ),
+        (&["ptrace", "mremap"], "variadic, and the numbers or requests are arm64's (design §3.1)"),
+        (
+            &["fork", "execv", "execve", "waitpid", "exit", "_exit", "_Exit"],
+            "process lifecycle: guest atexit handlers, and an arm64 execve must fail with ENOEXEC (design §4)",
+        ),
         (&["tcgetattr", "tcsetattr"], "struct termios differs between bionic and glibc"),
     ];
     groups.iter().find(|(names, _)| names.contains(&name)).map(|(_, why)| *why)
@@ -453,8 +454,10 @@ fn egl_get_proc_address(native: usize) -> Handler {
                 st
             }
             (_, None) => {
-                eprintln!("[guest] eglGetProcAddress({name}): the host has it but its signature is not in the \
-                           generated table; answered null");
+                eprintln!(
+                    "[guest] eglGetProcAddress({name}): the host has it but its signature is not in the \
+                           generated table; answered null"
+                );
                 0
             }
         };
@@ -542,7 +545,9 @@ pub fn build(
     // The generated EGL/GLES signatures (§9.3) dispatch exactly like the
     // hand-written ones: to whatever the native table resolves, which for
     // these is the host's libEGL/libGLESv2 or Cordial's EGL overrides.
-    let funcs: BTreeMap<&str, (&'static [Ty], Ret)> = FUNCS.iter().map(|(n, a, r)| (*n, (*a, *r)))
+    let funcs: BTreeMap<&str, (&'static [Ty], Ret)> = FUNCS
+        .iter()
+        .map(|(n, a, r)| (*n, (*a, *r)))
         .chain(gl_table::GL.iter().map(|(n, a, r)| (*n, (*a, *r))))
         .collect();
 
@@ -575,13 +580,6 @@ pub fn build(
             table.rows.push(row);
             continue;
         }
-        if *binding == Binding::Weak && WEAK_ABSENT_ON_ANDROID.contains(&name.as_str()) {
-            row.answer = Answer::WeakNull;
-            row.note = "weak, and bionic does not define it either".into();
-            table.rows.push(row);
-            continue;
-        }
-
         let address = if data.contains(name) {
             match data_answer(name, native_answer) {
                 Some((addr, what)) => {
@@ -606,6 +604,19 @@ pub fn build(
             Some((if name == "pthread_getspecific" { get } else { set }) as *mut c_void)
         } else {
             let (handler, answer, note) = function_handler(rt, &answers, name, native_answer, &funcs);
+            // A weak import is never given a stop stub. The engine tests its
+            // address, so a stub says the thing is there. Build 2.747 imports
+            // `__start_ls_rbx_dyninit1` and `__stop_...`, the bounds of a
+            // section it does not have: with stubs, JNI_OnLoad read the 16
+            // bytes between them as function pointers and called the stub's
+            // own `svc; ret` (#154). Left unregistered, both are null, as on
+            // the x86-64 path.
+            if answer == Answer::Stop && *binding == Binding::Weak {
+                row.answer = Answer::WeakNull;
+                row.note = "weak, and nothing here provides it".into();
+                table.rows.push(row);
+                continue;
+            }
             row.answer = answer;
             row.note = note;
             let stub = rt.register(name, handler);
@@ -633,7 +644,9 @@ pub fn build(
     // library exports what the native virtual one does, `vkGetInstanceProcAddr`
     // alone, over the same Cordial implementation, so `VK_KHR_android_surface`,
     // the swapchain's present mode and the capture keep working behind it.
-    let native_gipa = native.libraries.iter()
+    let native_gipa = native
+        .libraries
+        .iter()
         .filter(|(lib, _)| crate::android::vulkan::LIBRARY_NAMES.contains(lib))
         .flat_map(|(_, entries)| entries.iter())
         .find(|e| e.symbol == "vkGetInstanceProcAddr" && e.source == Source::Cordial)
@@ -641,7 +654,11 @@ pub fn build(
     if let Some(gipa) = native_gipa {
         let stub = rt.register("vkGetInstanceProcAddr", crate::guest_vk::get_instance_proc_addr(gipa));
         for lib in crate::android::vulkan::LIBRARY_NAMES {
-            table.libraries.entry(lib.to_string()).or_default().push(("vkGetInstanceProcAddr".into(), stub as *mut c_void));
+            table
+                .libraries
+                .entry(lib.to_string())
+                .or_default()
+                .push(("vkGetInstanceProcAddr".into(), stub as *mut c_void));
         }
     }
     // AAudio is not imported either; FMOD `dlopen`s it once
@@ -650,7 +667,10 @@ pub fn build(
     if let Some(syms) = crate::guest_audio::library(rt, native) {
         table.libraries.insert(symtab::AAUDIO_LIBRARY_NAME.to_string(), syms);
     }
-    let data_addrs = table.rows.iter().filter(|r| r.answer == Answer::Data)
+    let data_addrs = table
+        .rows
+        .iter()
+        .filter(|r| r.answer == Answer::Data)
         .filter_map(|r| table.libraries.get(&r.library)?.iter().find(|(n, _)| n == &r.symbol))
         .map(|(_, a)| *a as u64)
         .collect();
@@ -667,8 +687,11 @@ fn function_handler(
     funcs: &BTreeMap<&str, (&'static [Ty], Ret)>,
 ) -> (Handler, Answer, String) {
     if name.starts_with("xr") {
-        return (crate::guest_xr::import(name), Answer::OpenXr,
-                "bridged to the host's OpenXR loader (guest_xr)".into());
+        return (
+            crate::guest_xr::import(name),
+            Answer::OpenXr,
+            "bridged to the host's OpenXR loader (guest_xr)".into(),
+        );
     }
     if name.starts_with("ovr_") {
         if let Some(h) = crate::guest_ovr::handler(name) {
@@ -703,19 +726,29 @@ fn function_handler(
         return match implemented {
             Some((addr, src)) => {
                 let label: &'static str = Box::leak(name.to_owned().into_boxed_str());
-                (thunks::printf_like(label, addr, named, fmt), Answer::Thunk,
-                 format!("printf-family thunk over the {} implementation", answer_for(src).label()))
+                (
+                    thunks::printf_like(label, addr, named, fmt),
+                    Answer::Thunk,
+                    format!("printf-family thunk over the {} implementation", answer_for(src).label()),
+                )
             }
-            None => (stop(name, "no implementation on the native path either".into()), Answer::Stop,
-                     "no implementation on the native path either".into()),
+            None => (
+                stop(name, "no implementation on the native path either".into()),
+                Answer::Stop,
+                "no implementation on the native path either".into(),
+            ),
         };
     }
     if name == "eglGetProcAddress" {
         return match native_of("eglGetProcAddress") {
-            Some(f) => (egl_get_proc_address(f), Answer::Thunk,
-                        "the native answer, each function behind a stub made from its generated signature".into()),
-            None => (stop(name, "no native eglGetProcAddress".into()), Answer::Stop,
-                     "no native eglGetProcAddress".into()),
+            Some(f) => (
+                egl_get_proc_address(f),
+                Answer::Thunk,
+                "the native answer, each function behind a stub made from its generated signature".into(),
+            ),
+            None => {
+                (stop(name, "no native eglGetProcAddress".into()), Answer::Stop, "no native eglGetProcAddress".into())
+            }
         };
     }
     if name == "qsort" {
@@ -773,14 +806,36 @@ mod tests {
         t.libraries.values().flatten().find(|(n, _)| n == name).map(|(_, a)| *a as u64)
     }
 
+    /// The engine imports `fgetc` beside `getc`, and only `getc` had a
+    /// signature, so a guest thread stopped on it and took the client with it
+    /// before VR opened (#154).
+    #[test]
+    fn fgetc_reads_a_host_stream() {
+        let (rt, t) = table_for(&[("fgetc", Binding::Strong)], &[], &[]);
+        let mut bytes = *b"A";
+        // SAFETY: the buffer outlives the stream, which is closed below.
+        let file = unsafe { libc::fmemopen(bytes.as_mut_ptr().cast(), 1, c"r".as_ptr()) };
+        let read =
+            || cordial_guest::guest_call(&rt, address(&t, "fgetc").unwrap(), &[file as u64], &[]).unwrap().x0 as i32;
+        assert_eq!((read(), read()), (i32::from(b'A'), libc::EOF));
+        // SAFETY: opened above, not used again.
+        unsafe { libc::fclose(file) };
+    }
+
     /// The three kinds of function stub, each entered the way the guest
     /// enters it: through the translator, at the stub's address.
     #[test]
     fn stubs_dispatch_fail_honestly_or_stop_by_name() {
         let (rt, t) = table_for(
-            &[("strlen", Binding::Strong), ("xrCreateInstance", Binding::Strong),
-              ("fork", Binding::Strong), ("ovr_PopMessage", Binding::Strong)],
-            &[], &[]);
+            &[
+                ("strlen", Binding::Strong),
+                ("xrCreateInstance", Binding::Strong),
+                ("fork", Binding::Strong),
+                ("ovr_PopMessage", Binding::Strong),
+            ],
+            &[],
+            &[],
+        );
         let (page, end) = rt.stub_page();
         for name in ["strlen", "xrCreateInstance", "fork", "ovr_PopMessage"] {
             let a = address(&t, name).unwrap_or_else(|| panic!("{name} not registered"));
@@ -804,11 +859,9 @@ mod tests {
         let r = cordial_guest::guest_call(&rt, address(&t, "ovr_PopMessage").unwrap(), &[], &[]).unwrap();
         assert_eq!(r.x0, 0, "ovr_PopMessage on an empty queue is null");
 
-        for name in ["fork"] {
-            match cordial_guest::guest_call(&rt, address(&t, name).unwrap(), &[], &[]) {
-                Err(Fault::Unsupported { thunk, .. }) => assert_eq!(thunk, name),
-                other => panic!("{name} did not stop by name: {other:?}"),
-            }
+        match cordial_guest::guest_call(&rt, address(&t, "fork").unwrap(), &[], &[]) {
+            Err(Fault::Unsupported { thunk, .. }) => assert_eq!(thunk, "fork"),
+            other => panic!("fork did not stop by name: {other:?}"),
         }
     }
 
@@ -829,7 +882,8 @@ mod tests {
         let (rt, t) = table_for(&imports, &["stdout"], &[]);
         let (page, end) = rt.stub_page();
 
-        let data: BTreeSet<&str> = t.rows.iter().filter(|r| r.answer == Answer::Data).map(|r| r.symbol.as_str()).collect();
+        let data: BTreeSet<&str> =
+            t.rows.iter().filter(|r| r.answer == Answer::Data).map(|r| r.symbol.as_str()).collect();
         let mut checked = BTreeMap::<Answer, usize>::new();
         for (lib, entries) in &t.libraries {
             for (name, addr) in entries {
@@ -849,20 +903,35 @@ mod tests {
         }
     }
 
-    /// Weak gcov hooks stay null as on Android; an omitted import and a data
-    /// import with no known layout are not registered at all, which is what
-    /// makes the link fail naming them.
+    /// A weak import nothing provides stays null, where a stop stub made
+    /// JNI_OnLoad branch into the stub page (#154); one with an answer keeps
+    /// it. An omitted import and a data import with no known layout are not
+    /// registered at all, which is what makes the link fail naming them.
     #[test]
     fn what_is_not_answered_is_not_registered() {
         let (_rt, t) = table_for(
-            &[("__gcov_dump", Binding::Weak), ("strlen", Binding::Strong),
-              ("some_mystery_variable", Binding::Strong), ("stdout", Binding::Strong)],
-            &["some_mystery_variable", "stdout"], &["strlen"]);
-        assert_eq!(address(&t, "__gcov_dump"), None);
+            &[
+                ("__gcov_dump", Binding::Weak),
+                ("__start_ls_rbx_dyninit1", Binding::Weak),
+                ("__stop_ls_rbx_dyninit1", Binding::Weak),
+                ("getentropy", Binding::Weak),
+                ("strlen", Binding::Strong),
+                ("some_mystery_variable", Binding::Strong),
+                ("stdout", Binding::Strong),
+            ],
+            &["some_mystery_variable", "stdout"],
+            &["strlen"],
+        );
+        for name in ["__gcov_dump", "__start_ls_rbx_dyninit1", "__stop_ls_rbx_dyninit1"] {
+            assert_eq!(address(&t, name), None, "{name}");
+        }
+        assert!(address(&t, "getentropy").is_some(), "a weak import with an answer keeps it");
         assert_eq!(address(&t, "strlen"), None);
         assert_eq!(address(&t, "some_mystery_variable"), None);
         let row = |n: &str| t.rows.iter().find(|r| r.symbol == n).unwrap().answer;
         assert_eq!(row("__gcov_dump"), Answer::WeakNull);
+        assert_eq!(row("__start_ls_rbx_dyninit1"), Answer::WeakNull);
+        assert_eq!(row("__stop_ls_rbx_dyninit1"), Answer::WeakNull);
         assert_eq!(row("strlen"), Answer::Unanswered);
         assert_eq!(row("some_mystery_variable"), Answer::Unanswered);
         assert_eq!(row("stdout"), Answer::Data);
@@ -874,9 +943,29 @@ mod tests {
     fn no_thunk_is_also_a_named_gap() {
         let rt = Runtime::new(cordial_guest::Options::default());
         let mut names: Vec<&str> = Vec::new();
-        for n in ["getauxval", "fopen", "uname", "dlopen", "dlsym", "dl_iterate_phdr", "open", "fstat", "mmap",
-                  "vsnprintf", "sscanf", "syscall", "prctl", "newlocale", "uselocale", "strtold_l",
-                  "iswalpha_l", "mbrtowc", "pthread_once", "__cxa_atexit", "bsearch"] {
+        for n in [
+            "getauxval",
+            "fopen",
+            "uname",
+            "dlopen",
+            "dlsym",
+            "dl_iterate_phdr",
+            "open",
+            "fstat",
+            "mmap",
+            "vsnprintf",
+            "sscanf",
+            "syscall",
+            "prctl",
+            "newlocale",
+            "uselocale",
+            "strtold_l",
+            "iswalpha_l",
+            "mbrtowc",
+            "pthread_once",
+            "__cxa_atexit",
+            "bsearch",
+        ] {
             names.push(n);
         }
         for n in names {

@@ -116,11 +116,13 @@ Licensed under the Apache License, Version 2.0
 
 Full text: `third_party/mocktail-webview/LICENSE`.
 
-**Derived and adapted.** Cordial's `crates/cordial-shell/src/webview_policy.rs`
+**Derived and adapted.** Cordial's `crates/cordial-window/src/webview_policy.rs`
 is derived from mocktail's `webview_helper_policy.cc`;
 `crates/cordial-runtime/src/permissions.rs` follows the discovery pattern in its
 `roblox_permissions_bridge.cc`; and the performance tables in
-`crates/cordial-shell/src/shell_config.rs` are adapted from its own. Those are
+`crates/cordial-shell/src/shell_config.rs` are adapted from its own. `native/quote_interface.cpp` adapts the "no keystore" reply to
+`NativeQuoteInterface.requestResponse` from Nightcap (a Mocktail fork,
+Apache-2.0), without its code. Those are
 adaptations of Apache-2.0 work and are named as such in each file.
 
 **Read, and the reason several things here are right rather than guessed.**
@@ -245,6 +247,21 @@ llvmorg-17.0.6 emulated TLS implementation, under Apache-2.0 with LLVM exception
 The full licence is beside the source in `LICENSE.TXT`. This is linked into the
 standalone Orbis TLS probe, not the desktop application. The adjacent README
 records the source URL and local build adapter.
+
+---
+
+## DB-IP City Lite — CC BY 4.0
+
+[IP Geolocation by DB-IP](https://db-ip.com). The locations of Roblox's address
+ranges in `crates/cordial-runtime/src/server_place.rs` are taken from the
+2026-12 release of the free DB-IP City Lite database, licensed under the
+[Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
+Changed: only Roblox's ranges are kept, those a second source contradicted are
+left out, and some places are named by region instead of town
+([ADR-083](docs/adr/ADR-083-the-server-is-placed-from-a-shipped-table.md)).
+The database itself is not included.
+
+---
 
 ## What is *not* here
 

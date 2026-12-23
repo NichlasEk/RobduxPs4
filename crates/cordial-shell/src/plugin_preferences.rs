@@ -1,32 +1,18 @@
 //! Turning any plugin's declared schema into a real preferences page.
 //!
-//! GNOME's Extensions app puts a gear on each extension row and the gear opens
-//! a window the extension itself built, in GJS, inside the shell's own process.
-//! Cordial offers the same affordance and cannot use the same mechanism: a
-//! plugin here is a separate Deno process with no toolkit, no display and no
-//! handle on anything the launcher has on screen (ADR-003), and handing it one
-//! would be the largest channel in a system whose whole premise is that plugins
-//! get effects and never channels (ADR-007).
-//!
-//! So the plugin declares and this file draws. Every row below is a widget
-//! Cordial constructed, in Cordial's process, from data that has already been
-//! through `cordial_plugins::preferences::check_all`. See
+//! A plugin is a separate process with no toolkit or display (ADR-003), and gets
+//! effects, never channels (ADR-007). So the plugin declares and this file draws
+//! every widget, from data already through
+//! `cordial_plugins::preferences::check_all`. See
 //! [ADR-020](../../../docs/adr/ADR-020-declarative-plugin-preferences.md).
 //!
-//! **Nothing here knows any particular plugin.** It is handed a list of
-//! declarations and a store, and it has no idea which plugin they came from
-//! beyond the id it needs to save under. That is the property worth protecting:
-//! the moment this file contains a special case for one plugin, every other
-//! plugin's page is the second-class one. Its tests use a fabricated schema for
-//! the same reason.
+//! **Nothing here knows any particular plugin**, and its tests use a fabricated
+//! schema for that reason.
 //!
-//! **Plugin text is never markup.** A title, a subtitle, a group name and an
-//! option label are all the plugin author's words rendered in Cordial's own
-//! window. `AdwPreferencesRow` interprets its title as Pango markup by default
-//! and an `AdwActionRow` subtitle always does, so a plugin could otherwise draw
-//! bold, coloured or oversized text in the launcher's chrome — which is the
-//! first inch of the road `webview_policy.rs` exists to keep shut. Titles get
-//! `use-markup` turned off; subtitles, which have no such switch, are escaped.
+//! **Plugin text is never markup.** `AdwPreferencesRow` reads its title as Pango
+//! markup by default and an `AdwActionRow` subtitle always does, so a plugin
+//! could restyle the launcher's chrome. Titles get `use-markup` off; subtitles,
+//! which have no such switch, are escaped.
 
 use adw::prelude::*;
 use cordial_plugins::manifest::Plugin;
@@ -45,24 +31,13 @@ pub fn has_page(plugin: &Plugin) -> bool {
     !plugin.manifest.preferences.is_empty()
 }
 
-/// The gear for one plugin row, or `None` when it declares nothing.
+/// The gear for one plugin row, or `None` when it declares nothing: a greyed-out
+/// button reads as broken.
 ///
-/// Returning `None` rather than an insensitive button is deliberate and is what
-/// GNOME's Extensions app does: an extension with no preferences simply has no
-/// gear, which reads as "nothing to configure". A greyed-out one reads as
-/// broken.
-///
-/// `update_available` paints it with libadwaita's accent colour. **Nothing
-/// calls that with `true` yet** — Cordial has no plugin update detection, only
-/// an updater for the Roblox build (`crate::updater`) — so today the state
-/// exists in this function and nowhere else. It is here rather than deferred
-/// because the alternative is a second pass over this row later, and because
-/// writing down which colour it is stops the next person reaching for the
-/// warning orange: an available update is information, not a fault, and orange
-/// in libadwaita means something is wrong. When plugin updates do land they
-/// must go through `cordial_update::metered` like every other download here —
-/// an application that updates itself quietly while nagging about its plugins
-/// is two policies where there should be one.
+/// `update_available` paints it in the accent colour, not warning orange, since
+/// an update is information rather than a fault. **Nothing passes `true` yet**:
+/// Cordial has no plugin update detection. When it does, those downloads must go
+/// through `cordial_update::metered` like every other.
 pub fn gear_for(
     window: &adw::PreferencesDialog,
     plugin: &Plugin,
@@ -100,11 +75,7 @@ pub fn gear_for(
 /// It is also the honest shape: this page belongs to Cordial's settings, and a
 /// free-floating window would suggest the plugin owns something it does not.
 pub fn push(window: &adw::PreferencesDialog, plugin: &Plugin, profile_dir: Option<&Path>) {
-    let title = if plugin.manifest.name.is_empty() {
-        plugin.manifest.id.clone()
-    } else {
-        plugin.manifest.name.clone()
-    };
+    let title = if plugin.manifest.name.is_empty() { plugin.manifest.id.clone() } else { plugin.manifest.name.clone() };
 
     let content = adw::ToolbarView::new();
     content.add_top_bar(&adw::HeaderBar::new());
@@ -118,11 +89,7 @@ pub fn push(window: &adw::PreferencesDialog, plugin: &Plugin, profile_dir: Optio
 ///
 /// Split from [`push`] so a reset can rebuild the rows without a second copy of
 /// how they are built.
-fn build_page(
-    window: &adw::PreferencesDialog,
-    plugin: &Plugin,
-    profile_dir: Option<&Path>,
-) -> adw::PreferencesPage {
+fn build_page(window: &adw::PreferencesDialog, plugin: &Plugin, profile_dir: Option<&Path>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let fields = &plugin.manifest.preferences;
     let id = plugin.manifest.id.clone();
@@ -211,7 +178,7 @@ fn build_page(
         let id = id.clone();
         reset.connect_clicked(move |_| {
             if let Err(e) = store.reset(&id) {
-                eprintln!("shell: could not clear {id}'s preferences: {e}");
+                tracing::warn!(target: "plugins", "could not clear {id}'s preferences: {e}");
                 return;
             }
             // Rebuilt rather than each row reset in place: a row knows its own
@@ -223,6 +190,27 @@ fn build_page(
     }
 
     page
+}
+
+/// A switch whose position is written to disk as it is flipped. `save` answers
+/// false when the write failed, and the switch goes back to what the file still
+/// says. Putting it back notifies too, and saving that failed on the same full
+/// disk and flipped it again, for ever. Blocking the handler would not do: that
+/// notify arrives after the handler has returned. So what the file holds is
+/// remembered, and a switch resting there has nothing to save.
+pub fn on_switched(row: &adw::SwitchRow, save: impl Fn(&adw::SwitchRow, bool) -> bool + 'static) {
+    let saved = std::cell::Cell::new(row.is_active());
+    row.connect_active_notify(move |row| {
+        let on = row.is_active();
+        if on == saved.get() {
+            return;
+        }
+        if save(row, on) {
+            saved.set(on);
+        } else {
+            row.set_active(saved.get());
+        }
+    });
 }
 
 /// One declared field as one row.
@@ -251,7 +239,7 @@ fn build_row(
             match store.set(&id, &fields, &key, v) {
                 Ok(()) => true,
                 Err(e) => {
-                    eprintln!("shell: could not save {id}'s {key}: {e}");
+                    tracing::warn!(target: "plugins", "could not save {id}'s {key}: {e}");
                     false
                 }
             }
@@ -260,17 +248,9 @@ fn build_row(
 
     match &field.field {
         Field::Bool { .. } => {
-            let row = adw::SwitchRow::builder()
-                .title(&field.title)
-                .active(value.as_bool().unwrap_or(false))
-                .build();
+            let row = adw::SwitchRow::builder().title(&field.title).active(value.as_bool().unwrap_or(false)).build();
             decorate(&row, field);
-            row.connect_active_notify(move |row| {
-                let on = row.is_active();
-                if !save(serde_json::Value::Bool(on)) {
-                    row.set_active(!on);
-                }
-            });
+            on_switched(&row, move |_, on| save(serde_json::Value::Bool(on)));
             row.upcast()
         }
         Field::Int { step, .. } => {
@@ -301,22 +281,15 @@ fn build_row(
         Field::Choice { options, .. } => {
             let labels: Vec<&str> = options.iter().map(|o| o.label.as_str()).collect();
             let model = gtk::StringList::new(&labels);
-            let selected = value
-                .as_str()
-                .and_then(|v| options.iter().position(|o| o.value == v))
-                .unwrap_or(0) as u32;
-            let row = adw::ComboRow::builder()
-                .title(&field.title)
-                .model(&model)
-                .selected(selected)
-                .build();
+            let selected = value.as_str().and_then(|v| options.iter().position(|o| o.value == v)).unwrap_or(0) as u32;
+            let row = adw::ComboRow::builder().title(&field.title).model(&model).selected(selected).build();
             decorate(&row, field);
             let options = options.clone();
             row.connect_selected_notify(move |row| {
                 let Some(option) = options.get(row.selected() as usize) else {
                     // The index and the list have disagreed. Refusing to write
                     // beats writing whichever option happens to be first.
-                    eprintln!("shell: {} is not an option this row offers", row.selected());
+                    tracing::warn!(target: "plugins", "{} is not an option this row offers", row.selected());
                     return;
                 };
                 save(serde_json::Value::String(option.value.clone()));
@@ -396,6 +369,45 @@ mod tests {
             .expect("the fabricated manifest should parse")
     }
 
+    /// A save that fails puts the switch back and stops. It used to save the
+    /// reverted position too, fail again and flip it again without end, so the
+    /// count below makes the directory writable after ten flips: without that
+    /// the old code hangs here instead of failing.
+    #[test]
+    #[ignore = "needs a display; run alone with --ignored"]
+    fn a_switch_that_cannot_be_saved_goes_back_and_stops_there() {
+        use std::os::unix::fs::PermissionsExt;
+
+        adw::init().unwrap();
+        let fields = plugin_with(serde_json::to_value(fabricated()).unwrap()).manifest.preferences;
+        let dir = std::env::temp_dir().join(format!("cordial-prefs-readonly-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let chmod = |dir: &Path, mode| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+        chmod(&dir, 0o500);
+
+        let loud = fields.iter().find(|f| f.key == "loud").unwrap();
+        let store = preferences::Store::new(&dir);
+        let row = build_row(loud, &serde_json::json!(true), &store, "fabricated", &fields);
+        let row = row.downcast::<adw::SwitchRow>().unwrap();
+        let flips = std::rc::Rc::new(std::cell::Cell::new(0));
+        row.connect_active_notify({
+            let (flips, dir) = (flips.clone(), dir.clone());
+            move |_| {
+                flips.set(flips.get() + 1);
+                if flips.get() == 10 {
+                    chmod(&dir, 0o700);
+                }
+            }
+        });
+
+        row.set_active(false);
+        assert_eq!(flips.get(), 2, "the press and the revert, and nothing after them");
+        assert!(row.is_active(), "the switch must rest where the file says");
+
+        chmod(&dir, 0o700);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// Build the real widgets for the fabricated schema, on a real display.
     ///
     /// `#[ignore]` because it needs one, and a headless CI runner has none --
@@ -413,7 +425,7 @@ mod tests {
         }
         let window = adw::PreferencesDialog::new();
         let plugin = plugin_with(serde_json::to_value(fabricated()).unwrap());
-        let dir = std::env::temp_dir().join("cordial-prefs-render-test");
+        let dir = std::env::temp_dir().join(format!("cordial-prefs-render-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -437,6 +449,7 @@ mod tests {
         // than controls that could not keep anything.
         let page = build_page(&window, &plugin, None);
         assert!(page.is::<adw::PreferencesPage>());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -290,7 +290,7 @@ Trampolines come from signatures we already know:
   guest. This is the NativeBridge `getTrampoline(handle, name, shorty, len)` shape,
   and Berberis generates the same from `jni/api.json` (`gen_jni_trampolines.py`).
 - **Rust call sites** that call engine natives directly (80 `Java_` references in
-  `load.rs`) go through a `guest_call!(ptr, sig, args)`.
+  `bin/load/`) go through a `guest_call!(ptr, sig, args)`.
 - **Everything else** gets fixed C signatures.
 
 Calls return through a stub `svc #RET` placed in LR, whose handler halts the Jit.
@@ -516,7 +516,10 @@ the host's, through the generic call builder; 8 are thunks (printf family,
 `qsort`, `pthread_create`); 40 are the virtual OpenXR loader's honest failures;
 266 stop the guest with a fault naming the function when called; 23 are data;
 2 are weak and null. The stops are the M3 backlog, and each carries its
-reason.
+reason. A weak import is never one of them: with nothing to answer it, it is
+left null, because the engine tests its address. Stubbing the bounds of an
+absent section (`__start_ls_rbx_dyninit1`, build 2.747) made `JNI_OnLoad`
+call into the stub page (#154).
 
 *Corrected at M2*: "the stub dispatches to Cordial's implementation" is not
 true of every function Cordial implements. Several of those implementations
@@ -632,12 +635,17 @@ checked under gdb, `sigaction(SIGSEGV)` names
 `std::sys::pal::unix::stack_overflow::imp::signal_handler` at the first
 `cg_jit_new` and `Dynarmic::Backend::(anonymous namespace)::SigHandler::SigAction`
 at exit. Nothing else is needed while the guest's own `sigaction` stays virtual
-(§4). `crates/cordial-guest/tests/m3.rs` checks the three outcomes in child
+(§4). `crates/cordial-guest/tests/m3.rs` checks four outcomes in child
 processes after a Jit exists: a host null dereference and a guest wild pointer
 (faulting in translated code) both end in SIGSEGV as before, dynarmic adding an
 `Unhandled SIGSEGV at rip` line; a stack overflow on the thread whose alternate
 signal stack dynarmic replaced is still named by Rust ("has overflowed its
-stack") and aborts.
+stack") and aborts; and a guest branch to an unmapped address is a
+`NoExecuteFault` naming the guest PC, LR and last stub calls, because
+`MemoryReadCode` checks the address against `/proc/self/maps` first. Before
+that check it was the same bare `Unhandled SIGSEGV at rip`, with the host rip
+inside `MemoryReadCode`, which is all the Quest JNI_OnLoad crash in #154
+printed.
 
 **Not done, and known:**
 
@@ -657,7 +665,7 @@ stack") and aborts.
 ## 9.3 Measured at M4
 
 `cordial-run --guest-arm64 --host-libc --app-bridge`, Quest build 2.740.927,
-the same bring-up `load.rs` drives the native and qemu builds through
+the same bring-up `bin/load/` drives the native and qemu builds through
 (`tools/vr/run-quest-dynarmic.sh`). The engine's `Java_*` exports reach the
 guest through host entries built from the `native` prototypes the APK's dex
 declares (`crates/cordial-runtime/src/guest_dex.rs`; 1,400 names), installed
@@ -1471,6 +1479,18 @@ Not built, and not reached: `AAudioStream_waitForStateChange`; FMOD's
 `dlsym(libandroid.so, AAsset_read)` for its asset file system, which is null
 on the phone build too; the microphone, whose input stream FMOD only opened
 and closed.
+
+## 9.12 Haptic repeats
+
+Through WiVRn a UI hover tick buzzed constantly, changed about once a second and
+went on for about two seconds after the hover ended. WiVRn turns every
+`xrApplyHapticFeedback` into a packet to the headset and a restart of the
+vibration, so an engine re-applying one vibration every frame reads as a backlog:
+that cause is `INFERRED`, and the calls are logged (`CORDIAL_XR_INPUT_LOG=1`) so a
+headset run can confirm or refute it. Identical repeats within half the duration
+are answered by the bridge (`guest_xr.rs`, `apply_haptic`). The engine's UI tick
+is 1000 ns long, so that rule never fires on it;
+`CORDIAL_XR_HAPTIC_HOLD_MS=<n>` is the diagnostic for that.
 
 ## Top risks
 

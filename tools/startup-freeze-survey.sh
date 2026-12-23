@@ -43,6 +43,14 @@
 # that was supposed to test it could not be judged -- you cannot measure whether
 # input prevents a freeze when nothing freezes.
 #
+# **The compositor is no longer fixed to sway.** `COMPOSITOR=kwin` uses KWin's
+# virtual backend and `HEADLESS_DIRECT=1` runs it on this host instead of in the
+# distrobox. The default is still sway wherever it is installed, because every
+# rate recorded above was measured on it. **`NOFOCUS=1` needs KWin**
+# and picks it. sway ignores `no_focus` for the first window in a workspace, and
+# the client is the only one, so every sway row taken with it measured a focused
+# client. See ADR-077.
+#
 # The nudge instrument was live this time, which is the part worth keeping. The
 # previous NUDGE arm was a silent no-op: the virtual pointer holder was started
 # after the client had already latched seat capabilities at open(), so nothing
@@ -65,7 +73,8 @@
 #   presents10  vkQueuePresentKHR count ten seconds after that
 #   presents25  the same fifteen seconds later
 #   cookies     how many domains the saved session restored
-#   verdict     FROZEN when the count stopped climbing and stayed under ten
+#   verdict     FROZEN when the count stopped climbing and stayed under ten,
+#               DEAD when the client had exited, NO-ANSWER when it gave no count
 #   stage       the last `StartupController started: stage` the ENGINE logged
 #
 # **No input is driven, deliberately.** The freeze is reported as happening when
@@ -123,22 +132,10 @@ APK="${CORDIAL_APK:-$HOME/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_6
 LIB="${CORDIAL_LIB_DIR:-$HOME/.cache/cordial/lib/x86_64}"
 LOG="$OUT/${TAG:-run}$RUN.log"
 SOCK="$HOME/.local/share/cordial/profiles/$PROFILE/devctl.sock"
+COMP="$OUT/compositor-${TAG:-run}$RUN"
+STATE="$COMP/state.json"
 
-# Never `pkill -f`: the pattern matches the shell running it, and that has
-# killed the session issuing it five times in one day. `pidof` matches the
-# executable, which the engine's rename of its main thread does not touch.
-# **Only this profile's clients, never every client on the machine.** This
-# used to kill every `cordial-run` there was, which is fine on an idle machine
-# and destroys somebody else's session on a shared one -- a developer playing
-# on another profile, or a live specimen of an intermittent bug. The profile
-# lock already stops two clients sharing a profile, so a stale one of ours is
-# all there can be to clear. `/proc/<pid>/cmdline` is NUL-separated, hence tr.
-for p in $(pidof cordial-run 2>/dev/null); do
-  if tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "--profile $PROFILE"; then
-    kill -9 "$p" 2>/dev/null
-  fi
-done
-distrobox enter cordial -- bash -lc 'for p in $(pidof sway); do kill -9 $p 2>/dev/null; done' >/dev/null 2>&1
+python3 "$ROOT/tools/headless_compositor.py" stop --state "$STATE" >/dev/null 2>&1 || true
 sleep 3
 
 # Windowed every time. Cordial remembers window state per profile, and a run
@@ -147,36 +144,33 @@ sleep 3
 printf '{\n  "fullscreen": false,\n  "maximised": false,\n  "width": null,\n  "height": null\n}\n' \
   > "$HOME/.local/share/cordial/profiles/$PROFILE/game-window.json"
 
-# sway rather than cage: cage's seat never gains a keyboard, which changes which
-# of Cordial's code runs. Headless, on its own display, so nothing is injected
-# anywhere near the developer's session.
-DISP=$(python3 - <<'PY'
-import subprocess, os, time
-stamp, cfg = "/tmp/cordial-freeze-display", "/tmp/cordial-freeze-sway.cfg"
-for f in (stamp, cfg):
-    if os.path.exists(f):
-        os.unlink(f)
+# The compositor is chosen by the harness, not baked into this script. It is
+# still headless -- `--virtual` under KWin, `WLR_BACKENDS=headless` under sway
+# -- and its socket is under a private `XDG_RUNTIME_DIR`, so nothing appears on
+# the developer's session.
+#
 # `NOFOCUS=1` keeps the client's window from ever taking keyboard focus, which
 # is the user's own report: press Launch, do not click the new window, and it
-# freezes. sway's `no_focus` is the only way to reproduce that without a second
-# real window and a human not clicking it.
-open(cfg, "w").write(
-    "xwayland disable\noutput HEADLESS-1 mode 1280x800\ndefault_border none\n"
-    "focus_follows_mouse no\n"
-    + ('no_focus [app_id="Cordial"]\n' if os.environ.get("NOFOCUS") == "1" else "")
-    + "exec sh -c 'printf %%s \"$WAYLAND_DISPLAY\" > %s'\n" % stamp)
-subprocess.Popen(["distrobox", "enter", "cordial", "--", "bash", "-lc",
-  "exec env -u WAYLAND_DISPLAY -u DISPLAY WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 "
-  "WLR_HEADLESS_OUTPUTS=1 sway -c %s > /tmp/cordial-freeze-sway.log 2>&1" % cfg],
-  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-for _ in range(120):
-    if os.path.exists(stamp) and os.path.getsize(stamp):
-        print(open(stamp).read().strip())
-        break
-    time.sleep(0.2)
-PY
-)
-[ -n "$DISP" ] || { printf '%s\tNO-COMPOSITOR\t-\t-\t-\t-\t-\n' "$RUN"; exit 1; }
+# freezes. `tools/headless_compositor.py` does that with a window rule, which
+# only KWin honours for a lone window, so it refuses to start on sway.
+COMPOSITOR_ARGS=()
+[ -n "${COMPOSITOR:-}" ] && COMPOSITOR_ARGS+=(--backend "$COMPOSITOR")
+[ "${HEADLESS_DIRECT:-0}" = "1" ] && COMPOSITOR_ARGS+=(--direct)
+[ "${NOFOCUS:-0}" = "1" ] && COMPOSITOR_ARGS+=(--no-focus)
+# The nudge arm needs the wlroots virtual pointer, so it must not be handed a
+# launch-only backend. `--require` makes that a startup error instead of an arm
+# that silently delivers nothing.
+[ "${NUDGE:-0}" = "1" ] && COMPOSITOR_ARGS+=(--require virtual_input)
+if ! python3 "$ROOT/tools/headless_compositor.py" \
+       start --state "$STATE" --out-dir "$COMP" --width 1280 --height 800 \
+       "${COMPOSITOR_ARGS[@]}" >/dev/null; then
+  printf '%s\tNO-COMPOSITOR\t-\t-\t-\t-\t-\n' "$RUN"
+  exit 1
+fi
+# Handed to the client alone and never exported: a `distrobox enter` that
+# inherits a private `XDG_RUNTIME_DIR` cannot find its container.
+mapfile -t COMP_ENV < <(python3 "$ROOT/tools/headless_compositor.py" env --state "$STATE")
+trap 'python3 "$ROOT/tools/headless_compositor.py" stop --state "$STATE" >/dev/null 2>&1 || true' EXIT
 
 # GDK_BACKEND=wayland explicitly: the container exports x11, and a GTK window
 # that lands on the host's X server is a window nobody in the harness can see.
@@ -186,20 +180,19 @@ PY
 # `CORDIAL_POLL_COALESCE_US=0: command not found` -- which this script then
 # scores as a freeze, because a client that never started never presents. That
 # turned a whole control arm into noise before anyone read the log.
-# **The virtual pointer has to exist before the client connects.** Cordial reads
-# the seat's capabilities once, when it binds the seat, and a headless seat with
-# no input device reports `capabilities: 0` -- so a pointer created afterwards is
-# one Cordial will never look at, and the whole nudge arm becomes a silent no-op
-# that reads exactly like a null result. It was written the other way round
-# first and produced one.
+# **The virtual pointer has to exist before the client connects.** A headless
+# seat with no input device reports `capabilities: 0`, and older builds never
+# look at a pointer created afterwards -- so when surveying one, the whole nudge
+# arm becomes a silent no-op that reads exactly like a null result. It was
+# written the other way round first and produced one.
 NUDGING=
 if [ "${NUDGE:-0}" = "1" ]; then
   HOLDER="${CORDIAL_HOLDER_BIN:-/tmp/cordial-wl-holders}/wl-pointer-holder"
   [ -x "$HOLDER" ] || { echo "no $HOLDER -- run tools/build-wl-holders.sh in the container" >&2; exit 1; }
   NUDGE_FIFO=$OUT/nudge.fifo
   rm -f "$NUDGE_FIFO"; mkfifo "$NUDGE_FIFO"
-  distrobox enter cordial -- bash -lc "export WAYLAND_DISPLAY=$DISP; exec $HOLDER 1280 800" \
-    < "$NUDGE_FIFO" > /dev/null 2>&1 &
+  python3 "$ROOT/tools/headless_compositor.py" exec --state "$STATE" -- \
+    "$HOLDER" 1280 800 < "$NUDGE_FIFO" > /dev/null 2>&1 &
   NUDGE_HOLDER=$!
   exec 8> "$NUDGE_FIFO"
   sleep 1
@@ -247,7 +240,7 @@ for line in sys.stdin:
 ' < "$STDOUT_FIFO" > "$LOG" &
 STAMPER=$!
 
-env WAYLAND_DISPLAY=$DISP GDK_BACKEND=wayland CORDIAL_DEV_CONTROL=1 \
+env -u DISPLAY "${COMP_ENV[@]}" GDK_BACKEND=wayland CORDIAL_DEV_CONTROL=1 \
   ${CORDIAL_POLL_COALESCE_US:+CORDIAL_POLL_COALESCE_US=$CORDIAL_POLL_COALESCE_US} \
   ${CORDIAL_BRIDGE_DELAY_MS:+CORDIAL_BRIDGE_DELAY_MS=$CORDIAL_BRIDGE_DELAY_MS} \
   ${CORDIAL_REPORT_FOCUS:+CORDIAL_REPORT_FOCUS=$CORDIAL_REPORT_FOCUS} \
@@ -275,7 +268,8 @@ if [ -n "$NUDGING" ]; then
     while kill -0 $CLIENT 2>/dev/null && [ $i -lt 1200 ]; do
       SK=$(ls -t "$HOME/.local/share/cordial/profiles/$PROFILE"/**/devctl.sock \
              "$HOME/.local/share/cordial/profiles/$PROFILE"/devctl.sock 2>/dev/null | head -1)
-      if [ -n "$SK" ]; then
+      # Newer than the stamp, or it is another client's on this profile.
+      if [ -n "$SK" ] && [ "$SK" -nt "$STAMP_BEFORE" ]; then
         python3 -c "
 import socket,sys
 s=socket.socket(socket.AF_UNIX); s.settimeout(2)
@@ -303,6 +297,16 @@ if [ -n "$NUDGING" ]; then
   kill "${NUDGE_HOLDER:-0}" 2>/dev/null
 fi
 for lp in $LOAD_PIDS; do kill "$lp" 2>/dev/null; done
+
+# The profile lock refuses a second client with exit 3. Stop here: `$SOCK` then
+# belongs to whoever holds the profile, and its presents are not this run's.
+if ! kill -0 $CLIENT 2>/dev/null; then
+  sleep 1 # for the stamper to write the last lines
+  if grep -F 'is already open in another Cordial client' "$LOG" >&2; then
+    rm -f "$STDOUT_FIFO"
+    exit 3
+  fi
+fi
 
 READY=$(grep -oE "app ready: [A-Za-z]+" "$LOG" | tail -1 | cut -d' ' -f3)
 [ -n "$READY" ] || READY=NEVER
@@ -340,10 +344,18 @@ else
 fi
 [ -n "${STAGE:-}" ] || STAGE=none
 
+# A crash or a missing APK gives no count at all, and reading that as zero scored
+# every one of them as a freeze.
 VERDICT=HEALTHY
-[ -z "$P10" ] && P10=0
-[ -z "$P25" ] && P25=0
-[ "$P10" = "$P25" ] && [ "$P25" -lt 10 ] && VERDICT=FROZEN
+if ! kill -0 $CLIENT 2>/dev/null; then
+  VERDICT=DEAD
+elif [ -z "$P10" ] || [ -z "$P25" ]; then
+  VERDICT=NO-ANSWER
+elif [ "$P10" = "$P25" ] && [ "$P25" -lt 10 ]; then
+  VERDICT=FROZEN
+fi
+[ -n "$P10" ] || P10=-
+[ -n "$P25" ] || P25=-
 
 # `CAPTURE=1` photographs a frozen client before it is killed. Off by default
 # because it costs a gdb attach on every frozen run and the survey's job is to
@@ -437,5 +449,5 @@ fi
 kill -9 $CLIENT 2>/dev/null
 kill "${STAMPER:-0}" 2>/dev/null
 rm -f "$STDOUT_FIFO"
-distrobox enter cordial -- bash -lc 'for p in $(pidof sway); do kill -9 $p 2>/dev/null; done' >/dev/null 2>&1
+python3 "$ROOT/tools/headless_compositor.py" stop --state "$STATE" >/dev/null 2>&1 || true
 printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$RUN" "$READY" "$P10" "$P25" "$COOKIES" "$VERDICT" "$STAGE"

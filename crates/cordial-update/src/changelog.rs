@@ -1,43 +1,20 @@
 //! Roblox's release notes, so the header-bar button has something to show.
 //!
-//! The up-to-date state of that button is not a dead end — it shows the current
-//! version and its changelog — so this is fetched whether or not there is an
-//! update, and it is the half of the check that works for the Android build
-//! today. See [`version`](crate::version) for why the other half does not.
+//! The up-to-date state of that button shows the current version and its changelog, so this is
+//! fetched whether or not there is an update, and it is the half of the check that works for the
+//! Android build (see [`version`](crate::version)).
 //!
-//! ## Where these come from, measured 2026-08-02
+//! Roblox posts them to the DevForum, which is Discourse, which serves every page as JSON if you
+//! ask for `.json`. The category is fetched by slug (`/c/updates/release-notes.json`), not by its
+//! numeric id, which a reorganisation could change.
 //!
-//! Roblox posts them to the DevForum, which is Discourse, which serves every
-//! page as JSON if you ask for `.json`:
+//! **A topic must be fetched by slug *and* id.** `/t/4763851.json` answers **403**;
+//! `/t/release-notes-for-732/4763851.json` answers 200. That is Discourse's routing, not a
+//! permission problem.
 //!
-//! ```text
-//! $ curl -sSL -w '%{http_code} %{url_effective}\n' \
-//!     https://devforum.roblox.com/c/updates/release-notes.json
-//! 200 https://devforum.roblox.com/c/updates/release-notes/62.json
-//! → topic_list.topics[]: {"id":4763851,"slug":"release-notes-for-732",
-//!                         "title":"Release Notes for 732",
-//!                         "created_at":"2026-07-29T18:44:52.923Z"}
-//! ```
-//!
-//! The slug URL is used rather than the numeric `62` it redirects to: a
-//! category id is a database key and a slug is the thing Roblox would keep if
-//! they reorganised. ureq follows the redirect.
-//!
-//! **A topic must be fetched by slug *and* id.** `/t/4763851.json` answers
-//! **403**; `/t/release-notes-for-732/4763851.json` answers 200. That is not a
-//! permission problem to work around, it is Discourse's routing, and it is
-//! written down here because a 403 from a public forum reads like something
-//! else entirely.
-//!
-//! ## The title carries the version
-//!
-//! Every entry is titled `Release Notes for NNN`, and `NNN` is the engine major
-//! — the `732` in `0.732.23.7321040`, and the `Version=732` the client logs
-//! about itself. That correspondence is what lets this be useful without the
-//! version endpoint: the newest release-notes major is the newest engine Roblox
-//! has shipped. Entries whose title carries no number — the category's own
-//! "About the Release Notes category" pinned post — are dropped rather than
-//! shown, since they are not releases.
+//! Every entry is titled `Release Notes for NNN`, and `NNN` is the engine major (the `732` in
+//! `0.732.23.7321040`), so the newest number is the newest engine Roblox has shipped. Entries
+//! with no number (the pinned "About" post) are dropped.
 
 use crate::http;
 use crate::Unreachable;
@@ -103,8 +80,7 @@ pub fn releases() -> Result<Vec<Release>, Unreachable> {
 pub fn latest() -> Result<Release, Unreachable> {
     releases()?.into_iter().max_by_key(|r| r.major).ok_or(Unreachable::Malformed {
         url: CATEGORY.into(),
-        why: "the release-notes category listed no topic titled \"Release Notes for <number>\""
-            .into(),
+        why: "the release-notes category listed no topic titled \"Release Notes for <number>\"".into(),
     })
 }
 
@@ -138,21 +114,14 @@ pub fn parse_releases(value: &serde_json::Value) -> Result<Vec<Release>, String>
                 title,
                 id: t.get("id")?.as_u64()?,
                 slug: t.get("slug")?.as_str()?.to_string(),
-                created_at: t
-                    .get("created_at")
-                    .and_then(|c| c.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
+                created_at: t.get("created_at").and_then(|c| c.as_str()).unwrap_or_default().to_string(),
             })
         })
         .collect();
     if out.is_empty() {
-        return Err(format!(
-            "{} topics were listed and none was titled \"Release Notes for <number>\"",
-            topics.len()
-        ));
+        return Err(format!("{} topics were listed and none was titled \"Release Notes for <number>\"", topics.len()));
     }
-    out.sort_by(|a, b| b.major.cmp(&a.major));
+    out.sort_by_key(|n| std::cmp::Reverse(n.major));
     Ok(out)
 }
 
@@ -168,11 +137,7 @@ pub fn parse_notes(value: &serde_json::Value) -> Result<Notes, String> {
         .ok_or("no post_stream.posts[0].cooked")?;
     Ok(Notes {
         title: value.get("title").and_then(|t| t.as_str()).unwrap_or_default().to_string(),
-        created_at: value
-            .get("created_at")
-            .and_then(|t| t.as_str())
-            .unwrap_or_default()
-            .to_string(),
+        created_at: value.get("created_at").and_then(|t| t.as_str()).unwrap_or_default().to_string(),
         html: html.to_string(),
     })
 }
@@ -183,63 +148,20 @@ pub fn parse_notes(value: &serde_json::Value) -> Result<Notes, String> {
 /// Notes for": the category has been titled several ways over the years and the
 /// number is the part that has not moved.
 fn major_in_title(title: &str) -> Option<u32> {
-    title
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|s| !s.is_empty())
-        .next_back()
-        .and_then(|s| s.parse().ok())
+    title.split(|c: char| !c.is_ascii_digit()).rfind(|s| !s.is_empty()).and_then(|s| s.parse().ok())
 }
 
 // ------------------------------------------------- the Creator Hub docs table
 //
-// The DevForum post announces a release; it does not list what changed. Its body
-// is five lines of "732 has landed, enjoy" and a set of links, one of which goes
-// to the Creator Hub — so a window showing the post was showing the covering
-// note and calling it a changelog.
+// The DevForum post announces a release but does not list what changed, so the changes come from
+// the Creator Hub.
 //
-// **This used to be keyed by the DevForum's engine number, and that was the
-// bug.** `release-notes-<major>` was a real route once, but it answers a plain
-// 404 now, and the version-keyed fallback this file grew in its place —
-// looking three majors back for whichever one existed — was the wrong fix for
-// the wrong problem: it kept the version arithmetic that was never the actual
-// question. Reported exactly this way: "it shouldnt check the next release, it
-// should find the latest release in roblox's release notes. Use their api using
-// a browser and checking network requests, id rather a stable API than an
-// unstable HTML."
-//
-// Measured on 2026-08-28 with a browser's own network panel:
-//
-//   - `create.roblox.com/docs/release-notes/release-notes-736` -> 404.
-//     `-735` and `-734` -> 301, to `/docs/updates/2026-08-17` and
-//     `/docs/updates/2026-08-10`. The old route is a legacy alias into the
-//     replacement, not a route of its own any more.
-//   - `create.roblox.com/docs/updates` -> 200, a Next.js page. Its
-//     `__NEXT_DATA__` carries the *site's whole navigation tree* and zero
-//     `ReleaseNotesText` entries — this is the index, not the content.
-//   - That page's navigation lists the release pages Roblox itself keeps, and
-//     names one of them for us: a "Release notes" section whose entries are
-//     titled `Current release`, `Pending release`, and a `Recent releases`
-//     list of `Week of <date>` pages. **"Current release" is the answer to the
-//     complaint, by Roblox's own label** — no version comparison required.
-//   - `.../_next/data/<buildId>/updates.json` answers with exactly that
-//     navigation, as data, once `<buildId>` is known — Next.js's own
-//     per-deploy id, stamped into the shell page's `__NEXT_DATA__` as
-//     `"buildId":"..."` and changing on every Roblox deploy, which is why it
-//     is read fresh each call rather than assumed.
-//   - `.../_next/data/<buildId>/updates/2026-08-24.json` (the path the
-//     navigation gave for "Current release") answers with clean JSON:
-//     `pageProps.data.releaseNoteContents.content`, an array of
-//     `{"ReleaseNotesText", "ReleaseNotesType", "Status"}` — the same three
-//     fields the old HTML scrape parsed out of a `__NEXT_DATA__` script tag,
-//     now the entire body of a JSON response with nothing else to strip away.
-//
-// **This is not a documented public API.** It is Next.js's own hydration data,
-// and Roblox did not design it for outside callers. What makes it a fair trade
-// against the HTML scrape it replaces is which parts are load-bearing: the
-// `buildId` key and the `pageProps` envelope are the framework's own
-// constants, no more Roblox's to rearrange than an HTTP header is, while what
-// the old code parsed — the page's rendered markup — was entirely Roblox's
-// content to change and did, twice, inside one release cycle.
+// Fetch `/docs/updates`, read the per-deploy `"buildId"` out of its `__NEXT_DATA__`, ask
+// `_next/data/<buildId>/updates.json` for the navigation, and follow the entry Roblox itself labels
+// "Current release". Do not derive the page from the engine number: `release-notes-<major>` is a
+// dead route. This is Next.js hydration data, not a documented public API, chosen over scraping
+// rendered HTML, which changed under us
+// ([ADR-015](../../../docs/adr/ADR-015-fetching-the-roblox-build.md)).
 
 /// The Creator Hub's release-notes index. Fetched first, and only for its
 /// build id — see the module section above for why a build id rather than an
@@ -309,13 +231,11 @@ pub fn docs_notes() -> Result<(DocsSource, Vec<Entry>), Unreachable> {
 
     let nav_url = docs_data_url(&build_id, "/updates");
     let nav = http::get_json(&nav_url)?;
-    let (source, path) =
-        pick_release(&nav).map_err(|why| Unreachable::Malformed { url: nav_url, why })?;
+    let (source, path) = pick_release(&nav).map_err(|why| Unreachable::Malformed { url: nav_url, why })?;
 
     let page_url = docs_data_url(&build_id, &path);
     let value = http::get_json(&page_url)?;
-    let entries =
-        parse_docs_notes(&value).map_err(|why| Unreachable::Malformed { url: page_url, why })?;
+    let entries = parse_docs_notes(&value).map_err(|why| Unreachable::Malformed { url: page_url, why })?;
     Ok((source, entries))
 }
 
@@ -352,9 +272,7 @@ fn pick_release(nav: &serde_json::Value) -> Result<(DocsSource, String), String>
         .filter_map(|(_, path)| date_of_updates_path(path).map(|date| (date, *path)))
         .max_by_key(|(date, _)| date.clone())
         .map(|(date, path)| (DocsSource::Newest { date }, path.to_string()))
-        .ok_or_else(|| {
-            "no entry titled \"Current release\" and no /updates/<date> entry either".into()
-        })
+        .ok_or_else(|| "no entry titled \"Current release\" and no /updates/<date> entry either".into())
 }
 
 /// Walk the navigation tree for every `{title, path}` pair, at any depth.
@@ -366,10 +284,9 @@ fn pick_release(nav: &serde_json::Value) -> Result<(DocsSource, String), String>
 fn collect_nav_items<'a>(value: &'a serde_json::Value, out: &mut Vec<(&'a str, &'a str)>) {
     match value {
         serde_json::Value::Object(map) => {
-            if let (Some(title), Some(path)) = (
-                map.get("title").and_then(|v| v.as_str()),
-                map.get("path").and_then(|v| v.as_str()),
-            ) {
+            if let (Some(title), Some(path)) =
+                (map.get("title").and_then(|v| v.as_str()), map.get("path").and_then(|v| v.as_str()))
+            {
                 out.push((title, path));
             }
             for v in map.values() {
@@ -434,16 +351,8 @@ fn collect_entries(value: &serde_json::Value, out: &mut Vec<Entry>) {
                 if !text.is_empty() {
                     out.push(Entry {
                         text,
-                        kind: map
-                            .get("ReleaseNotesType")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("Notes")
-                            .to_string(),
-                        status: map
-                            .get("Status")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
+                        kind: map.get("ReleaseNotesType").and_then(|v| v.as_str()).unwrap_or("Notes").to_string(),
+                        status: map.get("Status").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
                     });
                 }
             }
@@ -462,24 +371,14 @@ fn collect_entries(value: &serde_json::Value, out: &mut Vec<Entry>) {
 
 /// One note's text, as Pango markup for the label that shows it.
 ///
-/// These notes are markdown — Roblox writes `**bold**` in them, three of the
-/// thirty on 732 — so they go through a real parser rather than the hand-rolled
-/// marker-stripping this used to do. That version paired `**` by searching for
-/// the next one, which happily matched the stars in `2 ** 8` against an
-/// unrelated marker later in the line and deleted everything between them.
+/// The notes are markdown, so they go through a real parser: hand-pairing `**` matched the stars in
+/// `2 ** 8` against a later marker and deleted what was between. Everything interpolated is escaped
+/// first, because these strings come off the network and a stray `<` would turn the label into a
+/// parse error and blank the changelog.
 ///
-/// The output is Pango markup because a `GtkLabel` renders it natively, so bold
-/// arrives as bold rather than as words with the stars filed off. Everything
-/// interpolated is escaped first: these strings come off the network, and a note
-/// containing a stray `<` would otherwise turn the label into a parse error and
-/// blank the changelog.
-///
-/// Code spans carry a second syntax that is Roblox's rather than markdown's:
-/// `Class.Decal.Rotation` is a link to that property and
-/// `Class.Decal.Rotation|Rotation` is the same link with its label after the
-/// pipe. [`display_of`] reduces those, and it runs only inside a code span --
-/// which is also what keeps the literal in "replaced with `**error-type**`"
-/// intact, since the parser hands that back as code rather than as emphasis.
+/// Code spans carry Roblox's own link syntax (`Class.Decal.Rotation`, or
+/// `Class.Decal.Rotation|Rotation` with the label after the pipe). [`display_of`] reduces those,
+/// only inside a code span, which keeps a literal `` `**error-type**` `` intact.
 pub fn markdown_to_pango(text: &str) -> String {
     use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
@@ -531,8 +430,7 @@ fn display_of(reference: &str) -> String {
     }
     // Only the documented prefixes are unwrapped. A backticked `true` or a bare
     // code sample has no dots to strip and must survive untouched.
-    const PREFIXES: [&str; 6] =
-        ["Class.", "Enum.", "Datatype.", "Global.", "Library.", "Property."];
+    const PREFIXES: [&str; 6] = ["Class.", "Enum.", "Datatype.", "Global.", "Library.", "Property."];
     if PREFIXES.iter().any(|p| reference.starts_with(p)) {
         if let Some(last) = reference.rsplit('.').next() {
             return last.to_string();
@@ -576,11 +474,7 @@ pub fn render_entries(entries: &[Entry]) -> String {
             if e.status.eq_ignore_ascii_case("Live") || e.status.is_empty() {
                 out.push_str(&format!("  • {}\n", e.text));
             } else {
-                out.push_str(&format!(
-                    "  • {} <i>({})</i>\n",
-                    e.text,
-                    escape(&e.status)
-                ));
+                out.push_str(&format!("  • {} <i>({})</i>\n", e.text, escape(&e.status)));
             }
         }
     }
@@ -867,10 +761,7 @@ mod tests {
         // `/t/<id>.json` answers 403. Measured, and not obvious enough to be
         // left to whoever next edits this line.
         let releases = parse_releases(&serde_json::from_str(LISTING).unwrap()).unwrap();
-        assert_eq!(
-            releases[0].url(),
-            "https://devforum.roblox.com/t/release-notes-for-732/4763851.json"
-        );
+        assert_eq!(releases[0].url(), "https://devforum.roblox.com/t/release-notes-for-732/4763851.json");
         assert!(!releases[0].web_url().ends_with(".json"));
     }
 

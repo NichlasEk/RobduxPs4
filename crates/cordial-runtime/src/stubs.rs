@@ -7,6 +7,7 @@
 //! `CORDIAL_STUB_ABORT=1` aborts on the first hit instead, for bisecting a
 //! specific failure.
 
+use std::io::Write;
 use std::sync::Mutex;
 
 include!(concat!(env!("OUT_DIR"), "/generated_stubs.rs"));
@@ -32,10 +33,7 @@ fn quiet() -> bool {
 pub fn hit(index: usize) -> i64 {
     let first = {
         let mut guard = HITS.lock().unwrap_or_else(|e| e.into_inner());
-        let hits = guard.get_or_insert_with(|| Hits {
-            counts: vec![0; SYMBOLS.len()],
-            order: Vec::new(),
-        });
+        let hits = guard.get_or_insert_with(|| Hits { counts: vec![0; SYMBOLS.len()], order: Vec::new() });
         let first = hits.counts[index] == 0;
         hits.counts[index] += 1;
         if first {
@@ -57,7 +55,9 @@ pub fn hit(index: usize) -> i64 {
         crate::unimplemented::record(crate::unimplemented::Kind::LibcStub, SYMBOLS[index].0);
     }
     if first && !quiet() {
-        eprintln!("[stub] {}", SYMBOLS[index].0);
+        // Not `eprintln!`, which panics if the launcher reading this pipe has died
+        // and no log line has yet swapped stderr for `/dev/null` (ADR-075).
+        let _ = writeln!(std::io::stderr(), "[stub] {}", SYMBOLS[index].0);
     }
     if abort_on_hit() {
         eprintln!("[stub] CORDIAL_STUB_ABORT set — aborting on {}", SYMBOLS[index].0);
@@ -74,37 +74,22 @@ pub fn hit(index: usize) -> i64 {
 /// caller cannot survive, each with the sentence a person hitting it should
 /// read.
 ///
-/// Every stub returns `0`, which is right for most of them: a counter nobody
-/// reads, a capability query answered "no". For an entry here it is fatal, and
-/// in the worst way — the caller is *told it succeeded* and proceeds.
+/// Every stub returns `0`, which is right for most of them. For an entry here it
+/// is fatal: the caller is *told it succeeded* and proceeds.
 ///
-/// **The list is empty, and that does not mean the danger is gone.** It held
-/// `pthread_once`, `pthread_getspecific`, `pthread_setspecific`,
-/// `pthread_key_create` and `pthread_key_delete` until those five were
-/// implemented in `bionic::pthread`; they are resolved now, never reach a stub,
-/// and an entry for a symbol that cannot be hit is a comment that lies.
+/// **The list is empty, and that does not mean the danger is gone.** The pthread
+/// once and key functions that were on it are implemented in `bionic::pthread`
+/// now. `--lib-dir` without `--host-libc` still ends in SIGSEGV in the engine's
+/// static initialisers, and *which* stub it cannot survive is not established
+/// (`memset` is stubbed there and the run carries on past it). Add a symbol only
+/// when a run shows the process dying on it, not because it looks dangerous.
 ///
-/// Nothing replaced them, deliberately. `--lib-dir` without `--host-libc` still
-/// ends in SIGSEGV, now further into the engine's static initialisers, with
-/// `__cxa_atexit` the last stub reported before the core dump — but *which*
-/// stub is the one it cannot survive has not been established, and the obvious
-/// guess is wrong: `memset` is stubbed in that configuration and the same run
-/// carried on through five more first-hit stubs after calling it. Do not add a
-/// symbol here on the strength of it looking dangerous. Add it when a run shows
-/// the process dying on it.
-///
-/// The underlying problem is larger than this list. Bare `--lib-dir` stubs 358
-/// libc symbols, `memset` and `pthread_mutex_lock` among them; it is a
-/// diagnostic configuration that produces a prioritised work queue, not one the
-/// engine can run in. What closes it is a real bionic shim, not more entries
-/// here.
+/// Bare `--lib-dir` stubs hundreds of libc symbols and is a diagnostic
+/// configuration that produces a work queue, not one the engine can run in.
 const FATAL: &[(&str, &str)] = &[];
 
 fn is_fatal(symbol: &str) -> Option<&'static str> {
-    FATAL
-        .iter()
-        .find(|(name, _)| *name == symbol)
-        .map(|(_, why)| *why)
+    FATAL.iter().find(|(name, _)| *name == symbol).map(|(_, why)| *why)
 }
 
 /// Say what happened and stop, rather than returning a lie and crashing later.
@@ -162,18 +147,10 @@ pub fn report() {
         return;
     };
 
-    let mut called: Vec<(usize, u32)> = hits
-        .order
-        .iter()
-        .map(|&i| (i, hits.counts[i]))
-        .collect();
-    called.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut called: Vec<(usize, u32)> = hits.order.iter().map(|&i| (i, hits.counts[i])).collect();
+    called.sort_by_key(|c| std::cmp::Reverse(c.1));
 
-    eprintln!(
-        "\n=== stubs called: {} distinct of {} ===",
-        called.len(),
-        SYMBOLS.len()
-    );
+    eprintln!("\n=== stubs called: {} distinct of {} ===", called.len(), SYMBOLS.len());
     for (i, count) in called {
         eprintln!("  {count:>9}  {}", SYMBOLS[i].0);
     }

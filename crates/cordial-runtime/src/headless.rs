@@ -1,37 +1,20 @@
 //! `--headless`: run the client inside a nested compositor of its own, so a
 //! test run never appears on the developer's screen or takes their focus.
 //!
-//! This exists because agents testing Cordial were opening windows on the
-//! machine's owner's session while they were using it. A client that steals
-//! focus mid-sentence is not a small annoyance when several runs happen an
-//! hour, and the alternative everybody reaches for first -- "just put it on
-//! another workspace" -- is not something a Wayland client may ask for.
-//!
 //! **The compositor has to be the parent process, which is why this re-execs.**
-//! A Wayland client cannot create a compositor for itself after it has
-//! connected to one, and by the time `main` has parsed its arguments GTK is
-//! already talking to whatever `WAYLAND_DISPLAY` pointed at. So the only place
-//! this can be done is before anything else happens: strip the flag, put `cage`
-//! in front, and hand the process over.
+//! A Wayland client cannot create a compositor for itself after it has connected
+//! to one, and by the time `main` has parsed its arguments GTK is already talking
+//! to `WAYLAND_DISPLAY`. So: strip the flag, put `cage` in front, and hand the
+//! process over, before anything else happens.
 //!
-//! What was measured, on 2026-08-23, before any of this was written:
+//! `cage --backend headless` works, and depends on Cordial checking the seat's
+//! capabilities before asking for a pointer, because wlroots' headless seat has
+//! none and `wl_seat.get_pointer` then kills the client.
 //!
-//! - `cage --backend headless` works. `presents` climbed 796 -> 804 over eight
-//!   seconds read through devctl, and `cordial_screenshot` returned a real
-//!   frame of the sign-in page. About 1/s is the documented idle throttle with
-//!   no input flowing, not a frame rate -- see AGENTS.md before quoting it.
-//! - It only works with `be4b551`. Before that commit Cordial asked the seat
-//!   for a pointer without checking whether it had one, and wlroots' headless
-//!   backend advertises no capabilities at all, so the compositor killed the
-//!   client on startup with `wl_seat.get_pointer called when no pointer
-//!   capability has existed`.
-//! - **Xvfb is not an alternative and no fallback to it should be written.**
-//!   Mesa reports `No DRI3 support detected - required for presentation`,
-//!   Vulkan's X11 WSI has no non-DRI3 path, and `presents` read a flat 0 twice
-//!   twenty seconds apart. That is structural, not a missing Xorg option.
-//! - `mutter --headless` is separately ruled out and has been since before
-//!   this: it dies within a second of the engine presenting and takes the
-//!   client with it. `examples/pointer_capture_probe.rs` records the control.
+//! **Xvfb is not an alternative and no fallback to it should be written**: Mesa
+//! has no DRI3 there and Vulkan's X11 WSI has no other path, so nothing is
+//! presented. `mutter --headless` dies within a second of the engine presenting
+//! and takes the client with it.
 
 use std::ffi::OsString;
 
@@ -125,16 +108,18 @@ pub fn exec_nested() -> Result<std::convert::Infallible, String> {
     }
     // Said before the handover, because after it this process is gone and any
     // explanation with it.
-    eprintln!(
-        "[headless] running under `{COMPOSITOR}` with WLR_BACKENDS=headless; no window will \
+    tracing::info!(
+        target: "display",
+        "running under `{COMPOSITOR}` with WLR_BACKENDS=headless; no window will \
          appear on this session."
     );
     if std::env::var_os("CORDIAL_DEV_CONTROL").is_none() {
         // Not turned on automatically. A socket appearing because of a flag
         // about windows would be a surprise, and this project would rather say
         // the thing than do it quietly.
-        eprintln!(
-            "[headless] note: CORDIAL_DEV_CONTROL is not set, so there is no devctl socket and \
+        tracing::warn!(
+            target: "display",
+            "note: CORDIAL_DEV_CONTROL is not set, so there is no devctl socket and \
              nothing can see or drive this client -- headless, it has no window either. Set \
              CORDIAL_DEV_CONTROL=1 to attach the MCP."
         );
@@ -169,16 +154,9 @@ mod tests {
         // Order matters more than it looks: `--profile` latches the active
         // profile directory on first use, and an argument list quietly
         // reordered here would be a session written to the wrong place.
-        let out = nested_argv(&argv(&[
-            "cordial-run",
-            "--headless",
-            "--profile",
-            "agent",
-            "--run",
-            "30",
-            "--game-activity",
-        ]))
-        .expect("the flag was present");
+        let out =
+            nested_argv(&argv(&["cordial-run", "--headless", "--profile", "agent", "--run", "30", "--game-activity"]))
+                .expect("the flag was present");
         let tail: Vec<_> = out.iter().skip(3).map(|s| s.to_string_lossy().into_owned()).collect();
         assert_eq!(tail, ["--profile", "agent", "--run", "30", "--game-activity"]);
         assert_eq!(out[0], OsString::from(COMPOSITOR));

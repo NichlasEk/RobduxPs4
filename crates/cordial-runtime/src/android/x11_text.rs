@@ -1,7 +1,7 @@
 //! The X11 backend's text editor: the runtime half.
 //!
-//! [`cordial_shell::x11_editor::X11Editor`] is the widget and the window; this
-//! is what drives it, the counterpart of `wayland.rs`'s `sync_text_overlay`,
+//! [`cordial_window::x11_editor::X11Editor`] is the widget and the window; this
+//! is what drives it, the counterpart of `wayland/textbox.rs`'s `sync_text_overlay`,
 //! `update_text_overlay` and the two `connect_editor_*` closures. Before it,
 //! typed text on X11 reached the engine through the buffer path in `window.rs`
 //! and was never drawn, because the engine does not draw a focused TextBox's own
@@ -17,7 +17,7 @@
 
 use super::text_geometry::{Placed, Resolver};
 use cordial_linker_sys::game_activity::RawTextBoxInfo;
-use cordial_shell::x11_editor::X11Editor;
+use cordial_window::x11_editor::X11Editor;
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_int, c_ulong};
 use std::rc::Rc;
@@ -56,15 +56,16 @@ fn disabled() -> bool {
 /// is not a reason to refuse to run the game.
 pub fn init(engine: c_ulong) {
     if disabled() {
-        println!("[android] X11 text editor: off (CORDIAL_X11_EDITOR); typed text is sent and not drawn");
+        tracing::info!(target: "input::text", "X11 text editor: off (CORDIAL_X11_EDITOR); typed text is sent and not drawn");
         return;
     }
-    let built = cordial_shell::x11_editor::init().and_then(|()| X11Editor::new(engine));
+    let built = cordial_window::x11_editor::init().and_then(|()| X11Editor::new(engine));
     let editor = match built {
         Ok(e) => e,
         Err(e) => {
-            eprintln!(
-                "[android] X11 text editor unavailable ({e}); typed text is sent to the game but \
+            tracing::warn!(
+                target: "input::text",
+                "X11 text editor unavailable ({e}); typed text is sent to the game but \
                  will not be drawn until the box loses focus"
             );
             return;
@@ -108,7 +109,7 @@ pub fn init(engine: c_ulong) {
             visible: Cell::new(false),
         }))
     });
-    println!("[android] X11 text editor: a GTK window over the focused box owns the typed text (ADR-062)");
+    tracing::info!(target: "input::text", "X11 text editor: a GTK window over the focused box owns the typed text (ADR-062)");
 }
 
 /// The GameActivity handle the last pump carried, for callers GTK reaches
@@ -178,11 +179,8 @@ fn sync_text_overlay(d: &Driver) {
     let generation = cordial_linker_sys::game_activity::textbox_generation();
     let revision = super::input::text_buffer_revision();
     let (info, placed) = d.resolver.resolve(generation, canvas());
-    let unchanged = d
-        .cache
-        .borrow()
-        .as_ref()
-        .is_some_and(|(g, r, _, _, old)| *g == generation && *r == revision && *old == info);
+    let unchanged =
+        d.cache.borrow().as_ref().is_some_and(|(g, r, _, _, old)| *g == generation && *r == revision && *old == info);
     if unchanged {
         return;
     }
@@ -201,12 +199,20 @@ fn send_current_text(which: i64) {
     update_overlay(&d, generation, super::input::text_buffer_revision(), &text, caret, info, placed);
 }
 
-fn update_overlay(d: &Driver, generation: u32, revision: u64, text: &str, caret: i32, info: RawTextBoxInfo, placed: Placed) {
+fn update_overlay(
+    d: &Driver,
+    generation: u32,
+    revision: u64,
+    text: &str,
+    caret: i32,
+    info: RawTextBoxInfo,
+    placed: Placed,
+) {
     {
         let mut cache = d.cache.borrow_mut();
-        let unchanged = cache
-            .as_ref()
-            .is_some_and(|(g, r, old, old_caret, old_info)| *g == generation && *r == revision && old == text && *old_caret == caret && *old_info == info);
+        let unchanged = cache.as_ref().is_some_and(|(g, r, old, old_caret, old_info)| {
+            *g == generation && *r == revision && old == text && *old_caret == caret && *old_info == info
+        });
         if unchanged {
             return;
         }
@@ -230,8 +236,8 @@ fn update_overlay(d: &Driver, generation: u32, revision: u64, text: &str, caret:
         },
     };
     if super::input::trace_text() {
-        eprintln!(
-            "[cordial] text editor placed from {} x={} y={} w={} h={} xAlign={} yAlign={} \
+        tracing::trace!(target: "input::text",
+            "text editor placed from {} x={} y={} w={} h={} xAlign={} yAlign={} \
              multiline={} textInputType={} fontSize={} (x11)",
             placed.source(),
             info.x, info.y, info.width, info.height, info.x_alignment, info.y_alignment,
@@ -242,7 +248,7 @@ fn update_overlay(d: &Driver, generation: u32, revision: u64, text: &str, caret:
         Some((_, f)) => info.font_size * f.from_rbx_font_ratio,
         None => info.font_size,
     };
-    d.editor.set_text_overlay(Some(cordial_shell::host_window::TextOverlay {
+    d.editor.set_text_overlay(Some(cordial_window::host_window::TextOverlay {
         text,
         caret_chars: caret,
         x: info.x,

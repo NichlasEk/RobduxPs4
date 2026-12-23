@@ -1,16 +1,7 @@
 //! What a plugin declares it wants asked, and the answers Cordial keeps.
 //!
-//! A plugin cannot draw. It runs in its own process with no display, no
-//! toolkit and no handle on anything Cordial has on screen (ADR-003), so the
-//! GNOME Shell arrangement — where an extension opens a window and builds it
-//! itself — is not available even in principle. What is available is the shape
-//! ADR-007 already uses everywhere else: the plugin describes what it wants and
-//! Cordial performs it. Here the effect is a preferences page.
-//!
-//! So a plugin declares fields in its `plugin.json` and Cordial renders an
-//! `AdwPreferencesPage` from the declaration. The page looks native because it
-//! *is* native, built by the launcher out of the same rows every other page in
-//! Settings uses. See
+//! A plugin cannot draw (ADR-003), so it declares fields in its `plugin.json` and Cordial
+//! renders an `AdwPreferencesPage` from them: the effect-not-channel shape of ADR-007. See
 //! [ADR-020](../../../docs/adr/ADR-020-declarative-plugin-preferences.md).
 //!
 //! ```json
@@ -25,28 +16,14 @@
 //! }
 //! ```
 //!
-//! **The declaration is the signal.** There is no `has-preferences` manifest key
-//! and no capability meaning "I have a settings page", because two facts that
-//! can disagree eventually do: a plugin would ship the key and no fields, or
-//! fields and no key, and one of those shows the user a gear that opens nothing.
-//! A plugin has a page exactly when it declares at least one field, which cannot
-//! be wrong about itself.
+//! **The declaration is the signal.** There is no `has-preferences` key or capability: a plugin
+//! has a page exactly when it declares at least one field, so the two cannot disagree.
 //!
-//! **Cordial owns the answers, and this is a different document from
-//! `settings.json`.** [`crate::settings`] holds what a plugin chooses to
-//! remember, and the plugin is its only writer — `settings.set` replaces it
-//! whole, which is right for scratch state and fatal for anything a user typed.
-//! Two writers of one document, one of whom replaces it wholesale, loses the
-//! user's answers the first time the plugin saves anything. So preferences live
-//! beside it at `<profile>/plugins/<id>/preferences.json`, Cordial is the only
-//! writer, and there is deliberately no `preferences.set` for a plugin to call.
-//! A plugin that could rewrite its own preference values could set them to
-//! whatever it liked and the page would show the plugin's choice back to the
-//! user as though they had made it.
-//!
-//! Per profile for the reason everything else in ADR-013 is: the same installed
-//! plugin, tuned one way on a test account and another way on the account
-//! somebody plays, must not carry one profile's answers into the other.
+//! **Cordial is the only writer, and this is not `settings.json`.** [`crate::settings`] is
+//! replaced whole by the plugin's `settings.set`, which would lose anything a user typed.
+//! Preferences live beside it at `<profile>/plugins/<id>/preferences.json` and there is
+//! deliberately no `preferences.set`: a plugin that could rewrite its values could show its own
+//! choice back to the user as theirs. Per profile (ADR-013).
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -121,10 +98,7 @@ pub enum Field {
         step: Option<i64>,
     },
     /// `AdwComboRow`, one entry per option.
-    Choice {
-        default: String,
-        options: Vec<Choice>,
-    },
+    Choice { default: String, options: Vec<Choice> },
     /// `AdwEntryRow`.
     Text {
         #[serde(default)]
@@ -188,9 +162,7 @@ impl Field {
                 let Some(n) = value.as_i64() else { return false };
                 minimum.is_none_or(|lo| n >= lo) && maximum.is_none_or(|hi| n <= hi)
             }
-            Field::Choice { options, .. } => value
-                .as_str()
-                .is_some_and(|s| options.iter().any(|o| o.value == s)),
+            Field::Choice { options, .. } => value.as_str().is_some_and(|s| options.iter().any(|o| o.value == s)),
             Field::Text { .. } => value.as_str().is_some_and(|s| s.len() <= MAX_TEXT_BYTES),
         }
     }
@@ -215,9 +187,7 @@ impl Field {
 /// component — the document is one file per plugin — so this is about being
 /// legible rather than about traversal.
 pub fn is_valid_key(key: &str) -> bool {
-    !key.is_empty()
-        && key.len() <= 64
-        && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !key.is_empty() && key.len() <= 64 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Text that can be drawn in a row without escaping it.
@@ -227,9 +197,7 @@ pub fn is_valid_key(key: &str) -> bool {
 /// stripped at render, so the plugin author is told rather than quietly
 /// corrected into something they did not write.
 fn is_drawable(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= 200
-        && !text.chars().any(|c| c.is_control())
+    !text.is_empty() && text.len() <= 200 && !text.chars().any(|c| c.is_control())
 }
 
 impl Declaration {
@@ -268,10 +236,7 @@ impl Declaration {
             Field::Int { default, minimum, maximum, step } => {
                 if let (Some(lo), Some(hi)) = (minimum, maximum) {
                     if lo > hi {
-                        return Err(format!(
-                            "preference {:?} has minimum {lo} above maximum {hi}",
-                            self.key
-                        ));
+                        return Err(format!("preference {:?} has minimum {lo} above maximum {hi}", self.key));
                     }
                 }
                 // A default outside its own range is the mistake that would
@@ -286,10 +251,7 @@ impl Declaration {
                 }
                 if let Some(step) = step {
                     if *step <= 0 {
-                        return Err(format!(
-                            "preference {:?} has a step of {step}; it must be positive",
-                            self.key
-                        ));
+                        return Err(format!("preference {:?} has a step of {step}; it must be positive", self.key));
                     }
                 }
             }
@@ -300,10 +262,7 @@ impl Declaration {
                 let mut seen = BTreeSet::new();
                 for option in options {
                     if !seen.insert(&option.value) {
-                        return Err(format!(
-                            "preference {:?} offers {:?} twice",
-                            self.key, option.value
-                        ));
+                        return Err(format!("preference {:?} offers {:?} twice", self.key, option.value));
                     }
                     if !is_drawable(&option.label) {
                         return Err(format!(
@@ -322,16 +281,10 @@ impl Declaration {
             }
             Field::Text { default } => {
                 if default.len() > MAX_TEXT_BYTES {
-                    return Err(format!(
-                        "preference {:?} has a default longer than {MAX_TEXT_BYTES} bytes",
-                        self.key
-                    ));
+                    return Err(format!("preference {:?} has a default longer than {MAX_TEXT_BYTES} bytes", self.key));
                 }
                 if default.chars().any(|c| c.is_control()) {
-                    return Err(format!(
-                        "preference {:?} has a control character in its default",
-                        self.key
-                    ));
+                    return Err(format!("preference {:?} has a control character in its default", self.key));
                 }
             }
             Field::Bool { .. } => {}
@@ -348,10 +301,7 @@ impl Declaration {
 /// the row it needs most, and the author would be debugging their own code.
 pub fn check_all(fields: &[Declaration]) -> Result<(), String> {
     if fields.len() > MAX_FIELDS {
-        return Err(format!(
-            "{} preferences declared; the limit is {MAX_FIELDS}",
-            fields.len()
-        ));
+        return Err(format!("{} preferences declared; the limit is {MAX_FIELDS}", fields.len()));
     }
     let mut seen = BTreeSet::new();
     for field in fields {
@@ -365,20 +315,14 @@ pub fn check_all(fields: &[Declaration]) -> Result<(), String> {
 
 /// The complete, valid set of answers for `fields`, given whatever is saved.
 ///
-/// Every declared key is present and every value fits its declaration, so a
-/// plugin never has to write `?? default` and never has to guard against a type
-/// it did not declare. That is most of what the declaration buys the author:
-/// the parsing, the range check and the fallback are done once here rather than
-/// once in every plugin, in whatever way each author thought of.
+/// Every declared key is present and every value fits its declaration, so a plugin never has to
+/// default or type-check.
 ///
-/// A saved value that no longer fits — because the plugin was updated and
-/// narrowed a range, or renamed an option — falls back to the current default
-/// and is **reported**, not silently corrected. A preference that quietly
-/// reverts is indistinguishable from one that never saved.
+/// A saved value that no longer fits (the plugin narrowed a range or renamed an option) falls
+/// back to the default and is **reported**: a preference that quietly reverts looks like one
+/// that never saved.
 ///
-/// Keys in `saved` that nothing declares are dropped. They belong to a field
-/// the plugin has removed, and carrying them forever would mean the document
-/// only ever grows.
+/// Keys in `saved` that nothing declares are dropped.
 pub fn effective(
     fields: &[Declaration],
     saved: &serde_json::Value,
@@ -442,15 +386,9 @@ impl Store {
     /// a later caller can skip without noticing.
     pub fn path_for(&self, plugin_id: &str) -> Result<PathBuf, String> {
         if !crate::manifest::is_valid_id(plugin_id) {
-            return Err(format!(
-                "{plugin_id:?} is not a usable plugin id, so it has no preferences"
-            ));
+            return Err(format!("{plugin_id:?} is not a usable plugin id, so it has no preferences"));
         }
-        Ok(self
-            .profile_dir
-            .join("plugins")
-            .join(plugin_id)
-            .join("preferences.json"))
+        Ok(self.profile_dir.join("plugins").join(plugin_id).join("preferences.json"))
     }
 
     /// What is saved for this plugin, or an empty document.
@@ -463,9 +401,7 @@ impl Store {
         let path = self.path_for(plugin_id)?;
         let text = match std::fs::read_to_string(&path) {
             Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(serde_json::json!({}))
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(serde_json::json!({})),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
         match serde_json::from_str::<serde_json::Value>(&text) {
@@ -490,7 +426,7 @@ impl Store {
         let mut out = Vec::new();
         let values = effective(fields, &saved, &mut |line| out.push(line.to_string()));
         for line in out {
-            println!("  plugin {plugin_id}: preference {line}");
+            tracing::warn!(target: "plugins", "plugin {plugin_id}: preference {line}");
         }
         Ok(values)
     }
@@ -536,7 +472,7 @@ impl Store {
             // answers in an unparseable file are not recoverable anyway. Said
             // out loud so it is not discovered as data loss.
             Err(why) => {
-                println!("  plugin {plugin_id}: starting a fresh preferences document ({why})");
+                tracing::warn!(target: "plugins", "plugin {plugin_id}: starting a fresh preferences document ({why})");
                 serde_json::json!({})
             }
         };
@@ -574,10 +510,7 @@ impl Store {
     fn write_document(&self, plugin_id: &str, document: &serde_json::Value) -> Result<(), String> {
         let text = serde_json::to_string_pretty(document).map_err(|e| e.to_string())?;
         if text.len() > MAX_BYTES {
-            return Err(format!(
-                "preferences are {} bytes; the limit is {MAX_BYTES}",
-                text.len()
-            ));
+            return Err(format!("preferences are {} bytes; the limit is {MAX_BYTES}", text.len()));
         }
         let path = self.path_for(plugin_id)?;
         let dir = path.parent().expect("path_for always joins at least one component");
@@ -617,24 +550,15 @@ pub fn serve(
                 // and not a reading. `settings.rs` refuses the same way.
                 return Response::Error {
                     id: req.id,
-                    message: format!(
-                        "{} needs an open profile; this Cordial has nowhere to keep answers",
-                        req.method
-                    ),
+                    message: format!("{} needs an open profile; this Cordial has nowhere to keep answers", req.method),
                 };
             };
             match store.effective_for(plugin_id, fields) {
-                Ok(values) => Response::Ok {
-                    id: req.id,
-                    result: serde_json::to_value(values).unwrap_or_default(),
-                },
+                Ok(values) => Response::Ok { id: req.id, result: serde_json::to_value(values).unwrap_or_default() },
                 Err(message) => Response::Error { id: req.id, message },
             }
         }
-        other => Response::Error {
-            id: req.id,
-            message: format!("{other:?} is not a preferences method"),
-        },
+        other => Response::Error { id: req.id, message: format!("{other:?} is not a preferences method") },
     }
 }
 
@@ -667,10 +591,7 @@ mod tests {
         Store::new(dir)
     }
 
-    fn quietly(
-        fields: &[Declaration],
-        saved: &serde_json::Value,
-    ) -> BTreeMap<String, serde_json::Value> {
+    fn quietly(fields: &[Declaration], saved: &serde_json::Value) -> BTreeMap<String, serde_json::Value> {
         effective(fields, saved, &mut |_| {})
     }
 
@@ -723,11 +644,9 @@ mod tests {
         // quietly reverts looks exactly like one that never saved.
         let fields = fabricated();
         let mut said = Vec::new();
-        let values = effective(
-            &fields,
-            &serde_json::json!({"level": 99, "mode": "instant"}),
-            &mut |line| said.push(line.to_string()),
-        );
+        let values = effective(&fields, &serde_json::json!({"level": 99, "mode": "instant"}), &mut |line| {
+            said.push(line.to_string())
+        });
         assert_eq!(values["level"], serde_json::json!(3));
         assert_eq!(values["mode"], serde_json::json!("slow"));
         assert_eq!(said.len(), 2, "both fallbacks should be reported: {said:?}");
@@ -749,7 +668,7 @@ mod tests {
     fn keys_nothing_declares_are_dropped() {
         let fields = fabricated();
         let values = quietly(&fields, &serde_json::json!({"removed": "yesterday"}));
-        assert!(values.get("removed").is_none(), "{values:?}");
+        assert!(!values.contains_key("removed"), "{values:?}");
     }
 
     #[test]
@@ -928,11 +847,7 @@ mod tests {
         let store = scratch("serve");
         let fields = fabricated();
         store.set("example", &fields, "mode", serde_json::json!("fast")).unwrap();
-        let req = crate::protocol::Request {
-            id: 1,
-            method: "preferences.get".into(),
-            params: serde_json::json!({}),
-        };
+        let req = crate::protocol::Request { id: 1, method: "preferences.get".into(), params: serde_json::json!({}) };
         match serve(Some(&store), &fields, "example", &req) {
             crate::protocol::Response::Ok { result, .. } => {
                 assert_eq!(result["mode"], "fast");
@@ -956,10 +871,7 @@ mod tests {
                 params: serde_json::json!({"key": "level", "value": 9}),
             };
             let res = serve(Some(&store), &fields, "example", &req);
-            assert!(
-                matches!(res, crate::protocol::Response::Error { .. }),
-                "{method} should not exist, got {res:?}"
-            );
+            assert!(matches!(res, crate::protocol::Response::Error { .. }), "{method} should not exist, got {res:?}");
         }
         assert_eq!(store.effective_for("example", &fields).unwrap()["level"], serde_json::json!(3));
         assert_eq!(crate::protocol::required_capability("preferences.set"), None);
@@ -967,11 +879,7 @@ mod tests {
 
     #[test]
     fn reading_preferences_without_a_profile_fails_loudly() {
-        let req = crate::protocol::Request {
-            id: 1,
-            method: "preferences.get".into(),
-            params: serde_json::json!({}),
-        };
+        let req = crate::protocol::Request { id: 1, method: "preferences.get".into(), params: serde_json::json!({}) };
         match serve(None, &fabricated(), "example", &req) {
             crate::protocol::Response::Error { message, .. } => {
                 assert!(message.contains("profile"), "{message}")

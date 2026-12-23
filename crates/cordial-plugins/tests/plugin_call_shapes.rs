@@ -1,31 +1,13 @@
-//! Every method the shipped plugins call must be a method that exists.
+//! Every method the shipped plugins call must be a method that exists, with a shape the handler
+//! accepts and a capability the manifest requests.
 //!
-//! **This exists because `plugins/fps-flex/` did nothing at all for its entire
-//! shipped life, and nothing noticed.** It called `settings.read`, which is a
-//! capability name and not a method, and it sent `flags.set` a `{key, value}`
-//! pair when the handler requires `{values: {...}}`. Both calls came back
-//! refused, the plugin logged nothing about either, and Settings went on
-//! advertising it as a built-in that changes the frame rate.
+//! **Do not rely on the `host::Session` tests for this.** `Session` is constructed only by
+//! tests; the host `cordial-run` runs is `cordial_plugin_host`, so a plugin can be refused
+//! everything while those tests stay green.
 //!
-//! The reason no test caught it is worth writing down, because it is a shape
-//! this repository can produce again. The plugin tests in this crate drive
-//! `host::Session`, and `Session` is constructed nowhere outside this crate's
-//! own tests -- the host `cordial-run` actually runs is
-//! `crates/cordial-runtime/src/plugin_host.rs`. So the suite was green against
-//! a dispatcher no user ever reaches, which is the "verified against the
-//! selector, false in the client" failure AGENTS.md records about the audio
-//! backend, one crate over.
-//!
-//! What a text check like this can hold is the half that does not need a
-//! running client: a method name that is not in the closed table, a call whose
-//! shape the handler refuses, and a call the plugin's own manifest never asked
-//! the capability for. It cannot prove a plugin works. The end-to-end proof is
-//! a client run with the plugin enabled, and it belongs in a report, not here.
-//!
-//! It reads the shipped plugins as text rather than running them because
-//! running them needs Deno, a profile and a grant, and a test that quietly
-//! skips itself when Deno is absent is a test that reports success for having
-//! done nothing.
+//! A text check cannot prove a plugin works; that needs a client run. It reads the plugins as
+//! text because running them needs Deno, a profile and a grant, and a test that skips itself
+//! without Deno reports success for nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -38,8 +20,8 @@ fn plugins_dir() -> PathBuf {
 fn shipped() -> Vec<(String, String, PathBuf)> {
     let mut out = Vec::new();
     let dir = plugins_dir();
-    let entries = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("plugins/ should be readable at {}: {e}", dir.display()));
+    let entries =
+        std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("plugins/ should be readable at {}: {e}", dir.display()));
     for entry in entries.flatten() {
         let path = entry.path();
         let manifest = path.join("plugin.json");
@@ -83,8 +65,8 @@ fn calls(source: &str) -> Vec<(String, usize)> {
 
 fn requested_capabilities(manifest: &Path) -> Vec<String> {
     let text = std::fs::read_to_string(manifest).expect("plugin.json should be readable");
-    let parsed: serde_json::Value = serde_json::from_str(&text)
-        .unwrap_or_else(|e| panic!("{} should be valid JSON: {e}", manifest.display()));
+    let parsed: serde_json::Value =
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{} should be valid JSON: {e}", manifest.display()));
     parsed["capabilities"]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
@@ -133,9 +115,8 @@ fn a_shipped_plugin_asks_for_what_its_calls_need() {
             if DELIBERATELY_REFUSED.contains(&(id.as_str(), method.as_str())) {
                 continue;
             }
-            let needed = cordial_plugins::protocol::required_capability(&method)
-                .expect("covered by the test above")
-                .name();
+            let needed =
+                cordial_plugins::protocol::required_capability(&method).expect("covered by the test above").name();
             assert!(
                 held.iter().any(|c| c == needed),
                 "plugins/{id}/main.ts calls {method:?}, which needs {needed:?}, \
@@ -247,8 +228,7 @@ fn a_declared_choice_defaults_to_one_of_its_own_options() {
     use cordial_plugins::preferences::Field;
     for (id, _, manifest) in shipped() {
         let text = std::fs::read_to_string(&manifest).expect("readable");
-        let m: cordial_plugins::manifest::Manifest =
-            serde_json::from_str(&text).expect("covered by the test above");
+        let m: cordial_plugins::manifest::Manifest = serde_json::from_str(&text).expect("covered by the test above");
         for field in &m.preferences {
             let Field::Choice { default, options } = &field.field else { continue };
             assert!(
@@ -297,8 +277,7 @@ fn the_presence_plugin_falls_back_to_cordials_real_application_id() {
 fn a_plugin_declaring_preferences_also_requests_settings_read() {
     for (id, source, manifest) in shipped() {
         let text = std::fs::read_to_string(&manifest).expect("readable");
-        let m: cordial_plugins::manifest::Manifest =
-            serde_json::from_str(&text).expect("covered by the test above");
+        let m: cordial_plugins::manifest::Manifest = serde_json::from_str(&text).expect("covered by the test above");
         if m.preferences.is_empty() || !source.contains("preferences") {
             continue;
         }

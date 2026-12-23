@@ -46,7 +46,7 @@ different (and cheaper) situation than one that cannot bind.
 
 Cordial answers Android's `__system_property_get` from a small table in
 `crates/cordial-runtime/src/bionic/mod.rs`. Anything not in the table returns
-`""`. Run with `CORDIAL_TRACE_PROPS=1` and the engine asks for four properties,
+`""`. Run with `CORDIAL_LOG=linker::props=trace` and the engine asks for four properties,
 one of which is unanswered:
 
 ```
@@ -149,7 +149,7 @@ something harmless is how the next `hypotf` becomes a mystery instead of an erro
 
 **Good first issue, and it is a stale comment as much as a bug.**
 
-In `crates/cordial-runtime/src/bin/load.rs`, `initStorageManagerNativeV3` is
+In `crates/cordial-runtime/src/bin/load/`, `initStorageManagerNativeV3` is
 called *before* the four `NativeSettingsInterface` directory setters, while its own
 comment says it runs "after the directories above are set". Confirmed from the
 source's control flow and from stdout ordering across two runs.

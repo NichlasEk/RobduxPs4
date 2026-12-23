@@ -23,6 +23,10 @@
 # neither the tool nor the cause.
 %global toolchain clang
 
+# `--without tests` drops the cargo test run from %%check and leaves the rest.
+# Not `--nocheck`, which would take the missing-web-view tripwire with it.
+%bcond tests 1
+
 # Filled in by make-srpm.sh from `git describe --tags`. The defaults below
 # describe the commit this file was last verified against, so that a plain
 # `rpmbuild` against a matching tarball still works.
@@ -30,7 +34,7 @@
 %global commit   9d9c9800000000000000000000000000000000000
 
 # The exact `git describe` string, passed to the build so the title bar agrees
-# with `rpm -q`. Without it the tarball has no .git, crates/cordial-shell/build.rs
+# with `rpm -q`. Without it the tarball has no .git, crates/cordial-host-core/build.rs
 # falls back to the bare Cargo version, and the client calls itself "Cordial
 # 0.6.0" while the package it came from is 0.6.0-1.108.20260822git9d9c980. It
 # also stops git walking up out of an unpacked tarball and stamping the tag of
@@ -130,9 +134,11 @@ Requires:       libwayland-egl.so.1()(64bit)
 Requires:       libxkbcommon.so.0()(64bit)
 Requires:       libEGL.so.1()(64bit)
 Requires:       libGLESv2.so.2()(64bit)
-# native/pipewire_backend.cpp dlopens libpipewire-0.3.so.0. Without it there is
-# no sound and nothing says so.
-Requires:       libpipewire-0.3.so.0()(64bit)
+# Audio backends are dlopen'd and independent (ADR-023), so none is required;
+# the client logs which one it picked. PipeWire is the default recommendation.
+Recommends:     libpipewire-0.3.so.0()(64bit)
+Suggests:       libpulse.so.0()(64bit)
+Suggests:       libasound.so.2()(64bit)
 Requires:       hicolor-icon-theme
 
 # **No `deno` dependency, and that is not an oversight.** Plugins are Deno
@@ -142,7 +148,7 @@ Requires:       hicolor-icon-theme
 # so naming one would make this package uninstallable -- strictly worse than
 # the bug. The client says so itself when a plugin cannot start, and the README
 # tells users to install it. Bundling the runtime is the real fix and is not
-# done yet; see docs/NEXT.md.
+# done yet; see docs/analysis/log-platform.md.
 
 
 # Roblox's own build, unpacked by Sober, is the first place Cordial looks.
@@ -205,11 +211,12 @@ export CC=clang CXX=clang++
 # See the %%describe comment at the top: the tarball has no .git, so the stamp
 # has to be handed in or the client misreports its own version.
 # `CORDIAL_GIT_SHA`, not a version: Cargo.toml is the version and a packager
-# may not override it. See crates/cordial-shell/src/version.rs.
+# may not override it. See crates/cordial-host-core/src/version.rs.
 # Derived from %%{describe}, which make-srpm.sh already substitutes, rather
 # than a %%{shorthash} macro -- there is no such macro, and rpm would have
 # shipped the literal text. `0.6.0-108-g9d9c980` -> `9d9c980`.
-export CORDIAL_GIT_SHA=$(printf %s %{describe} | sed "s/.*-g//")
+# Empty at an exact tag, `0.36.2-0-g9d9c980`, as packaging/version.sh has it.
+export CORDIAL_GIT_SHA=$(printf %s %{describe} | sed "s/.*-0-g.*//; s/.*-g//")
 
 # Both crates' `webview` features, and one without the other is the trap. The
 # shell holds the WebKit window and cordial-runtime holds the presenter that
@@ -239,9 +246,11 @@ install -Dpm 0755 target/release/cordial-shell %{buildroot}%{_bindir}/cordial-sh
 # expanded by rpm before the script runs, which has broken this file before.
 ln -sf cordial-shell %{buildroot}%{_bindir}/cordial
 install -Dpm 0755 target/release/cordial-run   %{buildroot}%{_bindir}/cordial-run
+install -Dpm 0755 target/release/cordial-rosemary %{buildroot}%{_bindir}/cordial-rosemary
+install -Dpm 0755 target/release/cordial-session %{buildroot}%{_bindir}/cordial-session
 
 # The square icons under packaging/icons/hicolor/. Both of them: Frostbite is the
-# twice-a-year name in crates/cordial-shell/src/branding.rs, and a missing one
+# twice-a-year name in crates/cordial-host-core/src/branding.rs, and a missing one
 # is a blank icon in the task switcher on the one day nobody is watching for it.
 # A test in that file asserts both exist and are square.
 install -Dpm 0644 packaging/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg \
@@ -350,7 +359,9 @@ appstream-util validate-relax --nonet \
 # binary reported `0 passed; N filtered out`. The build went green having run
 # no tests at all -- the exact shape of failure this project keeps retracting
 # commits for. Do not reflow this line.
+%if %{with tests}
 %cargo_test -f cordial-shell/webview,cordial-runtime/webview,cordial-runtime/vr -- -- --skip secrets::tests::a_session_survives_the_round_trip_through_the_service --skip secrets::tests::a_plaintext_store_is_adopted_and_destroyed --skip deep_link::tests::gio_reshapes_a_roblox_link_and_is_therefore_not_where_the_string_comes_from
+%endif
 
 %files
 %license LICENSE
@@ -372,6 +383,8 @@ appstream-util validate-relax --nonet \
 %{_bindir}/cordial-shell
 %{_bindir}/cordial
 %{_bindir}/cordial-run
+%{_bindir}/cordial-rosemary
+%{_bindir}/cordial-session
 %{_datadir}/applications/io.github.luohoa97.Cordial.desktop
 %{_datadir}/metainfo/io.github.luohoa97.Cordial.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg

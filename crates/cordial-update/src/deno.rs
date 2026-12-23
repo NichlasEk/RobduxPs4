@@ -1,41 +1,23 @@
 //! Fetching the plugin interpreter, for the hosts that cannot get one.
 //!
-//! Plugins are Deno programs (ADR-008) and Cordial execs `deno` off `PATH`.
-//! **On most installs there is nothing to exec**, and that is not a gap in one
-//! distribution: `deno` is in Arch's `extra`, and it is in neither Fedora
-//! (`dnf5 list deno` on 44 returns nothing) nor Debian (its source index has no
-//! exact match). So the deb, the rpm, the AppImage and the Flatpak all ship a
-//! plugin system with no way to run a plugin, which is what users reported on
-//! 2026-09-02.
+//! Plugins are Deno programs (ADR-008) and Cordial execs `deno` off `PATH`. Fedora and Debian do
+//! not package it, so the deb, rpm, AppImage and Flatpak would otherwise ship a plugin system that
+//! cannot run a plugin.
 //!
 //! ## Why fetched rather than bundled
 //!
-//! The Flatpak decides it. Inside one, `PATH` is the runtime's, and Cordial
-//! deliberately takes no route to the host -- `flatpak-spawn --host` needs a
-//! name that ADR-002 refuses because it is a sandbox escape. So a Flatpak user
-//! *cannot* install an interpreter by any means available to them, and Cordial
-//! has to provide it or plugins are permanently dead there.
-//!
-//! Given it must be provided somewhere, one mechanism beats four packaging
-//! changes: 39 MB fetched once covers Flatpak, AppImage, deb, rpm and a source
-//! build, where bundling adds ~40 MB compressed to each of four artifacts, puts
-//! 91 MB on disk for the ones that install extracted, and turns a Deno CVE into
-//! four re-releases. Arch never fetches: its package is a real dependency and
-//! `PATH` is searched first.
-//!
-//! **This is not a new class of trust.** Cordial already downloads a 118 MB
-//! `libroblox.so` and loads it as native code in-process. A pinned, hashed
-//! interpreter is a smaller decision than the one the client is built on.
+//! A Flatpak user *cannot* install an interpreter: `PATH` is the runtime's, and `flatpak-spawn
+//! --host` needs a name ADR-002 refuses as a sandbox escape. One fetch then covers every format,
+//! where bundling adds size to four artefacts and turns a Deno CVE into four re-releases
+//! ([ADR-008](../../../docs/adr/ADR-008-plugins-are-typescript-on-deno.md)). Arch never fetches:
+//! its package is a dependency and `PATH` is searched first.
 //!
 //! ## What is pinned, and why both halves
 //!
-//! The version *and* its hash are constants here. Nothing asks the network what
-//! the current release is, so there is no answer to be lied to about, and the
-//! hash is checked over the stream before the file gets the name anything looks
-//! for -- `download` does that, and it is the reason this module is thirty
-//! lines rather than three hundred. Bumping Deno is a commit that changes two
-//! constants, which is the point: a plugin that works today does not stop
-//! working because somebody else cut a release.
+//! The version *and* its hash are constants here. Nothing asks the network what the current
+//! release is, so there is no answer to be lied to about, and `download` checks the hash before
+//! the file gets the name anything looks for. Bumping Deno is a commit that changes these
+//! constants.
 
 use crate::download::{self, Progress, Refusal, Source};
 use crate::sha256::Sha256Hash;
@@ -61,25 +43,11 @@ const ASSET: &str = "deno-x86_64-unknown-linux-gnu.zip";
 #[cfg(target_arch = "aarch64")]
 const ASSET: &str = "deno-aarch64-unknown-linux-gnu.zip";
 
-/// `{ASSET}.sha256sum` for [`VERSION`], read from Deno's own release.
+/// The expected hash of [`ASSET`] for [`VERSION`].
 ///
-/// Written down rather than fetched alongside the archive, because a checksum
-/// served from the same place as the file it describes proves only that the
-/// two agree.
-///
-/// x86_64 checked on 2026-09-02:
-///
-/// ```text
-/// 394f07f4da2bebe6ce6f1e7ce0fa16429b29b08c35e3fac3fe25972676dff4b2  deno-x86_64-unknown-linux-gnu.zip
-/// ```
-///
-/// aarch64 checked on 2026-09-23, both against Deno's published
-/// `.sha256sum` file and against a `sha256sum` of the downloaded archive
-/// itself:
-///
-/// ```text
-/// 9a46afc6c392c7cd2ff71a31558935545b46408d0e87f7a86908c712721c046e  deno-aarch64-unknown-linux-gnu.zip
-/// ```
+/// Written down rather than fetched alongside the archive, because a checksum served from the same
+/// place as the file proves only that the two agree. Take a new one from Deno's published
+/// `.sha256sum` for the release and check it against the downloaded archive.
 #[cfg(target_arch = "x86_64")]
 const SHA256: &str = "sha256:394f07f4da2bebe6ce6f1e7ce0fa16429b29b08c35e3fac3fe25972676dff4b2";
 #[cfg(target_arch = "aarch64")]
@@ -130,9 +98,7 @@ fn unzip_interpreter(archive: &Path, dir: &Path) -> Result<PathBuf, String> {
 
     let file = std::fs::File::open(archive).map_err(|e| format!("{}: {e}", archive.display()))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("not a usable archive: {e}"))?;
-    let mut entry = zip
-        .by_name(ENTRY)
-        .map_err(|_| format!("the archive has no {ENTRY:?} in it"))?;
+    let mut entry = zip.by_name(ENTRY).map_err(|_| format!("the archive has no {ENTRY:?} in it"))?;
 
     let mut bytes = Vec::with_capacity(entry.size() as usize);
     entry.read_to_end(&mut bytes).map_err(|e| format!("reading {ENTRY}: {e}"))?;
@@ -148,19 +114,14 @@ fn unzip_interpreter(archive: &Path, dir: &Path) -> Result<PathBuf, String> {
 
 fn executable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    let mut perms = std::fs::metadata(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?
-        .permissions();
+    let mut perms = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?.permissions();
     perms.set_mode(0o755);
     std::fs::set_permissions(path, perms).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// A `Refusal` in the words a person reads, since this one reaches Settings.
 fn describe(refusal: Refusal) -> String {
-    match refusal {
-        Refusal::NoSource(why) | Refusal::NotHttps(why) | Refusal::Blocked(why) => why,
-        other => format!("{other:?}"),
-    }
+    refusal.to_string()
 }
 
 #[cfg(test)]
@@ -226,8 +187,7 @@ mod tests {
         {
             let f = std::fs::File::create(&archive).unwrap();
             let mut w = zip::ZipWriter::new(f);
-            w.start_file::<_, ()>("something-else", zip::write::SimpleFileOptions::default())
-                .unwrap();
+            w.start_file::<_, ()>("something-else", zip::write::SimpleFileOptions::default()).unwrap();
             w.finish().unwrap();
         }
 
@@ -266,5 +226,23 @@ mod tests {
         assert!(text.contains(VERSION), "got: {text}");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// This printed the enum's `Debug` form, so a download that failed its
+    /// checksum told Settings `HashMismatch { url: "...", ... }`.
+    #[test]
+    fn a_refusal_reaches_settings_as_a_sentence() {
+        let url = "https://example.invalid/deno.zip".to_string();
+        let refusals = [
+            Refusal::HashMismatch { url: url.clone(), expected: "aa".into(), actual: "bb".into() },
+            Refusal::TooLarge { url: url.clone(), limit: 1 },
+            Refusal::NotHttps(url),
+            Refusal::Io { path: "/x".into(), why: "No space left on device".into() },
+        ];
+        for refusal in refusals {
+            let debug = format!("{refusal:?}");
+            let shown = describe(refusal);
+            assert!(shown.contains(' ') && !shown.contains('{') && shown != debug, "{shown}");
+        }
     }
 }

@@ -7,7 +7,7 @@
 # the second one is not attempted here.
 #
 # Why this file does not build a .deb: the "Native packages" workflow
-# (release.yml) already does, in its `deb` job, inside ubuntu:25.10 -- which is
+# (release.yml) already does, in its `deb` job, inside ubuntu:24.04 -- which is
 # where that job has been shown to build, though no longer the only container
 # that could: the gtk4 floor came down to 4.12 in ADR-032 and the LTS now
 # clears it (see that file's own comment on why the base has not moved
@@ -168,7 +168,7 @@ jobs:
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.source.outputs.head_sha }}
           submodules: false
@@ -213,7 +213,7 @@ jobs:
         # it is handed by the Architecture field inside each one, not by which
         # directory they arrived in.
         if: steps.gpg.outputs.signing == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cordial-deb-*
           merge-multiple: true
@@ -253,7 +253,7 @@ jobs:
 
       - name: Upload the repository tree
         if: steps.gpg.outputs.signing == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cordial-apt-repo
           path: dist/apt-repo

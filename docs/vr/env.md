@@ -25,7 +25,6 @@ of them. `cordial-run --help` lists the translator's own beside the rest.
 | Variable | What it does |
 |---|---|
 | `CORDIAL_NO_VK_LIVE=1` | Forwards a second destroy of an image view or swapchain to the driver; NVIDIA faults on it during a rejoin. |
-| `CORDIAL_NO_XR_PIN=1` | Lets the OpenXR loader unload the runtime with its instance; the rejoin then calls into unmapped memory. |
 | `CORDIAL_XR_SWAPCHAIN_AS_ASKED=1` | Creates the eye swapchain in the engine's UNORM format instead of its sRGB twin (design §9.7). |
 | `CORDIAL_XR_HAPTIC_COALESCE=0` | Forwards every haptic call, including repeats of a vibration still playing. |
 | `CORDIAL_XR_HAPTIC_HOLD_MS=<n>` | Answers identical haptic repeats within `n` ms in the bridge; a diagnostic, off by default. |
@@ -45,6 +44,9 @@ of them. `cordial-run --help` lists the translator's own beside the rest.
 
 ## Logs
 
+With none of these set, `xrEndFrame #n` lines still give each eye's position,
+orientation and field of view, at frames 1, 2, 4 and so on up to 4096.
+
 | Variable | What it does |
 |---|---|
 | `CORDIAL_XR_FRAME_LOG=<file>` | One line per `xrEndFrame`: time since the first, and the predicted display period, in ns. The frame-rate instrument behind §9.5--9.9. |
@@ -55,8 +57,8 @@ of them. `cordial-run --help` lists the translator's own beside the rest.
 | `CORDIAL_GUEST_TRACE_EXEC=1` | Every call that makes guest memory executable or touches executable memory (§9.10). |
 | `CORDIAL_GUEST_TRACE_THREADS=1` | A line per guest thread created. |
 | `CORDIAL_GUEST_TRACE_SVC=1` | With `--jni-onload`, every stub call from `JNI_OnLoad` on. |
-| `CORDIAL_TRACE_DLSYM=1` | Not new; now also covers the guest's `dlopen`/`dlsym`. |
-| `CORDIAL_TRACE_AUDIO=1` | Not new; now also counts non-silent frames and the slowest callback of the guest's AAudio streams. |
+| `CORDIAL_LOG=linker::dlsym=trace` | Not new; now also covers the guest's `dlopen`/`dlsym`. |
+| `CORDIAL_LOG=audio=trace` | Not new; now also counts non-silent frames and the slowest callback of the guest's AAudio streams. |
 | `CORDIAL_TIME_CTORS=1` | Times `libroblox.so`'s constructors apart from linking, on the native path; needs `patches/0003`. |
 
 ## Tests and tools

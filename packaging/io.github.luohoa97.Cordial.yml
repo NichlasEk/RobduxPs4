@@ -422,6 +422,8 @@ modules:
       # through `command:` above; this is for `flatpak run --command=cordial`.
       - ln -sf cordial-shell /app/bin/cordial
       - install -Dm755 target/release/cordial-run /app/bin/cordial-run
+      - install -Dm755 target/release/cordial-rosemary /app/bin/cordial-rosemary
+      - install -Dm755 target/release/cordial-session /app/bin/cordial-session
       # flatpak-validate-icon rejects a non-square icon and the export fails
       # rather than warns. The 680x480 README banners used to sit in this same
       # directory under these same two filenames, which is how PR #22 came to
@@ -429,7 +431,7 @@ modules:
       # been fixed; they are packaging/banner*.svg now.
       - install -Dm644 packaging/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg
           /app/share/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg
-      # Frostbite, the twice-a-year joke in `crates/cordial-shell/src/branding.rs`.
+      # Frostbite, the twice-a-year joke in `crates/cordial-host-core/src/branding.rs`.
       # Installed unconditionally because the alternative is a name that resolves
       # to nothing on the one day nobody is watching for it, and because Flatpak
       # exports only files whose names begin with the application id -- which is

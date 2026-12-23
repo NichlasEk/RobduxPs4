@@ -1,32 +1,22 @@
-// `MainGameActivity.nativeAppBridgeSetInitParams` — the engine's launch state.
+// `MainGameActivity.nativeAppBridgeSetInitParams`: the engine's launch state.
 //
-// Modern Roblox renders its own app shell rather than using Java UI, so the
-// engine draws nothing until it has been told where the service lives, what the
-// device is, and what the viewport looks like. That is this object.
+// Modern Roblox renders its own app shell, so it draws nothing until it has been
+// told where the service lives, what the device is and what the viewport looks
+// like. That is this object.
 //
-// Field names and types were read out of the shipping APK's dex, not guessed —
-// `InitParams`, `DeviceParams` and `PlatformParams` are plain field-carrying
-// classes and libjnivm binds field hooks by name and descriptor.
+// Field names and types come from the shipping APK's dex; `InitParams`,
+// `DeviceParams` and `PlatformParams` are plain field-carrying classes and
+// libjnivm binds field hooks by name and descriptor.
 //
-// **This file used to claim that `PlatformParams` is where spec §4.2's "Roblox
-// thinks you're mobile" is really answered — that `isKeyboardDevice`,
-// `isMouseDevice` and `isTouchDevice` decide which input scheme and which UI
-// layout the engine picks. Two thirds of that is false.** Measured with
-// `CORDIAL_TRACE_PARAM_READS=1` on a cold start: the engine reads `isTouchDevice`
-// twice and `dpiScale` three times, and reads `isKeyboardDevice` and
-// `isMouseDevice` **not once**. Setting those two to the desktop answer has
-// therefore never told the engine anything. The control in the same run is
-// `DeviceParams.deviceName`, whose getter fired and whose value came back out of
-// the engine as `[FLog::Graphics] Vulkan Android Device: Cordial`, so the probe
-// was working when the two peripheral fields stayed silent.
-//
-// What that leaves: the engine is told there is no touchscreen, and behaves as a
-// mobile client anyway. Whatever carries "there is a keyboard and a mouse here",
-// it is not this object. See docs/analysis/platform-identity.md.
+// The engine never reads `PlatformParams.isKeyboardDevice` or `isMouseDevice`, so
+// setting them tells it nothing about the machine (`isTouchDevice` and `dpiScale`
+// are read). See docs/analysis/platform-identity.md.
 
 #include <jnivm.h>
 
 #include "insets.h"
+#include "host_locale.h"
+#include "cordial_log.h"
 #include <vector>
 #include <sys/statvfs.h>
 
@@ -43,6 +33,7 @@
 // Defined in android_classes.cpp. Both game-loaded callbacks feed one counter
 // so the join watchdog does not have to know which of them a given build calls.
 extern "C" void cordial_note_game_loaded(long long place_id);
+extern "C" void cordial_note_app_loaded(void);
 extern "C" void cordial_note_experience_start(void);
 extern "C" void cordial_note_home_ready(void);
 extern "C" void cordial_note_flags_failed(void);
@@ -52,20 +43,12 @@ class Surface;
 
 /// Convert a C++ object into a `jobject` the way libjnivm expects.
 ///
-/// A raw `cordial::to_jni(env, p)` looks right — libjnivm does
-/// represent a `jobject` as its own `Object*` — but it skips the two things
-/// `ToJNIType` does on the way:
-///
-///   * it sets `obj->clazz`, without which `GetObjectClass` returns null and
-///     libjnivm falls back to `FindClass("Invalid")`. Every field and method
-///     lookup on the object then resolves against the wrong class and yields
-///     nothing.
-///   * it parks the `shared_ptr` in the environment's local frame, which is what
-///     keeps the object alive for the duration of the call.
-///
-/// The failure is silent: the call succeeds, the engine reads its parameters
-/// through a classless receiver, gets nothing, and carries on into its failure
-/// path.
+/// A raw `cordial::to_jni(env, p)` looks right, since libjnivm represents a `jobject` as
+/// its own `Object*`, but it skips two things `ToJNIType` does: it sets
+/// `obj->clazz` (without which every lookup on the object resolves against
+/// `FindClass("Invalid")`), and it parks the `shared_ptr` in the local frame,
+/// which keeps the object alive for the call. The failure is silent: the engine
+/// reads nothing and carries on into its failure path.
 template <class T>
 static auto to_jni(jnivm::ENV* env, const std::shared_ptr<T>& p) {
     return jnivm::JNITypes<std::shared_ptr<T>>::ToJNIType(env, p);
@@ -110,9 +93,29 @@ std::shared_ptr<String> S_pub(const char* v) { return S(v); }
 static int g_width = 1280;
 static int g_height = 720;
 
+/// Physical pixels per density-independent pixel, 1.0 on an ordinary desktop.
+///
+/// One number for `DisplayMetrics`, `Configuration` and `PlatformParams`,
+/// resolved by `android::density_scale` on the Rust side. `PlatformParams` used
+/// to parse `CORDIAL_DPI_SCALE` for itself, and the two parsers disagreed about
+/// a value below 1 or a malformed one, so the engine was told two densities.
+static float g_scale = 1.0f;
+
+/// Tell the framework layer how big the window actually is.
+///
+/// `DisplayMetrics`, the User-Agent's resolution and the `AConfiguration` screen
+/// size are all built from these, so the real size has to be set or they all claim
+/// 1280x720. Whether the engine scales pointer deltas by any of it is
+/// **INFERRED**.
 void set_display_size(int width, int height) {
     g_width = width;
     g_height = height;
+}
+
+void set_display_scale(float scale) {
+    if (scale > 0.0f && scale <= 8.0f) {
+        g_scale = scale;
+    }
 }
 
 /// The display's physical size in millimetres, or zero for "nobody knows".
@@ -138,89 +141,26 @@ std::shared_ptr<Insets> cordial_make_zero_insets(ENV* env);
 
 /// Which device identity Cordial presents to the engine and to roblox.com.
 ///
-/// Three, not two. **The default is unchanged: `pc-windows-11`.** The third
-/// identity is shipped as a choice, not as a new default -- a tablet identity
-/// was tried by a user and reported breaking PC features, `roblox-app` has no
-/// number behind it either way, and the position this project takes when
-/// nothing has been measured is that the working default keeps working while
-/// the alternatives become things somebody can choose. See the closing
-/// paragraph for what would justify moving it.
-///
-/// **What was measured, on 2026-08-22, before any of this moved.** roblox.com
-/// was fetched four times with four `User-Agent` strings and nothing else
-/// different, and the served HTML compared. The site's own attributes, off
-/// `https://www.roblox.com/games/1818`:
-///
-/// ```text
-/// User-Agent shape             data-app-type  data-device-type  data-is-desktop  site nav bar
-/// ROBLOX Windows App .. Desktop uwp            computer          true             absent
-/// ROBLOX Android App .. Tablet  android        tablet            false            absent
-/// RobloxApp/<v>(GlobalDist;..)  universalapp   computer          true             absent
-/// an ordinary browser           unknown        computer          true             PRESENT
-/// ```
-///
-/// That settles the thing this switch was previously afraid of. The
-/// in-experience web view gets the site's embedded layout for **every**
-/// identity here, and the full desktop site with its own navigation bar only
-/// for a browser `User-Agent` -- the branch roblox.com makes is app against
-/// browser, not PC against Android. `crates/cordial-shell/src/webview.rs` said
-/// the right thing about the browser case and was read as though the *PC*
-/// identity were what preserved the in-app layout; it is not, and nothing here
-/// trades the web view for a graphics tier.
-///
-/// [`RobloxApp`] is the bare app token, the shape Sober sends. Read out of
-/// Sober's own `appData/LocalStorage/appStorage.json`, key `WebViewUserAgent`,
-/// on this machine, rather than inferred:
-///
-/// ```text
-/// Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko)  ROBLOX Android App
-/// 2.730.790 Tablet Hybrid()  GooglePlayStore RobloxApp/2.730.790(GlobalDist;
-/// GooglePlayStore)
-/// ```
-///
-/// **Worth being exact about, because a shorter reading of that same file
-/// caused a wrong brief:** Sober does send `ROBLOX Android App` and `Tablet
-/// Hybrid()`. What it does *not* send is the parenthesised device block --
-/// no memory, no resolution, no DPI, no API level -- and its WebKit token is
-/// WebKitGTK's own. Only the trailing `RobloxApp/...(GlobalDist; ...)` clause
-/// is what "the bare token" means, and that clause alone is enough for
-/// roblox.com to serve the app layout, which the table above is the control
-/// for.
-///
-/// So `roblox-app` claims to be the Roblox app and declines to claim a form
-/// factor at all: no phone, no tablet, no Windows PC, and no device block full
-/// of numbers whose only purpose is to look like hardware Cordial is not. The
-/// channel stays `Cordial` rather than borrowing `GooglePlayStore`, on the same
-/// rule every other identity field in this file follows.
-///
-/// **What this does not do, and must not be read as doing.** It is an identity,
-/// not a graphics-quality request. Nothing here has established that Roblox
-/// tiers its graphics defaults off the `User-Agent` at all -- the engine builds
-/// its picture of the machine from `InitParams` (memory, resolution, density,
-/// `isTablet`), which is a different set of values reaching it by a different
-/// route. [`AndroidTablet`] is the only identity that asserts a mobile form
-/// factor, through `InitParams.isTablet`, and it is the one to reach for if
-/// mobile-tier defaults are what is wanted.
-///
-/// Worth knowing before changing this: the engine being loaded is Roblox's
-/// **Android** build whatever this says. `osVersion` stays "33" in all three
-/// profiles -- see the comment at that field, which records the engine
-/// refusing Vulkan when it was lowered -- so the identity is not internally
-/// uniform and nobody should read it as a complete disguise.
-///
-/// The accepted spellings match `crates/cordial-runtime/src/flags.rs`'s
-/// `DeviceProfile::parse` exactly, **including what an unrecognised value
-/// does**. That agreement is new. This function used to treat anything it did
-/// not recognise as `pc-windows-11` while `flags.rs` treated the same string
-/// as `android-tablet` -- not even its own default -- so
-/// `CORDIAL_DEVICE_PROFILE=tablett` produced a client reporting one identity
-/// in its log while sending the other to the engine, silently. Both sides now
-/// fall back to `pc-windows-11` and both say so.
+/// `pc-windows-11` is the default. `android-tablet` is the only one that asserts a
+/// mobile form factor (`InitParams.isTablet`), so it is the one for mobile-tier
+/// defaults. `roblox-app` claims to be the Roblox app and no form factor at all.
 /// `MetaQuest` is the Quest build behind an OpenXR session (`cordial-run
-/// --guest-arm64` chooses it unless `CORDIAL_DEVICE_PROFILE` says otherwise).
-/// Under the PC identity the Quest engine was told it ran on Windows with a
-/// keyboard and mouse beside `isVrDevice`, and a game asking whether VR was
-/// on (`UserInputService.VREnabled`) got false while the headset rendered.
+/// --guest-arm64` chooses it unless `CORDIAL_DEVICE_PROFILE` says otherwise);
+/// under the PC identity a game asking `VREnabled` got false while the headset
+/// rendered.
+///
+/// This is an identity, not a graphics-quality request: nothing has shown that
+/// Roblox tiers graphics defaults off the `User-Agent`. roblox.com branches on app
+/// against browser, not PC against Android, so every identity keeps the in-app web
+/// view layout (docs/analysis/platform-identity.md).
+///
+/// The engine is Roblox's Android build whatever this says, and `osVersion` stays
+/// "33" in every profile.
+///
+/// The accepted spellings must match `DeviceProfile::parse` in
+/// `crates/cordial-runtime/src/flags.rs`, **including what an unrecognised value
+/// does** (both fall back to `pc-windows-11` and say so), or the log reports one
+/// identity while the engine is sent another.
 enum class DeviceIdentity { RobloxApp, AndroidTablet, PcWindows11, MetaQuest };
 
 static DeviceIdentity device_identity() {
@@ -248,9 +188,9 @@ static DeviceIdentity device_identity() {
         // in `flags.rs`: this translation unit is the one that actually
         // reaches the engine, so a value it did not understand has to be
         // visible from a run of the client alone.
-        fprintf(stderr,
-                "[cordial] CORDIAL_DEVICE_PROFILE=\"%s\" is not a device profile; using "
-                "pc-windows-11. Known: roblox-app, android-tablet, pc-windows-11, meta-quest\n",
+        cordial_logf(CORDIAL_LOG_WARN, "cordial",
+                "CORDIAL_DEVICE_PROFILE=\"%s\" is not a device profile; using "
+                "pc-windows-11. Known: roblox-app, android-tablet, pc-windows-11, meta-quest",
                 e);
         return DeviceIdentity::PcWindows11;
     }();
@@ -287,21 +227,14 @@ const char* device_platform_name() {
     return "Android";
 }
 
-/// Device-identity strings for surfaces that need brand/model/build fields
-/// without inventing a second `device_identity()` switch.
+/// Device-identity strings for surfaces that need brand, model and build fields
+/// without a second `device_identity()` switch, so that `CORDIAL_DEVICE_PROFILE`
+/// cannot change InitParams and the User-Agent while leaving WebRTC's `BuildInfo`
+/// (`unanswered_classes.cpp`) on a stale answer.
 ///
-/// Exposed (non-static) the same way `S_pub` is: other translation units link
-/// against one accessor rather than copy the profile table. `BuildInfo` in
-/// `unanswered_classes.cpp` is the first consumer — hooking those getters
-/// against a local table would make `CORDIAL_DEVICE_PROFILE` change InitParams
-/// and the User-Agent while leaving WebRTC's BuildInfo on a stale answer.
-///
-/// Values stay inside Cordial's own honest vocabulary (manufacturer/device
-/// name already report `"Cordial"`). Only the fields that legitimately differ
-/// by profile — model/device/product form factor, and the Android release
-/// string — change with the switch. `sdk_version` stays `"33"` for every
-/// profile: `DeviceParams.osVersion` is load-bearing for Vulkan and is not
-/// varied by profile either.
+/// Only what legitimately differs by profile changes: model, device and product,
+/// and the Android release string. `sdk_version` stays `"33"` everywhere, because
+/// `DeviceParams.osVersion` is load-bearing for Vulkan.
 struct DeviceProfile {
     const char* brand;
     const char* manufacturer;
@@ -352,64 +285,17 @@ static constexpr const char kBaseUrl[] = "https://www.roblox.com/";
 
 /// The `User-Agent` the engine puts on every HTTP request it makes.
 ///
-/// **This was `"Roblox/Android"`, and the comment above it was wrong in the most
-/// expensive way available.** It said the string was "Roblox's own client
-/// string, not Cordial's: the service routes and gates on it, and a fabricated
-/// one would be both untrue and likely rejected". `Roblox/Android` appears
-/// **zero times** in `libroblox.so`. It was fabricated, by us, and the comment
-/// stated the exact risk of doing so while doing it.
+/// It has the shape of the real client's (see
+/// `docs/traces/waydroid-roblox-startup.log.gz`) with Cordial's own honest values:
+/// installed memory, window size, density, API level and engine version. The
+/// device name stays `Cordial`; matching the format is not claiming to be hardware
+/// we are not. **INFERRED** that any of this matters to the server.
 ///
-/// The real client's is in `docs/traces/waydroid-roblox-startup.log.gz` — the
-/// capture AGENTS.md says to grep before investigating anything — and is about
-/// 230 characters of structured device data:
+/// [`device_identity`] chooses the shape:
 ///
-/// ```text
-/// Mozilla/5.0 (15701MB; 3440x1330; 180x180; 2584x999; Waydroid WayDroid x86_64 Device; 13)
-///  AppleWebKit/537.36 (KHTML, like Gecko)  ROBLOX Android App 2.732.1043 Tablet Hybrid()
-///  GooglePlayStore RobloxApp/2.732.1043 (GlobalDist; GooglePlayStore)
-/// ```
-///
-/// Built here with the same **shape** and Cordial's own **honest values**: real
-/// installed memory, the real window size, the density `DisplayMetrics` already
-/// reports, the API level `Build.VERSION.SDK_INT` already answers, and the
-/// engine version already read out of the binary. The device name stays
-/// `Cordial` rather than borrowing a phone's — matching the format is not the
-/// same as claiming to be hardware we are not, and every other identity field
-/// in this file makes the same choice for the same reason.
-///
-/// **INFERRED that this matters to the server.** It is a candidate for the 304
-/// disconnect because the previous value could not have come from any real
-/// client, not because a server-side check has been observed. If it turns out
-/// to be inert, the string is still right and the old one was still invented.
-///
-/// **[`device_identity`] chooses between three shapes**, and that function's
-/// own doc carries the measurement that says what each one makes roblox.com
-/// serve. Summarised here, because this is where the strings actually are:
-///
-/// `PcWindows11` swaps exactly the two words that would otherwise contradict
-/// `isTablet` below (`Android` and `Tablet`, for `Windows` and `Desktop`),
-/// drops the trailing Android API-level slot rather than filling it with a
-/// guess, and replaces the two `GooglePlayStore` tokens with `Cordial`. Nobody
-/// here has captured what Roblox's actual Windows client sends — only
-/// mocktail's own `class=pc model="Windows 11 PC"` line
-/// (`docs/analysis/flag-init.md` §13) — so it invents no Windows build number,
-/// no NT version, and no other syntax nothing here has seen. **It is also the
-/// one identity roblox.com reads as `data-app-type="uwp"`**, i.e. a Microsoft
-/// Store app, which Cordial is not; that is a cost of the shape rather than
-/// something chosen, and it is part of why it is no longer the default.
-///
-/// `RobloxApp` is the bare app token and nothing else: no `Mozilla`, no WebKit
-/// clause, no `Windows App`/`Android App`, no `Desktop Hybrid`/`Tablet Hybrid`,
-/// and **no parenthesised device block at all** — no memory, no resolution, no
-/// density, no API level. That last omission is the substantive one. Every
-/// number in the other two arms is a description of this machine that Roblox
-/// may tier on, and none of it is information the server needs from a
-/// `User-Agent` when `InitParams` already carries the same facts on a route the
-/// engine actually reads. Dropping it is the smaller claim, not the larger one.
-///
-/// Everything shared between the arms — memory, resolution, density, engine
-/// version, where those appear at all — is unchanged, because none of it is
-/// Android- or Windows-specific in the first place.
+/// - `AndroidTablet`: the trace's shape.
+/// - `PcWindows11`: swaps `Android`/`Tablet` for `Windows`/`Desktop` (they would contradict `isTablet`), drops the API-level slot and names `Cordial` instead of `GooglePlayStore`. Nobody has captured the real Windows client, so no NT version or build number is invented. roblox.com reads it as `data-app-type="uwp"`.
+/// - `RobloxApp`: only the trailing `RobloxApp/<v>(GlobalDist; ...)` token, with no device block. `InitParams` already carries those facts on a route the engine reads.
 static std::string build_user_agent() {
     long ram_mb = 0;
     if (FILE* f = fopen("/proc/meminfo", "re")) {
@@ -490,29 +376,12 @@ static std::string build_user_agent() {
 
 /// Hands `build_user_agent`'s exact answer to the Rust side.
 ///
-/// `build_user_agent` has internal linkage (`static`, inside `namespace
-/// cordial`), which is correct for a value nothing outside this translation
-/// unit is supposed to invent independently — but the desktop web view and
-/// `NativeGLInterface.setWebviewUserAgent` both need to present the identical
-/// string `InitParams.userAgent` was built with, and they live in
-/// `crates/cordial-shell` and `crates/cordial-runtime/src/bin/load.rs`. The
-/// alternative was a second copy of this function in Rust, which is exactly
-/// the failure mode `docs/analysis/platform-identity.md` and this file's own
-/// history warn about: two computations of "what device are we" drifting the
-/// moment one changes and the other does not — a stale window size in one, a
-/// device profile switch (`device_identity`) forgotten in the other. This
-/// is a getter, not a reimplementation: it calls the same function and
-/// copies the same bytes out.
+/// The web view and `NativeGLInterface.setWebviewUserAgent` must present the
+/// identical string `InitParams.userAgent` was built with. A second copy of the
+/// function in Rust would drift, so this is a getter over the same one.
 ///
-/// `buf`/`n` rather than returning a `std::string` across the FFI boundary,
-/// matching every other Rust-facing native in this tree (`cordial_set_display_size`'s
-/// neighbours below, `cordial_messagebus_subscribe` in clipboard.cpp) — none
-/// of them hand a C++ standard-library object across the boundary, all of
-/// them fill a caller-owned buffer and report how much they needed. Returns
-/// the full length of the User-Agent regardless of whether it fit, the same
-/// convention `snprintf` itself uses, so a caller with too small a buffer can
-/// tell truncation from success rather than silently reading a cut-off
-/// string.
+/// Fills a caller-owned buffer and returns the full length whether or not it fit,
+/// as `snprintf` does, so truncation can be told from success.
 extern "C" size_t cordial_build_user_agent(char* buf, size_t n) {
     std::string ua = cordial::build_user_agent();
     if (buf && n > 0) {
@@ -559,11 +428,17 @@ public:
         auto p = std::make_shared<DisplayMetrics>();
         p->widthPixels = width;
         p->heightPixels = height;
-        // 1.0 means "one density-independent pixel is one real pixel", which is
-        // what a desktop window wants: no scaling, no phone-sized controls.
-        p->density = 1.0f;
-        p->scaledDensity = 1.0f;
-        p->densityDpi = 160;
+        // Android's density is the number of physical pixels per
+        // density-independent pixel. On a HiDPI output the surface is already
+        // twice as many pixels wide, so density 2 makes the engine lay the
+        // same 1920 dp interface over 3840 pixels instead of laying out 3840
+        // dp of interface at one pixel each. The two have to move together:
+        // raising density without also raising `g_width` is what made the
+        // earlier density experiment wreck the layout.
+        p->density = g_scale;
+        p->scaledDensity = g_scale;
+        p->densityDpi = static_cast<jint>(160.0f * g_scale + 0.5f);
+        p->xdpi = p->ydpi = 96.0f * g_scale;
         to_jni(env, p);
         return p;
     }
@@ -581,40 +456,20 @@ public:
 
 /// `android.content.res.Configuration`
 ///
-/// Eighteen fields, every one of them read by the engine and none of them
-/// answered before this. From the JNI inventory in
-/// `docs/analysis/unresolved-jni.tsv`, all eighteen arrived as
-/// `Constructed Unresolved symbol`, which answers zero.
+/// Eighteen fields, all read by the engine, and an unanswered one is zero, which
+/// is a specific wrong answer: `densityDpi` 0 is a screen with no pixels and
+/// `fontScale` 0.0 scales every glyph to nothing.
 ///
-/// **Zero is a specific wrong answer here, not a blank.** `orientation` 0 is
-/// `ORIENTATION_UNDEFINED`, `densityDpi` 0 is a screen with no pixels, and
-/// `fontScale` 0.0 scales every glyph to nothing. A layout engine given those
-/// does not fail — it lays out for an impossible device.
-///
-/// Nothing here is invented. The numeric fields are derived from the same
-/// `g_width`/`g_height` and the same 160 dpi that `DisplayMetrics` above
-/// already reports, because the comment on `set_display_size` says AConfiguration,
-/// PlatformParams and DisplayMetrics all have to agree — and three sources
-/// disagreeing about the screen is worse than one being absent. At density 1.0
-/// a density-independent pixel *is* a real pixel, so `screenWidthDp` is the
-/// pixel width and no conversion is hiding here.
-///
-/// The categorical fields describe this machine honestly rather than imitating
-/// a phone: a desktop has a hardware keyboard, no touchscreen, and no D-pad.
-/// Their values are Android's own documented constants, named below so the
-/// numbers are readable rather than magic.
+/// The numeric fields come from the same `g_width`/`g_height` and 160 dpi as
+/// `DisplayMetrics`, because AConfiguration, PlatformParams and DisplayMetrics
+/// have to agree. The categorical ones describe this machine (hardware keyboard,
+/// no D-pad), with Android's own constants named below.
 // Both defined at the bottom of this file, beside their setters, and declared
 // here because the fields that use them are built above that point.
 //
-// **Not wrapped in another `namespace cordial {}`, which is what this used to
-// be.** Everything from `namespace cordial {` a few hundred lines up to
-// `} // namespace cordial` well below is already inside it, so the wrapper
-// declared `cordial::cordial::ui_mode_night_bits` -- a different function from
-// the `cordial::ui_mode_night_bits` defined at the bottom, and one nothing
-// anywhere defines. It never became a link error because `Configuration::Create`
-// has no callers at all and `--gc-sections` discards the reference before the
-// linker looks at it; adding a second function the same way, called from
-// `PlatformParams::Create`, which *is* live, is what surfaced it.
+// **Do not wrap these in another `namespace cordial {}`.** This is already inside
+// one, so that declares `cordial::cordial::...`, which nothing defines, and
+// `--gc-sections` can hide the link error until a caller is live.
 
 /// The desktop's dark/light preference as `Configuration.uiMode` night bits.
 jint ui_mode_night_bits();
@@ -651,44 +506,18 @@ public:
     /// than XLarge because the window is resizable and usually well under a
     /// tablet's dimensions.
     jint screenLayout = kScreenlayoutSizeLarge | kScreenlayoutLongNo;
-    /// **Was hardcoded to `kUiModeNightNo`, and Roblox believed it.**
-    ///
-    /// Reported as "Roblox does not read our dark mode setting; it just stays
-    /// on light". It was not ignoring anything -- this told it, on every
-    /// launch, that night mode is off. The engine did as it was told. Sober
-    /// reports the real value, which is why the same account renders dark
-    /// there after a restart and light here forever.
-    ///
-    /// `cordial_set_ui_mode_night` carries the desktop's actual preference in
-    /// from the Rust side, which reads it from libadwaita's style manager and
-    /// therefore from `org.freedesktop.appearance`'s `color-scheme` -- the
-    /// same source the rest of the desktop uses, rather than a second opinion
-    /// invented here. Unset leaves `kUiModeNightNo`, because a runtime started
-    /// without the shell has nothing better to say and guessing dark would be
-    /// as wrong as guessing light.
+    /// The desktop's preference, from `cordial_set_ui_mode_night`: the engine
+    /// believes whatever is here, and a fixed "not night" leaves it light under a
+    /// dark desktop.
     jint uiMode = kUiModeTypeNormal | cordial::ui_mode_night_bits();
     jint colorMode = kColorModeWideCgNo;
     /// `TOUCHSCREEN_FINGER` when the host has a touchscreen, `NOTOUCH` when it
-    /// does not.
+    /// does not. This and `PlatformParams.isTouchDevice` describe the same fact
+    /// and must agree.
     ///
-    /// Was an unconditional `NOTOUCH` with a comment saying that claiming
-    /// otherwise would ask Roblox for touch controls on a machine that cannot
-    /// produce a touch event. The reasoning was right and the constant was
-    /// wrong the moment Cordial could produce one: this and
-    /// `PlatformParams.isTouchDevice` are two descriptions of the same fact,
-    /// and a client told twice, differently, what kind of machine it is on is
-    /// the inconsistency the `kSource*`/`kToolType*` pairing in
-    /// `game_activity.cpp` exists to avoid.
-    ///
-    /// **This reaches nothing today, and saying so is the point.**
-    /// `Configuration::Create` below has no callers anywhere in the tree --
-    /// only `Register` does -- so no instance of this class is ever built from
-    /// it. The object the engine is actually handed at `initializeNativeCode`
-    /// is a *different* `cordial::Configuration`, the empty one in
-    /// `native/game_activity.cpp`, which has no fields at all. So this is a
-    /// hardcoded answer made honest in a builder nothing runs, not a fix; the
-    /// field it keeps consistent with is `isTouchDevice`, which is measured
-    /// being read and does reach the engine.
+    /// The engine reads this once, inside `initializeNativeCode`. Whether the seat
+    /// has reported its touchscreen by then is untested; `isTouchDevice` is the
+    /// field measured to matter.
     jint touchscreen = kTouchscreenNoTouch;
     jint keyboard = kKeyboardQwerty;
     jint keyboardHidden = kKeyboardHiddenNo;
@@ -707,12 +536,14 @@ public:
         auto p = std::make_shared<Configuration>();
         p->touchscreen =
             cordial::host_has_touchscreen() ? kTouchscreenFinger : kTouchscreenNoTouch;
-        // density is 1.0 at 160 dpi, so dp and px are the same number. Stated
-        // rather than multiplied by 1 so the relationship survives a future
-        // change to DisplayMetrics::densityDpi — if that moves, this must too.
-        p->screenWidthDp = width;
-        p->screenHeightDp = height;
-        p->smallestScreenWidthDp = width < height ? width : height;
+        // density is `g_scale` at 160 dpi, so dp and px differ by exactly that
+        // factor. The engine is given pixels everywhere else, so divide here
+        // rather than pretending a 4K surface is a 4K-wide phone.
+        p->screenWidthDp = static_cast<jint>(width / g_scale);
+        p->screenHeightDp = static_cast<jint>(height / g_scale);
+        p->smallestScreenWidthDp =
+            static_cast<jint>((width < height ? width : height) / g_scale);
+        p->densityDpi = static_cast<jint>(160.0f * g_scale + 0.5f);
         p->orientation = width >= height ? kOrientationLandscape : kOrientationPortrait;
         to_jni(env, p);
         return p;
@@ -760,44 +591,19 @@ public:
 
 /// `com.roblox.platform.util.DeviceUtils`
 ///
-/// **This is not an Android expectation Cordial fails to answer: no dex in the
-/// shipping APK declares the class.** Checked 2026-10-15 against all three dex
-/// files of 2.742.0.1059 -- neither `DeviceUtils` nor
-/// `getScreenPhysicalSizeInMillimeters` occurs in any of them. So the engine's
-/// `getViewportDisplaySize: Failed to find class 'DeviceUtils'`, logged three
-/// times on every run, healthy or not, is what a real device would log as well
-/// (INFERRED: there is nothing for it to find, and the trace has no FLog
-/// lines to compare). It is also what rules it out as the cause of the crashes
-/// in #34 and #35, which were attributed to it.
+/// The dex of 2.749.0.1427 declares the getter static, taking a `Context`, and
+/// the engine calls it three times per start. The hook here used to take no
+/// argument, so it never matched and the engine logged `Call to
+/// getScreenPhysicalSizeInMillimeters returned null` whatever the size was
+/// (issue #279).
 ///
-/// **And the engine never asks jnivm for it.** A gdb session on 2.742.0.1059
-/// that logged every call to both `FindClass` instantiations and every
-/// `GetMethodID` showed about 35 distinct class names, none of them this one,
-/// and no lookup of `getScreenPhysicalSizeInMillimeters`, though the error was
-/// logged three times in the same run. That fits registering the class never
-/// changing the log; how the failing lookup is made is not known (INFERRED
-/// that it does not go through `FindClass` at all). The earlier note here that
-/// jnivm "holds the class and the engine's FindClass does not reach it" had
-/// the right observation and a wrong picture of where the lookup is.
-///
-/// The engine's string for the method is `(Landroid/content/Context;)
-/// Landroid/graphics/Point;`, so the hook below, which takes no argument, would
-/// not match it even if the lookup were ever reached.
-///
-/// Kept, because the contract is read off the engine's own strings and costs
-/// nothing while unreachable. What must not happen is somebody reading it as
-/// working or as a gap: **the getter has never been observed to run, and
-/// nothing in the APK would run it either.**
-///
-/// **Null when the size is unknown, never a guess.** The engine has a distinct
-/// handler for `returned null`, so admitting ignorance is a state it already
-/// understands; inventing a plausible screen size would be a stub that lies,
-/// and the engine would size its UI by it. A compositor that reports no
-/// physical size for an output -- common for virtual and remote ones -- gets
-/// the null.
+/// **Null when the size is unknown, never a guess.** The engine has a handler
+/// for that. A compositor that reports no physical size for an output, common
+/// for virtual and remote ones, gets the null, and so does X11.
 class DeviceUtils : public Object {
 public:
-    static std::shared_ptr<Point> getScreenPhysicalSizeInMillimeters(ENV* env, Class*) {
+    static std::shared_ptr<Point> getScreenPhysicalSizeInMillimeters(ENV* env, Class*,
+                                                                     std::shared_ptr<Object>) {
         const int w = g_width_mm.load(std::memory_order_relaxed);
         const int h = g_height_mm.load(std::memory_order_relaxed);
         if (w <= 0 || h <= 0) {
@@ -809,8 +615,14 @@ public:
     static void Register(ENV* env) {
         env->GetClass<DeviceUtils>("com/roblox/platform/util/DeviceUtils");
         auto c = env->GetClass("com/roblox/platform/util/DeviceUtils");
+        // libjnivm derives the descriptor from the C++ signature, so `Object`
+        // is named `Context` while this is hooked and put back after, as
+        // `register_shared_preferences` does. A `Context` class of our own
+        // would bind, then throw on the activity the engine actually passes.
+        env->GetClass<Object>("android/content/Context");
         c->Hook(env, "getScreenPhysicalSizeInMillimeters",
                 &DeviceUtils::getScreenPhysicalSizeInMillimeters);
+        env->GetClass<Object>("java/lang/Object");
     }
 };
 
@@ -893,28 +705,13 @@ public:
 
 /// `java.util.ArrayList`, enough of it to hand the engine an (empty) `List`.
 ///
-/// `nativePostClientSettingsLoadedInitialization3(List)` is the only reason
-/// this exists: it is the finishing step of the client-settings handshake,
-/// and whatever it iterates has to be a real, well-formed object rather than
-/// null or an unresolved stub.
+/// It exists for `nativePostClientSettingsLoadedInitialization3(List)`, the
+/// finishing step of the client-settings handshake, which needs a real object.
 ///
-/// **The list is the previous process's exit reasons, and empty is the correct
-/// value rather than a placeholder.** The erased descriptor says only
-/// `Ljava/util/List;`, which is why this was recorded as an open guess for two
-/// sessions; the dex's generic signature says
-///
-///     (Ljava/util/List<Lcom/roblox/engine/jni/model/ApplicationExitInfoCpp;>;)V
-///
-/// — `tools/dex_signature.py` prints it. The same element type appears on
-/// `nativeSetAppPreviousExitReasons`, and a traced startup shows the engine
-/// doing `FindClass com/roblox/engine/jni/model/ApplicationExitInfoCpp`
-/// immediately after this call, so the reading is confirmed twice over.
-///
-/// It is Android's `ActivityManager.getHistoricalProcessExitReasons()`: what
-/// killed the app last time. Cordial has no such history to report, and an empty
-/// list says exactly that — no prior abnormal exit. Inventing entries would be
-/// telling the engine about crashes that did not happen, which is the kind of
-/// stub that lies.
+/// The list is Android's `getHistoricalProcessExitReasons()` (the dex's generic
+/// signature says `List<ApplicationExitInfoCpp>`), so empty is the correct value:
+/// no prior abnormal exit. Inventing entries would report crashes that did not
+/// happen. See docs/analysis/flag-init.md.
 class JavaList : public Object {
 public:
     jint size(ENV*) { return 0; }
@@ -935,21 +732,10 @@ public:
         c->HookInstanceFunction(env, "isEmpty", &JavaList::isEmpty);
         c->HookInstanceFunction(env, "get", &JavaList::get);
 
-        // And again on the interface, because that is the name the engine
-        // actually looks the methods up under. libjnivm resolves against the
-        // exact class it is given and does not walk up to an interface the way
-        // ART does, so registering only on `ArrayList` left a traced startup
-        // reporting
-        //
-        //   Constructed Unresolved symbol, Class=`java/util/List`, Method=`get`
-        //   Constructed Unresolved symbol, Class=`java/util/List`, Method=`size`
-        //   Call Unknown Member Function Class=`java/util/ArrayList` Method=`size`
-        //
-        // — the object was fine and the *methods* were stubs, so the engine read
-        // whatever a stub returns for the length of the list it had just been
-        // handed. `JavaMap` above registers on `java/util/Map` and not on any
-        // concrete class for the same reason; this one had it the other way
-        // round and so never worked. Both names, so neither lookup can miss.
+        // And again on the interface, because that is the name the engine looks the methods up
+        // under. libjnivm resolves against the exact class it is given and does not walk up to
+        // an interface as ART does, so registering on `ArrayList` alone leaves
+        // `java/util/List` `size` and `get` as stubs. Keep both.
         env->GetClass<JavaList>("java/util/List");
         auto i = env->GetClass("java/util/List");
         i->HookInstanceFunction(env, "size", &JavaList::size);
@@ -961,14 +747,14 @@ public:
 /// `java.util.Locale`
 ///
 /// Reached as `configuration.getLocales().get(0)`. The engine reads all four
-/// components; script and variant are legitimately empty for a plain en-US.
+/// components; script and variant are legitimately empty for a POSIX locale.
 class JavaLocale : public Object {
 public:
-    std::shared_ptr<String> getLanguage(ENV*) { return S("en"); }
-    std::shared_ptr<String> getCountry(ENV*) { return S("US"); }
+    std::shared_ptr<String> getLanguage(ENV*) { return S(host_locale().language.c_str()); }
+    std::shared_ptr<String> getCountry(ENV*) { return S(host_locale().country.c_str()); }
     std::shared_ptr<String> getScript(ENV*) { return S(""); }
     std::shared_ptr<String> getVariant(ENV*) { return S(""); }
-    std::shared_ptr<String> toString(ENV*) { return S("en_US"); }
+    std::shared_ptr<String> toString(ENV*) { return S(host_locale().tag().c_str()); }
 
     static std::shared_ptr<JavaLocale> Create(ENV* env) {
         auto p = std::make_shared<JavaLocale>();
@@ -1018,43 +804,15 @@ static std::shared_ptr<LocaleList> configuration_get_locales(ENV* env, Object*) 
 
 /// `com.roblox.client.flags.NativeFlagsInitResult`
 ///
-/// `nativeInitializeNativeFlags` does not merely consume the flags — it *returns*
-/// one of these, which it builds itself over JNI: `new NativeFlagsInitResult(id)`
-/// then `addBoolean` per flag. With the class unimplemented the native could not
-/// construct its result, so every flag load failed no matter what was passed in.
-/// That is what `onFlagsFailed` was reporting.
+/// `nativeInitializeNativeFlags` returns one of these, which the engine builds
+/// itself over JNI (`new NativeFlagsInitResult(id)`, then `addBoolean` per flag).
+/// Without it every flag load fails.
 ///
-/// **The root cause, found only by watching the live JNI trace, not by reading
-/// disassembly:** libjnivm's own `GetMethodID` (`third_party/libjnivm/src/jnivm/
-/// internal/method.cpp`) rewrites every *instance* lookup of `"<init>"` into a
-/// **static** lookup before it ever consults the registered method table:
-///
-/// ```cpp
-/// // Rewrite init to Static external function
-/// if(!isStatic && sname == "<init>") {
-///     // strips everything after ')' and appends "L<nativeprefix>;"
-///     return GetMethodID<true, ...>(env, cl, str0, rewrittenSignature);
-/// }
-/// ```
-///
-/// So when the engine calls `GetMethodID(class, "<init>", "(I)V")`, libjnivm
-/// actually looks for a **static** method named `"<init>"` with signature
-/// `"(I)Lcom/roblox/client/flags/NativeFlagsInitResult;"` — a factory, not a
-/// constructor. Registering `ctor` with `HookInstanceFunction` (an *instance*
-/// hook, original `"(I)V"` signature) can never match that lookup. The engine
-/// got an unresolved-symbol stub back, called it, got a null/default object, and
-/// reported `onFlagsFailed` — nothing to do with the flag *contents* at all.
-/// Confirmed live: before this fix, the JNI trace showed
-/// `Constructed Unresolved symbol, Class=`NativeFlagsInitResult`,
-/// StaticMethod=`<init>`, Signature=`(I)Lcom/.../NativeFlagsInitResult;`
-/// immediately followed by `Call Unknown Static Function ... <init> ...` and
-/// then `gameActivity_onFlagsFailed`.
-///
-/// The fix follows the same static-factory idiom already used elsewhere in this
-/// file (`DeviceStaticParams::Create`, `JavaMap::Create`, etc.): register `ctor`
-/// as a plain static function taking `(ENV*, Class*, jint)`, which `Class::Hook`
-/// installs as a *static* method — its derived signature is exactly
-/// `"(I)L<nativeprefix>;"`, matching libjnivm's rewritten lookup.
+/// **`<init>` must be a static hook.** libjnivm rewrites every *instance* lookup
+/// of `<init>` into a *static* one returning the class
+/// (`jnivm/internal/method.cpp`), so an instance-hooked constructor is never
+/// found. Register it with `Class::Hook` as a static `(ENV*, Class*, jint)`
+/// factory. See docs/analysis/flag-init.md.
 class NativeFlagsInitResult : public Object {
 public:
     jint providerId = 0;
@@ -1157,23 +915,10 @@ public:
 
 /// `com.roblox.engine.jni.model.ClientLocalFlags`
 ///
-/// The offline counterpart to the network `ClientSettings` fetch:
-/// `NativeGLInterface.readLocalFlags()` — implemented in the engine, exported
-/// as a plain native taking no arguments — reads whatever bundled/cached flag
-/// defaults the engine ships and hands them back wrapped in one of these,
-/// built the same way `NativeFlagsInitResult` is: `new ClientLocalFlags()`
-/// then repeated `add(name, value)`.
-///
-/// This class was entirely unimplemented, so any attempt at calling
-/// `readLocalFlags` from Cordial would fault or silently do nothing useful —
-/// nothing in the shipping dex ever called it either (the real app's only
-/// caller is a different, non-`ActivityNativeMain` startup path Cordial does
-/// not replicate), so this was dead on arrival either way.
-///
-/// The `<init>` registration uses the same static-factory idiom
-/// `NativeFlagsInitResult` needed above — libjnivm rewrites every *instance*
-/// `<init>` lookup into a *static* one with the return type folded into the
-/// signature, so an instance-hooked constructor can never be found.
+/// What `NativeGLInterface.readLocalFlags()` returns: the engine builds it with
+/// `new ClientLocalFlags()`, then repeated `add(name, value)`. `<init>` uses the
+/// same static-factory idiom as `NativeFlagsInitResult` above, for the same
+/// libjnivm reason.
 class ClientLocalFlags : public Object {
 public:
     std::map<std::string, std::string> entries;
@@ -1216,72 +961,26 @@ public:
     }
 };
 
-/// `com.roblox.client.startup.NativeHelper`
+/// `com.roblox.client.startup.NativeHelper`: the engine's status channel back into
+/// the app.
 ///
-/// The engine's own status channel back into the app. `onFlagsFailed` is the one
-/// Cordial has always gotten, on every launch — this is now investigated to a
-/// conclusion (docs/analysis/flag-init.md, commits e553d85 and bee6c14), not an
-/// open question. Confirmed live, with a debugger: it is written by
-/// `RBX::NativeDataModelManager::getFlagsFromEngine()`'s completion lambda, on a
-/// background thread whose outcome did not move across every combination this
-/// session's own bring-up could vary — the real 139-name flag list resolving
-/// correctly, the real 1.2 MB ClientSettings document being accepted
-/// (`nativeInitClientSettings` returns 0), ordering relative to
-/// `initializeNativeCode`, none of it. It has also been confirmed, separately,
-/// not to gate rendering (render-gate.md). So the message below is misleading
-/// in a way that has already cost two people real investigation time: it reads
-/// as "your flag data failed to load", and that is not what happened — the
-/// flags did load. Whatever this verdict is actually testing remains unknown;
-/// only that it is not "do I have flags".
+/// `onFlagsFailed` fires on every launch and **does not mean the flags failed to
+/// load**. It does not gate rendering or the content store, and what it tests is
+/// unknown. See docs/analysis/flag-init.md and render-gate.md.
 ///
-/// **And it does not block the content store either — that claim is withdrawn
-/// as of 2026-08-20.** The message used to say it did, which was the best guess
-/// available while `RbxStorage` had never once initialised. It has now
-/// initialised: `onFlagsFailed` fires twice in the same runs that produce a
-/// 45,056-byte `rbx-storage.db` with the engine's own `files` table and eight
-/// engine-created partitions, measured three times over. Both facts in one run
-/// is as direct a refutation as this question can get.
-///
-/// The cause of the store never appearing was `nativeSetCacheDirectory` being
-/// called after `GameActivity.initializeNativeCode` instead of before it
-/// (`CORDIAL_EARLY_DIRS`, flag-init.md §46) and had nothing to do with this
-/// verdict. Naming a second symptom as the consequence of a first, when both
-/// were merely present together, is how this became load-bearing for two
-/// investigations that went nowhere.
-///
-/// **"Blocks neither startup" is wrong for a real subset of machines, found
-/// 2026-08-30 via GitHub issue #21 plus a second, independent Flatpak report.**
-/// Both hit `RBXCRASH: FatalRuntimeError (Can't initialize the TaskScheduler
-/// before flags have been loaded)`, SIGTRAP, on first launch, on CachyOS. The
-/// unresolved-flags state this hook is reporting is not itself what crashes —
-/// `onFlagsFailed` returning is a no-op — but it is exactly the state that a
-/// *separate* engine assertion checks moments later, on the "Main" thread the
-/// engine spawns for itself inside `nativeGameGlobalInit`
-/// (`crates/cordial-runtime/src/bin/load.rs`, `call_globals`), which races
-/// Cordial's own synchronous `nativeAppBridgeStartLuaAppDM` /
-/// `nativeAppBridgeV2StartAppWithParams` calls through the same StartLuaAppDM
-/// machinery. Both reporters' logs die between "app bridge initialised" and
-/// the surface handoff — before `CORDIAL_LATE_POST_MS`'s late
-/// `nativePostClientSettingsLoadedInitialization3` retry (the thing that
-/// actually produces `areFlagsLoaded:true`, flag-init.md §23) ever gets to run.
-/// Reproduced on this machine too, with the same message and signal, using the
-/// existing `CORDIAL_LATE_SETTINGS=1` knob to bias that same race — confirmed
-/// live under gdb, crash on the process's original main thread inside
-/// libroblox.so, no symbols. What could not be reproduced here is the race
-/// losing on the *default*, no-env-var path: nine attempts on this host
-/// (Fedora 44), including under `stress-ng --cpu 4`, all launched cleanly.
-/// Why CachyOS loses this race and this machine does not is **INFERRED, not
-/// established** — a scheduler or thread-creation-latency difference is the
-/// leading candidate, untested.
+/// On some machines the state it reports leads to a crash on first launch (`Can't
+/// initialize the TaskScheduler before flags have been loaded`, GitHub #21): a
+/// race between the engine's "Main" thread and Cordial's app bridge start calls.
+/// Why some hosts lose the race is **INFERRED** (flag-init.md §50 and §51).
 class NativeHelper : public Object {
 public:
     static void onFlagsFailed(ENV*, Object*) {
         cordial_note_flags_failed();
-        fprintf(stderr,
-            "[roblox] flags: engine reported onFlagsFailed (the flag data did "
+        cordial_logf(CORDIAL_LOG_INFO, "roblox",
+            "flags: engine reported onFlagsFailed (the flag data did "
             "load, and this blocks neither startup nor the content store — "
             "what the verdict actually tests is still unknown; see "
-            "docs/analysis/flag-init.md)\n");
+            "docs/analysis/flag-init.md)");
     }
     /// The buffer is the flag cache the engine hands back for the app to keep.
     /// On Android that is where `flag_cache.dat` comes from — Sober's log writes
@@ -1295,120 +994,91 @@ public:
     /// called. `tools/hook_descriptors.py` is what found it, and this was one of
     /// only two such hooks left in the tree.
     static void onFlagsLoaded(ENV*, Object*, std::shared_ptr<jnivm::ByteBuffer> buf) {
-        fprintf(stderr, "[roblox] flags loaded (%lld bytes)\n",
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "flags loaded (%lld bytes)",
                 buf ? static_cast<long long>(buf->capacity) : -1LL);
     }
     static void onAppReady(ENV*, Object*, std::shared_ptr<String> s) {
-        fprintf(stderr, "[roblox] app ready: %s\n", s ? s->c_str() : "");
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "app ready: %s", s ? s->c_str() : "");
         if (s && std::string(s->c_str()) == "Home") cordial_note_home_ready();
     }
 
-    // The experience lifecycle, which the engine has been announcing to nobody.
-    //
-    // These four are the rest of the channel above, and until now every one of
-    // them was an unresolved symbol: the engine looked them up at `JNI_OnLoad`,
-    // libjnivm handed back a placeholder, and each announcement went into it.
-    // On Android the app is listening — Sober's bridge answers the game-loaded
-    // one and prints `{"place_id":…,"type":"game_loaded"}`.
-    //
-    // They are being answered now because of what sits beside them in the log.
-    // `SessionTransitionFSM` reaches `Entered play session` in both clients and
-    // then diverges: Sober logs `Sent play session success` and Cordial logs
-    // nothing, and roughly sixty seconds later the server disconnects with 304.
-    // Whether these callbacks are what unblocks that report is **not
-    // established** — they are `void` notifications, so it is equally possible
-    // the engine tells the app and carries on regardless. What is not in doubt
-    // is that the engine is speaking and Cordial was not listening, which is
-    // the `broken_feature` shape and worth closing on its own.
-    //
-    // Answering a `void` notification by receiving it is not a stub that lies.
-    // Nothing here reports success at a question it cannot answer; there is no
-    // question, only an announcement, and the honest response to an
-    // announcement is to have received it.
+    // The experience lifecycle. On Android the app listens for these; unanswered,
+    // each is an unresolved symbol. Whether answering them bears on the 304
+    // disconnect is **not established**: they are `void` notifications, so
+    // receiving them is all there is to do.
     static void onExperienceStart(ENV*, Object*) {
-        fprintf(stderr, "[roblox] experience start\n");
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "experience start");
         cordial_note_experience_start();
     }
     static void onGameLoaded(ENV*, Object*, jlong place_id) {
-        fprintf(stderr, "[roblox] game loaded: place %lld\n",
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "game loaded: place %lld",
                 static_cast<long long>(place_id));
         // The same counter `gameLoadedCallback` bumps, for the join watchdog.
         // Both callbacks mean the join completed and different builds have been
         // seen to call different ones, so the watchdog waits on either.
         cordial_note_game_loaded(static_cast<long long>(place_id));
+        if (place_id == 0) cordial_note_app_loaded();
     }
     /// The argument is a session identifier, not a credential — but this
     /// boundary is next to the one that carries `.ROBLOSECURITY`, so it is
     /// counted rather than printed. A log line is a file somebody pastes into
     /// an issue.
     static void onDidLogInReceived(ENV*, Object*, std::shared_ptr<String> s) {
-        fprintf(stderr, "[roblox] logged in (%zu bytes, not shown)\n",
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "logged in (%zu bytes, not shown)",
                 s ? s->length() : 0u);
     }
     static void onScreenOrientationChanged(ENV*, Object*, jint orientation,
                                            jboolean locked) {
-        fprintf(stderr, "[roblox] orientation %d (locked: %s)\n",
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "orientation %d (locked: %s)",
                 static_cast<int>(orientation), locked ? "yes" : "no");
     }
 
-    /// The rest of the channel, which was going into unresolved stubs.
-    ///
-    /// The dex declares 23 `gameActivity_*` callbacks on this class and Cordial
-    /// answered seven. The other sixteen were not "unused": libjnivm hands the
-    /// engine a placeholder for a name it has no hook for, and §3 records that
-    /// the engine's template for these is "call the no-arg NativeHelper callback,
-    /// log `FATAL: Java exception occurred in JNI call` if it throws". An
-    /// announcement into a placeholder is the failure mode this project has now
-    /// found four times, so the remaining ones are answered rather than left to
-    /// be discovered a fifth time.
-    ///
-    /// `onEngineInitialized` is the one that prompted this. §3 found it sharing
-    /// a call template with `onFlagsFailed` -- the two reporters sit seven bytes
-    /// apart and are instantiated from the same generic helper -- so it is on the
-    /// same startup path as the verdict this file exists to explain, and it was
-    /// unregistered. **Whether answering it changes the verdict is not
-    /// established**; it is answered because an unanswered callback next to the
-    /// one we are investigating is a variable nobody should be leaving in.
+    /// The rest of the dex's `gameActivity_*` callbacks. Each is answered because
+    /// libjnivm hands the engine a placeholder for a name it has no hook for, and
+    /// the engine's template logs `FATAL: Java exception occurred in JNI call` if
+    /// one throws. `onEngineInitialized` shares a call template with
+    /// `onFlagsFailed` (flag-init.md §3); whether answering it changes that
+    /// verdict is not established.
     static void onEngineInitialized(ENV*, Object*) {
-        fprintf(stderr, "[roblox] engine initialised\n");
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "engine initialised");
     }
     static void onDidLogOutReceived(ENV*, Object*) {
-        fprintf(stderr, "[roblox] logged out\n");
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "logged out");
     }
     static void onDidSwitchAccountReceived(ENV*, Object*) {
-        fprintf(stderr, "[roblox] account switched\n");
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "account switched");
     }
     static void onLuaAppDidReturn(ENV*, Object*) {
-        fprintf(stderr, "[roblox] lua app returned\n");
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "lua app returned");
     }
     static void onRestartLuaApp(ENV*, Object*) {
-        fprintf(stderr, "[roblox] lua app restart requested\n");
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "lua app restart requested");
     }
     static void onScanQrCode(ENV*, Object*) {
-        fprintf(stderr, "[roblox] QR scan requested (Cordial has no camera yet)\n");
+        cordial_logf(CORDIAL_LOG_WARN, "roblox", "QR scan requested (Cordial has no camera yet)");
     }
     /// Counted, not printed, for the same reason as `onDidLogInReceived`: this
     /// carries a sign-up identifier and log files end up in issues.
     static void onDidSignUp(ENV*, Object*, std::shared_ptr<String> s) {
-        fprintf(stderr, "[roblox] signed up (%zu bytes, not shown)\n",
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "signed up (%zu bytes, not shown)",
                 s ? s->length() : 0u);
     }
     static void onGameStreamingStatusChanged(ENV*, Object*, std::shared_ptr<String> s) {
-        fprintf(stderr, "[roblox] game streaming status: %s\n", s ? s->c_str() : "");
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "game streaming status: %s", s ? s->c_str() : "");
     }
     static void onScreenshotReady(ENV*, Object*, std::shared_ptr<String> s) {
-        fprintf(stderr, "[roblox] screenshot ready: %s\n", s ? s->c_str() : "");
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "screenshot ready: %s", s ? s->c_str() : "");
     }
     static void onMotionEventListening(ENV*, Object*, std::shared_ptr<String> s) {
-        fprintf(stderr, "[roblox] motion event listening: %s\n", s ? s->c_str() : "");
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "motion event listening: %s", s ? s->c_str() : "");
     }
     static void onExperienceStop(ENV*, Object*, jdouble seconds) {
-        fprintf(stderr, "[roblox] experience stop (%.3f s)\n",
+        cordial_logf(CORDIAL_LOG_INFO, "roblox", "experience stop (%.3f s)",
                 static_cast<double>(seconds));
     }
     static void setAppUpgradeStatus(ENV*, Object*, jint status, jint flags,
                                     std::shared_ptr<String> a, std::shared_ptr<String> b) {
-        fprintf(stderr, "[roblox] app upgrade status %d/%d %s %s\n",
+        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "app upgrade status %d/%d %s %s",
                 static_cast<int>(status), static_cast<int>(flags),
                 a ? a->c_str() : "", b ? b->c_str() : "");
     }
@@ -1453,26 +1123,12 @@ public:
 
 /// `com.roblox.client.LocalStorageManager`
 ///
-/// `getAllocatableBytes` is how the engine asks how much room it has before it
-/// builds its content store, and it was unresolved: libjnivm handed back a
-/// placeholder and the engine read the answer as zero.
+/// `getAllocatableBytes` is how the engine asks how much room it has before
+/// building its content store; unresolved, it reads zero. **INFERRED** that
+/// storage is gated on it.
 ///
-/// That matters because RbxStorage gates itself on the answer. The live flag set
-/// carries `DFFlagRbxStorageAvailableSpaceError`,
-/// `DFFlagRbxStorageAvailableSpaceCreatePath` and `DFFlagRbxStorageFixEmptyPath`,
-/// and Cordial's engine reports `RbxStorage is not initialized, cannot access
-/// storage interface` on every run while Sober's `appData` carries a 167 MB
-/// `rbx-storage.db`. A client that believes it has no disk has no reason to
-/// build a cache.
-///
-/// **INFERRED that this is what gates it.** The mechanism fits and the gap is
-/// real, but the run after this is what says whether storage comes up.
-///
-/// `statvfs` on the working directory rather than on `files_dir()`, which
-/// hardcodes `instances/default` and does not follow `--profile` -- the same
-/// trap `SharedPreferences` hit. The client runs with its working directory set
-/// to the profile, so this measures the filesystem the store would actually
-/// live on.
+/// `statvfs` on the working directory (the profile's), not `files_dir()`, so it
+/// measures the filesystem the store would live on.
 class LocalStorageManager : public Object {
 public:
     static jlong getAllocatableBytes(ENV*, Object*) {
@@ -1481,7 +1137,7 @@ public:
             // Reporting zero would be the lie that is suspected of causing this
             // in the first place, so say nothing is known by failing loudly in
             // the log rather than quietly claiming a full disk.
-            fprintf(stderr, "[roblox] getAllocatableBytes: statvfs failed\n");
+            cordial_logf(CORDIAL_LOG_WARN, "disk", "getAllocatableBytes: statvfs failed");
             return 0;
         }
         auto bytes = static_cast<jlong>(vfs.f_bavail) * static_cast<jlong>(vfs.f_frsize);
@@ -1554,36 +1210,23 @@ public:
     }
 };
 
-/// `CORDIAL_TRACE_PARAM_READS=1`: name each `PlatformParams` and `DeviceParams`
-/// field the engine actually reads off Cordial's own object.
+/// `CORDIAL_LOG=param_reads=trace`: name each `PlatformParams` and `DeviceParams`
+/// field the engine reads off Cordial's own object, to tell "read and ignored"
+/// from "never read" (docs/analysis/platform-identity.md §2e).
 ///
-/// This exists to settle a premise the whole "Roblox thinks you're mobile" line
-/// of work rests on. `isKeyboardDevice`, `isMouseDevice` and `isTouchDevice`
-/// have been set to the desktop answer for some time and the client still
-/// behaves as a mobile one, which has two completely different explanations:
-/// the engine reads them and ignores them, or the engine never reads them at
-/// all. `docs/analysis/unresolved-java.md` records a live observation of the
-/// second — `platformParams`, `dpiScale` and `isTouchDevice` being reached
-/// through `GetObjectClass(null)`, so against class `Invalid` rather than
-/// against the object Cordial handed over — and nothing has re-checked it since
-/// the bring-up moved to `nativeAppBridgeV2InitWithParams`.
+/// `DeviceParams` is the control: `deviceName` is known to arrive, because the
+/// engine logs it, so a trace where those getters fire and the `PlatformParams`
+/// ones do not is an answer and not a broken probe.
 ///
-/// `DeviceParams` is the control, and it is a real one rather than a hopeful
-/// one: `deviceName` is known to arrive, because the engine echoes it into
-/// `[FLog::Graphics] Vulkan Android Device: Cordial` on every run. So a trace
-/// where the `DeviceParams` getters fire and the `PlatformParams` getters do
-/// not is not a broken probe — it is the answer.
-///
-/// Off by default and registered as *getter functions* only when on, so the
-/// ordinary client keeps the plain field hooks it has always had and the probe
-/// cannot change what it is measuring.
+/// Off by default, and getter functions are registered only when on, so the probe
+/// cannot change what an ordinary client does.
 static bool trace_param_reads() {
-    static const bool on = getenv("CORDIAL_TRACE_PARAM_READS") != nullptr;
+    static const bool on = cordial_log_enabled(CORDIAL_LOG_TRACE, "param_reads");
     return on;
 }
 
-static void note_param_read(const char* klass, const char* field) {
-    fprintf(stderr, "[cordial] param read: %s.%s\n", klass, field);
+static void note_param_read(const char* klass, const char* field, const char* value = "") {
+    cordial_logf(CORDIAL_LOG_TRACE, "param_reads", "%s.%s%s%s", klass, field, *value ? " = " : "", value);
 }
 
 /// `com.roblox.engine.jni.model.DeviceParams`
@@ -1607,30 +1250,18 @@ public:
         auto p = std::make_shared<DeviceParams>();
         p->appBuildVariant = S("release");
         p->appVersion = S("");
-        p->country = S("US");
+        p->country = S(host_locale().country.c_str());
         p->deviceName = S("Cordial");
         p->deviceSku = S("cordial");
         p->manufacturer = S("Cordial");
         p->socModel = S("cordial");
-        // The API *level*, not the release name. The engine echoes this field
-        // straight into `[FLog::Graphics] Android API <n>` and gates on it: at
-        // 15 it refused Vulkan with "Android version is too old". 33 is what the
-        // Waydroid capture reports the real client running at (`Lvl = 33`).
+        // The API *level*, not the release name. The engine logs it as `Android API <n>` and
+        // gates on it: at 15 it refused Vulkan with "Android version is too old". Only this
+        // field moves that; `ro.build.version.sdk` and `android_get_device_api_level()` do
+        // not.
         //
-        // Established by experiment, not inference: setting
-        // `ro.build.version.sdk` and implementing
-        // `android_get_device_api_level()` both left the log saying 15, and only
-        // this field moved it.
-        //
-        // Left at "33" whatever `device_identity()` says -- unlike the
-        // User-Agent and `InitParams.isTablet`, this field is a gate the
-        // engine has been measured refusing Vulkan over, not just a
-        // description, and there is no captured value for what a PC-presenting
-        // client should send here. Changing a load-bearing compatibility
-        // check on a guess is a worse experiment than leaving one field
-        // pointing at Android while the presentational ones point at PC; this
-        // whole switch does not claim to have closed every seam, only the two
-        // that visibly contradicted each other.
+        // Left at "33" whatever `device_identity()` says: it is a compatibility gate, and
+        // there is no captured value for a PC-presenting client.
         p->osVersion = S("33");
         p->testDeviceName = S("");
         // Reported as "not on a metered mobile connection". The engine uses this
@@ -1667,8 +1298,14 @@ public:
                 note_param_read("DeviceParams", "osVersion");
                 return o ? static_cast<DeviceParams*>(o)->osVersion : nullptr;
             });
+            c->HookInstanceGetterFunction(env, "country",
+                                          [](Object* o) -> std::shared_ptr<String> {
+                auto value = o ? static_cast<DeviceParams*>(o)->country : nullptr;
+                note_param_read("DeviceParams", "country", value ? value->c_str() : "null");
+                return value;
+            });
 #define F(name) c->HookInstance(env, #name, &DeviceParams::name)
-            F(appBuildVariant); F(appVersion); F(country); F(deviceSku);
+            F(appBuildVariant); F(appVersion); F(deviceSku);
             F(displayResolution); F(manufacturer); F(networkType);
             F(socModel); F(testDeviceName); F(cpu64Bit); F(isChrome); F(isLowRamDevice);
             F(deviceTotalMemoryMB); F(displayPhysicalWidthPixels); F(displayPhysicalHeightPixels);
@@ -1727,29 +1364,17 @@ public:
         p->isTouchDevice = cordial::host_has_touchscreen() ? JNI_TRUE : JNI_FALSE;
         // Roblox lays its UI out in dp and picks image-asset resolutions from
         // this. At 1.0 it builds the interface for a low-density phone, which
-        // is why the app shell looks coarse on a desktop panel. Overridable
-        // because the right value depends on the display, and nothing here can
-        // measure the display's physical size reliably.
-        {
-            const char* v = getenv("CORDIAL_DPI_SCALE");
-            float scale = 1.0f;
-            if (v && *v) {
-                float parsed = strtof(v, nullptr);
-                if (parsed > 0.0f && parsed <= 8.0f) {
-                    scale = parsed;
-                } else {
-                    fprintf(stderr,
-                            "[android] CORDIAL_DPI_SCALE=%s is not a scale between 0 and 8;"
-                            " using 1.0\n", v);
-                }
-            }
-            p->dpiScale = scale;
-        }
+        // is why the app shell looks coarse on a desktop panel. It has to move
+        // together with the surface size; raising this alone is what made a
+        // past density experiment wreck the layout.
+        p->dpiScale = g_scale;
         // Physical size at roughly 96 DPI, which is what a desktop display is.
         // A phone's 400+ DPI here would make the engine scale its UI for a
-        // screen held at arm's length.
-        p->viewportWidthMm = static_cast<jint>(width * 25.4 / 96.0);
-        p->viewportHeightMm = static_cast<jint>(height * 25.4 / 96.0);
+        // screen held at arm's length. `width`/`height` are physical pixels
+        // now, so the physical density -- 96 DPI times the output scale -- is
+        // the divisor that keeps the millimetres this reports unchanged.
+        p->viewportWidthMm = static_cast<jint>(width * 25.4 / (96.0 * g_scale));
+        p->viewportHeightMm = static_cast<jint>(height * 25.4 / (96.0 * g_scale));
         to_jni(env, p);
         return p;
     }
@@ -1762,7 +1387,7 @@ public:
             // observable. The three peripheral booleans are the ones the
             // question is about; dpiScale rides along because it is the one
             // PlatformParams field with an independent report of having reached
-            // the engine (docs/NEXT.md's density work), so it doubles as a
+            // the engine (docs/analysis/log-platform.md's density work), so it doubles as a
             // second control inside this same object.
             c->HookInstanceGetterFunction(env, "isKeyboardDevice", [](Object* o) -> jboolean {
                 note_param_read("PlatformParams", "isKeyboardDevice");
@@ -1816,6 +1441,9 @@ public:
     jboolean get_isTablet(ENV*) { return isTablet; }
     jboolean get_isVrDevice(ENV*) { return isVrDevice; }
     std::shared_ptr<AndroidActivity> get_vrContext(ENV*) { return vrContext; }
+    /// What a pioneer place is, nothing here knows. Zero is "no place", and
+    /// what an unanswered call already returned.
+    jlong get_pioneerPlaceId(ENV*) { return 0; }
 
     static std::shared_ptr<InitParams> Create(ENV* env, const char* assets, int width, int height) {
         auto p = std::make_shared<InitParams>();
@@ -1840,8 +1468,8 @@ public:
         // be seen to agree; `CORDIAL_PLATFORM_NAME` shows up here too.
         const char* platform_name();  // native/android_classes.cpp
         std::string ua = build_user_agent();
-        fprintf(stderr,
-                "[cordial] device identity: %s (isTablet=%s, platform=%s, User-Agent: %s)\n",
+        cordial_logf(CORDIAL_LOG_INFO, "startup",
+                "device identity: %s (isTablet=%s, platform=%s, User-Agent: %s)",
                 device_identity_label(),
                 device_identity() == DeviceIdentity::AndroidTablet ? "true" : "false",
                 platform_name(), ua.c_str());
@@ -1850,25 +1478,11 @@ public:
         p->platformParams = PlatformParams::Create(env, assets, width, height);
         // "Potato" is Roblox's own name for a device below the quality floor.
         p->isPotato = false;
-        // **True only under `android-tablet`, and that makes it the one field
-        // in this file that asserts a mobile form factor.**
-        //
-        // Tablet rather than phone, when it is claimed at all: a desktop window
-        // is a large screen and that agrees with the XLARGE reported through
-        // AConfiguration. It is false under `pc-windows-11` because a
-        // User-Agent saying `Windows` and `Desktop` beside a field saying
-        // tablet is a worse story than either half told alone, and false under
-        // the default `roblox-app` for the plainer reason that Cordial is a
-        // window on a desktop with a keyboard and a mouse, and the bare app
-        // token deliberately claims no form factor at all.
-        //
-        // Worth stating because it is the thing most likely to be assumed the
-        // other way: **`roblox-app` is not a request for mobile-tier
-        // graphics.** Nothing here has established that Roblox tiers graphics
-        // defaults off the User-Agent, and this field -- which the engine does
-        // read -- says the same under `roblox-app` as it did under
-        // `pc-windows-11`. Anyone chasing mobile-tier defaults wants
-        // `android-tablet`, and wants to measure it rather than assume it.
+        // **True only under `android-tablet`, the one field in this file that asserts a mobile
+        // form factor.** Tablet rather than phone agrees with the XLARGE reported through
+        // AConfiguration. It stays false under `pc-windows-11`, which says `Desktop`, and
+        // under `roblox-app`, which claims no form factor. **`roblox-app` is not a request for
+        // mobile-tier graphics.**
         p->isTablet = device_identity() == DeviceIdentity::AndroidTablet;
         // True for the Quest build, which only ever runs here behind an
         // OpenXR session (`cordial-run --guest-arm64` sets CORDIAL_VR_DEVICE).
@@ -1896,7 +1510,7 @@ public:
         // uses whichever the generated class provided.
 #define G(name) c->HookInstanceFunction(env, #name, &InitParams::get_##name)
         G(baseURL); G(buildVariant); G(userAgent); G(deviceParams); G(platformParams);
-        G(isPotato); G(isTablet); G(isVrDevice); G(vrContext);
+        G(isPotato); G(isTablet); G(isVrDevice); G(vrContext); G(pioneerPlaceId);
 #undef G
     }
 };
@@ -1941,26 +1555,18 @@ public:
         p->selectedTheme = S("Dark");
         p->platformParams = PlatformParams::Create(env, assets, width, height);
         p->surface = std::move(surface);
-        // The four identity fields, from the account `DID_LOG_IN` named, or the
-        // signed-out values when nobody has signed in on this profile.
+        // The four identity fields, from the account `DID_LOG_IN` named, or the signed-out
+        // values.
         //
-        // **These four being hardcoded to zero is what kept a restored session
-        // on the landing page.** `PlatformAccountRouter` runs after the cookie
-        // has gone back into the engine, asks who is signed in, is told user 0
-        // with an empty name, and routes to Landing without ever asking the
-        // network — so a perfectly good cookie changed nothing. Measured with a
-        // real signed-in store: five cookies held per domain, still `Landing`.
-        //
-        // This object is built once, inside
-        // `nativeAppBridgeV2StartAppWithParams`, and the engine never asks for
-        // these fields again — so the identity has to be restored before that
-        // call, which `crates/cordial-runtime/src/identity.rs` does at startup
-        // rather than anywhere near here.
+        // The engine asks only once, inside `nativeAppBridgeV2StartAppWithParams`, so the
+        // identity has to be restored before that call
+        // (`crates/cordial-runtime/src/identity.rs` does it at startup). Signed-out values
+        // with a good cookie land on Landing (docs/design/sign-in.md §9).
         p->username = S(identity_username().c_str());
         p->appUserId = identity_user_id();
         p->isUnder13 = identity_is_under13();
         p->membershipType = identity_membership_type();
-        fprintf(stderr, "[cordial] app start as %s\n",
+        cordial_logf(CORDIAL_LOG_INFO, "startup", "app start as %s",
                 identity_known() ? "a signed-in user" : "nobody signed in");
         p->vrContext = AndroidActivity::Create(env);
         to_jni(env, p);
@@ -2033,7 +1639,7 @@ public:
     jint joinRequestType = 0;
     jboolean isUnder13 = false;
 
-#define READ(name) fprintf(stderr, "[cordial] StartGameParams read: %s\n", #name)
+#define READ(name) cordial_logf(CORDIAL_LOG_DEBUG, "startup", "StartGameParams read: %s", #name)
     std::shared_ptr<String> get_accessCode(ENV*) { READ(accessCode); return accessCode; }
     std::shared_ptr<String> get_callId(ENV*) { READ(callId); return callId; }
     std::shared_ptr<String> get_eventId(ENV*) { READ(eventId); return eventId; }
@@ -2151,6 +1757,10 @@ static void hook_activity_resources(ENV* env, const char* klass) {
     }
 }
 
+std::shared_ptr<Object> make_configuration(ENV* env) {
+    return Configuration::Create(env, g_width, g_height);
+}
+
 void register_init_params_classes(ENV* env) {
     JavaLocale::Register(env);
     LocaleList::Register(env);
@@ -2172,8 +1782,6 @@ void register_init_params_classes(ENV* env) {
     DeviceUtils::Register(env);
     WindowInsetsCompatType::Register(env);
     AndroidActivity::Register(env);
-    // These classes are registered by register_game_activity_classes, which runs
-    // first; only the descriptor-correct hook belongs here.
     if (auto cfg = env->GetClass("android/content/res/Configuration")) {
         cfg->HookInstanceFunction(env, "getLocales", &configuration_get_locales);
     }
@@ -2404,28 +2012,17 @@ int cordial_set_device_info(void* fn, int width, int height, char* err, size_t e
     }
 }
 
-/// `LocalStorageManager.initStorageManagerNativeV3(AssetManager, String, String)`
+/// `LocalStorageManager.initStorageManagerNativeV3(AssetManager, String, String)`:
+/// initialises the engine's content store (`RbxStorage`). The prototype is from
+/// `tools/dex_method.py`; guessing arity has crashed the client before.
 ///
-/// The engine's content store, which Cordial has never initialised. Its own log
-/// says so on every run -- `RbxStorage is not initialized, cannot access storage
-/// interface`, and `CrashMetricStorage: Failed to initialize storage interface`
-/// -- and the effect is visible on disk: Sober's `appData` carries a 167 MB
-/// `rbx-storage.db` plus `rbx-storage/` and `rbx-storage.id`, and Cordial's
-/// carries none of the three.
+/// The `AssetManager` is the empty object from `game_activity.cpp`: the native
+/// side reaches assets through `AAssetManager_fromJava`, which resolves to
+/// Cordial's process-wide manager, so it only has to exist and be the right class.
 ///
-/// The prototype is read from the dex with `tools/dex_method.py`, not guessed.
-/// Guessing arity has already cost this project two crashes in one session.
-///
-/// The `AssetManager` is the deliberately-empty object from `game_activity.cpp`:
-/// the native side reaches assets through `AAssetManager_fromJava`, which
-/// resolves to Cordial's process-wide manager, so the object only has to exist
-/// and be of the right class.
-///
-/// **What the two strings are is not established.** They are passed the files
-/// and cache directories, in that order, because those are the two paths the
-/// engine is already given separately by `nativeSetBaseDataDirectories(files,
-/// cache)` and the shapes match. If that is wrong, the engine's own RbxStorage
-/// logging is what will say so.
+/// **What the two strings are is not established.** They get the files and cache
+/// directories, matching the shape of `nativeSetBaseDataDirectories(files,
+/// cache)`.
 int cordial_init_storage_manager(void* fn, const char* a, const char* b, char* err,
                                  size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jobject, jstring, jstring);
@@ -2435,25 +2032,10 @@ int cordial_init_storage_manager(void* fn, const char* a, const char* b, char* e
         return -1;
     }
     try {
-        // **An instance, not the class.** The dex declares this as
-        // `LocalStorageManager.initStorageManagerNativeV3(AssetManager, String,
-        // String)V` with no ACC_STATIC, so JNI's second argument is `this`.
-        // This used to pass `to_jni(env, cls)` -- the `Class` object itself --
-        // which is what a *static* native expects and is a different thing
-        // entirely from an instance of that class.
-        //
-        // Nothing threw, so `cordial_init_storage_manager` returned 0 and
-        // Cordial has been logging `initStorageManagerNativeV3 ok` on every
-        // run while handing the engine a receiver of the wrong kind. That is
-        // the same failure as the static-vs-instance mismatch on
-        // `NetworkUtils.getPublicIPv4Addresseses` found hours earlier, and the
-        // reason it survives is always the same: an exception would have been
-        // noticed, and there isn't one.
-        //
-        // mocktail, whose store works, passes `NewObject(env,
-        // "com/roblox/client/LocalStorageManager")` here. Reading that is what
-        // exposed this; `docs/analysis/flag-init.md` had spent nine sections
-        // downstream of a call that was being made wrongly.
+        // **An instance, not the class.** The dex declares `initStorageManagerNativeV3`
+        // without ACC_STATIC, so JNI's second argument is `this`. Passing the `Class` object
+        // throws nothing and returns success while handing the engine a receiver of the wrong
+        // kind. mocktail passes a `NewObject` of `LocalStorageManager` here.
         auto cls = env->GetClass("com/roblox/client/LocalStorageManager");
         auto self = std::make_shared<jnivm::Object>();
         self->clazz = cls;
@@ -2554,30 +2136,15 @@ int cordial_init_flags(void* fn, const char* settings_json, char* err, size_t er
     try {
         auto cls = env->GetClass("com/roblox/client/flags/FlagJniInterface");
 
-        // The array is a list of flag *names to cache*, not a settings document.
+        // The array is a list of flag *names to cache*, not a settings document: given
+        // ClientSettings JSON, the engine calls `addBoolean` with the whole document as one
+        // name. Flag values come from the engine's own load.
         //
-        // This was wrong for several iterations: passing Roblox's ClientSettings
-        // JSON here made the engine call addBoolean with the entire document as a
-        // single flag name, which is exactly what the trace showed. The flag
-        // *values* come from the engine's own load, not from this argument, so
-        // supplying a document here could never have fixed onFlagsFailed (the
-        // real cause was the `<init>` registration bug documented on
-        // `NativeFlagsInitResult`, above).
+        // The real client passes the 139 names listed, in order, in
+        // `docs/traces/native-flag-names.txt`.
         //
-        // The real Android client passes 139 specific names here. That is not a
-        // guess: a Waydroid capture of this same APK logs
-        //
-        //   nativeInitializeNativeFlags: Registered Flag Provider ID from Java: 0
-        //   nativeInitializeNativeFlags: flagCount = 139.
-        //   ... 0: EnableAndroidBinaryChannelDownloadTiming not found.
-        //   ... 5: FixAndroidWebDialogPaymentSessionId = true
-        //
-        // and docs/traces/native-flag-names.txt is that list, in order. An empty
-        // array is what Cordial sent for a long time; it is accepted, but it is
-        // not what the client does.
-        //
-        // `settings_json` is a newline-separated list of names. Blank lines are
-        // skipped so the file can be edited by hand without care.
+        // `settings_json` is a newline-separated list of names. Blank lines are skipped so the
+        // file can be edited by hand.
         std::vector<std::string> names;
         if (settings_json) {
             std::string all(settings_json);
@@ -2614,31 +2181,12 @@ int cordial_init_flags(void* fn, const char* settings_json, char* err, size_t er
 
 extern "C" {
 
-/// `NativeGLInterface.readLocalFlags()` — `()Lcom/roblox/engine/jni/model/ClientLocalFlags;`
-///
-/// The offline counterpart to the network `ClientSettings` fetch: the engine
-/// reads whatever bundled/cached flag defaults it has on disk and hands them
-/// back as a `ClientLocalFlags`, built the same `new` + repeated `add(name,
-/// value)` way `nativeInitializeNativeFlags` builds its result. Nothing in
-/// the shipping dex calls this on the `ActivityNativeMain` path Cordial
-/// drives — its only caller is a different startup path (`com/roblox/client/
-/// startup/a.l`, found by dex xref) that Cordial does not replicate — so it
-/// is otherwise dead code here. Calling it directly, with no argument and no
-/// forged network response, is legitimate: it is the engine's own exported
-/// native reading its own bundled state.
 /// `NativeGLInterface.nativePassCurrentDisplayRefreshRate(F)V` and
-/// `nativePassSupportedRefreshRates([F)V`.
+/// `nativePassSupportedRefreshRates([F)V`: how a client tells the engine what its
+/// display can do. Whether telling it changes anything is untested.
 ///
-/// How a client tells the engine what its display can do. Cordial has never
-/// called either, so the engine has been running on whatever it assumes when the
-/// application says nothing — and AGENTS.md records the frame rate as a hard
-/// FIFO vsync lock to the output's refresh whenever input is flowing. Whether
-/// speaking changes that is untested; being the only party able to speak and
-/// staying silent is worth ending either way.
-///
-/// The choice of *which* rate, when a window is on two outputs at once, is made
-/// in `crates/cordial-runtime/src/refresh.rs` and tested there. These two only
-/// carry the answer across.
+/// Which rate to report when a window spans two outputs is chosen in
+/// `crates/cordial-runtime/src/refresh.rs`; these only carry the answer across.
 int cordial_pass_current_refresh_rate(void* fn, float hz, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jfloat);
     auto* env = cordial::process_env();
@@ -2686,6 +2234,10 @@ int cordial_pass_supported_refresh_rates(void* fn, const float* rates, size_t co
     }
 }
 
+/// `NativeGLInterface.readLocalFlags()`: the engine reads the flag defaults it has
+/// bundled or cached on disk and returns them as a `ClientLocalFlags`. The app
+/// only calls it from a startup path Cordial does not replicate; it takes no
+/// arguments, so calling it directly forges nothing.
 int cordial_read_local_flags(void* fn, char* err, size_t err_len) {
     using Call = jobject (*)(JNIEnv*, jclass);
     auto* env = cordial::process_env();
@@ -2710,23 +2262,15 @@ int cordial_read_local_flags(void* fn, char* err, size_t err_len) {
 
 extern "C" {
 
-/// `NativeGLInterface.nativeInitClientSettings(String, String, String)I` —
-/// `com/roblox/engine/jni/NativeGLInterface.nativeInitClientSettings
-/// (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I` per the dex.
+/// `NativeGLInterface.nativeInitClientSettings(String, String, String)I`
 ///
-/// On Android this is what the app calls once it has fetched
-/// `https://clientsettings.roblox.com/...` itself — the engine does not fetch
-/// its own flags; its *host app* does, and hands the response to the engine
-/// through this native. Cordial *is* the host app in this architecture, so
-/// calling it directly, with Roblox's own real ClientSettings response body,
-/// is the legitimate interface, not a workaround: no HTTP stub, no forged
-/// server, no impersonation of `clientsettings.roblox.com`.
+/// On Android the app, not the engine, fetches `clientsettings.roblox.com` and
+/// hands the response to the engine through this. Cordial is the app, so passing
+/// it Roblox's real response is the legitimate interface: no stub, no forged
+/// server.
 ///
-/// The three `String` parameters' exact roles were not able to be pinned
-/// down with confidence in this pass (see the accompanying report); this
-/// wrapper passes them through as given so the caller can supply candidates
-/// and read the `int` back, which is a far more reliable signal than
-/// anything printed to the log.
+/// The exact roles of the three strings are not established; they are passed
+/// through as given so the caller can vary them and read the `int` back.
 int cordial_init_client_settings(void* fn, const char* a, const char* b, const char* c,
                                  jint* out_result, char* err, size_t err_len) {
     using Call = jint (*)(JNIEnv*, jclass, jstring, jstring, jstring);
@@ -2759,32 +2303,9 @@ int cordial_init_client_settings(void* fn, const char* a, const char* b, const c
     }
 }
 
-/// Tell the framework layer how big the window actually is.
-///
-/// `set_display_size` has existed since the Activity was first stubbed and had
-/// **zero call sites anywhere in the tree** — it is not `extern "C"`, so nothing
-/// on the Rust side could ever have reached it. `g_width`/`g_height` therefore
-/// sat at the compiled 1280x720 for the life of every process, and every Java
-/// answer built from them lied by exactly the difference between that and the
-/// real window: `DisplayMetrics.widthPixels`/`heightPixels`, the resolution
-/// fields in the User-Agent, and the `AConfiguration` screen size the comment on
-/// those globals says all have to agree.
-///
-/// It matters most where it is least visible. At the tool's own default
-/// resolution the lie is zero, which is why every harness run looked consistent;
-/// go fullscreen on a 3440x1440 display and the engine is still being told
-/// 1280x720 by everything that reads these.
-///
-/// **Whether the engine scales pointer deltas by any of this is `INFERRED`** and
-/// is being chased separately. It is wired regardless, because an answer Cordial
-/// gives the engine should be true whether or not the current bug turns out to
-/// depend on it.
-/// The desktop's dark/light preference, as an `android.content.res.Configuration`
-/// `uiMode` night field.
-///
-/// Set from Rust before the init params are built. -1 means "nobody said",
-/// which reports `kUiModeNightNo` -- see the field's own comment for why that
-/// is the honest default rather than a guess.
+/// The desktop's dark/light preference as `Configuration.uiMode` night bits, set
+/// from Rust before the init params are built. -1 means nobody said, which reports
+/// `kUiModeNightNo`: guessing dark would be as wrong as guessing light.
 static std::atomic<int> g_ui_mode_night{-1};
 
 extern "C" void cordial_set_ui_mode_night(int night) {
@@ -2805,7 +2326,7 @@ static std::atomic<int> g_touchscreen_present{-1};
 ///
 /// **This is latched for the session in practice, and the reason is ordering
 /// rather than policy.** `android::input::report_touchscreen` runs from the
-/// display backend's `open()`, which `load.rs` calls before
+/// display backend's `open()`, which `bin/load/` calls before
 /// `cordial_appbridge_init`/`cordial_set_init_params`; the engine reads
 /// `isTouchDevice` during that initialisation and there is no call anywhere in
 /// this build by which a platform revises it afterwards. So a touchscreen
@@ -2822,8 +2343,8 @@ extern "C" void cordial_set_touchscreen_present(int present) {
 // against a mangled `U cordial::...` at the call site. That is the second half
 // of the same latent link failure the declarations near `Configuration`
 // describe -- `ui_mode_night_bits` has had it since it was written and only
-// escaped notice because its one caller is dead code that `--gc-sections`
-// throws away. The linkage specification is the smallest honest fix; splitting
+// escaped notice because its one caller was dead code that `--gc-sections`
+// threw away. The linkage specification is the smallest honest fix; splitting
 // the surrounding block would move a dozen unrelated entry points.
 extern "C++" {
 namespace cordial {
@@ -2836,10 +2357,9 @@ bool host_has_touchscreen() {
     // got as far as looking" are different runs and both report false.
     static std::once_flag said;
     std::call_once(said, [reported] {
-        printf("[android] host touchscreen: %s (%s)\n", reported > 0 ? "yes" : "no",
+        cordial_logf(CORDIAL_LOG_INFO, "input", "host touchscreen: %s (%s)", reported > 0 ? "yes" : "no",
                reported < 0 ? "no display backend reported a seat"
                             : "reported by the display backend");
-        fflush(stdout);
     });
     return reported > 0;
 }
@@ -2853,10 +2373,28 @@ jint ui_mode_night_bits() {
 } // namespace cordial
 } // extern "C++"
 
+/// `AConfiguration`'s half of the host locale: two bytes each, not terminated,
+/// and zero for "not set", which is also where a three-letter language goes.
+/// `name` is a locale to parse instead of the host's, for the test.
+extern "C" void cordial_host_locale(const char* name, char language[2], char country[2]) {
+    const cordial::HostLocale l = name ? cordial::parse_locale(name) : cordial::host_locale();
+    memset(language, 0, 2);
+    memset(country, 0, 2);
+    if (l.language.size() == 2) memcpy(language, l.language.data(), 2);
+    if (l.country.size() == 2) memcpy(country, l.country.data(), 2);
+}
+
 extern "C" void cordial_set_display_size(int width, int height) {
     if (width > 0 && height > 0) {
         cordial::set_display_size(width, height);
     }
+}
+
+/// Physical pixels per density-independent pixel. Called before
+/// `initializeNativeCode`, which is the only time the engine reads the
+/// resulting `DisplayMetrics.density` (docs/analysis/log-platform.md).
+extern "C" void cordial_set_display_scale(float scale) {
+    cordial::set_display_scale(scale);
 }
 
 /// Zero or negative is accepted and means "unknown", unlike its neighbour
@@ -2911,25 +2449,13 @@ int cordial_get_fint(void* fn, const char* name, jint fallback, jint* out_result
     }
 }
 
-/// `NativeGLInterface.nativeInitClientSettingsCachedCompressed([B, String,
-/// String, String, long, boolean)I`
+/// `NativeGLInterface.nativeInitClientSettingsCachedCompressed([B, String, String,
+/// String, long, boolean)I`
 ///
-/// The engine writes its own compressed flag cache -- `flag_cache.dat`, 365 KB
-/// on this machine, produced by `[DFLog::FlagCache] writeFlagCache` -- and
-/// exports three natives that take a cache back in besides the plain
-/// three-string form Cordial has always used. Cordial has never handed one
-/// back, so every launch has been a cold one from the engine's point of view
-/// even when the cache was sitting on disk beside it.
-///
-/// Whether the cached path is what sets the engine's flags-loaded state is
-/// **not established** -- it is being tried because thirteen candidates that
-/// varied the plain path have all left the verdict where it was, and this is a
-/// different path rather than another variation of the same one. See
-/// docs/analysis/flag-init.md §22.
-///
-/// The trailing `long` and `boolean` are passed through as given rather than
-/// guessed at, for the same reason the three strings are: the caller can vary
-/// them and read the `int` back, which is a better signal than the log.
+/// Hands the engine back its own compressed flag cache (`flag_cache.dat`). Whether
+/// this path sets the engine's flags-loaded state is **not established**
+/// (docs/analysis/flag-init.md §22). The trailing `long` and `boolean` are passed
+/// through as given, like the strings.
 int cordial_init_client_settings_cached_compressed(void* fn, const void* data, size_t len,
                                                    const char* a, const char* b, const char* c,
                                                    long long when, int flag, jint* out_result,
@@ -3236,23 +2762,15 @@ int cordial_appbridge_leave_game(void* fn, char* err, size_t err_len) {
     }
 }
 
-/// `NativeGLInterface.nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams(Surface, PlatformParams)`
-/// and `...UpdateSurfaceGameWithPlatformParams(Surface, PlatformParams, Activity)`.
+/// `NativeGLInterface.nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams(Surface,
+/// PlatformParams)` and `...UpdateSurfaceGameWithPlatformParams(Surface,
+/// PlatformParams, Activity)`.
 ///
-/// **Measured gap, 2026-08-04.** Sober makes 87 `FLog::JNIAppBridge` calls in a
-/// session and Cordial made 3; these two were among the ones Cordial never made,
-/// and neither was referenced anywhere in the tree. Sober calls both at about
-/// 3.79s — before any join — and again at 109s, so they are not a one-shot part
-/// of startup. Everything they need was already built here for
-/// `StartAppWithParams`; nothing was constructing them and handing them over.
-///
-/// Whether this is what the server wants before it stops sending disconnect
-/// reason 304 is **not established**. It is the largest measured difference
-/// between a client that stays connected and one that does not, which is a
-/// reason to try it and not a reason to claim it.
-///
-/// The signatures come from the dex's own method table
-/// (`tools/dex_method.py`), not from reading what the Java side does with them.
+/// Sober calls both during startup and again later, and not making them was a
+/// large measured difference from it (docs/analysis/app-bridge.md §10). Whether
+/// the server wants them before it stops sending disconnect reason 304 is **not
+/// established**.
+/// Signatures are from the dex method table (`tools/dex_method.py`).
 static int update_surface(void* fn, const char* assets, int width, int height, bool with_activity,
                           char* err, size_t err_len) {
     using CallApp = void (*)(JNIEnv*, jobject, jobject, jobject);

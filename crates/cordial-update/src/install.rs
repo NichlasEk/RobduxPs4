@@ -1,36 +1,24 @@
 //! Filing a Roblox build into the store, and where the old layout's pieces are.
 //!
-//! [ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md) made
-//! the store the only place a launch gets a build from, and everything that
-//! brings a build in -- the mirror download, an import of Sober's copy or a
-//! chosen file, the first-launch migration -- files it with
-//! [`file_into_store`]. This module used to be the *other* road, which swapped
-//! archives into `build/<abi>/` and the engine into the single slot
-//! `lib/<abi>` and then keyed whatever it had made current into the store
-//! afterwards. That path (`adopt`) and the ownership marker that guarded it are
-//! gone; what is left is the part both roads shared and the paths the old
-//! layout used, which the migration still reads.
+//! [ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md) made the store the only
+//! place a launch gets a build from, and everything that brings one in (mirror download, import of
+//! Sober's copy or a chosen file, the first-launch migration) files it with [`file_into_store`].
+//! The old layout's paths remain because the migration still reads them.
 //!
 //! ## Both halves, and the trap
 //!
-//! **`base.apk` does not contain the engine.** On a split build `libroblox.so`
-//! is in `split_config.x86_64.apk` beside it, and anything that fetches "the
-//! APK" and stops has fetched the half without the engine in it. Both names are
-//! constants here, and [`file_into_store`] refuses if no archive it was given
-//! holds [`apk::LIBRARY_IN_APK`] -- naming the split, because that refusal is
-//! the one somebody will meet and the sentence they need is which file is
-//! missing. Assets come out of `base.apk` at runtime and the engine comes out
-//! of the split, so both are kept rather than the engine being extracted and
-//! the archives thrown away.
+//! **`base.apk` does not contain the engine.** On a split build `libroblox.so` is in
+//! `split_config.x86_64.apk` beside it. Both names are constants here, and [`file_into_store`]
+//! refuses, naming the split, if no archive it was given holds [`apk::LIBRARY_IN_APK`]. Assets
+//! come out of `base.apk` at runtime, so both archives are kept.
 //!
 //! ## Nothing enters the store until it is whole
 //!
-//! The worst failure this feature can produce is somebody losing the client
-//! they had because a download was interrupted. So the engine and the archives
-//! are gathered in a hidden directory, every archive is checked against
-//! ADR-014's refusals first, and the directory is renamed to the version only
-//! when it is complete. A killed filing leaves a name `store::list_in` skips,
-//! never an entry holding half a build, and no existing entry is touched.
+//! The worst failure here is somebody losing the client they had because a download was
+//! interrupted. The engine and archives are gathered in a hidden directory, every archive is
+//! checked against ADR-014's refusals first, and the directory is renamed to the version only when
+//! complete. A killed filing leaves a name `store::list_in` skips, and no existing entry is
+//! touched.
 
 use crate::apk;
 use crate::cache;
@@ -130,15 +118,22 @@ pub enum Failed {
     Archive(apk::Refusal),
     /// The download succeeded and the engine is not in any of it. The one that
     /// catches the two-APK trap.
-    NoEngine { fetched: Vec<String> },
-    Io { path: String, why: String },
+    NoEngine {
+        fetched: Vec<String>,
+    },
+    Io {
+        path: String,
+        why: String,
+    },
     /// The store already keeps this version and its engine is not these bytes.
     ///
     /// Two byte-different engines claiming one version is the one thing the
     /// store must not paper over (ADR-054): whichever was kept first would be
     /// silently replaced, or silently kept in preference to the one just
     /// verified.
-    Conflict { version: String },
+    Conflict {
+        version: String,
+    },
     /// The caller asked to stop, and was still owed an answer for it.
     ///
     /// Only reachable before the entry is renamed into place: once it is, the
@@ -178,18 +173,13 @@ impl From<apk::Refusal> for Failed {
 
 /// Keep a build in the store without making it the build in use.
 ///
-/// The Version page's download. [`adopt`] is the wrong tool for it, because
-/// everything there replaces the live build, and somebody fetching an older
-/// Roblox to try it wants the one they launch every day left where it is. So
-/// nothing here writes outside `root`. The engine and the archives are gathered
-/// in a hidden directory and that directory is renamed to the version, so a
-/// download killed part way leaves a name `store::list_in` skips rather than an
-/// entry holding half a build.
+/// Nothing here writes outside `root`, so fetching an older Roblox to try leaves the one launched
+/// every day where it is. The engine and archives are gathered in a hidden directory that is
+/// renamed to the version, so a download killed part way leaves a name `store::list_in` skips.
 ///
-/// `fetched` must already have passed the signature check; `provider` is the
-/// caller and does that first. An archive already under `root` -- the mirror's
-/// staging directory -- is moved, and anything else is copied, for `adopt`'s
-/// reason: a file outside Cordial's directories belongs to somebody else.
+/// `fetched` must already have passed the signature check; `provider` is the caller and does that
+/// first. An archive already under `root` (the mirror's staging directory) is moved, and anything
+/// else is copied, because a file outside Cordial's directories belongs to somebody else.
 ///
 /// Returns the version read out of the engine, which is the store's key.
 pub fn file_into_store(
@@ -230,11 +220,9 @@ pub fn file_into_store(
 
     let result = (|| -> Result<String, Failed> {
         let engine = apk::extract(&carrier, apk::LIBRARY_IN_APK, &gathering)?;
-        let version = engine::version_of(&engine).filter(|v| store::is_valid_version(v)).ok_or_else(|| {
-            Failed::Io {
-                path: engine.display().to_string(),
-                why: "the engine carries no version Cordial can read, so it cannot be kept under one".into(),
-            }
+        let version = engine::version_of(&engine).filter(|v| store::is_valid_version(v)).ok_or_else(|| Failed::Io {
+            path: engine.display().to_string(),
+            why: "the engine carries no version Cordial can read, so it cannot be kept under one".into(),
         })?;
         if cancel.stopped() {
             return Err(Failed::Cancelled);
@@ -302,7 +290,6 @@ pub fn file_into_store(
     let _ = std::fs::remove_dir_all(&gathering);
     result
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -376,11 +363,8 @@ mod tests {
 
         let base = staging.join("candidate-0.apk");
         let engine = engine_bytes("2.730.0.790");
-        std::fs::write(
-            &base,
-            zip_of(&[("assets/x.json", b"{}" as &[u8]), (apk::LIBRARY_IN_APK, engine.as_slice())]),
-        )
-        .unwrap();
+        std::fs::write(&base, zip_of(&[("assets/x.json", b"{}" as &[u8]), (apk::LIBRARY_IN_APK, engine.as_slice())]))
+            .unwrap();
 
         let version = file_into_store(&[(BASE_APK, base.clone())], &root, &filing(), &no_cancel()).expect("filed");
         assert_eq!(version, "2.730.0.790");
@@ -390,10 +374,8 @@ mod tests {
         assert!(entries[1].complete, "kept with its APK, so it can be chosen");
         assert_eq!(std::fs::read(in_use.join(engine::LIBRARY)).unwrap(), b"the build in use");
         assert!(!base.exists(), "moved out of staging rather than copied");
-        let stray = std::fs::read_dir(&root)
-            .unwrap()
-            .flatten()
-            .any(|e| e.file_name().to_string_lossy().starts_with(".filing"));
+        let stray =
+            std::fs::read_dir(&root).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(".filing"));
         assert!(!stray, "the gathering directory is not left behind");
     }
 
@@ -420,7 +402,7 @@ mod tests {
         let root = dir.join("builds");
         let first = stage(&root, "a.apk", &engine_bytes("2.730.0.790"), b"{}");
         file_into_store(&[(BASE_APK, first)], &root, &filing(), &no_cancel()).unwrap();
-        let before = store::list_in(&root)[0].content_hash.clone();
+        let before = store::list_in(&root)[0].content_hash;
 
         let other = stage(&root, "b.apk", &engine_with("2.730.0.790", b"tampered"), b"{}");
         let refused = file_into_store(&[(BASE_APK, other)], &root, &filing(), &no_cancel()).unwrap_err();
@@ -484,8 +466,7 @@ mod tests {
         std::fs::write(&base, zip_of(&[("assets/content/fonts/x.json", b"{}")])).unwrap();
         std::fs::write(&split, zip_of(&[(apk::LIBRARY_IN_APK, &engine_bytes("2.734.0.917"))])).unwrap();
 
-        let version =
-            file_into_store(&[(BASE_APK, base), (SPLIT_APK, split)], &root, &filing(), &no_cancel()).unwrap();
+        let version = file_into_store(&[(BASE_APK, base), (SPLIT_APK, split)], &root, &filing(), &no_cancel()).unwrap();
         assert_eq!(version, "2.734.0.917");
         let entry = root.join("2.734.0.917");
         assert!(entry.join(BASE_APK).is_file());

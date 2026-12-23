@@ -28,7 +28,7 @@ Every claim below is tagged:
 
 - **[verified: log]** — read directly out of `docs/traces/waydroid-roblox-startup.log.gz`,
   the capture of this exact APK running on real Android. This is the strongest
-  evidence available in this project, per `docs/NEXT.md`'s standing rule.
+  evidence available in this project, per `docs/analysis/working-notes.md`'s standing rule.
 - **[verified: dex]** — read directly out of the shipping APK's own dex
   declarations (class names, method names, signatures) using
   `dexsig.py`/`dexsig_cls.py`, or out of `libroblox.so`'s exported symbol table
@@ -169,7 +169,7 @@ nativeIsLuaLoginEnabled() → boolean
 These are natives **the engine implements and Java calls** — the same
 direction as the `nativeSetFilesDirectory`/`nativeSetDeviceInfo` family
 Cordial already drives from `native/init_params.cpp` and
-`crates/cordial-runtime/src/bin/load.rs`. Nothing here is currently called by
+`crates/cordial-runtime/src/bin/load/`. Nothing here is currently called by
 Cordial; grep confirms zero references to any of these five names anywhere in
 `native/` or `crates/` before this document.
 
@@ -437,7 +437,7 @@ propose building any login UI.
 
 ### 5.1 The existing call order, and where the new calls slot in
 
-**[verified: cordial]** `crates/cordial-runtime/src/bin/load.rs` already
+**[verified: cordial]** `crates/cordial-runtime/src/bin/load/` already
 drives this exact sequence (line numbers as of this session):
 
 ```
@@ -624,7 +624,7 @@ reads could not be settled by inspection. It had to be settled by running it.
 zero-argument `boolean`-returning JNI call helper —
 `cordial_call_static_bare_bool` in `native/init_params.cpp`, wired through
 `crates/cordial-linker-sys/src/lib.rs` as `call_static_bare_bool`, invoked
-once in `crates/cordial-runtime/src/bin/load.rs` right after flags and
+once in `crates/cordial-runtime/src/bin/load/` right after flags and
 client settings have both been delivered to the engine. It calls
 `NativeSettingsInterface.nativeIsLuaLoginEnabled()` directly and prints the
 result — `[sign-in probe] nativeIsLuaLoginEnabled() -> <bool>` — nothing
@@ -859,7 +859,7 @@ works, and was never the missing piece.
 `nativeAppBridgeSetInitParams`. `CORDIAL_COOKIE_PROBE=1` sets a marker cookie
 and reads it straight back at four points in the startup sequence:
 
-| Point in `load.rs` | marker read back |
+| Point in `bin/load/` | marker read back |
 |---|---|
 | before `nativeAppBridgeSetInitParams` (§5.2's position) | **0 bytes** |
 | after `nativeAppBridgeSetInitParams` | **0 bytes** |
@@ -1141,7 +1141,7 @@ the user — which is precisely what `0600` permits.
 
 `org.freedesktop.secrets` is the interface; `gnome-keyring-daemon` implements it
 on GNOME, KWallet and KeePassXC elsewhere, and libsecret is one client for it.
-`crates/cordial-shell/src/secrets.rs` and its submodules speak the interface over
+`crates/cordial-host-core/src/secrets.rs` and its submodules speak the interface over
 `zbus`. The runtime reexports this shared backend through its existing `secrets`
 module, so account routing and the running client use the same storage format.
 

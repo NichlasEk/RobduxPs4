@@ -1,20 +1,13 @@
 //! Starting the client.
 //!
-//! The chooser used to print `no launch target wired into the standalone shell
-//! yet` and return, which is the same failure as a stub that reports success:
-//! the button looked live, nothing happened, and nothing said why. This module
-//! is what it calls instead.
-//!
 //! **A separate process, not a thread.** ADR-012 makes an instance a window and
-//! a window a process, and the practical half of that is crash isolation — the
-//! engine bringing itself down must not take the launcher with it, because the
-//! launcher is how the user gets back. It is also the shape Sober uses: its
-//! engine process is separate from `sober_services`, the GTK4/libadwaita one.
-//! Note that this is *not* the arrangement ADR-011 rules out; that paragraph is
-//! about the engine's `wl_surface` needing to share a connection with the
-//! window it is a subsurface of, and here each process builds its own window.
+//! a window a process, and the engine bringing itself down must not take the
+//! launcher with it. This is not the arrangement ADR-011 rules out: that is
+//! about the engine's `wl_surface` sharing a connection with its parent window,
+//! and here each process builds its own window.
 
 use std::collections::VecDeque;
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -22,6 +15,9 @@ use std::sync::{Arc, Mutex};
 
 use cordial_shell::profile::Claim;
 use cordial_shell::secrets::Store;
+use cordial_shell::settings_table::setting;
+
+use cordial_shell::logging::DETAILED_FILTER;
 
 use crate::install::Build;
 use crate::shell_config;
@@ -37,30 +33,11 @@ const LOADER: &str = "cordial-run";
 
 /// How long the client is allowed to run. **Zero means no timer.**
 ///
-/// This was 86400 — a day — and the comment here used to explain why, ending
-/// "closing the engine's window does not end the process today. Until
-/// `cordial-run` grows a close path, quitting means the timer or the task
-/// manager." It has grown one, so the timer goes.
-///
-/// The day was never a session length. It was a backstop against a client
-/// outliving its window and keeping a profile nobody could reopen, and it did
-/// not even work: the launcher quitting is the *ordinary* case under ADR-012,
-/// so a closed window routinely left a client reparented to `systemd --user`
-/// holding a profile for the rest of the day. That happened on this
-/// developer's machine — a client 31 minutes into 86400 seconds with nothing
-/// on screen to close, and no launch possible until it was killed by hand.
-///
-/// A timer was the wrong shape for the problem. Somebody playing for an
-/// afternoon should not be interrupted, and somebody who closed the window an
-/// hour ago should not still be holding the profile; one number cannot satisfy
-/// both. `cordial-run` now ends on its window closing, on `SIGTERM` and
-/// `SIGINT`, and on `--run` when one is passed — three entry points into one
-/// shutdown, and the `flock` is released by the process exiting however it
-/// exits.
-///
-/// `--run` is unchanged and still the backstop for headless runs, CI, and
-/// agents, where a client that never ends is exactly the hazard above. It is
-/// opt-in now rather than the default.
+/// A default timer either interrupts somebody playing or leaves a windowless
+/// client holding its profile. `cordial-run` ends on its window closing, on
+/// `SIGTERM` and `SIGINT`, and on `--run` when passed, and the `flock` goes with
+/// the process. `--run` is opt-in, for headless runs, CI and agents, where a
+/// client that never ends is a hazard.
 const DEFAULT_RUN_SECONDS: u64 = 0;
 
 /// Where `cordial-run` is.
@@ -110,28 +87,116 @@ const KEPT_LINES: usize = 200;
 /// the GTK main loop reads it, at a moment neither thread knows about.
 type Tail = Arc<Mutex<VecDeque<String>>>;
 
-/// Lines that are never kept, replaced by a marker rather than dropped.
+/// Lines that are never kept, replaced by a marker rather than dropped, since a
+/// gap in a log misstates what the client printed.
 ///
-/// **`[cookies]` and `[identity]` appear in ordinary runs**, carry a signed-in
-/// user and the paths their session is stored at, and are exactly the lines
-/// somebody would paste into a bug report without reading. Redacted here, at
-/// capture, rather than when the copy button is pressed, so that what the crash
-/// page shows and what it copies are the same text -- a copy button that
-/// quietly produced something other than what was on screen is its own trap.
-/// A marker rather than a deletion because a gap in a log is a lie about what
-/// the client printed.
-///
-/// The pass-through below is untouched by this: the shell's own stdout and
-/// stderr get the line verbatim, exactly as they did when the child inherited
-/// them. This adds no new place the text is written; it only decides what the
-/// launcher keeps in memory to put on a screen.
+/// `cookies` and `identity` lines appear in ordinary runs, carry the
+/// signed-in user and session paths, and are what somebody would paste unread.
+/// Redacted at capture so that what the crash page shows and copies are the
+/// same. The pass-through to the shell's own streams stays verbatim.
 fn redact(line: &str) -> Option<&'static str> {
-    for marker in ["[cookies]", "[identity]"] {
-        if line.contains(marker) {
-            return Some("    (a line about your saved session was left out)");
+    cordial_shell::log_export::is_session_line(line).then_some("    (a line about your saved session was left out)")
+}
+
+/// The report screen's "Record a detailed log". Not saved: it is for making one
+/// problem happen again, and a switch left on for months only makes every log
+/// longer.
+static DETAILED_LOG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn detailed_log() -> bool {
+    DETAILED_LOG.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Turn it on or off, for the launcher now and for clients from the next start.
+pub fn set_detailed_log(on: bool) {
+    DETAILED_LOG.store(on, std::sync::atomic::Ordering::Relaxed);
+    let usual = std::env::var("CORDIAL_LOG").unwrap_or_default();
+    if let Err(e) = cordial_shell::logging::set_filter(if on { DETAILED_FILTER } else { &usual }) {
+        tracing::warn!(target: "cordial", "could not change the log filter: {e}");
+    }
+}
+
+fn apply_detailed_log(command: &mut Command) {
+    if detailed_log() {
+        command.env("CORDIAL_LOG", DETAILED_FILTER);
+    }
+}
+
+/// Which client of this launcher a line in the session file came from: two
+/// games can run at once and share the file.
+fn next_game() -> u32 {
+    static GAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    GAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+}
+
+/// `line` as the launcher repeats it: the stamp, `[game 1]`, the rest.
+fn labelled(line: &str, game: u32) -> String {
+    let (when, what) = line.split_once(' ').unwrap_or((line, ""));
+    format!("{when} [game {game}] {what}")
+}
+
+/// Every client this process has spawned, so that a terminating signal can end
+/// them (see [`stop_clients`]). Filled by the two `spawn`s below, which every
+/// launch goes through. The flag says the pid leads its own process group.
+static STARTED: Mutex<Vec<(u32, bool)>> = Mutex::new(Vec::new());
+
+fn remember_client(child: &Child, own_group: bool) {
+    STARTED.lock().unwrap_or_else(|e| e.into_inner()).push((child.id(), own_group));
+}
+
+/// Start the client as the leader of a process group of its own, so that
+/// [`stop_clients`] can signal the whole group rather than one pid. With a
+/// launch wrapper (ADR-071) the pid `spawn` returns is the wrapper's, and one
+/// that keeps the game as its child instead of `exec`ing it -- a shell script
+/// without `exec`, `strace -f` -- took the `SIGTERM` itself while the game ran
+/// on holding the profile lock for another 15 to 20 seconds (#270). Stdin is
+/// closed because a background group reading the terminal would be stopped by
+/// `SIGTTIN`; nothing the client runs reads it.
+fn in_own_group(command: &mut Command) {
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    command.stdin(Stdio::null());
+}
+
+/// Ask every client this shell started and that is still running to stop, with
+/// `SIGTERM`, which `cordial-run` and `cordial-session` both turn into their
+/// ordinary clean stop. Returns how many were signalled.
+///
+/// Called when the shell itself is sent `SIGTERM`, `SIGINT` or `SIGHUP`. That is
+/// not the window closing, which leaves the game running on purpose (ADR-031,
+/// ADR-070): a signalled shell has no window to come back to and the game would
+/// hold the profile lock with nobody able to stop it (issue #270).
+///
+/// A pid is only signalled while it is still this process's own child, because
+/// the list is never pruned and pids are reused. A client started in its own
+/// group is signalled as a group, so a launch wrapper and its children get it.
+/// The detached session (ADR-070) is not: it stops its runtime over the control
+/// protocol, and a `SIGTERM` to the runtime would race that.
+pub fn stop_clients() -> usize {
+    let me = std::process::id();
+    let pids = STARTED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut signalled = 0;
+    for (pid, own_group) in pids {
+        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+        if live_child_of(&stat, me) {
+            // SAFETY: `kill` takes two integers and touches no memory of ours.
+            let target = if own_group { -(pid as libc::pid_t) } else { pid as libc::pid_t };
+            if unsafe { libc::kill(target, libc::SIGTERM) } == 0 {
+                signalled += 1;
+            }
         }
     }
-    None
+    signalled
+}
+
+/// Whether a `/proc/<pid>/stat` line is a process whose parent is `parent` and
+/// that has not already exited. The name field can hold spaces and brackets, so
+/// the fields are counted from the last `)`.
+fn live_child_of(stat: &str, parent: u32) -> bool {
+    let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) else { return false };
+    let mut fields = rest.split_whitespace();
+    let state = fields.next();
+    let ppid = fields.next().and_then(|p| p.parse::<u32>().ok());
+    state != Some("Z") && ppid == Some(parent)
 }
 
 /// A client this launcher started.
@@ -196,6 +261,11 @@ impl Instance {
     /// nothing wants a live log window, and by the time this is called the
     /// process has exited, so the reader threads have seen EOF and there is
     /// nothing still arriving to miss.
+    /// The captured output, shared, for a poll that watches it for a line.
+    pub fn tail_handle(&self) -> Tail {
+        self.tail.clone()
+    }
+
     pub fn recent_output(&self) -> String {
         let tail = self.tail.lock().unwrap_or_else(|e| e.into_inner());
         tail.iter().cloned().collect::<Vec<_>>().join("\n")
@@ -203,86 +273,27 @@ impl Instance {
 }
 
 /// Read one of the child's pipes to EOF: pass every line through to the
-/// launcher's own matching stream, and keep a redacted copy of the last
-/// [`KEPT_LINES`].
+/// launcher's matching stream, [`labelled`] with its game, and keep a redacted
+/// copy of the last [`KEPT_LINES`].
 ///
-/// **The pass-through is the point of doing this with threads at all.** The
-/// child's stdout and stderr used to be inherited, so a shell started from a
-/// terminal narrated the whole load, and that is worth keeping -- this project
-/// debugs by reading that narration. Capturing without echoing would have
-/// silently taken it away, which is a regression nobody would notice until they
-/// needed it.
-///
-/// Two threads and one buffer means the relative order of a stdout line and a
-/// stderr line printed at the same instant is whichever thread took the lock
-/// first. Within one stream the order is exact, which is what matters: a panic
-/// message and the lines that led to it are both on stderr.
-/// Local wall-clock to the millisecond, in the same shape `native/liblog.cpp`
-/// uses, so a reader can sort both together.
-fn stamp() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    let secs = now.as_secs();
-    let ms = now.subsec_millis();
-    // Local offset via `localtime`, not UTC: the reader is comparing this
-    // against when they pressed something.
-    // Plain arithmetic on the local offset rather than a date library: this
-    // runs on every line the runtime prints and must not allocate more than
-    // the string it returns.
-    let offset: i64 = gtk4::glib::DateTime::now_local()
-        // `utc_offset` is a `TimeSpan`, microseconds, not a bare integer.
-        .map(|d: gtk4::glib::DateTime| d.utc_offset().0 / 1_000_000)
-        .unwrap_or(0);
-    let local = secs as i64 + offset;
-    let secs_today = local.rem_euclid(86_400);
-    let (h, m, sec) = (secs_today / 3600, (secs_today % 3600) / 60, secs_today % 60);
-    format!("{h:02}:{m:02}:{sec:02}.{ms:03}")
-}
-
-/// Whether a line already begins with a `HH:MM:SS` stamp.
-///
-/// `liblog` stamps its own output, and doubling it would be worse than not
-/// stamping at all -- a reader who sees two clocks stops trusting either.
-fn already_stamped(line: &str) -> bool {
-    let b = line.as_bytes();
-    b.len() >= 8
-        && b[0].is_ascii_digit()
-        && b[1].is_ascii_digit()
-        && b[2] == b':'
-        && b[3].is_ascii_digit()
-        && b[4].is_ascii_digit()
-        && b[5] == b':'
-}
-
-fn pump(reader: impl std::io::Read + Send + 'static, tail: Tail, to_stderr: bool) {
+/// **Capturing must echo**, because this project debugs by reading the client's
+/// narration on a terminal. Order between the two streams is whichever thread
+/// took the lock first; within one stream it is exact.
+fn pump(reader: impl std::io::Read + Send + 'static, tail: Tail, game: u32, to_stderr: bool) {
     std::thread::spawn(move || {
         for line in BufReader::new(reader).lines() {
             let Ok(line) = line else { break };
-            // **A clock on every line the runtime prints.**
-            //
-            // `native/liblog.cpp` stamps the Android log, but Cordial's own
-            // `[roblox]`/`[cordial]` narration -- `app ready: Startup` among it
-            // -- is scattered `println!` with no shared emitter, so there was
-            // nowhere to stamp it at the source without touching every site.
-            // This is that one place: every line the child writes passes
-            // through here on its way back out.
-            //
-            // It matters because all 265 log files on the development machine
-            // carried no clock at all, which made "is startup getting slower"
-            // unanswerable from history and is why no startup regression here
-            // has ever been caught by reading a log.
-            //
-            // A line that already carries a stamp is left alone -- `liblog`'s
-            // own output arrives pre-stamped and two clocks on one line is
-            // worse than none. The check is the cheap one: a digit pair, a
-            // colon, and the shape of a time.
+            // A clock on every line the runtime prints. Cordial's own arrive
+            // stamped (ADR-075); GTK, Mesa, crash reports and the guest path's
+            // prints do not, and without one a startup regression cannot be read
+            // from a log. A stamped line is left alone.
+            use cordial_shell::session_log::{already_stamped, stamp};
             let line = if already_stamped(&line) { line } else { format!("{} {line}", stamp()) };
             if to_stderr {
                 let mut out = std::io::stderr().lock();
-                let _ = writeln!(out, "{line}");
+                let _ = writeln!(out, "{}", labelled(&line, game));
             } else {
-                println!("{line}");
+                println!("{}", labelled(&line, game));
             }
             let kept = redact(&line).map(str::to_string).unwrap_or(line);
             // The log export keeps the last few of these; they scroll out of
@@ -305,11 +316,7 @@ fn pump(reader: impl std::io::Read + Send + 'static, tail: Tail, to_stderr: bool
 ///
 /// `join_url` is a `roblox-player://` link the desktop handed the launcher,
 /// already checked by [`crate::deep_link::accept`].
-pub fn spawn(
-    build: &Build,
-    claim: Claim,
-    request: LaunchRequest<'_>,
-) -> Result<Instance, String> {
+pub fn spawn(build: &Build, claim: Claim, request: LaunchRequest<'_>) -> Result<Instance, String> {
     // Before anything is spawned at all, not merely before the join happens.
     // `cordial-run` gates this too — see `network::ensure_launchable`'s own
     // doc for why the check has to live at both entry points — but refusing
@@ -324,7 +331,12 @@ pub fn spawn(
     let loader = loader_path()?;
     let run = request.run_seconds.unwrap_or(DEFAULT_RUN_SECONDS).to_string();
 
-    let mut command = Command::new(&loader);
+    // Read before anything is started, so a wrapper that is not installed stops
+    // the launch here with its name (issue #259).
+    let config = shell_config::load(&shell_config::path());
+    let extras = crate::launch_wrapper::resolve(&config)?;
+
+    let mut command = extras.command(&loader);
     command
         .arg("--lib-dir")
         .arg(&build.lib_dir)
@@ -353,24 +365,13 @@ pub fn spawn(
     }
     command.arg("--run").arg(&run);
 
-    // The profile stops being a directory name and starts meaning something
-    // here. `--profile` is the whole of it: the client resolves the directory
-    // itself and everything inside it follows — the engine's `appData`, its
-    // logs, the cookie store and the saved identity.
+    // `--profile` carries the whole profile: the client resolves the directory
+    // and everything inside follows, including the cookie store and saved
+    // identity. `CORDIAL_FILES_DIR` alone is not enough: those two resolve
+    // through `profile::active()`, so every profile would share one login.
     //
-    // `CORDIAL_FILES_DIR` alone was not enough, and the way it failed is worth
-    // keeping. It moved only the engine's own data directory, while the cookie
-    // and identity stores resolve through `profile::active()`, which without
-    // the argument falls back to `profiles/default`. So picking any other
-    // profile put the engine's files in the right place and its *session* in
-    // the wrong one: cookies did not respect profiles, and every profile shared
-    // one login. The bridge outlived the thing it was bridging to — `--profile`
-    // landed and this was never moved over.
-    //
-    // The profile is passed and the settings inside it are not, deliberately.
-    // One value decides where everything else lives, and an argument cannot
-    // change while the client runs, which is exactly what the dynamic DFFlag
-    // families exist for (ADR-013).
+    // Settings inside the profile are not passed as arguments, which could not
+    // change while the client runs (ADR-013).
     let profile_dir = claim.profile_dir().to_path_buf();
     let profile_name = claim
         .profile_dir()
@@ -396,52 +397,20 @@ pub fn spawn(
     }
     pin_secret_store(&mut command, request.secret_store);
 
-    // This used to set `CORDIAL_WAYLAND=1`, because `cordial-run` defaulted to
-    // X11 and took Wayland only on that variable. It no longer does:
-    // `android::backend()` prefers Wayland whenever `WAYLAND_DISPLAY` is set,
-    // which is what ADR-011 specifies, so there is nothing left for a launcher
-    // to opt into and the variable is not read anywhere.
-    //
-    // Deleted rather than left in place as a harmless no-op. A variable a
-    // launcher sets deliberately, with a paragraph explaining why, reads as
-    // load-bearing to the next person; one that no longer does anything is a
-    // comment that lies, which this codebase treats as costing more than no
-    // comment. What the paragraph used to argue -- that a launcher must not
-    // quietly start the superseded backend, or the window this crate builds,
-    // its header bar and its monitor fitting are all bypassed -- is now the
-    // runtime's own default rather than something this call site enforces.
+    // No backend variable is set here: `android::backend()` already prefers
+    // Wayland whenever `WAYLAND_DISPLAY` is set (ADR-011).
 
-    // Read from disk here rather than handed in, and that is a compromise
-    // worth naming: the caller in `window.rs` already holds a live
-    // `ShellConfig`, so this is a second read of the same thing. It is correct
-    // today only because the settings window persists every toggle the moment
-    // it is made, so the file is what the user last chose. Give this function a
-    // `&ShellConfig` the next time `window.rs` is open for editing.
-    let config = shell_config::load(&shell_config::path());
+    // `config` is read from disk at the top of this function rather than handed
+    // in, and that is a compromise worth naming: the caller in `window.rs`
+    // already holds a live `ShellConfig`, so this is a second read of the same
+    // thing. It is correct today only because the settings window persists every
+    // toggle the moment it is made, so the file is what the user last chose.
+    // Give this function a `&ShellConfig` the next time `window.rs` is open for
+    // editing.
 
-    // Feral GameMode: performance governor, raised priority, GPU performance
-    // profile, screensaver inhibited, for as long as the client runs. The
-    // client asks for it over D-Bus itself and defaults to on, so the only
-    // thing to pass is a refusal — see `gamemode` in `cordial-run`'s
-    // `load.rs`, which also reports what came of it. A machine without
-    // gamemoded needs nothing here: the request fails and the launch carries
-    // on, which is the whole point of it being a request rather than a wrapper.
-    if !config.gamemode {
-        command.env("CORDIAL_GAMEMODE", "0");
-    }
-    if let Some(v) = config.title_bar.env_value() {
-        // Absent means the platform default, so a client that predates this
-        // variable behaves exactly as it always has.
-        command.env("CORDIAL_TITLE_BAR", v);
-    }
-
-    // When Cordial stops holding the engine awake in the background. Passed
-    // unconditionally, unlike `CORDIAL_GRAPHICS` above: there is no plugin
-    // opinion for an absent variable to leave room for, and the client's own
-    // default has to match the shell's or the two disagree about what a fresh
-    // install does.
-    command.env("CORDIAL_THROTTLE", config.throttle.as_str());
-    command.env("CORDIAL_POINTER_ACCEL", config.pointer_acceleration.as_str());
+    // Absent means the platform default, so a client that predates this
+    // variable behaves exactly as it always has.
+    pass(&mut command, "title_bar", config.title_bar.env_value());
 
     // The Graphics row, and **only when it is not Automatic**. That is not a
     // micro-optimisation: an absent variable is what tells the runtime the user
@@ -452,9 +421,7 @@ pub fn spawn(
     // A variable rather than a file because the backend has to be settled before
     // the engine's first `dlopen` of libvulkan, which is well before anything
     // opens a profile. See `cordial_runtime::graphics`.
-    if config.graphics != "automatic" {
-        command.env("CORDIAL_GRAPHICS", &config.graphics);
-    }
+    pass(&mut command, "graphics", (config.graphics != "automatic").then_some(&config.graphics));
 
     // The Present mode row, and **only when it is not Automatic** -- the same
     // rule as the Renderer row above and for the same reason. An absent
@@ -469,19 +436,7 @@ pub fn spawn(
     // outrank a plugin. That is deliberate. The power cost of MAILBOX is paid
     // by the person holding the machine, and a plugin should not be able to
     // spend it on somebody who never opened this page.
-    if let Some(mode) = config.present_mode.as_env() {
-        command.env("CORDIAL_PRESENT_MODE", mode);
-    }
-
-    // The Frame rate limit row. Sent unconditionally, unlike the present-mode
-    // row just above -- there is no flag-layer entry a plugin contributes this
-    // key through that an absent variable would leave room for, so there is no
-    // "leave a plugin the floor" state to preserve the way `CORDIAL_GRAPHICS`
-    // and `CORDIAL_PRESENT_MODE` have to. This is the launch value: the row is
-    // live (ADR-044), and the settings socket changes it afterwards. Keeping
-    // the flag in force against the engine's own settings refresh is the
-    // client's job, not something to ask for here (ADR-051).
-    command.env("CORDIAL_FRAME_RATE_LIMIT", config.frame_rate_limit.as_env());
+    pass(&mut command, "present_mode", config.present_mode.as_env());
 
     // The Controllers switch, and **only when it is off**. `CORDIAL_GAMEPAD`
     // is an off switch on the client side -- absent means on, and only the
@@ -489,27 +444,16 @@ pub fn spawn(
     // is spelled. Sending `1` would work today and would quietly become a
     // second way of saying the same thing the day anybody gives that variable
     // another value.
-    if !config.gamepad {
-        command.env("CORDIAL_GAMEPAD", "0");
-    }
+    pass(&mut command, "gamepad", (!config.gamepad).then_some("0"));
 
-    // Recording, and **only when it is on**: the client records nothing unless
-    // `CORDIAL_RECORD` says so, and `1` means the default folder (ADR-059).
-    if config.record_session {
-        command.env("CORDIAL_RECORD", "1");
-    }
-    // Sound is the game's own, and it applies to a hotkey recording as much as to
-    // a whole-session one, so it is set whether or not the session switch is on.
-    if config.record_audio {
-        command.env("CORDIAL_RECORD_AUDIO", "game");
-    }
+    // The touchscreen switch, and only when it is not Automatic: absent is how
+    // the client spells that.
+    pass(&mut command, "touchscreen", config.touchscreen.as_env());
 
     // Close on leave, and **only when it is on**. The client's own gate wants
     // one of "1", "true" or "yes" and reads everything else as off, so the
     // absent case and the off case agree without this having to spell either.
-    if config.close_on_leave {
-        command.env("CORDIAL_CLOSE_ON_LEAVE", "1");
-    }
+    apply_session_settings(&mut command, &config);
 
     // Plugin folders being worked on, in the shape of `PATH`. Only when there
     // are some: an empty variable and an absent one mean the same thing to
@@ -517,34 +461,18 @@ pub fn spawn(
     // developer-mode marker in the environment of every ordinary launch.
     // Engine forwarding is opt-in. Automatic account routing consumes and
     // removes the ticket earlier, independently of this switch (ADR-035).
-    if config.carry_launch_ticket {
-        command.env("CORDIAL_DEEPLINK_CARRY_TICKET", "1");
-    }
+    pass(&mut command, "carry_launch_ticket", config.carry_launch_ticket.then_some("1"));
 
-    if !config.unpacked_plugins.is_empty() {
-        let joined = config.unpacked_plugins.join(":");
-        command.env("CORDIAL_UNPACKED_PLUGINS", &joined);
-        println!("shell: loading {} unpacked plugin(s)", config.unpacked_plugins.len());
-    }
+    apply_plugin_development(&mut command, &config);
 
-    // The Graphics optimisation row, and **only for the parameters the chosen
-    // mode actually asks for** -- exactly the rule the Renderer row above
-    // follows, for exactly the same reason. `CordialDeviceProfile` is a
-    // flag-layer key a plugin may set (`cordial_runtime::flags`), and an
-    // absent `CORDIAL_DEVICE_PROFILE` is the only state in which that entry
-    // counts, because the environment wins when it is present. A mode that
-    // wants the client's own default therefore sends nothing rather than
-    // sending the default's name.
+    // Graphics optimisation, sending **only what the chosen mode asks for**: an
+    // unset `CORDIAL_DEVICE_PROFILE` is the only state in which a plugin's
+    // `CordialDeviceProfile` counts. Not in `settings_table`, which holds one
+    // variable to a setting and this has two.
     //
-    // Two variables from one row is not a leak of the abstraction: the row is
-    // one choice, and `GraphicsOptimization` owns the mapping from that choice
-    // to the two values, so this block cannot drift from what the row says it
-    // does without the enum changing first.
-    //
-    // Not for a VR launch: the Quest build has to present as the headset it
-    // was built for, and `cordial-run --guest-arm64` chooses `meta-quest`
-    // itself when nothing overrides it. A phone-build performance preset sent
-    // to it would make games read `VREnabled` false (flags.rs).
+    // Not for a VR launch: the Quest build must present as the headset it was
+    // built for, `cordial-run --guest-arm64` chooses `meta-quest` itself, and a
+    // phone profile would make games read `VREnabled` false (flags.rs).
     if request.vr.is_none() {
         if let Some(profile) = config.graphics_optimization_mode.device_profile_env() {
             command.env("CORDIAL_DEVICE_PROFILE", profile);
@@ -554,99 +482,9 @@ pub fn spawn(
         }
     }
 
-    // The Audio row's chosen output sink, and **only when one was actually
-    // chosen** -- an absent variable is what tells the client to follow the
-    // session default and to keep following it when the default moves, which
-    // is the same argument `CORDIAL_GRAPHICS` makes just above about not
-    // silently outvoting a plugin.
-    //
-    // Without this line the setting is the exact failure this codebase keeps
-    // writing rules against: a control that saves the user's choice, reports
-    // success, and never acts. Everything on the far side of it -- three
-    // output paths in `native/`, the fallback when the device has gone, the
-    // picker -- was built and tested while nothing carried the value across
-    // the process boundary.
-    //
-    // `env_value()` answers `None` for unset *and* for whitespace, and the
-    // native reader treats an empty `CORDIAL_AUDIO_SINK` as unset, so the two
-    // ends agree even if one of them is given something odd.
-    if let Some(sink) = config.audio_output.env_value() {
-        command.env("CORDIAL_AUDIO_SINK", sink);
-    }
-    // The microphone, on the same terms: only when one was chosen, so that an
-    // unset variable keeps following the session's default source. It names a
-    // device and opens nothing -- the capture stream is created when Roblox
-    // starts recording, and not before.
-    if let Some(source) = config.audio_input.env_value() {
-        command.env("CORDIAL_AUDIO_SOURCE", source);
-    }
-
-    // MangoHUD is a Vulkan implicit layer, so `MANGOHUD=1` on the client's
-    // environment is the entire mechanism — the loader finds the layer JSON on
-    // its own and inserts it. The layer has to actually be installed, and the
-    // switch is only offered when it is; see [`mangohud_layer`] for why that
-    // check is not optional here.
-    if config.mangohud {
-        match mangohud_layer() {
-            Some(layer) => {
-                command.env("MANGOHUD", "1");
-                // Frame rate, frame time graph and both loads — the four things
-                // the owner wanted and Roblox's own overlay does not give. Set
-                // rather than left to MangoHUD's default so that what the
-                // switch turns on is a known overlay rather than whatever
-                // happens to be in a config file somewhere.
-                command.env("MANGOHUD_CONFIG", "fps,frametime,frame_timing=1,cpu_stats,gpu_stats");
-                println!("  shell: MangoHUD on, via {}", layer.display());
-            }
-            // Reported rather than silently dropped. A switch that is on in the
-            // settings file and does nothing at launch is the same defect as a
-            // stub that returns success, and the settings page can only stop
-            // somebody turning it on today — not stop them uninstalling
-            // MangoHUD tomorrow with the switch left where it was.
-            None => println!(
-                "  shell: MangoHUD is switched on but its Vulkan layer is not installed; \
-                 the overlay will not appear. {}", mangohud_install_hint()
-            ),
-        }
-    }
-
-    // vkBasalt, the same shape as MangoHUD immediately above: an implicit
-    // Vulkan layer, switched on by an environment variable the loader acts on
-    // by itself, offered only when the layer is actually there. See ADR-041
-    // for why a layer that never touches engine memory is in scope under
-    // ADR-001, and `vkbasalt_layer`'s doc for why the check is not optional.
-    if config.vkbasalt {
-        match vkbasalt_layer() {
-            Some(layer) => match vkbasalt_config_path(profile_name) {
-                Ok(config_path) => match ensure_vkbasalt_config(&config_path) {
-                    Ok(()) => {
-                        command.env("ENABLE_VKBASALT", "1");
-                        command.env("VKBASALT_CONFIG_FILE", config_path.as_os_str());
-                        println!(
-                            "  shell: vkBasalt on, via {} ({})",
-                            layer.display(),
-                            config_path.display()
-                        );
-                    }
-                    // A config Cordial cannot write is a config vkBasalt cannot
-                    // read either, so turning the layer on regardless would
-                    // hand it a `VKBASALT_CONFIG_FILE` that does not exist —
-                    // reported here rather than found by whoever reads
-                    // vkBasalt's own log next.
-                    Err(e) => println!(
-                        "  shell: vkBasalt is switched on but its config at {} could not be \
-                         written ({e}); leaving it off for this launch",
-                        config_path.display()
-                    ),
-                },
-                Err(e) => println!("  shell: vkBasalt is switched on but {e}; leaving it off for this launch"),
-            },
-            None => println!(
-                "  shell: vkBasalt is switched on but its Vulkan layer is not installed; \
-                 no shaders will run. {}", vkbasalt_install_hint()
-            ),
-        }
-    }
+    apply_layers(&mut command, &config, profile_name);
+    apply_detailed_log(&mut command);
+    extras.apply_env(&mut command);
 
     // Piped rather than inherited, and echoed straight back out by `pump`, so
     // a shell started from a terminal still narrates the load the way it always
@@ -672,18 +510,21 @@ pub fn spawn(
             Some(s)
         }
         Err(e) => {
-            println!("  shell: could not make a session directory under {} ({e}); this client will not take live settings", profile_dir.display());
+            tracing::warn!(target: "launch", "could not make a session directory under {} ({e}); this client will not take live settings", profile_dir.display());
             None
         }
     };
 
     claim.hand_to(&mut command);
+    in_own_group(&mut command);
 
-    let command_line = describe(&loader, &build.lib_dir, &build.apk, &run, request.join_url, request.vr.is_some());
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("Could not start {}: {e}\n\n{command_line}", loader.display()))?;
+    let command_line =
+        extras.prefix() + &describe(&loader, &build.lib_dir, &build.apk, &run, request.join_url, request.vr.is_some());
+    let mut child =
+        command.spawn().map_err(|e| format!("Could not start {}: {e}\n\n{command_line}", loader.display()))?;
+    remember_client(&child, true);
 
+    let game = next_game();
     let tail: Tail = Arc::new(Mutex::new(VecDeque::with_capacity(KEPT_LINES)));
     // The same buffer the crash page reads, so the log export's "last client
     // run" is exactly what that page would have shown.
@@ -693,10 +534,10 @@ pub fn spawn(
     // whose stdout nothing drains blocks on a full pipe, which for a process
     // that narrates as much as this one would be a hang rather than a crash.
     if let Some(out) = child.stdout.take() {
-        pump(out, tail.clone(), false);
+        pump(out, tail.clone(), game, false);
     }
     if let Some(err) = child.stderr.take() {
-        pump(err, tail.clone(), true);
+        pump(err, tail.clone(), game, true);
     }
 
     // Dropped explicitly rather than left to fall off the end of the function,
@@ -705,13 +546,410 @@ pub fn spawn(
     // quitting the shell would be the thing that released it.
     drop(claim);
 
-    Ok(Instance {
-        child,
-        command_line,
-        tail,
-        session,
-        launched_with: crate::live::live_updates(&config),
-    })
+    Ok(Instance { child, command_line, tail, session, launched_with: crate::live::live_updates(&config) })
+}
+
+/// The runtime for Roblox's macOS client, a sibling of the shell like
+/// [`loader_path`] and for the same reason.
+pub fn rosemary_runtime_path() -> Result<PathBuf, String> {
+    const NAME: &str = "cordial-rosemary";
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(sibling) = exe.parent().map(|d| d.join(NAME)) {
+            if sibling.is_file() {
+                return Ok(sibling);
+            }
+        }
+    }
+    std::env::var_os("PATH")
+        .and_then(|path| std::env::split_paths(&path).map(|d| d.join(NAME)).find(|c| c.is_file()))
+        .ok_or_else(|| format!("{NAME} was not found next to the shell or on PATH"))
+}
+
+/// The manifest `id` the session must see in the runtime's handshake.
+pub const ROSEMARY_RUNTIME_ID: &str = "io.github.luohoa97.cordial.rosemary";
+
+/// `cordial-session`, next to the shell or on `PATH`, the way
+/// [`rosemary_runtime_path`] finds the runtime.
+fn session_binary_path() -> Option<PathBuf> {
+    const NAME: &str = "cordial-session";
+    if let Some(sibling) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(NAME))) {
+        if sibling.is_file() {
+            return Some(sibling);
+        }
+    }
+    std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(NAME)).find(|c| c.is_file()))
+}
+
+/// The reason Cordial (rosemary) is shown greyed out instead of offered: its
+/// runtime is here but no release carries a Rosemary for this CPU, and the user
+/// has none of their own. Driven by the architectures the releases publish, so
+/// it disappears on its own once an aarch64 build ships.
+pub fn rosemary_unavailable_reason() -> Option<String> {
+    let arch = cordial_update::rosemary::unpublished_host()?;
+    if rosemary_runtime_path().is_err() || cordial_update::rosemary::present_now().is_some() {
+        return None;
+    }
+    let family = match arch {
+        cordial_update::rosemary::Arch::Aarch64 => "ARM",
+        cordial_update::rosemary::Arch::X86_64 => "x86-64",
+    };
+    Some(format!("Not available on {family} yet: there are no {} Rosemary builds.", arch.name()))
+}
+
+/// What Play and the picker treat the stored runtime as: a Cordial (rosemary)
+/// choice made where it cannot run (a config copied from an x86_64 machine)
+/// means Cordial (android), without rewriting the saved choice.
+pub fn effective_runtime(stored: Option<&str>) -> Option<&str> {
+    match stored {
+        Some("rosemary") if rosemary_unavailable_reason().is_some() => None,
+        other => other,
+    }
+}
+
+/// The `.app` to run for this profile: the installed build with the profile's
+/// FastFlags and asset overlay laid over a hard-linked copy, or the build itself
+/// when there is nothing to lay (ADR-071). A failure is narrated and the
+/// unstaged build is used, which plays without the flags rather than not at all.
+fn stage_client_files(app: &Path, profile_dir: &Path) -> PathBuf {
+    use cordial_plugins::mac_stage;
+    if std::env::var_os("CORDIAL_ROSEMARY_STAGE").is_some_and(|v| v == "0") {
+        tracing::info!(target: "launch", "CORDIAL_ROSEMARY_STAGE=0, so FastFlags and asset overlays are not applied");
+        return app.to_path_buf();
+    }
+    let flags = mac_stage::resolve_flags(profile_dir);
+    let stage_root = profile_dir.join("rosemary").join("stage");
+    match mac_stage::stage(app, profile_dir, &stage_root, &flags, &mac_stage::overlay_root()) {
+        Ok(s) => {
+            if s.flags > 0 || s.overlaid > 0 {
+                tracing::debug!(target: "launch", "staged {} FastFlag(s) and {} overlay file(s) for the macOS client", s.flags, s.overlaid);
+            }
+            if s.overlay_skipped > 0 {
+                tracing::warn!(target: "launch", "{} overlay file(s) not under content/ were not applied", s.overlay_skipped);
+            }
+            s.app
+        }
+        Err(e) => {
+            tracing::warn!(target: "launch", "could not stage FastFlags and overlays for the macOS client ({e}); playing the installed build without them");
+            app.to_path_buf()
+        }
+    }
+}
+
+/// Whether Cordial (rosemary) can be started here: its runtime is installed and
+/// there is a Rosemary to run, or Cordial can download one (ADR-068). A Rosemary
+/// is the managed copy, one on `PATH`, or the file `CORDIAL_ROSEMARY` names.
+pub fn rosemary_launchable() -> bool {
+    rosemary_runtime_path().is_ok()
+        && (cordial_update::rosemary::present_now().is_some() || cordial_update::rosemary::fetchable())
+}
+
+/// Start the macOS client at `app` through `cordial-rosemary` (ADR-066), holding
+/// `claim`'s profile.
+///
+/// The same shape as [`spawn`]: piped output into the crash page's tail, a
+/// session directory for `cordial.runtime/1`, and the profile lock handed to the
+/// child. It passes no Android arguments, and no live settings, because the
+/// runtime declares every one unsupported and a setting sent to it would only
+/// come back as a refusal.
+///
+/// `ROSEMARY_MENU=none` unless the user set it: Rosemary would otherwise draw the
+/// application's Mac menu bar into the window. `ROSEMARY_DECORATIONS` is left
+/// alone on purpose, because `server` made Rosemary's libdecor load GTK 3 next
+/// to WebKit's GTK 4 and the client died in `libgtk-4` when it opened a web view.
+pub fn spawn_rosemary(app: &Path, claim: Claim, join_url: Option<&str>) -> Result<Instance, String> {
+    if let Err(refusal) = cordial_shell::network::ensure_launchable(claim.profile_dir()) {
+        return Err(refusal.to_string());
+    }
+    let runtime = rosemary_runtime_path()?;
+    let config = shell_config::load(&shell_config::path());
+    let extras = crate::launch_wrapper::resolve(&config)?;
+    let profile_dir = claim.profile_dir().to_path_buf();
+    let staged = stage_client_files(app, &profile_dir);
+    let app = staged.as_path();
+
+    let session = match cordial_shell::runtime_session::SessionDir::create(&profile_dir) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            tracing::warn!(target: "launch", "could not make a session directory under {} ({e}); this client will not take live settings", profile_dir.display());
+            None
+        }
+    };
+
+    // The profile's saved sign-in, so the macOS client starts signed in as the
+    // Android one does. Only the outcome is printed, never the value.
+    match cordial_shell::rosemary_login::seed(&profile_dir, &cordial_shell::rosemary_login::prefix_for(&profile_dir)) {
+        cordial_shell::rosemary_login::Seeded::Written => {
+            tracing::debug!(target: "launch", "handed the profile's saved sign-in to the macOS client")
+        }
+        cordial_shell::rosemary_login::Seeded::Skipped(why) => {
+            tracing::info!(target: "launch", "saved sign-in not handed to the macOS client: {why}")
+        }
+        _ => {}
+    }
+
+    // Through `cordial-session` when it is installed (ADR-070): it owns the
+    // plugins for this game and serves the launcher in `session`'s directory,
+    // giving the runtime a directory of its own. Without it the runtime is
+    // started directly, as before, and plugins do not run.
+    let mut command = match session_binary_path() {
+        Some(bin) => {
+            let mut c = Command::new(bin);
+            c.arg("--profile-dir").arg(&profile_dir).arg("--runtime-id").arg(ROSEMARY_RUNTIME_ID);
+            if let Some(s) = &session {
+                c.arg("--session-dir").arg(&s.dir);
+            }
+            // The wrapper goes around the runtime, inside the session, and not
+            // around `cordial-session`: a preloaded capture library has no
+            // business in the process that hosts the plugins, and the session
+            // already starts whatever follows `--` as the game. The wrapper
+            // must `exec` the runtime (they all do) so the session's stop and
+            // the profile lock reach it.
+            c.arg("--")
+                .args(&extras.wrapper)
+                .arg(&runtime)
+                .arg("--app")
+                .arg(app)
+                .arg("--profile-dir")
+                .arg(&profile_dir);
+            if let Some(url) = join_url {
+                c.arg("--join-url").arg(url);
+            }
+            c
+        }
+        None => {
+            tracing::warn!(target: "plugins", "cordial-session was not found, so plugins will not run in this game");
+            let mut c = extras.command(&runtime);
+            c.arg("--app").arg(app).arg("--profile-dir").arg(&profile_dir);
+            if let Some(url) = join_url {
+                c.arg("--join-url").arg(url);
+            }
+            if let Some(s) = &session {
+                c.arg("--session-dir").arg(&s.dir);
+            }
+            c
+        }
+    };
+    if let Some(name) = profile_dir.file_name().and_then(|n| n.to_str()) {
+        apply_layers(&mut command, &config, name);
+    }
+    apply_plugin_development(&mut command, &config);
+    apply_session_settings(&mut command, &config);
+    if std::env::var_os("ROSEMARY_MENU").is_none() {
+        command.env("ROSEMARY_MENU", "none");
+    }
+    // The client's NSStatusItem ("RobloxMenuBar") would otherwise show up as a
+    // tray icon, which the Android client has no equivalent of.
+    if std::env::var_os("ROSEMARY_TRAY").is_none() {
+        command.env("ROSEMARY_TRAY", "none");
+    }
+    // Through the session wrapper the game is detached (ADR-070): its own
+    // session, and its output in a file the launcher follows instead of a pipe.
+    // A pipe whose reader has gone makes the game's next write fatal, which is
+    // how quitting the launcher used to end it.
+    let output_log = match (session_binary_path(), &session) {
+        (Some(_), Some(s)) => Some(s.dir.join("output.log")),
+        _ => None,
+    };
+    let detached_log = output_log.as_ref().and_then(|path| std::fs::File::create(path).ok());
+    let mut detached = false;
+    if let Some(file) = &detached_log {
+        match (file.try_clone(), file.try_clone()) {
+            (Ok(out), Ok(err)) => {
+                command.stdin(Stdio::null()).stdout(out).stderr(err);
+                detached = true;
+                // SAFETY: `setsid` is async-signal-safe and runs between fork
+                // and exec; a failure (already a leader) is harmless.
+                unsafe {
+                    std::os::unix::process::CommandExt::pre_exec(&mut command, || {
+                        libc::setsid();
+                        Ok(())
+                    });
+                }
+            }
+            _ => {
+                command.stdout(Stdio::piped()).stderr(Stdio::piped());
+            }
+        }
+    } else {
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    }
+    // Last, so a user's `ROSEMARY_MENU=...` beats the defaults above.
+    apply_detailed_log(&mut command);
+    extras.apply_env(&mut command);
+    claim.hand_to(&mut command);
+    if !detached {
+        in_own_group(&mut command);
+    }
+
+    let join = join_url.map(|u| format!(" --join-url {u}")).unwrap_or_default();
+    let command_line = format!(
+        "{}{} --app {} --profile-dir {}{join}",
+        extras.prefix(),
+        runtime.display(),
+        app.display(),
+        profile_dir.display()
+    );
+    let mut child =
+        command.spawn().map_err(|e| format!("Could not start {}: {e}\n\n{command_line}", runtime.display()))?;
+    remember_client(&child, !detached);
+
+    let game = next_game();
+    let tail: Tail = Arc::new(Mutex::new(VecDeque::with_capacity(KEPT_LINES)));
+    cordial_shell::session_log::set_last_client(tail.clone(), &command_line);
+    if let Some(out) = child.stdout.take() {
+        pump(out, tail.clone(), game, false);
+    }
+    if let Some(err) = child.stderr.take() {
+        pump(err, tail.clone(), game, true);
+    }
+    if let (true, Some(path)) = (detached, &output_log) {
+        if let Ok(file) = std::fs::File::open(path) {
+            pump(FollowFile { file, pid: child.id() }, tail.clone(), game, false);
+        }
+    }
+    drop(claim);
+
+    Ok(Instance { child, command_line, tail, session, launched_with: Vec::new() })
+}
+
+/// A file read as a stream that does not end at its current end: at EOF it
+/// waits for more until the process that writes it is gone, then drains once
+/// and ends. What lets [`pump`] read a detached game's log the way it read a
+/// pipe.
+struct FollowFile {
+    file: std::fs::File,
+    pid: u32,
+}
+
+impl std::io::Read for FollowFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            let n = std::io::Read::read(&mut self.file, buf)?;
+            if n > 0 {
+                return Ok(n);
+            }
+            if !Path::new(&format!("/proc/{}", self.pid)).exists() {
+                return std::io::Read::read(&mut self.file, buf);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+}
+
+/// Set the variable `settings_table` gives `key`, or nothing when there is no
+/// value to send. The name is looked up either way, so any launch at all finds a
+/// key that has none.
+fn pass(command: &mut Command, key: &str, value: Option<impl AsRef<OsStr>>) {
+    let variable = setting(key).and_then(|s| s.env).unwrap_or_else(|| panic!("{key} has no variable in SETTINGS"));
+    if let Some(value) = value {
+        command.env(variable, value);
+    }
+}
+
+/// The launcher-level settings every runtime gets the same way (ADR-071): what
+/// Cordial can do by setting the environment of the process it starts, with no
+/// help from the engine. Shared so a setting added here reaches Android and
+/// Cordial (rosemary) together instead of being ported by hand. Written out
+/// because the variables are the layers' own, two each, and wait on an installed layer.
+fn apply_layers(command: &mut Command, config: &shell_config::ShellConfig, profile_name: &str) {
+    // MangoHUD is a Vulkan implicit layer, so `MANGOHUD=1` on the client's
+    // environment is the entire mechanism — the loader finds the layer JSON on
+    // its own and inserts it. The layer has to actually be installed, and the
+    // switch is only offered when it is; see [`mangohud_layer`] for why that
+    // check is not optional here.
+    if config.mangohud {
+        match mangohud_layer() {
+            Some(layer) => {
+                command.env("MANGOHUD", "1");
+                // Frame rate, frame time graph and both loads — the four things
+                // the owner wanted and Roblox's own overlay does not give. Set
+                // rather than left to MangoHUD's default so that what the
+                // switch turns on is a known overlay rather than whatever
+                // happens to be in a config file somewhere.
+                command.env("MANGOHUD_CONFIG", "fps,frametime,frame_timing=1,cpu_stats,gpu_stats");
+                tracing::info!(target: "launch", "MangoHUD on, via {}", layer.display());
+            }
+            // Reported rather than silently dropped. A switch that is on in the
+            // settings file and does nothing at launch is the same defect as a
+            // stub that returns success, and the settings page can only stop
+            // somebody turning it on today — not stop them uninstalling
+            // MangoHUD tomorrow with the switch left where it was.
+            None => tracing::warn!(
+                target: "launch",
+                "MangoHUD is switched on but its Vulkan layer is not installed; \
+                 the overlay will not appear. {}", mangohud_install_hint()
+            ),
+        }
+    }
+
+    // vkBasalt, the same shape as MangoHUD immediately above: an implicit
+    // Vulkan layer, switched on by an environment variable the loader acts on
+    // by itself, offered only when the layer is actually there. See ADR-041
+    // for why a layer that never touches engine memory is in scope under
+    // ADR-001, and `vkbasalt_layer`'s doc for why the check is not optional.
+    if config.vkbasalt {
+        match vkbasalt_layer() {
+            Some(layer) => match vkbasalt_config_path(profile_name) {
+                Ok(config_path) => match ensure_vkbasalt_config(&config_path) {
+                    Ok(()) => {
+                        command.env("ENABLE_VKBASALT", "1");
+                        command.env("VKBASALT_CONFIG_FILE", config_path.as_os_str());
+                        tracing::info!(
+                            target: "launch",
+                            "vkBasalt on, via {} ({})",
+                            layer.display(),
+                            config_path.display()
+                        );
+                    }
+                    // A config Cordial cannot write is a config vkBasalt cannot
+                    // read either, so turning the layer on regardless would
+                    // hand it a `VKBASALT_CONFIG_FILE` that does not exist —
+                    // reported here rather than found by whoever reads
+                    // vkBasalt's own log next.
+                    Err(e) => tracing::warn!(
+                        target: "launch",
+                        "vkBasalt is switched on but its config at {} could not be \
+                         written ({e}); leaving it off for this launch",
+                        config_path.display()
+                    ),
+                },
+                Err(e) => {
+                    tracing::warn!(target: "launch", "vkBasalt is switched on but {e}; leaving it off for this launch")
+                }
+            },
+            None => tracing::warn!(
+                target: "launch",
+                "vkBasalt is switched on but its Vulkan layer is not installed; \
+                 no shaders will run. {}", vkbasalt_install_hint()
+            ),
+        }
+    }
+}
+
+/// Quit when you leave a game. For Android the client reads the variable; for
+/// any runtime started through `cordial-session` the session reads the same one
+/// and acts on `game.left` (ADR-071). Only when on: absent and off agree.
+fn apply_session_settings(command: &mut Command, config: &shell_config::ShellConfig) {
+    // Passed unconditionally: there is no plugin opinion for an absent variable
+    // to leave room for, and a runtime's own default has to match the shell's.
+    // Every runtime's window host reads these through `cordial-window-policy`.
+    pass(command, "throttle", Some(config.throttle.as_str()));
+    pass(command, "pointer_acceleration", Some(config.pointer_acceleration.as_str()));
+    // Read by the Android client and by `cordial-rosemary`, which registers its
+    // client with gamemoded itself. Only a refusal is sent; absent means on. A
+    // machine without gamemoded needs nothing here: the request fails and the
+    // launch carries on.
+    pass(command, "gamemode", (!config.gamemode).then_some("0"));
+    pass(command, "close_on_leave", config.close_on_leave.then_some("1"));
+}
+
+/// Plugin folders being worked on, for any runtime that hosts plugins.
+fn apply_plugin_development(command: &mut Command, config: &shell_config::ShellConfig) {
+    let any = !config.unpacked_plugins.is_empty();
+    pass(command, "unpacked_plugins", any.then(|| config.unpacked_plugins.join(":")));
+    if any {
+        tracing::info!(target: "plugins", "loading {} unpacked plugin(s)", config.unpacked_plugins.len());
+    }
 }
 
 fn pin_secret_store(command: &mut Command, store: Option<Store>) {
@@ -729,22 +967,6 @@ pub fn in_flatpak() -> bool {
     Path::new("/.flatpak-info").exists()
 }
 
-/// What to tell somebody who wants MangoHUD and has not got it.
-///
-/// **The two packages are not alternatives, and offering them as a pair sent
-/// this developer to install the wrong one twice.** They install the same
-/// overlay in two places that cannot see each other, and which one is right is
-/// decided by how *Cordial* was installed, not by preference.
-///
-/// The Flatpak runtime extension's manifest declares
-/// `library_path: /usr/lib/extensions/vulkan/MangoHud/lib/.../libMangoHud.so`,
-/// which exists only inside a sandbox where the extension is mounted. Install
-/// it while running a host build and the result is silence: the layer is not on
-/// the host search path, and even if it were, the loader could not resolve the
-/// library it names. The earlier wording listed both with "or", which reads as
-/// two ways to accomplish one thing.
-///
-/// So the hint names one, and it is chosen rather than guessed.
 /// The branch of `org.freedesktop.Platform.VulkanLayer.*` that Cordial's
 /// Flatpak runtime loads: org.gnome.Platform 50 declares the extension point at
 /// version 25.08 (`flatpak info --show-metadata org.gnome.Platform//50`). The
@@ -802,8 +1024,7 @@ impl Distro {
     /// and friends), where `dnf install` does not work on the host and packages
     /// are layered with rpm-ostree instead.
     fn is_atomic_fedora(&self) -> bool {
-        const ATOMIC: [&str; 8] =
-            ["silverblue", "kinoite", "sericea", "onyx", "bluefin", "bazzite", "aurora", "ublue"];
+        const ATOMIC: [&str; 8] = ["silverblue", "kinoite", "sericea", "onyx", "bluefin", "bazzite", "aurora", "ublue"];
         ATOMIC.iter().any(|a| self.id.contains(a) || self.variant.contains(a))
             || std::path::Path::new("/run/ostree-booted").exists() && self.is("fedora")
     }
@@ -876,6 +1097,12 @@ fn adb_install_hint_for(d: &Distro) -> String {
     }
 }
 
+/// What to tell somebody who wants MangoHUD and has not got it.
+///
+/// **Name one package, chosen by how Cordial was installed.** The Flatpak
+/// extension and the host package cannot see each other: the extension's layer
+/// manifest names a library that exists only inside the sandbox, so installing
+/// it for a host build does nothing, silently.
 pub fn mangohud_install_hint() -> String {
     mangohud_install_hint_for(in_flatpak())
 }
@@ -893,30 +1120,17 @@ fn mangohud_install_hint_for(flatpak: bool) -> String {
 /// Where MangoHUD's implicit layer manifest is, or `None` if it is not
 /// installed.
 ///
-/// **This check exists because the alternative is a switch that appears to work
-/// and does nothing.** `MANGOHUD=1` is not an error when there is no MangoHUD;
-/// the Vulkan loader looks for an implicit layer, finds none, and the client
-/// starts perfectly normally with no overlay and nothing said. That is
-/// indistinguishable from a broken setting, and this project has already
-/// shipped a settings page describing software nobody had installed twice.
+/// `MANGOHUD=1` with no layer is not an error: the client starts with no overlay
+/// and nothing said, which looks like a broken setting.
 ///
-/// The layer, not the `mangohud` binary. The binary is a shell wrapper that
-/// exports this same variable; it is frequently absent on a Flatpak install
-/// where the layer is very much present, so looking for it would report the
-/// wrong answer in exactly the configuration Cordial ships in.
-///
-/// The directories are the Vulkan loader's own documented implicit-layer search
-/// path, plus the Flatpak extension mount point. Filenames are matched by
-/// prefix rather than listed — upstream ships `MangoHud.x86_64.json`,
-/// `MangoHud.x86.json` and plain `MangoHud.json` depending on version and
-/// architecture, and a fixed list would go stale silently.
+/// It looks for the layer, not the `mangohud` binary, which is often absent on a
+/// Flatpak install where the layer is present. Filenames are matched by prefix
+/// because they vary by version and architecture.
 pub fn mangohud_layer() -> Option<PathBuf> {
     let mut dirs = vulkan_implicit_layer_dirs();
     // The Flatpak runtime extension, which mounts here rather than anywhere
     // XDG_DATA_DIRS points at.
-    dirs.push(PathBuf::from(
-        "/usr/lib/extensions/vulkan/MangoHud/share/vulkan/implicit_layer.d",
-    ));
+    dirs.push(PathBuf::from("/usr/lib/extensions/vulkan/MangoHud/share/vulkan/implicit_layer.d"));
 
     find_mangohud_layer_in(&dirs)
 }
@@ -962,20 +1176,9 @@ fn vkbasalt_install_hint_for(flatpak: bool) -> String {
 }
 
 /// Where vkBasalt's implicit layer manifest is, or `None` if it is not
-/// installed.
-///
-/// The same check as [`mangohud_layer`], for the same reason: `ENABLE_VKBASALT=1`
-/// is not an error when there is no vkBasalt, so a switch that does not check
-/// first is a switch that appears to work and does nothing.
-///
-/// The search path is identical to `mangohud_layer`'s, because both are
-/// implicit layers the Vulkan loader discovers the same way, and both ship a
-/// Flatpak runtime extension mounted under `/usr/lib/extensions/vulkan`.
-/// Fedora's `vkBasalt` package installs `vkBasalt.json` at
-/// `/usr/share/vulkan/implicit_layer.d` — confirmed by installing the package
-/// and reading `rpm -ql` rather than assumed — which the prefix match below
-/// finds regardless of the exact casing or architecture suffix a distribution
-/// chooses.
+/// installed. The same check as [`mangohud_layer`], over the same search path
+/// plus vkBasalt's Flatpak extension mount, since `ENABLE_VKBASALT=1` with no
+/// layer is not an error either.
 pub fn vkbasalt_layer() -> Option<PathBuf> {
     let mut dirs = vulkan_implicit_layer_dirs();
     // The Flatpak runtime extension, which mounts here rather than anywhere
@@ -1001,8 +1204,7 @@ fn vulkan_implicit_layer_dirs() -> Vec<PathBuf> {
     } else if let Some(h) = &home {
         dirs.push(h.join(".config/vulkan/implicit_layer.d"));
     }
-    let data_dirs = std::env::var("XDG_DATA_DIRS")
-        .unwrap_or_else(|_| "/usr/local/share:/usr/share".to_string());
+    let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".to_string());
     for d in data_dirs.split(':').filter(|d| !d.is_empty()) {
         dirs.push(PathBuf::from(d).join("vulkan/implicit_layer.d"));
     }
@@ -1029,26 +1231,9 @@ fn find_vkbasalt_layer_in(dirs: &[PathBuf]) -> Option<PathBuf> {
     None
 }
 
-/// vkBasalt's toggle key, chosen rather than left at upstream's default.
-///
-/// Upstream's own example ships `toggleKey = Home`, and Home is a real Roblox
-/// chat key — it moves the cursor to the start of a line while a chat box is
-/// focused. vkBasalt does not consume the key or care which window has focus:
-/// `keyboard_input_x11.cpp` polls the X11 keyboard globally with
-/// `XQueryKeymap`, so upstream's default would toggle the shader effect on
-/// every message somebody types that starts with a jump to the beginning of the
-/// line. `Scroll_Lock` is not bound by Roblox, by GTK, or by Cordial's own
-/// `fullscreen_accel` (F11 by default), and is one of the few keys nobody
-/// reaches for while typing.
-///
-/// **This only matters when the toggle can fire at all.** Read from the same
-/// source: `isKeyPressedX11` looks at `$DISPLAY` once and returns `false`
-/// forever when it is unset, which is Cordial's own Wayland backend — the
-/// primary one, per ADR-011 — with no XWayland running. On that backend the
-/// key does nothing at all and `enableOnLaunch` is the only lever there is;
-/// the choice below still matters on the X11 backend (ADR-024) and for anybody
-/// running XWayland alongside. Documented in `docs/shaders.md` rather than left
-/// for somebody to find by testing a key that appears to do nothing.
+/// vkBasalt's toggle key. Upstream's `Home` is a Roblox chat key and vkBasalt
+/// reads the keyboard globally, so typing would toggle the effect. The toggle
+/// only works where `$DISPLAY` is set (ADR-041, `docs/shaders.md`).
 const VKBASALT_TOGGLE_KEY: &str = "Scroll_Lock";
 
 /// The vkBasalt config Cordial writes the first time a profile turns the
@@ -1142,6 +1327,56 @@ fn describe(loader: &Path, lib_dir: &Path, apk: &Path, run: &str, join_url: Opti
 
 #[cfg(test)]
 mod tests {
+    /// For every test that adds to `STARTED`. [`stop_clients`] ends everything in
+    /// it, another test's client included, and one test asserts nothing live is left.
+    static SIGNALS: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_terminating_signal_stops_the_clients_this_process_started() {
+        let _serial = SIGNALS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut child = Command::new("sleep").arg("30").spawn().expect("sleep starts");
+        remember_client(&child, false);
+        assert!(stop_clients() >= 1);
+        let status = child.wait().expect("sleep is reaped");
+        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&status), Some(libc::SIGTERM));
+        // Reaped, so its pid is no longer ours to signal.
+        assert_eq!(stop_clients(), 0);
+    }
+
+    /// A wrapper that keeps the game as its child: `sh` waits on `sleep`, as a
+    /// script without `exec` waits on `cordial-run`. Signalling the `sh` alone
+    /// left the `sleep` running; the group reaches it.
+    #[test]
+    fn a_wrapper_that_keeps_the_game_as_a_child_does_not_shield_it() {
+        let _serial = SIGNALS.lock().unwrap_or_else(|e| e.into_inner());
+        use std::io::BufRead;
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 30 & echo $!; wait"]).stdout(Stdio::piped());
+        in_own_group(&mut command);
+        let mut wrapper = command.spawn().expect("sh starts");
+        let mut line = String::new();
+        std::io::BufReader::new(wrapper.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let game: u32 = line.trim().parse().expect("sh printed the sleep's pid");
+        remember_client(&wrapper, true);
+        assert!(stop_clients() >= 1);
+        wrapper.wait().expect("sh is reaped");
+        let gone = (0..50).any(|_| {
+            let alive = std::fs::read_to_string(format!("/proc/{game}/stat"))
+                .is_ok_and(|s| !s.rsplit_once(')').is_some_and(|(_, r)| r.trim_start().starts_with('Z')));
+            if alive {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            !alive
+        });
+        assert!(gone, "the wrapper's child {game} outlived the group signal");
+    }
+
+    #[test]
+    fn stat_lines_with_awkward_names_still_give_the_parent() {
+        assert!(live_child_of("42 (a) b) S 7 42 42 0", 7));
+        assert!(!live_child_of("42 (x) Z 7 42 42 0", 7));
+        assert!(!live_child_of("42 (x) S 8 42 42 0", 7));
+    }
 
     /// The layer branch in the install hints has to follow the Flatpak runtime.
     /// GNOME 50 loads VulkanLayer 25.08; a runtime bump must revisit both.
@@ -1156,6 +1391,29 @@ mod tests {
         assert_eq!(VULKAN_LAYER_BRANCH, "25.08");
         assert!(vkbasalt_install_hint_for(true).ends_with(&format!("//{VULKAN_LAYER_BRANCH}")));
         assert!(mangohud_install_hint_for(true).ends_with(&format!("//{VULKAN_LAYER_BRANCH}")));
+    }
+
+    #[test]
+    fn a_detailed_log_reaches_the_client_only_while_it_is_on() {
+        let filter = || {
+            let mut command = Command::new("true");
+            apply_detailed_log(&mut command);
+            let set = command.get_envs().any(|(k, v)| k == "CORDIAL_LOG" && v == Some(DETAILED_FILTER.as_ref()));
+            set
+        };
+        assert!(!filter());
+        set_detailed_log(true);
+        let on = filter();
+        set_detailed_log(false);
+        assert!(on && !filter());
+    }
+
+    #[test]
+    fn two_games_are_told_apart_and_keep_their_stamp() {
+        assert_eq!(
+            labelled("2026-12-22T16:40:21.303-05:00  INFO a: b", 2),
+            "2026-12-22T16:40:21.303-05:00 [game 2]  INFO a: b"
+        );
     }
 
     #[test]
@@ -1216,11 +1474,8 @@ mod tests {
         .unwrap();
 
         let build = Build { apk: PathBuf::from("/nonexistent.apk"), lib_dir: PathBuf::from("/nonexistent") };
-        let result = spawn(
-            &build,
-            claim,
-            LaunchRequest { run_seconds: Some(1), join_url: None, secret_store: None, vr: None },
-        );
+        let result =
+            spawn(&build, claim, LaunchRequest { run_seconds: Some(1), join_url: None, secret_store: None, vr: None });
 
         std::env::remove_var("CORDIAL_PROFILE_ROOT");
         let _ = std::fs::remove_dir_all(&root);
@@ -1251,6 +1506,7 @@ mod tests {
         // real for `loader_path`'s lookup, and cheap enough to run inside
         // `cargo test --workspace` rather than behind `--ignored`, unlike
         // `a_launch_really_starts_the_client` below.
+        let _serial = SIGNALS.lock().unwrap_or_else(|e| e.into_inner());
         let _env_guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let _root_guard = crate::PROFILE_ROOT_ENV.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -1271,16 +1527,8 @@ mod tests {
         let bin_dir = root.join("bin");
         std::fs::create_dir_all(&bin_dir).unwrap();
         let capture = root.join("captured-env");
-        std::fs::write(
-            bin_dir.join(LOADER),
-            format!("#!/bin/sh\nenv > {}\n", capture.display()),
-        )
-        .unwrap();
-        std::fs::set_permissions(
-            bin_dir.join(LOADER),
-            std::os::unix::fs::PermissionsExt::from_mode(0o755),
-        )
-        .unwrap();
+        std::fs::write(bin_dir.join(LOADER), format!("#!/bin/sh\nenv > {}\n", capture.display())).unwrap();
+        std::fs::set_permissions(bin_dir.join(LOADER), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 
         let profile_root = root.join("profiles");
         std::fs::create_dir_all(&profile_root).unwrap();
@@ -1301,11 +1549,8 @@ mod tests {
 
         let claim = cordial_shell::profile::acquire("vkbasalt-env-test").expect("a fresh profile is free");
         let build = Build { apk: PathBuf::from("/nonexistent.apk"), lib_dir: PathBuf::from("/nonexistent") };
-        let result = spawn(
-            &build,
-            claim,
-            LaunchRequest { run_seconds: Some(1), join_url: None, secret_store: None, vr: None },
-        );
+        let result =
+            spawn(&build, claim, LaunchRequest { run_seconds: Some(1), join_url: None, secret_store: None, vr: None });
 
         let mut instance = result.expect("the stub loader must be found and spawned");
         let _ = instance.child.wait();
@@ -1465,12 +1710,12 @@ mod tests {
         std::fs::write(root.join("VkLayer_MESA_device_select.json"), "{}").unwrap();
 
         assert!(
-            find_mangohud_layer_in(&[root.clone()]).is_none(),
+            find_mangohud_layer_in(std::slice::from_ref(&root)).is_none(),
             "an unrelated implicit layer must not read as MangoHUD"
         );
 
         std::fs::write(root.join("MangoHud.x86_64.json"), "{}").unwrap();
-        let found = find_mangohud_layer_in(&[root.clone()]).expect("the layer is there now");
+        let found = find_mangohud_layer_in(std::slice::from_ref(&root)).expect("the layer is there now");
         assert!(found.ends_with("MangoHud.x86_64.json"), "{}", found.display());
 
         // A directory that does not exist is the ordinary case rather than an
@@ -1527,12 +1772,12 @@ mod tests {
         std::fs::write(root.join("VkLayer_MESA_device_select.json"), "{}").unwrap();
 
         assert!(
-            find_vkbasalt_layer_in(&[root.clone()]).is_none(),
+            find_vkbasalt_layer_in(std::slice::from_ref(&root)).is_none(),
             "an unrelated implicit layer must not read as vkBasalt"
         );
 
         std::fs::write(root.join("vkBasalt.json"), "{}").unwrap();
-        let found = find_vkbasalt_layer_in(&[root.clone()]).expect("the layer is there now");
+        let found = find_vkbasalt_layer_in(std::slice::from_ref(&root)).expect("the layer is there now");
         assert!(found.ends_with("vkBasalt.json"), "{}", found.display());
 
         let missing = root.join("nowhere");
@@ -1574,7 +1819,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Everything the chooser row does, minus the click.
+    /// Everything Play does, minus the click.
     ///
     /// `#[ignore]` because it starts the real 115 MB engine and needs a Roblox
     /// build, neither of which belongs in `cargo test --workspace`. It exists
@@ -1618,7 +1863,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::env::set_var("CORDIAL_PROFILE_ROOT", &root);
 
-        let build = match profile::dir("e2e").map_err(|e| install::NotFound::Unusable(e)).and_then(|d| install::resolve(&d)) {
+        let build = match profile::dir("e2e").map_err(install::NotFound::Unusable).and_then(|d| install::resolve(&d)) {
             Ok(build) => build,
             Err(e) => {
                 println!("no Roblox build on this machine, nothing to prove: {e:?}");
@@ -1629,20 +1874,14 @@ mod tests {
 
         let claim = profile::acquire("e2e").expect("a fresh profile is free");
         let profile_dir = claim.profile_dir().to_path_buf();
-        let mut instance = spawn(
-            &build,
-            claim,
-            LaunchRequest { run_seconds: Some(40), join_url: None, secret_store: None, vr: None },
-        )
-        .expect("the client starts");
+        let mut instance =
+            spawn(&build, claim, LaunchRequest { run_seconds: Some(40), join_url: None, secret_store: None, vr: None })
+                .expect("the client starts");
 
         // The lock has to have moved to the child. Checked while it is running,
         // because that is the only moment the answer can be wrong.
         std::thread::sleep(std::time::Duration::from_secs(2));
-        assert!(
-            profile::acquire("e2e").is_err(),
-            "the spawned instance must hold the profile the launcher claimed"
-        );
+        assert!(profile::acquire("e2e").is_err(), "the spawned instance must hold the profile the launcher claimed");
 
         // Long enough for the engine to get past loading and write something of
         // its own. Its log is the evidence that `CORDIAL_FILES_DIR` took —
@@ -1681,5 +1920,4 @@ mod tests {
             assert!(hint.contains(want), "{release:?}: {hint}");
         }
     }
-
 }

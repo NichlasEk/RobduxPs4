@@ -1,72 +1,36 @@
 //! Roblox's Vulkan path, interposed onto the host loader.
 //!
-//! Two separate problems, both visible in the engine's own log before this file
-//! existed:
+//! **The `dlopen` never reaches the host on its own.** `libroblox.so` does not
+//! have Vulkan in `DT_NEEDED`; it `dlopen`s `"libvulkan.so"` and, failing that,
+//! `"libvulkan.so.1"` (see `docs/framework-api-inventory.md` on Vulkan) through
+//! the *bionic* linker, which only knows Cordial's virtual library set. Nothing
+//! here loads a real ELF for either name: `get_instance_proc_addr_symbol` is
+//! registered as a **virtual library** (see `symtab::build`), and bionic's
+//! `find_library` matches a registered soname before it touches disk.
 //!
-//! ```text
-//! [FLog::SurfaceController] Mode 6 failed: Unable to load Vulkan API
-//! ```
-//!
-//! **1. The `dlopen` never reaches the host.** `libroblox.so` does not link
-//! Vulkan — it is not in `DT_NEEDED` — it `dlopen`s `"libvulkan.so"` and, failing
-//! that, `"libvulkan.so.1"` (see `docs/framework-api-inventory.md` §on Vulkan).
-//! Both calls go through the *bionic* linker, which only knows Cordial's virtual
-//! library set and has no reason to fall through to the host's `/usr/lib64`.
-//! Nothing here loads a real ELF for either name: `get_instance_proc_addr_symbol`
-//! is registered as a **virtual library** (see `symtab::build`), the same
-//! mechanism `EMPTY_LIBRARIES` uses — bionic's `find_library` matches an
-//! already-registered soname before it ever touches disk.
-//!
-//! **2. Even a working `dlopen` would not be enough.** The virtual library's
-//! only export is `vkGetInstanceProcAddr`; every other Vulkan entry point,
-//! including `vkCreateInstance` itself, is fetched *through* it — bionic's
-//! `"Unable to load Vulkan API: vkCreateInstance is NULL"` message (present as a
-//! second, more specific string in the binary) only fires once that dlsym-first
-//! step already worked, which confirms this is how the engine bootstraps. So
-//! `vk_get_instance_proc_addr` below is the entire interposition surface for
-//! global-level Vulkan: every function it does not recognise by name is hostcode,
-//! forwarded straight through the real loader.
+//! The virtual library's only export is `vkGetInstanceProcAddr`, because the
+//! engine fetches every other entry point, `vkCreateInstance` included, through
+//! it. So `vk_get_instance_proc_addr` below is the entire interposition surface
+//! for global-level Vulkan, and anything it does not recognise by name is
+//! forwarded to the real loader.
 //!
 //! What it does recognise, and why:
 //!
-//! * `vkCreateAndroidSurfaceKHR` — the engine calls this and only this to get a
-//!   surface. Desktop Mesa has never heard of it; on X11 it has
-//!   `vkCreateXlibSurfaceKHR` instead, and on Wayland `vkCreateWaylandSurfaceKHR`.
-//!   [`vk_create_android_surface_khr`] builds whichever real call from Cordial's
-//!   own window — `android::window::current()` on X11,
-//!   `android::wayland::current()` on Wayland, decided once by
-//!   `android::backend()` — the same handles `egl_create_window_surface`
-//!   substitutes for EGL in each backend's own module; see the comment there
-//!   for why that translation lives with the window and not in a call-counting
-//!   module. This file follows the same reasoning for Vulkan.
-//! * `VK_KHR_android_surface` — the extension string that has to exist for the
-//!   engine to ask for the function above at all. Mesa reports
-//!   `VK_KHR_xlib_surface` or `VK_KHR_wayland_surface` under their own names,
-//!   according to which platform is live;
-//!   [`vk_enumerate_instance_extension_properties`] adds
-//!   `VK_KHR_android_surface` to the host's real list whenever the real
-//!   extension for the active backend is present, and [`vk_create_instance`]
-//!   rewrites it back before the real `vkCreateInstance` ever sees it — the
-//!   host loader must never be told to enable an extension it does not
-//!   implement.
+//! * `vkCreateAndroidSurfaceKHR` is all the engine calls to get a surface.
+//!   [`vk_create_android_surface_khr`] builds the Xlib or Wayland equivalent
+//!   from Cordial's own window, according to `android::backend()`.
+//! * `VK_KHR_android_surface` has to exist for the engine to ask for that at all.
+//!   [`vk_enumerate_instance_extension_properties`] adds it when the active
+//!   backend's real extension is present, and [`vk_create_instance`] rewrites it
+//!   back, because the host loader must never be told to enable an extension it
+//!   does not implement.
+//! * `vkCreateSwapchainKHR` has its present mode overridden; see
+//!   [`vk_create_swapchain_khr`].
+//! * `vkAcquireNextImageKHR` reports a successful `VK_SUBOPTIMAL_KHR` acquire as
+//!   `VK_SUCCESS`; see [`vk_acquire_next_image_khr`].
 //!
-//! * `vkCreateSwapchainKHR` — the engine never names a present mode it did not
-//!   have to name, and the one it names is `VK_PRESENT_MODE_FIFO_KHR`, which is
-//!   a hard vsync lock. [`vk_create_swapchain_khr`] offers
-//!   `VK_PRESENT_MODE_MAILBOX_KHR` instead when a setting asks for it. See
-//!   that function for the measurement and for why overriding what the engine
-//!   asked for is defensible here and would not be for most calls.
-//! * `vkAcquireNextImageKHR` — `VK_SUBOPTIMAL_KHR` is a successful acquire
-//!   with a valid image index. On the reproduced Wayland fullscreen resize,
-//!   passing that status through was followed by a `VK_NULL_HANDLE` present
-//!   barrier. [`vk_acquire_next_image_khr`] preserves the acquired index while
-//!   reporting that successful acquire as `VK_SUCCESS`.
-//!
-//! Everything else — every `vkCmd*`, the whole per-frame surface — is
-//! untouched: once a real `VkInstance` exists, forwarding
-//! `vkGetInstanceProcAddr(instance, name)` to the host is correct for any name
-//! this module does not special-case, because the host's implementation *is* the
-//! implementation Cordial wants.
+//! Everything else, every `vkCmd*` and the whole per-frame surface, is forwarded
+//! untouched.
 
 use std::ffi::{c_char, c_ulong, c_void, CStr};
 use std::sync::OnceLock;
@@ -101,9 +65,7 @@ struct VkExtensionProperties {
 
 impl VkExtensionProperties {
     fn zeroed() -> Self {
-        // SAFETY: an all-zero `VkExtensionProperties` (empty name, version 0) is
-        // a valid bit pattern for every field.
-        unsafe { std::mem::zeroed() }
+        Self { extension_name: [0; 256], spec_version: 0 }
     }
 
     fn named(name: &str, spec_version: u32) -> Self {
@@ -116,12 +78,7 @@ impl VkExtensionProperties {
     }
 
     fn name_matches(&self, target: &[u8]) -> bool {
-        // SAFETY: `extension_name` is always initialised (zeroed or `named`),
-        // so reading it as bytes is sound regardless of where the NUL falls.
-        let bytes: &[u8] =
-            unsafe { std::slice::from_raw_parts(self.extension_name.as_ptr().cast(), 256) };
-        let end = bytes.iter().position(|&b| b == 0).unwrap_or(256);
-        &bytes[..end] == target
+        self.extension_name.iter().map(|&c| c as u8).take_while(|&b| b != 0).eq(target.iter().copied())
     }
 }
 
@@ -267,17 +224,10 @@ const VK_ERROR_OUT_OF_DATE_KHR: i32 = -1_000_001_004;
 /// The real entry points, resolved from the host's Vulkan loader once.
 struct HostVulkan {
     get_instance_proc_addr: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void,
-    create_instance:
-        unsafe extern "C" fn(*const VkInstanceCreateInfo, *const c_void, *mut *mut c_void) -> i32,
+    create_instance: unsafe extern "C" fn(*const VkInstanceCreateInfo, *const c_void, *mut *mut c_void) -> i32,
     enumerate_instance_extension_properties:
         unsafe extern "C" fn(*const c_char, *mut u32, *mut VkExtensionProperties) -> i32,
 }
-
-// Only ever read after `OnceLock` initialisation; the fields are plain function
-// pointers into a library that, like every other host library this runtime
-// opens, is never closed.
-unsafe impl Send for HostVulkan {}
-unsafe impl Sync for HostVulkan {}
 
 static HOST: OnceLock<Option<HostVulkan>> = OnceLock::new();
 
@@ -347,8 +297,7 @@ fn load_host() -> Option<HostVulkan> {
         return None;
     }
     // SAFETY: resolved from the host loader for exactly this name.
-    let gipa: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void =
-        unsafe { std::mem::transmute(gipa) };
+    let gipa: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void = unsafe { std::mem::transmute(gipa) };
 
     // `vkCreateInstance` and `vkEnumerateInstanceExtensionProperties` are the
     // two "global" commands Roblox needs before any `VkInstance` exists. Per
@@ -359,12 +308,7 @@ fn load_host() -> Option<HostVulkan> {
     // SAFETY: `gipa` came from the host loader and `instance = NULL` is its
     // documented way to ask for global commands.
     let create_instance = unsafe { gipa(std::ptr::null_mut(), c"vkCreateInstance".as_ptr()) };
-    let enum_ext = unsafe {
-        gipa(
-            std::ptr::null_mut(),
-            c"vkEnumerateInstanceExtensionProperties".as_ptr(),
-        )
-    };
+    let enum_ext = unsafe { gipa(std::ptr::null_mut(), c"vkEnumerateInstanceExtensionProperties".as_ptr()) };
     if create_instance.is_null() || enum_ext.is_null() {
         return None;
     }
@@ -435,7 +379,7 @@ extern "C" fn vk_get_instance_proc_addr(instance: *mut c_void, name: *const c_ch
         }
         b"vkCreateAndroidSurfaceKHR" => vk_create_android_surface_khr as *const () as *mut c_void,
         // Counted, not altered — see [`vk_get_physical_device_format_properties`].
-        // This is the measurement TASKS.md's "detex: premise unproven" section
+        // This is the measurement docs/analysis/mocktail-backlog.md's "detex: premise unproven" section
         // asks for: whether the engine ever queries a compressed format at all,
         // and what the host driver says back, rather than reading either side
         // off a binary or a spec and guessing.
@@ -576,8 +520,7 @@ pub(super) fn host_instance_proc(name: &CStr) -> *mut c_void {
 
 /// The host's `vkGetDeviceProcAddr`, so device-level lookups can be forwarded
 /// after the counted ones are peeled off.
-static HOST_GET_DEVICE_PROC_ADDR: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+static HOST_GET_DEVICE_PROC_ADDR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 extern "C" fn vk_get_device_proc_addr(device: *mut c_void, name: *const c_char) -> *mut c_void {
     let f = HOST_GET_DEVICE_PROC_ADDR.load(std::sync::atomic::Ordering::Relaxed);
@@ -585,8 +528,7 @@ extern "C" fn vk_get_device_proc_addr(device: *mut c_void, name: *const c_char) 
         return std::ptr::null_mut();
     }
     // SAFETY: resolved from the host loader for exactly this name.
-    let host: extern "C" fn(*mut c_void, *const c_char) -> *mut c_void =
-        unsafe { std::mem::transmute(f) };
+    let host: extern "C" fn(*mut c_void, *const c_char) -> *mut c_void = unsafe { std::mem::transmute(f) };
     // SAFETY: Vulkan's contract is a NUL-terminated name.
     let bytes = unsafe { CStr::from_ptr(name) }.to_bytes();
     match bytes {
@@ -595,19 +537,16 @@ extern "C" fn vk_get_device_proc_addr(device: *mut c_void, name: *const c_char) 
             vk_queue_present_khr as *const () as *mut c_void
         }
         b"vkCreateSwapchainKHR" => {
-            HOST_CREATE_SWAPCHAIN
-                .store(host(device, name) as usize, std::sync::atomic::Ordering::Relaxed);
+            HOST_CREATE_SWAPCHAIN.store(host(device, name) as usize, std::sync::atomic::Ordering::Relaxed);
             vk_create_swapchain_khr as *const () as *mut c_void
         }
         b"vkDestroySwapchainKHR" => destroy_swapchain_entry(host(device, name)),
         b"vkAcquireNextImageKHR" => {
-            HOST_ACQUIRE_NEXT_IMAGE
-                .store(host(device, name) as usize, std::sync::atomic::Ordering::Relaxed);
+            HOST_ACQUIRE_NEXT_IMAGE.store(host(device, name) as usize, std::sync::atomic::Ordering::Relaxed);
             vk_acquire_next_image_khr as *const () as *mut c_void
         }
         b"vkCreateShaderModule" => {
-            HOST_CREATE_SHADER_MODULE
-                .store(host(device, name) as usize, std::sync::atomic::Ordering::Relaxed);
+            HOST_CREATE_SHADER_MODULE.store(host(device, name) as usize, std::sync::atomic::Ordering::Relaxed);
             vk_create_shader_module as *const () as *mut c_void
         }
         _ => {
@@ -621,32 +560,27 @@ extern "C" fn vk_get_device_proc_addr(device: *mut c_void, name: *const c_char) 
 /// else: the call, the semaphore, the fence and the image index reach the driver
 /// and come back untouched.
 ///
-/// **What this changes, and what it costs.** `VK_SUBOPTIMAL_KHR` means the image
-/// was acquired and is usable, and that the swapchain could be recreated to match
-/// the surface better. On a Wayland fullscreen exit on RADV the engine was
-/// observed to answer it by recording a `PRESENT_SRC_KHR` barrier on
-/// `VK_NULL_HANDLE`, which crashed the driver (issue #39, measured by the PR
-/// author with the status as the only variable). Returning `VK_SUCCESS` for the
-/// same acquire removed the barrier. What is lost is the hint: this swapchain
-/// will not be flagged for recreation by the driver. Cordial does not need it,
-/// because every size change already reaches the engine as a new surface extent
-/// through [`settle_resize_extent`] and the engine rebuilds from that, which is
-/// the only recreation trigger that was ever observed here. `INFERRED`: that the
-/// driver's reason for the status on that machine is a compositor
-/// presentation-hint change rather than a size mismatch, which would make the
-/// lost hint a scanout optimisation and not a correctness signal; Intel's driver
-/// has not been seen to return it at all.
+/// `VK_SUBOPTIMAL_KHR` is a successful acquire with a usable image. On a Wayland
+/// fullscreen exit on RADV the engine was observed to answer it by recording a
+/// `PRESENT_SRC_KHR` barrier on `VK_NULL_HANDLE`, which crashed the driver (issue
+/// #39, measured with the status as the only variable; see
+/// `docs/analysis/log-window-graphics.md`). What is lost by returning
+/// `VK_SUCCESS` is the hint that the swapchain wants recreating. Cordial does not
+/// need it, because every size change already reaches the engine as a new surface
+/// extent through [`settle_resize_extent`], the only recreation trigger ever
+/// observed here. `INFERRED`: that the driver's reason for the status on that
+/// machine is a compositor presentation-hint change rather than a size mismatch,
+/// which would make the lost hint a scanout optimisation and not a correctness
+/// signal; Intel's driver has not been seen to return it at all.
 ///
 /// This is a downgrade between two success codes, not a stub reporting a thing
-/// that did not happen, so it stays inside AGENTS.md's rule about never making
-/// a stub lie. It is deliberately not extended to `VK_ERROR_OUT_OF_DATE_KHR`,
-/// where no image was acquired and success would be false, and the swallowed
-/// codes are counted and printed so the substitution is visible in a log
+/// that did not happen. It is deliberately not extended to
+/// `VK_ERROR_OUT_OF_DATE_KHR`, where no image was acquired and success would be
+/// false, and the swallowed codes are counted and printed
 /// ([`report_suboptimal_acquire`]). `vkAcquireNextImage2KHR` is not interposed;
 /// `INFERRED` that the engine does not resolve it, as nothing here has seen it
 /// asked for.
-static HOST_ACQUIRE_NEXT_IMAGE: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+static HOST_ACQUIRE_NEXT_IMAGE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 extern "C" fn vk_acquire_next_image_khr(
     device: *mut c_void,
@@ -664,6 +598,7 @@ extern "C" fn vk_acquire_next_image_khr(
     // SAFETY: resolved from the host loader for exactly vkAcquireNextImageKHR.
     let f: Fn_ = unsafe { std::mem::transmute(f) };
     let rc = f(device, swapchain, timeout, semaphore, fence, image_index);
+    crate::android::looper::wake_input_pump_if_pending();
 
     if rc == VK_SUBOPTIMAL_KHR {
         report_suboptimal_acquire();
@@ -683,8 +618,9 @@ fn report_suboptimal_acquire() {
     static SWALLOWED: AtomicU64 = AtomicU64::new(0);
     let n = SWALLOWED.fetch_add(1, Ordering::Relaxed) + 1;
     if is_first_or_power_of_ten(n) {
-        println!(
-            "[android] vulkan: vkAcquireNextImageKHR returned VK_SUBOPTIMAL_KHR; \
+        tracing::debug!(
+            target: "vulkan",
+            "vkAcquireNextImageKHR returned VK_SUBOPTIMAL_KHR; \
              reported to the engine as VK_SUCCESS, {n} so far"
         );
     }
@@ -700,12 +636,16 @@ fn normalize_acquire_result(rc: i32) -> i32 {
 
 /// The real `vkQueuePresentKHR`, resolved on first request and then called
 /// through unchanged.
-static HOST_QUEUE_PRESENT: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+static HOST_QUEUE_PRESENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether the engine has been given a present function to call. False for the
+/// whole of an OpenGL ES session.
+pub fn can_present() -> bool {
+    HOST_QUEUE_PRESENT.load(std::sync::atomic::Ordering::Relaxed) != 0
+}
 
 extern "C" fn vk_queue_present_khr(queue: *mut c_void, info: *const c_void) -> i32 {
-    crate::android::glcount::QUEUE_PRESENT
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    crate::android::glcount::QUEUE_PRESENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // How evenly, not just how often. A count is a mean and a mean hides
     // judder -- see `frame_pacing`.
     crate::android::frame_pacing::record_present();
@@ -721,14 +661,13 @@ extern "C" fn vk_queue_present_khr(queue: *mut c_void, info: *const c_void) -> i
     // Once the present has been forwarded the image belongs to the driver and
     // reading it is a race.
     //
-    // A recording asks the same question every frame it wants one, and for the
-    // same reason this is the place to ask it (`recording`, ADR-059).
-    if super::capture::pending() || crate::recording::frame_due() {
+    if super::capture::pending() {
         take_capture(queue, info);
     }
     // SAFETY: resolved from the host loader for exactly this name.
     let f: extern "C" fn(*mut c_void, *const c_void) -> i32 = unsafe { std::mem::transmute(f) };
     let rc = f(queue, info);
+    crate::android::looper::wake_input_pump_if_pending();
     if rc != VK_SUCCESS {
         report_present_result(rc);
     }
@@ -749,14 +688,9 @@ fn take_capture(queue: *mut c_void, info: *const c_void) {
     // index array is read, and only its first element, which the count above
     // it guarantees exists for any present that names a swapchain.
     // Take BOTH the swapchain and the image index from the present itself.
-    //
-    // The first version took only the index here and used the swapchain
-    // recorded at creation time, which is wrong whenever the engine presents on
-    // anything other than the most recently created one -- after a recreate, or
-    // with more than one alive. The image then came from a swapchain that had
-    // been created and never drawn into, so every capture was the clear colour:
-    // a uniform field, identical to six decimal places between runs that looked
-    // nothing alike on screen. That was very nearly written up as "Roblox
+    // The swapchain recorded at creation time is wrong whenever the engine
+    // presents on any other one (after a recreate, or with two alive), and a
+    // capture of it is a uniform never-drawn field that reads as "Roblox
     // presents blank frames".
     //
     // `pSwapchains` is at offset 40 and `pImageIndices` at 48, by the
@@ -776,12 +710,12 @@ fn take_capture(queue: *mut c_void, info: *const c_void) {
     let Some(h) = host() else { return };
     let gdpa = HOST_GET_DEVICE_PROC_ADDR.load(std::sync::atomic::Ordering::Relaxed);
     if gdpa == 0 {
-        println!("[android] vulkan: capture needs vkGetDeviceProcAddr and it was never resolved");
+        tracing::warn!(target: "vulkan", "capture needs vkGetDeviceProcAddr and it was never resolved");
         return;
     }
     let phys = PHYSICAL_DEVICE.load(std::sync::atomic::Ordering::Relaxed) as *mut c_void;
     if phys.is_null() {
-        println!("[android] vulkan: capture needs the physical device and vkCreateDevice never ran");
+        tracing::warn!(target: "vulkan", "capture needs the physical device and vkCreateDevice never ran");
         return;
     }
     let name = c"vkGetPhysicalDeviceMemoryProperties";
@@ -795,7 +729,7 @@ fn take_capture(queue: *mut c_void, info: *const c_void) {
         // first version of this did.
         static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            println!("[android] vulkan: no vkGetPhysicalDeviceMemoryProperties, so no capture");
+            tracing::warn!(target: "vulkan", "no vkGetPhysicalDeviceMemoryProperties, so no capture");
         }
         super::capture::abandon("vkGetPhysicalDeviceMemoryProperties is unavailable");
         return;
@@ -811,22 +745,7 @@ fn take_capture(queue: *mut c_void, info: *const c_void) {
             >(gpdmp),
         )
     };
-    // The screenshot and the recording both read this present's image, so one
-    // present can serve a harness that asks for a still while recording.
     super::capture::capture(queue as u64, swapchain, image_index, gdpa, gpdmp, phys);
-    if crate::recording::frame_due() {
-        match super::capture::frame_target(queue as u64, swapchain, image_index, gdpa) {
-            Ok(target) => crate::recording::on_frame(queue as u64, target, gdpa, gpdmp, phys),
-            Err(e) => {
-                // Once: this is the engine's present, and a complaint per
-                // frame would bury the run at sixty lines a second.
-                static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-                if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                    println!("[record] cannot read the presented frame: {e}");
-                }
-            }
-        }
-    }
 }
 
 /// The capture for a frame that is never presented: an OpenXR engine hands
@@ -871,7 +790,12 @@ pub(crate) fn capture_image(instance: u64, physical_device: u64, queue_index: u3
         &target,
         gdpa,
         // SAFETY: as above.
-        unsafe { std::mem::transmute::<*mut c_void, extern "C" fn(*mut c_void, *mut super::capture::PhysicalDeviceMemoryProperties)>(gpdmp) },
+        unsafe {
+            std::mem::transmute::<
+                *mut c_void,
+                extern "C" fn(*mut c_void, *mut super::capture::PhysicalDeviceMemoryProperties),
+            >(gpdmp)
+        },
         physical_device as *mut c_void,
     );
 }
@@ -914,21 +838,16 @@ pub fn last_extent() -> (u32, u32) {
 /// Say when a present came back as anything other than `VK_SUCCESS`, at the
 /// first one of each code and then at each power of ten.
 ///
-/// Cordial forwards this return value untouched and always has, so it is not
-/// swallowed here — but "not swallowed" and "acted on" are different claims and
-/// nothing could tell them apart from outside. `VK_SUBOPTIMAL_KHR` and
-/// `VK_ERROR_OUT_OF_DATE_KHR` are how the driver says the swapchain no longer
-/// matches the surface, which is exactly the shape of the fullscreen bug where
-/// the engine keeps painting at its old size in a new-sized slot: an engine
-/// that ignores them would look identical to a Cordial that ate them. Now the
-/// log says which.
+/// The return value is forwarded untouched, but an engine that ignores
+/// `VK_SUBOPTIMAL_KHR` or `VK_ERROR_OUT_OF_DATE_KHR` (the shape of the bug where
+/// it keeps painting at its old size) would look identical to a Cordial that ate
+/// them. Now the log says which.
 ///
-/// Counted rather than printed per call for the reason `input::
-/// report_unregistered` gives: one line would be indistinguishable from a
-/// transient at a resize, and one per frame would bury the run.
+/// Counted rather than printed per call: one line would be indistinguishable
+/// from a transient at a resize, and one per frame would bury the run.
 ///
 /// `vkQueuePresentKHR` itself remains observational. `vkAcquireNextImageKHR`
-/// has a separate compatibility normalization; see
+/// has a separate compatibility normalisation; see
 /// [`vk_acquire_next_image_khr`].
 fn report_present_result(rc: i32) {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -942,7 +861,7 @@ fn report_present_result(rc: i32) {
     };
     let n = counter.fetch_add(1, Ordering::Relaxed) + 1;
     if is_first_or_power_of_ten(n) {
-        println!("[android] vulkan: vkQueuePresentKHR returned {name} ({rc}), {n} so far");
+        tracing::warn!(target: "vulkan", "vkQueuePresentKHR returned {name} ({rc}), {n} so far");
     }
 }
 
@@ -965,24 +884,13 @@ fn is_first_or_power_of_ten(n: u64) -> bool {
 
 // ------------------------------------------------------------- present mode
 //
-// Cordial did not ask for a present mode until this existed, so the engine's
-// own choice stood. **That choice is not a constant, and this comment used to
-// say it was.** The August measurements below were taken when the engine asked
-// for `VK_PRESENT_MODE_FIFO_KHR`, the one mode the specification guarantees and
-// a hard vsync lock. On 2.738.0.1397, fresh profile, default settings, nested
-// sway on an Intel iGPU, 2026-10-08, `CORDIAL_PRESENT_MODE=off` printed
-// `swapchain present mode IMMEDIATE (the engine's own choice)` on all three
-// swapchains, and a user's log on 2.739 reads `IMMEDIATE -> FIFO`. So on a
-// current build `off` is IMMEDIATE, not FIFO, and "FIFO is the control" in the
-// notes below is the control for an older engine. What that costs was
-// measured rather than assumed: with input driven continuously for the whole
-// window, presents come out equal to the output's refresh and stay there, 60.0
-// on a 59.88 Hz panel and 49.4 on a 49.96 Hz one, unchanged by fullscreen at
-// four times the pixels. Sober, on the same machine and the same APK, reports
-// above both, so the ceiling is FIFO and not the engine.
+// **The engine's own present mode is not a constant.** Older builds asked for
+// `VK_PRESENT_MODE_FIFO_KHR`, a hard vsync lock; current ones have been seen to
+// ask for IMMEDIATE, so `CORDIAL_PRESENT_MODE=off` is not a FIFO control on them
+// (`docs/adr/ADR-044-settings-reach-a-running-game.md`).
 //
-// Read AGENTS.md's "Do not use present counts as a frame rate" before repeating
-// any of that. Presents fall to exactly 1.0 a second after about thirteen idle
+// Read AGENTS.md's "Do not use present counts as a frame rate" before measuring
+// any of this. Presents fall to exactly 1.0 a second after about thirteen idle
 // seconds, so a count taken over a window with no input flowing measures the
 // idle throttle and nothing else.
 
@@ -1083,19 +991,15 @@ enum PresentModeChoice {
 ///
 /// A `Cordial`-prefixed key rides `flags.rs`'s layering for its precedence and
 /// provenance, and `client_settings.rs`'s `is_roblox_flag` filters it back out
-/// before anything reaches Roblox's settings document — the engine has no idea
-/// this key exists. Exactly the arrangement `graphics.rs`'s
-/// `CordialGraphicsBackend` already uses, deliberately, rather than a second
-/// way of doing the same thing.
+/// before anything reaches Roblox's settings document, as with `graphics.rs`'s
+/// `CordialGraphicsBackend`.
 ///
 /// **This is what makes "unlock the frame rate" available to a plugin without
 /// giving a plugin the swapchain.** A plugin writes a value into its own flags
-/// layer with `flags.set`; Cordial reads it here and decides what to hand
-/// `vkCreateSwapchainKHR`. The plugin never learns that a swapchain exists,
-/// cannot name a mode the driver does not advertise, and cannot reach any other
-/// Vulkan call — the effect, never the channel (ADR-007). It also inherits the
-/// layering's own answer to "who wins": the user's `flags.json` beats every
-/// plugin's, so a plugin cannot quietly overrule a mode somebody chose.
+/// layer with `flags.set` and Cordial decides what to hand
+/// `vkCreateSwapchainKHR`: the effect, never the channel (ADR-007). It cannot
+/// name a mode the driver does not advertise, and the user's `flags.json` beats
+/// every plugin's.
 pub const PRESENT_MODE_KEY: &str = "CordialPresentMode";
 
 /// `CORDIAL_PRESENT_MODE=off|auto|mailbox|immediate|fifo|fifo-relaxed`.
@@ -1118,14 +1022,9 @@ fn parse_present_mode(text: &str) -> Option<PresentModeChoice> {
         // driver has it; IMMEDIATE is the fallback that always exists. One
         // name for the intent, so a plugin asking for an uncapped frame rate
         // does not have to know which modes this surface advertises.
-        "uncapped" => Some(PresentModeChoice::Prefer(&[
-            VK_PRESENT_MODE_MAILBOX_KHR,
-            VK_PRESENT_MODE_IMMEDIATE_KHR,
-        ])),
+        "uncapped" => Some(PresentModeChoice::Prefer(&[VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR])),
         "fifo" => Some(PresentModeChoice::Prefer(&[VK_PRESENT_MODE_FIFO_KHR])),
-        "fifo-relaxed" | "fifo_relaxed" => {
-            Some(PresentModeChoice::Prefer(&[VK_PRESENT_MODE_FIFO_RELAXED_KHR]))
-        }
+        "fifo-relaxed" | "fifo_relaxed" => Some(PresentModeChoice::Prefer(&[VK_PRESENT_MODE_FIFO_RELAXED_KHR])),
         _ => None,
     }
 }
@@ -1142,10 +1041,7 @@ const PRESENT_MODE_NAMES: &str = "off, auto, mailbox, immediate, uncapped, fifo,
 ///
 /// Pure, so the precedence can be tested without a machine that has a Vulkan
 /// driver on it.
-fn resolve_present_mode(
-    from_env: Option<String>,
-    from_flags: Option<(String, String)>,
-) -> (PresentModeChoice, String) {
+fn resolve_present_mode(from_env: Option<String>, from_flags: Option<(String, String)>) -> (PresentModeChoice, String) {
     let auto = PresentModeChoice::Prefer(&[VK_PRESENT_MODE_MAILBOX_KHR]);
 
     if let Some(text) = from_env.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
@@ -1156,8 +1052,9 @@ fn resolve_present_mode(
             Some(choice) if choice == auto && text.eq_ignore_ascii_case("auto") => {}
             Some(choice) => return (choice, format!("{PRESENT_MODE_ENV}={text}")),
             None => {
-                println!(
-                    "[android] vulkan: {PRESENT_MODE_ENV}={text:?} is not a present mode; \
+                tracing::warn!(
+                    target: "vulkan",
+                    "{PRESENT_MODE_ENV}={text:?} is not a present mode; \
                      using auto. Known: {PRESENT_MODE_NAMES}"
                 );
                 return (auto, format!("auto, after an unusable {PRESENT_MODE_ENV}"));
@@ -1169,8 +1066,9 @@ fn resolve_present_mode(
         match parse_present_mode(&text) {
             Some(choice) => return (choice, format!("{PRESENT_MODE_KEY}={text} from {source}")),
             None => {
-                println!(
-                    "[android] vulkan: {PRESENT_MODE_KEY}={text:?} from {source} is not a \
+                tracing::warn!(
+                    target: "vulkan",
+                    "{PRESENT_MODE_KEY}={text:?} from {source} is not a \
                      present mode; using auto. Known: {PRESENT_MODE_NAMES}"
                 );
                 return (auto, format!("auto, after an unusable {PRESENT_MODE_KEY}"));
@@ -1190,26 +1088,9 @@ fn present_mode_from_flags() -> Option<(String, String)> {
 
 /// The present mode this process will ask for, decided once.
 ///
-/// **`auto` is MAILBOX. It was briefly FIFO, and that was measured wrong.**
-///
-/// The case for FIFO is real and still stands on its own terms: MAILBOX draws
-/// every frame the GPU can produce and throws away the ones the display never
-/// scans out, so on a 60 Hz panel a scene the GPU could render at 300 fps burns
-/// several times the power to show the same sixty frames. On a handheld that is
-/// battery and on a laptop it is the fan. FIFO is also the only mode the
-/// specification guarantees.
-///
-/// What that argument left out is latency, and a user found it within the hour:
-/// "the mouse feels floaty and weird in roblox", then, with the control run,
-/// "switching back to Mailbox fixes the floaty fealing". FIFO queues presents
-/// against the display clock, so the cursor and the camera lag the hand by up
-/// to the queue depth. MAILBOX has no queue to wait behind -- it replaces the
-/// pending image -- which is the whole of the difference in feel.
-///
-/// **The power argument was reasoned and the latency one was measured**, which
-/// is the order this project settles disagreements in. Power is still real, and
-/// `fifo` is one row away in Settings, named as the setting that matches the
-/// display; the difference is that nobody now pays for it without choosing it.
+/// **`auto` is MAILBOX, and it is latency that decides it.** FIFO saves power but
+/// queues presents against the display clock, and the mouse was reported as
+/// floaty; `fifo` is one row away in Settings (ADR-044).
 ///
 /// Decided once and not re-read: the mode is a field of
 /// `VkSwapchainCreateInfoKHR`, so changing it means a new swapchain, and the
@@ -1219,9 +1100,8 @@ fn present_mode_from_flags() -> Option<(String, String)> {
 fn present_mode_choice() -> PresentModeChoice {
     static CHOICE: OnceLock<PresentModeChoice> = OnceLock::new();
     *CHOICE.get_or_init(|| {
-        let (choice, source) =
-            resolve_present_mode(std::env::var(PRESENT_MODE_ENV).ok(), present_mode_from_flags());
-        println!("[android] vulkan: present mode setting is {source}");
+        let (choice, source) = resolve_present_mode(std::env::var(PRESENT_MODE_ENV).ok(), present_mode_from_flags());
+        tracing::info!(target: "vulkan", "present mode setting is {source}");
         choice
     })
 }
@@ -1244,10 +1124,7 @@ fn supported_present_modes(surface: u64) -> Option<Vec<i32>> {
     // SAFETY: `instance` is the real host `VkInstance` this shim created, and
     // the name is the WSI extension's own documented export.
     let f = unsafe {
-        (h.get_instance_proc_addr)(
-            instance as *mut c_void,
-            c"vkGetPhysicalDeviceSurfacePresentModesKHR".as_ptr(),
-        )
+        (h.get_instance_proc_addr)(instance as *mut c_void, c"vkGetPhysicalDeviceSurfacePresentModesKHR".as_ptr())
     };
     if f.is_null() {
         return None;
@@ -1263,9 +1140,7 @@ fn supported_present_modes(surface: u64) -> Option<Vec<i32>> {
         return None;
     }
     let mut modes = vec![0i32; count as usize];
-    if count > 0
-        && f(physical_device as *mut c_void, surface, &mut count, modes.as_mut_ptr()) != VK_SUCCESS
-    {
+    if count > 0 && f(physical_device as *mut c_void, surface, &mut count, modes.as_mut_ptr()) != VK_SUCCESS {
         return None;
     }
     modes.truncate(count as usize);
@@ -1335,10 +1210,7 @@ fn surface_capabilities(surface: u64) -> Option<VkSurfaceCapabilitiesKHR> {
     // SAFETY: `instance` is the real host `VkInstance` this shim created, and
     // the name is the WSI extension's own documented export.
     let f = unsafe {
-        (h.get_instance_proc_addr)(
-            instance as *mut c_void,
-            c"vkGetPhysicalDeviceSurfaceCapabilitiesKHR".as_ptr(),
-        )
+        (h.get_instance_proc_addr)(instance as *mut c_void, c"vkGetPhysicalDeviceSurfaceCapabilitiesKHR".as_ptr())
     };
     if f.is_null() {
         return None;
@@ -1364,70 +1236,37 @@ fn surface_capabilities(surface: u64) -> Option<VkSurfaceCapabilitiesKHR> {
     Some(caps)
 }
 
-static HOST_CREATE_SWAPCHAIN: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+static HOST_CREATE_SWAPCHAIN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// `vkCreateSwapchainKHR`, with `presentMode` substituted when the driver has
 /// something better than what the engine asked for.
 ///
 /// **This overrides a choice the engine made explicitly, which is a decision
-/// and not a translation.** Everything else in this file substitutes one
-/// spelling of the same thing for another — an Android surface for a Wayland
-/// one, an extension name for the name the same capability has on desktop. This
-/// does not: FIFO is a mode the engine named, the driver implements, and would
-/// otherwise get. The argument for doing it anyway is that FIFO is also the
-/// mode a client picks when it cannot find out what else exists, which is the
-/// position Roblox's Android renderer is in — Android has had MAILBOX since
-/// Vulkan shipped, but a phone's power budget makes vsync-locked the right
-/// default there and a desktop's does not. The engine has no setting for this
-/// and no way to learn it is on a desktop, so the choice has to be made
-/// somewhere or not at all.
+/// and not a translation.** A phone's power budget makes vsync-locked the right
+/// default there and a desktop's does not, and the engine has no setting for it.
+/// `CORDIAL_PRESENT_MODE=off` forwards the engine's own choice untouched, and the
+/// chosen mode is printed unconditionally, because a bug report about tearing or
+/// stutter needs it.
 ///
-/// Reversible without recompiling, and the reversal is a supported
-/// configuration rather than a debugging leftover: `CORDIAL_PRESENT_MODE=off`
-/// forwards the engine's own choice untouched. The chosen mode is printed
-/// unconditionally for the same reason `backend()` prints which display backend
-/// it picked — "what did Cordial substitute" is exactly what a bug report about
-/// tearing or stutter needs, and a trace flag would hide it.
-///
-/// FIFO stays the fallback on every path through here, because FIFO is the only
-/// present mode the specification requires an implementation to support. A
-/// client that assumes MAILBOX exists works on Mesa and breaks on some drivers.
+/// FIFO stays the fallback on every path through here, because it is the only
+/// present mode the specification requires an implementation to support.
 /// Records what a capture needs, then creates the swapchain as before.
 ///
 /// A wrapper rather than an edit to each of the inner function's several early
-/// returns, so that "what was created" is recorded in exactly one place no
-/// matter which path produced it. The alternative reliably grows a route that
-/// forgets, and a capture against a stale swapchain handle is a driver crash
-/// rather than a wrong picture.
+/// returns, so that "what was created" is recorded in exactly one place. A
+/// capture against a stale swapchain handle is a driver crash rather than a
+/// wrong picture.
 ///
-/// Issue #39 was isolated to `vkAcquireNextImageKHR` status handling rather
-/// than this create wrapper; see [`vk_acquire_next_image_khr`].
 /// `vkDestroySwapchainKHR` is interposed only for the XR mirror, to take its
 /// lock before forwarding the call unchanged, and `oldSwapchain` is still
 /// forwarded unchanged here.
 ///
-/// `tools/sober-corpus`'s issue #2180 (`Crashes after SceneManager first
-/// resize when using Vulkan due to Roblox incompatibility with NVIDIA driver
-/// 550`) is evidence for the same fault shape on **NVIDIA, and on NVIDIA only**:
-/// Roblox's Android-targeted Vulkan renderer, run on Sober rather than Cordial,
-/// SIGSEGVs right after a render-target resize on the 535 and 550 driver
-/// series (Pascal through Ampere), with no Cordial-equivalent code involved. A
-/// Sober maintainer's conclusion there was a driver incompatibility, fixed by
-/// changing driver version -- reporters on a GTX 1070 and 1070 Ti went from
-/// 535/550 to 580 and were running afterwards -- and the one workaround in the
-/// thread that was tried and worked is switching Sober to OpenGL. **It says
-/// nothing about AMD or Intel.** #35 is a Steam Deck (AMD, Mesa) and #39's GPU
-/// was never given, so this issue is not evidence about either of them; an
-/// earlier version of this comment offered it as if it were. Cordial has the
-/// same switch: `CORDIAL_GRAPHICS=gles` withholds the virtual Vulkan library
-/// entirely, so the engine falls through to its own GLES3 renderer and none
-/// of this file's code ever runs. Confirmed still working on this build,
-/// 2026-09-15: `CORDIAL_GRAPHICS=gles` reached the Landing page cleanly,
-/// logging `[graphics] backend: GLES3 — Vulkan is being withheld
-/// deliberately`. That makes it something to *try* for a reporter of #35 or
-/// #39, not an established mitigation for their machines and not a fix for
-/// whatever is actually wrong with Roblox's Vulkan renderer here.
+/// Sober #2180 is this engine's Vulkan renderer crashing on the first
+/// render-target resize on **NVIDIA 535 and 550 drivers only**
+/// (`docs/analysis/nvidia-support.md`); it says nothing about AMD or Intel, so it
+/// is not evidence about issues #35 or #39. `CORDIAL_GRAPHICS=gles` withholds the
+/// virtual Vulkan library so the engine uses its GLES3 renderer: something to
+/// *try* for those reporters, not an established mitigation.
 extern "C" fn vk_create_swapchain_khr(
     device: *mut c_void,
     create_info: *const VkSwapchainCreateInfoKHR,
@@ -1447,11 +1286,15 @@ extern "C" fn vk_create_swapchain_khr(
     // SAFETY: the caller's struct, read only; a null one is forwarded as is.
     if let Some(info) = unsafe { create_info.as_ref() } {
         let want = super::xr_mirror::USAGE_TRANSFER_DST;
-        if super::xr_mirror::SESSION.load(std::sync::atomic::Ordering::Relaxed) && super::xr_mirror::enabled() && info.image_usage & want == 0 {
+        if super::xr_mirror::SESSION.load(std::sync::atomic::Ordering::Relaxed)
+            && super::xr_mirror::enabled()
+            && info.image_usage & want == 0
+        {
             match surface_capabilities(info.surface) {
                 Some(c) if c.supported_usage_flags & want != 0 => {
-                    println!(
-                        "[android] vulkan: window swapchain usage {:#x} -> {:#x} for the XR mirror",
+                    tracing::debug!(
+                        target: "vulkan",
+                        "window swapchain usage {:#x} -> {:#x} for the XR mirror",
                         info.image_usage,
                         info.image_usage | want
                     );
@@ -1468,8 +1311,9 @@ extern "C" fn vk_create_swapchain_khr(
                     if let Some(t) = srgb_twin(info.image_format)
                         .filter(|&t| surface_supports(info.surface, t, info.image_color_space))
                     {
-                        println!(
-                            "[android] vulkan: window swapchain format {} -> {t} for the XR mirror, to match \
+                        tracing::debug!(
+                            target: "vulkan",
+                            "window swapchain format {} -> {t} for the XR mirror, to match \
                              the sRGB left eye",
                             info.image_format
                         );
@@ -1477,8 +1321,9 @@ extern "C" fn vk_create_swapchain_khr(
                     }
                     create_info = &widened;
                 }
-                _ => println!(
-                    "[android] vulkan: window swapchain usage {:#x} left alone: the surface does not \
+                _ => tracing::warn!(
+                    target: "vulkan",
+                    "window swapchain usage {:#x} left alone: the surface does not \
                      allow a transfer into it, so the XR mirror cannot write it",
                     info.image_usage
                 ),
@@ -1622,7 +1467,8 @@ fn mirror_swapchain_for_retired(old: u64) -> Option<u64> {
 /// swapchain back to the mirror.
 #[cfg(feature = "vr")]
 pub(super) fn recreate_mirror_swapchain(device: u64, old: u64, width: u32, height: u32) -> Result<u64, String> {
-    let Some(SendShape(mut info)) = WINDOW_SHAPE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| SendShape(s.0))
+    let Some(SendShape(mut info)) =
+        WINDOW_SHAPE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| SendShape(s.0))
     else {
         return Err("no window swapchain create info to recreate from".into());
     };
@@ -1688,8 +1534,7 @@ extern "C" fn vk_create_swapchain_inner(
     if f == 0 {
         return VK_ERROR_INITIALIZATION_FAILED;
     }
-    type Fn_ =
-        extern "C" fn(*mut c_void, *const VkSwapchainCreateInfoKHR, *const c_void, *mut u64) -> i32;
+    type Fn_ = extern "C" fn(*mut c_void, *const VkSwapchainCreateInfoKHR, *const c_void, *mut u64) -> i32;
     // SAFETY: resolved from the host loader for exactly this name.
     let f: Fn_ = unsafe { std::mem::transmute(f) };
 
@@ -1704,8 +1549,9 @@ extern "C" fn vk_create_swapchain_inner(
     // other, the first thing worth knowing is what size the swapchain it is
     // painting into was built at, and whether it was ever built again. It is one
     // line per swapchain, not per frame.
-    println!(
-        "[android] vulkan: vkCreateSwapchainKHR extent {}x{}, minImageCount {} (old swapchain {})",
+    tracing::info!(
+        target: "vulkan",
+        "vkCreateSwapchainKHR extent {}x{}, minImageCount {} (old swapchain {})",
         info.image_extent.width,
         info.image_extent.height,
         info.min_image_count,
@@ -1714,8 +1560,9 @@ extern "C" fn vk_create_swapchain_inner(
     let asked = info.present_mode;
 
     let PresentModeChoice::Prefer(preferences) = present_mode_choice() else {
-        println!(
-            "[android] vulkan: swapchain present mode {} (the engine's own choice; \
+        tracing::info!(
+            target: "vulkan",
+            "swapchain present mode {} (the engine's own choice; \
              CORDIAL_PRESENT_MODE=off)",
             present_mode_name(asked)
         );
@@ -1723,8 +1570,9 @@ extern "C" fn vk_create_swapchain_inner(
     };
 
     let Some(supported) = supported_present_modes(info.surface) else {
-        println!(
-            "[android] vulkan: swapchain present mode {} (could not ask the driver what it \
+        tracing::info!(
+            target: "vulkan",
+            "swapchain present mode {} (could not ask the driver what it \
              supports, so the engine's own choice stands)",
             present_mode_name(asked)
         );
@@ -1734,70 +1582,61 @@ extern "C" fn vk_create_swapchain_inner(
 
     let chosen = preferences.iter().copied().find(|m| supported.contains(m)).unwrap_or(asked);
     if chosen == asked {
-        println!(
-            "[android] vulkan: swapchain present mode {} (unchanged; driver offers {})",
+        tracing::info!(
+            target: "vulkan",
+            "swapchain present mode {} (unchanged; driver offers {})",
             present_mode_name(asked),
             advertised.join(", ")
         );
         return f(device, create_info, allocator, swapchain_out);
     }
 
-    println!(
-        "[android] vulkan: swapchain present mode {} -> {} (driver offers {})",
+    tracing::info!(
+        target: "vulkan",
+        "swapchain present mode {} -> {} (driver offers {})",
         present_mode_name(asked),
         present_mode_name(chosen),
         advertised.join(", ")
     );
     // Substituting the mode alone leaves the swapchain sized for the mode the
-    // engine asked for, and that is not the same swapchain. FIFO is a queue:
-    // two images is enough, because the presentation engine hands one back
-    // every refresh. MAILBOX and IMMEDIATE are not queues -- the pending image
-    // is *replaced*, so with two images the only spare is the one on screen and
-    // the renderer stalls in `vkAcquireNextImageKHR` waiting for a refresh it
-    // was substituted in specifically to stop waiting for. Three is the count
+    // engine asked for. FIFO is a queue and two images are enough; MAILBOX and
+    // IMMEDIATE replace the pending image, so with two the only spare is the one on
+    // screen and the renderer stalls in `vkAcquireNextImageKHR`. Three is the count
     // that makes the substitution mean anything.
     //
     // Raised, never lowered, and clamped to what the driver will hold:
     // `maxImageCount == 0` is the specification's own "no limit" and not a
     // limit of zero.
     //
-    // Measured rather than assumed, and the answer is that this has never
-    // fired. On 2026-08-20 the engine asked for `minImageCount 3` on every
-    // swapchain; **on 2026-08-25, on the same build of Cordial and a current
-    // APK, every swapchain in the log asks for 4** -- first creation and
-    // recreation alike. The engine's request is not a constant and the older
-    // note read as though it were. The conclusion survives the correction,
-    // because both numbers are already at least three, so the raise below stays
-    // untaken; but nobody should quote "the engine asks for three" as a fact
-    // about this engine. Kept because the substitution is what makes three a
-    // *requirement* rather than the engine's preference, and a build that asked
-    // for two would otherwise stall silently.
+    // The raise has never been seen to fire: the engine has asked for 3 and, on
+    // later builds, 4. Its request is not a constant. Kept because a build that
+    // asked for two would otherwise stall silently.
     let mut images = info.min_image_count;
-    if !matches!(chosen, VK_PRESENT_MODE_FIFO_KHR | VK_PRESENT_MODE_FIFO_RELAXED_KHR)
-        && images < 3
-    {
+    if !matches!(chosen, VK_PRESENT_MODE_FIFO_KHR | VK_PRESENT_MODE_FIFO_RELAXED_KHR) && images < 3 {
         match surface_image_count_limits(info.surface) {
-            Some((_, max)) if max != 0 && max < 3 => println!(
-                "[android] vulkan: minImageCount stays {images}; {} wants three and the driver \
+            Some((_, max)) if max != 0 && max < 3 => tracing::debug!(
+                target: "vulkan",
+                "minImageCount stays {images}; {} wants three and the driver \
                  caps this surface at {max}",
                 present_mode_name(chosen),
             ),
             Some(_) => {
-                println!(
-                    "[android] vulkan: minImageCount {images} -> 3 (a replacement mode needs a \
+                tracing::debug!(
+                    target: "vulkan",
+                    "minImageCount {images} -> 3 (a replacement mode needs a \
                      spare image; two would stall the renderer on the refresh {} exists to skip)",
                     present_mode_name(chosen),
                 );
                 images = 3;
             }
-            None => println!(
-                "[android] vulkan: minImageCount stays {images}; could not ask the driver how \
+            None => tracing::debug!(
+                target: "vulkan",
+                "minImageCount stays {images}; could not ask the driver how \
                  many images this surface allows"
             ),
         }
     }
-    let patched =
-        VkSwapchainCreateInfoKHR { present_mode: chosen, min_image_count: images, ..*info };
+    let patched = VkSwapchainCreateInfoKHR { present_mode: chosen, min_image_count: images, ..*info };
     // SAFETY: `patched` differs from the caller's struct in two scalar fields
     // and matches the host's layout exactly (see the module doc on Vulkan's ABI
     // being the same struct on Android and desktop Linux); every pointer inside
@@ -1811,7 +1650,7 @@ extern "C" fn vk_create_swapchain_inner(
 // (or `CORDIAL_FORCE_GPU_VENDOR` says to behave as though it were, which is how
 // it is exercised on a machine without one). **None of it has run against a real
 // NVIDIA driver.** The reasoning, the evidence and what was left out are in
-// `cordial_shell::nvidia` and `docs/analysis/nvidia-support.md`; the rule that
+// `cordial_host_core::nvidia` and `docs/analysis/nvidia-support.md`; the rule that
 // gates them is ADR-046.
 
 /// The host's real `vkGetPhysicalDeviceProperties`, resolved through the
@@ -1829,16 +1668,15 @@ struct DeviceIdentity {
     name: String,
     vendor_id: u32,
     device_id: u32,
-    gate: cordial_shell::nvidia::Gate,
+    gate: cordial_host_core::nvidia::Gate,
 }
 
-static DEVICE_IDENTITIES: std::sync::Mutex<Vec<(usize, DeviceIdentity)>> =
-    std::sync::Mutex::new(Vec::new());
+static DEVICE_IDENTITIES: std::sync::Mutex<Vec<(usize, DeviceIdentity)>> = std::sync::Mutex::new(Vec::new());
 
 /// The override, read once.
-fn gpu_vendor_override() -> Option<cordial_shell::nvidia::VendorOverride> {
-    static OVERRIDE: OnceLock<Option<cordial_shell::nvidia::VendorOverride>> = OnceLock::new();
-    *OVERRIDE.get_or_init(cordial_shell::nvidia::override_from_env)
+fn gpu_vendor_override() -> Option<cordial_host_core::nvidia::VendorOverride> {
+    static OVERRIDE: OnceLock<Option<cordial_host_core::nvidia::VendorOverride>> = OnceLock::new();
+    *OVERRIDE.get_or_init(cordial_host_core::nvidia::override_from_env)
 }
 
 /// Ask the driver what `physical_device` is, once, and remember it.
@@ -1862,9 +1700,7 @@ fn device_identity(physical_device: *mut c_void) -> Option<DeviceIdentity> {
     }
     // SAFETY: `instance` is the real host `VkInstance` this shim created and the
     // name is core Vulkan 1.0's own documented export.
-    let f = unsafe {
-        (h.get_instance_proc_addr)(instance as *mut c_void, c"vkGetPhysicalDeviceProperties".as_ptr())
-    };
+    let f = unsafe { (h.get_instance_proc_addr)(instance as *mut c_void, c"vkGetPhysicalDeviceProperties".as_ptr()) };
     if f.is_null() {
         return None;
     }
@@ -1875,8 +1711,7 @@ fn device_identity(physical_device: *mut c_void) -> Option<DeviceIdentity> {
     // member wants; only its first 276 bytes are ever read back.
     let mut buffer = [0u64; PROPS_BUFFER_BYTES / 8];
     f(physical_device, buffer.as_mut_ptr() as *mut u8);
-    // SAFETY: `buffer` is `PROPS_BUFFER_BYTES` long and initialised.
-    let bytes = unsafe { std::slice::from_raw_parts(buffer.as_ptr() as *const u8, PROPS_BUFFER_BYTES) };
+    let bytes: Vec<u8> = buffer.iter().flat_map(|w| w.to_ne_bytes()).collect();
     // The spec's C layout: apiVersion 0, driverVersion 4, vendorID 8, deviceID
     // 12, deviceType 16, deviceName 20..276.
     let word = |at: usize| u32::from_ne_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
@@ -1890,7 +1725,7 @@ fn device_identity(physical_device: *mut c_void) -> Option<DeviceIdentity> {
         name,
         vendor_id,
         device_id,
-        gate: cordial_shell::nvidia::gate(vendor_id, driver_version, gpu_vendor_override()),
+        gate: cordial_host_core::nvidia::gate(vendor_id, driver_version, gpu_vendor_override()),
     };
     if let Ok(mut known) = DEVICE_IDENTITIES.lock() {
         known.push((physical_device as usize, identity.clone()));
@@ -1913,28 +1748,28 @@ fn is_nvidia_device(physical_device: *mut c_void) -> bool {
 /// its logical device on and not one it merely enumerated.
 fn announce_physical_device(physical_device: *mut c_void) {
     let Some(id) = device_identity(physical_device) else { return };
-    println!(
+    tracing::info!(
+        target: "vulkan",
         "{}",
-        cordial_shell::nvidia::identity_line(&id.name, id.vendor_id, id.device_id, &id.gate)
+        cordial_host_core::nvidia::identity_line(&id.name, id.vendor_id, id.device_id, &id.gate)
     );
     if id.gate.nvidia() {
-        if let Some(text) = cordial_shell::nvidia::driver_advisory(id.gate.driver.major) {
-            println!("{} {text}", cordial_shell::nvidia::ADVISORY_MARKER);
+        if let Some(text) = cordial_host_core::nvidia::driver_advisory(id.gate.driver.major) {
+            tracing::warn!(target: "vulkan", "{} {text}", cordial_host_core::nvidia::ADVISORY_MARKER);
         }
-        if let Some(host) = cordial_shell::nvidia::host_driver_version() {
-            println!("[android] vulkan: NVIDIA kernel module {host}");
+        if let Some(host) = cordial_host_core::nvidia::host_driver_version() {
+            tracing::info!(target: "vulkan", "NVIDIA kernel module {host}");
         }
     }
 }
 
-static HOST_GET_PRESENT_MODES: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+static HOST_GET_PRESENT_MODES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// How many more calls `CORDIAL_TEST_FAIL_PRESENT_MODES` will fail.
 fn injected_failures_left() -> &'static std::sync::atomic::AtomicU32 {
     static LEFT: OnceLock<std::sync::atomic::AtomicU32> = OnceLock::new();
     LEFT.get_or_init(|| {
-        let n = std::env::var(cordial_shell::nvidia::FAIL_PRESENT_MODES_ENV)
+        let n = std::env::var(cordial_host_core::nvidia::FAIL_PRESENT_MODES_ENV)
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(0);
@@ -1953,7 +1788,7 @@ fn injected_failures_left() -> &'static std::sync::atomic::AtomicU32 {
 /// and a second ask reproduces "using the GPU once" is a guess about a mechanism
 /// nobody has named. The cost of being wrong is under two seconds on a path that
 /// was ending in a fatal error already; the retry never runs when the call
-/// succeeds. See [`cordial_shell::nvidia::retry`].
+/// succeeds. See [`cordial_host_core::nvidia::retry`].
 extern "C" fn vk_get_physical_device_surface_present_modes_khr(
     physical_device: *mut c_void,
     surface: u64,
@@ -1972,13 +1807,16 @@ extern "C" fn vk_get_physical_device_surface_present_modes_khr(
     }
     static ARMED: std::sync::Once = std::sync::Once::new();
     ARMED.call_once(|| {
-        println!("[android] vulkan: NVIDIA device: present-mode queries will be retried if the driver refuses them")
+        tracing::info!(target: "vulkan", "NVIDIA device: present-mode queries will be retried if the driver refuses them")
     });
     let injected = injected_failures_left();
-    let result = cordial_shell::nvidia::retry(
+    let result = cordial_host_core::nvidia::retry(
         || {
             // Test-only: fail the call ourselves while the counter lasts, so the
             // schedule can be watched on a driver that never fails it.
+            // Newer Rust renames this `try_update`, from 1.95; the old name is
+            // the one every toolchain that builds Cordial has.
+            #[allow(deprecated)]
             let took = injected.fetch_update(
                 std::sync::atomic::Ordering::Relaxed,
                 std::sync::atomic::Ordering::Relaxed,
@@ -1991,18 +1829,20 @@ extern "C" fn vk_get_physical_device_surface_present_modes_khr(
             }
         },
         |ms| std::thread::sleep(std::time::Duration::from_millis(ms)),
-        cordial_shell::nvidia::retryable_present_modes_error,
+        cordial_host_core::nvidia::retryable_present_modes_error,
     );
     if result.attempts > 1 {
-        println!(
-            "[android] vulkan: NVIDIA present-modes query took {} attempts and ended at {}",
+        tracing::warn!(
+            target: "vulkan",
+            "NVIDIA present-modes query took {} attempts and ended at {}",
             result.attempts, result.rc
         );
     }
-    if cordial_shell::nvidia::retryable_present_modes_error(result.rc) {
-        println!(
+    if cordial_host_core::nvidia::retryable_present_modes_error(result.rc) {
+        tracing::warn!(
+            target: "vulkan",
             "{} (last result {}); the engine will report it",
-            cordial_shell::nvidia::PRESENT_MODES_GAVE_UP_MARKER,
+            cordial_host_core::nvidia::PRESENT_MODES_GAVE_UP_MARKER,
             result.rc
         );
     }
@@ -2023,22 +1863,17 @@ const VK_WHOLE_SIZE_UNDEFINED_EXTENT: u32 = 0xFFFF_FFFF;
 /// [`settle_resize_extent`] hands it to the engine, however recently the last
 /// commit was.
 ///
-/// [Issue #39](https://github.com/luohoa97/cordial/issues/39) logged a
-/// fullscreen transition as nine extent steps in well under half a second --
-/// two consecutive steps were 48 ms apart -- with a swapchain rebuilt at each
-/// one, because this file handed the engine whatever `geometry()` returned on
-/// every call. 120 ms is comfortably longer than the 48 ms gap actually
-/// observed between animation steps, so the tail of a Mutter resize still
-/// collapses to one settled extent.
+/// A fullscreen transition has been logged as nine extent steps in under half a
+/// second, two of them 48 ms apart, with a swapchain rebuilt at each
+/// ([issue #39](https://github.com/luohoa97/cordial/issues/39)). 120 ms is
+/// comfortably longer than that gap, so the tail of a resize collapses to one
+/// settled extent. `INFERRED`: the value was chosen from that log and has not
+/// been run live against it.
 ///
-/// That crash is no longer what this guards against. It was root-caused in
-/// PR #72 as `vkAcquireNextImageKHR` returning `VK_SUBOPTIMAL_KHR`, which the
-/// engine answered with a barrier on a null `VkImage`; Cordial now reports
-/// that status as success (see [`vk_acquire_next_image_khr`]). The commit that
-/// introduced this constant was an `INFERRED` guess at the storm and was never
-/// run live. What remains is cost: a swapchain rebuilt every compositor frame
-/// is wasted work, so extent changes are still rate-limited, by
-/// [`RESIZE_MAX_LAG`], not suppressed.
+/// This no longer guards against #39's crash, which was the
+/// `VK_SUBOPTIMAL_KHR` handling (see [`vk_acquire_next_image_khr`]). What remains
+/// is cost: a swapchain rebuilt every compositor frame is wasted work, so extent
+/// changes are rate-limited by [`RESIZE_MAX_LAG`], not suppressed.
 const RESIZE_SETTLE: std::time::Duration = std::time::Duration::from_millis(120);
 
 /// The longest a changed extent is held back from the engine while it keeps
@@ -2089,19 +1924,14 @@ static RESIZE_SETTLE_STATE: std::sync::Mutex<Option<ResizeSettleState>> = std::s
 /// and during continuous change one per `max_lag`.
 ///
 /// A pure step over `(previous state, raw extent, now, max_lag)` ->
-/// `(reported extent, next state)`, so the behaviour can be tested without a
-/// compositor animating a resize. The caller owns the actual mutable state
-/// ([`RESIZE_SETTLE_STATE`]); this function only decides what to do with it.
+/// `(reported extent, next state)`, so it can be tested without a compositor
+/// animating a resize. The caller owns the state ([`RESIZE_SETTLE_STATE`]).
 ///
-/// `pending` always chases `raw`. `committed` -- what gets reported -- takes
-/// the pending extent when either `raw` has been still for [`RESIZE_SETTLE`]
-/// (a resize has finished, so the engine ends at the size the window is) or
-/// `max_lag` has passed since the last commit (a resize is still going, so the
-/// engine follows it a step behind rather than not at all). The engine
-/// therefore never sees more than one extent per `max_lag` once a resize is
-/// under way, always ends on the final size, and never sees an extent the
-/// window did not actually have. A change after a long quiet spell commits at
-/// once, since the last commit is then old; that costs one early rebuild at an
+/// `pending` always chases `raw`. `committed`, what gets reported, takes the
+/// pending extent when either `raw` has been still for [`RESIZE_SETTLE`] or
+/// `max_lag` has passed since the last commit. The engine therefore always ends
+/// on the final size and never sees an extent the window did not have. A change
+/// after a long quiet spell commits at once; that costs one early rebuild at an
 /// intermediate size and removes `max_lag` of latency on the first step.
 ///
 /// This only advances when it is called, so the rate is also bounded by how
@@ -2112,12 +1942,8 @@ fn settle_resize_extent(
     now: std::time::Instant,
     max_lag: std::time::Duration,
 ) -> ((u32, u32), ResizeSettleState) {
-    let mut state = state.unwrap_or(ResizeSettleState {
-        committed: raw,
-        committed_at: now,
-        pending: raw,
-        pending_since: now,
-    });
+    let mut state =
+        state.unwrap_or(ResizeSettleState { committed: raw, committed_at: now, pending: raw, pending_since: now });
     if raw != state.pending {
         state.pending = raw;
         state.pending_since = now;
@@ -2154,7 +1980,7 @@ struct VkFormatProperties {
 }
 
 /// `VkFormat` values for the formats Roblox ships (`strings libroblox.so`
-/// names DXT, ASTC, KTX2, ETC2, ETC1 and BC3/7/1 — see TASKS.md's "detex:
+/// names DXT, ASTC, KTX2, ETC2, ETC1 and BC3/7/1 — see docs/analysis/mocktail-backlog.md's "detex:
 /// premise unproven" section) that a query might plausibly name. Grouped by
 /// family for the report; the exact member queried does not change what the
 /// answer means for TM2.
@@ -2176,26 +2002,13 @@ fn format_family(format: u32) -> &'static str {
 }
 
 /// Observes what Roblox asks the host driver about mobile-shaped compressed
-/// texture formats, and — only with `CORDIAL_MASK_MOBILE_TEXTURE_FORMATS=1` —
-/// reports ETC2 and ASTC as unsupported regardless of what the real driver
-/// just said.
+/// texture formats, and, only with `CORDIAL_MASK_MOBILE_TEXTURE_FORMATS=1`,
+/// reports ETC2 and ASTC as unsupported whatever the real driver said.
 ///
 /// **The mask is a test-only substitute for hardware this project does not
-/// have, not a default.** No NVIDIA GPU was available to establish what
-/// `docs/adr/ADR-042-texture-format-query-observability.md` investigates;
-/// this machine's Intel driver reports
-/// `textureCompressionETC2`/`ASTC_LDR` true (measured with `vulkaninfo`,
-/// `docs/analysis/nvidia-texture-manager2.md`), and the one Vulkan device on
-/// this host that genuinely lacks them — Mesa's `llvmpipe` software
-/// rasterizer — is filtered out by the engine's own device selection before
-/// it ever reaches a format query (`[FLog::Graphics] Vulkan: Device llvmpipe
-/// ... is emulated, skipping`, confirmed on every run in that document).
-/// Hiding real support behind an opt-in switch that defaults off is the
-/// documented exception in AGENTS.md's "Testing the user's own application"
-/// sense applied to a driver query rather than a login form: it answers
-/// "what would the engine do if told no", which is the only half of the
-/// NVIDIA question this host can supply real engine behaviour for. The other
-/// half — what real NVIDIA hardware actually reports — remains `INFERRED`.
+/// have, not a default.** It answers "what would the engine do if told no"; what
+/// real NVIDIA hardware reports remains `INFERRED` (ADR-042,
+/// `docs/analysis/nvidia-texture-manager2.md`).
 ///
 /// `CORDIAL_ANDROID_TRACE=1` prints every call; `CORDIAL_COUNT_GL=1` reports
 /// the totals after `--run` alongside the existing graphics-call counts, in
@@ -2260,8 +2073,7 @@ extern "C" fn vk_get_physical_device_format_properties(
 /// The host's real `vkCreateShaderModule`, resolved once. Fetched through
 /// either `vkGetInstanceProcAddr` or `vkGetDeviceProcAddr`, whichever the
 /// engine asks first — see the two call sites above.
-static HOST_CREATE_SHADER_MODULE: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+static HOST_CREATE_SHADER_MODULE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Counted, not altered: see [`vk_get_physical_device_format_properties`] for
 /// why a passthrough counter belongs here rather than a guess read off the
@@ -2289,36 +2101,17 @@ extern "C" fn vk_create_shader_module(
 /// `vkGetPhysicalDeviceSurfaceCapabilitiesKHR`, patched on the Wayland backend
 /// only.
 ///
-/// This is the actual cause of the blank window, found by instrumenting the
-/// Vulkan calls Roblox makes (not by reading FLog, which logs nothing helpful
-/// here on either backend — a similarly-worded `Invalid currentExtent -1x-1`
-/// line fires continuously on *both*, from an unrelated, harmless periodic
-/// check, and very nearly passed for the cause before the real one was
-/// measured). What actually differs, read straight from the values Mesa
-/// returns to this same call:
+/// Without this the window stays blank. Mesa's Wayland WSI reports
+/// `currentExtent` as `0xFFFFFFFF x 0xFFFFFFFF`, the documented "you choose"
+/// value. The engine was written against Android, which like X11 always has a
+/// real size: it logs `invalid currentExtent -1x-1` every frame and never
+/// reaches `vkCreateSwapchainKHR` (`docs/analysis/log-window-graphics.md`). (A
+/// similar `Invalid currentExtent -1x-1` line also fires on X11 from a harmless
+/// periodic check; it is not this.)
 ///
-/// ```text
-///           currentExtent            calls to vkCreateSwapchainKHR that follow
-/// X11       1280x720 (real)           1
-/// Wayland   4294967295x4294967295     0
-/// ```
-///
-/// `4294967295` is `0xFFFFFFFF` — the documented Wayland WSI value above, and
-/// Roblox's own log confirms it reads that as invalid rather than as the
-/// sentinel it is: `Vulkan: skipping framebuffer creation, invalid
-/// currentExtent -1x-1`, repeated every frame, forever, because nothing ever
-/// gives it a different answer. The engine's surface code was written against
-/// Android's `ANativeWindow`-backed `VkSurfaceKHR`, which — like X11 — always
-/// has a real, queryable size; it has no path for "you choose", so it never
-/// reaches `vkCreateSwapchainKHR` at all.
-///
-/// The fix is the same substitution this whole file already makes for the
-/// surface identity itself: report what an Android surface would report.
-/// Cordial's own window is the one source of truth for "how big is Cordial's
-/// window" everywhere else in this codebase (`ANativeWindow_getWidth`,
-/// `wl_egl_window_resize` on the EGL path) — using it here too, instead of
-/// Mesa's honestly-correct-per-spec-but-Android-shaped-code-hostile answer,
-/// keeps that one source of truth rather than adding a second.
+/// So report what an Android surface would, from Cordial's own window, which is
+/// already the one source of truth for its size (`ANativeWindow_getWidth`,
+/// `wl_egl_window_resize` on the EGL path).
 extern "C" fn vk_get_physical_device_surface_capabilities_khr(
     physical_device: *mut c_void,
     surface: *mut c_void,
@@ -2353,8 +2146,9 @@ extern "C" fn vk_get_physical_device_surface_capabilities_khr(
             // disagrees with the window after a fullscreen toggle, the content
             // is drawn against the wrong rectangle and offsets by the
             // difference — which is what issue #7 looks like on screen.
-            if std::env::var_os("CORDIAL_INSTR").is_some() {
-                eprintln!("[instr] surface_caps currentExtent <- geometry() {width}x{height}");
+            static INSTR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *INSTR.get_or_init(|| std::env::var_os("CORDIAL_INSTR").is_some()) {
+                tracing::info!(target: "instr", "surface_caps currentExtent <- geometry() {width}x{height}");
             }
             // Clamped into [minImageExtent, maxImageExtent] on principle —
             // Cordial's window is always within Mesa's advertised range in
@@ -2392,12 +2186,12 @@ extern "C" fn vk_get_physical_device_surface_capabilities_khr(
             // number — Mesa never supplies one — so if it never changes across
             // a fullscreen transition, no swapchain the engine builds
             // afterwards can be the right size.
-            let packed = ((caps.current_extent.width as u64) << 32)
-                | caps.current_extent.height as u64;
+            let packed = ((caps.current_extent.width as u64) << 32) | caps.current_extent.height as u64;
             static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             if LAST.swap(packed, std::sync::atomic::Ordering::Relaxed) != packed {
-                println!(
-                    "[android] vulkan: reporting surface extent {}x{} to the engine",
+                tracing::debug!(
+                    target: "vulkan",
+                    "reporting surface extent {}x{} to the engine",
                     caps.current_extent.width, caps.current_extent.height,
                 );
             }
@@ -2443,8 +2237,7 @@ extern "C" fn vk_create_instance(
     let rewritten: Vec<*const c_char> = names
         .iter()
         .map(|&p| {
-            if !p.is_null() && unsafe { CStr::from_ptr(p) }.to_bytes() == b"VK_KHR_android_surface"
-            {
+            if !p.is_null() && unsafe { CStr::from_ptr(p) }.to_bytes() == b"VK_KHR_android_surface" {
                 swapped = true;
                 real_name.as_ptr()
             } else {
@@ -2499,9 +2292,7 @@ extern "C" fn vk_enumerate_instance_extension_properties(
     let mut host_count: u32 = 0;
     // SAFETY: `layer_name` is the caller's own pointer, forwarded unchanged;
     // `host_count` is a valid local out-parameter.
-    let rc = unsafe {
-        (h.enumerate_instance_extension_properties)(layer_name, &mut host_count, std::ptr::null_mut())
-    };
+    let rc = unsafe { (h.enumerate_instance_extension_properties)(layer_name, &mut host_count, std::ptr::null_mut()) };
     if rc != VK_SUCCESS {
         return rc;
     }
@@ -2509,13 +2300,8 @@ extern "C" fn vk_enumerate_instance_extension_properties(
     if host_count > 0 {
         // SAFETY: `combined` has exactly `host_count` elements, matching the
         // count this same call just reported.
-        let rc = unsafe {
-            (h.enumerate_instance_extension_properties)(
-                layer_name,
-                &mut host_count,
-                combined.as_mut_ptr(),
-            )
-        };
+        let rc =
+            unsafe { (h.enumerate_instance_extension_properties)(layer_name, &mut host_count, combined.as_mut_ptr()) };
         if rc != VK_SUCCESS {
             return rc;
         }
@@ -2532,14 +2318,9 @@ extern "C" fn vk_enumerate_instance_extension_properties(
     // is an ICD-level substitution, not a layer's.
     let real_name = real_surface_extension_name();
     let has_real = combined.iter().any(|p| p.name_matches(real_name.to_bytes()));
-    let has_android = combined
-        .iter()
-        .any(|p| p.name_matches(b"VK_KHR_android_surface"));
+    let has_android = combined.iter().any(|p| p.name_matches(b"VK_KHR_android_surface"));
     if layer_name.is_null() && has_real && !has_android {
-        combined.push(VkExtensionProperties::named(
-            "VK_KHR_android_surface",
-            ANDROID_SURFACE_SPEC_VERSION,
-        ));
+        combined.push(VkExtensionProperties::named("VK_KHR_android_surface", ANDROID_SURFACE_SPEC_VERSION));
         crate::android::trace(format_args!(
             "vkEnumerateInstanceExtensionProperties: advertising VK_KHR_android_surface (backing {})",
             real_name.to_string_lossy()
@@ -2579,7 +2360,7 @@ extern "C" fn vk_enumerate_instance_extension_properties(
 /// exactly one window — so it is not read; the real handles come from
 /// whichever backend's window singleton is live, the same pair
 /// `egl_create_window_surface` already substitutes for EGL in each backend's
-/// own module (`window.rs`/`wayland.rs`).
+/// own module (`window.rs`/`wayland/native_window.rs`).
 extern "C" fn vk_create_android_surface_khr(
     instance: *mut c_void,
     create_info: *const VkAndroidSurfaceCreateInfoKHR,
@@ -2599,9 +2380,7 @@ extern "C" fn vk_create_android_surface_khr(
             // SAFETY: `instance` is a real host `VkInstance` by the time the
             // engine can reach this call, and the name is Mesa's own
             // documented export.
-            let f = unsafe {
-                (h.get_instance_proc_addr)(instance, c"vkCreateWaylandSurfaceKHR".as_ptr())
-            };
+            let f = unsafe { (h.get_instance_proc_addr)(instance, c"vkCreateWaylandSurfaceKHR".as_ptr()) };
             if f.is_null() {
                 return VK_ERROR_EXTENSION_NOT_PRESENT;
             }
@@ -2620,9 +2399,7 @@ extern "C" fn vk_create_android_surface_khr(
                 display: win.wl_display(),
                 surface: win.wl_surface(),
             };
-            crate::android::trace(format_args!(
-                "vkCreateAndroidSurfaceKHR -> vkCreateWaylandSurfaceKHR"
-            ));
+            crate::android::trace(format_args!("vkCreateAndroidSurfaceKHR -> vkCreateWaylandSurfaceKHR"));
             // SAFETY: `wayland_info` matches Mesa's
             // `VkWaylandSurfaceCreateInfoKHR` layout exactly (see the module
             // doc); `instance`, `allocator` and `surface_out` are the
@@ -2634,8 +2411,7 @@ extern "C" fn vk_create_android_surface_khr(
                 return VK_ERROR_INITIALIZATION_FAILED;
             };
             // SAFETY: as above.
-            let f =
-                unsafe { (h.get_instance_proc_addr)(instance, c"vkCreateXlibSurfaceKHR".as_ptr()) };
+            let f = unsafe { (h.get_instance_proc_addr)(instance, c"vkCreateXlibSurfaceKHR".as_ptr()) };
             if f.is_null() {
                 return VK_ERROR_EXTENSION_NOT_PRESENT;
             }
@@ -2674,42 +2450,21 @@ mod tests {
     const DEFAULT: PresentModeChoice = PresentModeChoice::Prefer(&[VK_PRESENT_MODE_MAILBOX_KHR]);
 
     fn resolved(env: Option<&str>, flag: Option<(&str, &str)>) -> PresentModeChoice {
-        resolve_present_mode(
-            env.map(str::to_string),
-            flag.map(|(s, v)| (s.to_string(), v.to_string())),
-        )
-        .0
+        resolve_present_mode(env.map(str::to_string), flag.map(|(s, v)| (s.to_string(), v.to_string()))).0
     }
 
     #[test]
     fn suboptimal_acquire_is_the_only_result_normalized_for_roblox() {
         assert_eq!(normalize_acquire_result(VK_SUBOPTIMAL_KHR), VK_SUCCESS);
         assert_eq!(normalize_acquire_result(VK_SUCCESS), VK_SUCCESS);
-        assert_eq!(
-            normalize_acquire_result(VK_ERROR_OUT_OF_DATE_KHR),
-            VK_ERROR_OUT_OF_DATE_KHR
-        );
-        assert_eq!(
-            normalize_acquire_result(VK_ERROR_INITIALIZATION_FAILED),
-            VK_ERROR_INITIALIZATION_FAILED
-        );
+        assert_eq!(normalize_acquire_result(VK_ERROR_OUT_OF_DATE_KHR), VK_ERROR_OUT_OF_DATE_KHR);
+        assert_eq!(normalize_acquire_result(VK_ERROR_INITIALIZATION_FAILED), VK_ERROR_INITIALIZATION_FAILED);
     }
 
-    /// **The default is MAILBOX, and it is latency that decides it.**
-    ///
-    /// This assertion has now been written three ways and the history is the
-    /// useful part. It first said MAILBOX and called it "the behaviour Cordial
-    /// has always had", which was true of the code and false of the machine --
-    /// before this file had any present-mode handling the engine picked FIFO
-    /// for itself, so MAILBOX was a change Cordial introduced. It was then
-    /// flipped to FIFO on a power argument, reasoned and not measured. A user
-    /// measured it inside the hour: "the mouse feels floaty and weird", and
-    /// then the control, "switching back to Mailbox fixes the floaty fealing".
-    ///
-    /// So MAILBOX, because FIFO queues presents against the display clock and
-    /// the cursor lags the hand by the queue depth. The power cost of MAILBOX
-    /// is real and unmeasured here; `fifo` is one row away in Settings for
-    /// anybody who would rather pay latency than battery.
+    /// **The default is MAILBOX, and it is latency that decides it.** FIFO queues
+    /// presents against the display clock and the cursor lags the hand by the queue
+    /// depth; it shipped briefly as the default and was reported as floaty (ADR-044).
+    /// The power cost of MAILBOX is real and unmeasured here.
     #[test]
     fn nothing_set_is_mailbox_because_fifo_measured_floaty() {
         assert_eq!(resolved(None, None), DEFAULT);
@@ -2743,10 +2498,7 @@ mod tests {
         // without tearing; IMMEDIATE always exists.
         assert_eq!(
             resolved(Some("uncapped"), None),
-            PresentModeChoice::Prefer(&[
-                VK_PRESENT_MODE_MAILBOX_KHR,
-                VK_PRESENT_MODE_IMMEDIATE_KHR
-            ])
+            PresentModeChoice::Prefer(&[VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR])
         );
     }
 
@@ -2767,8 +2519,10 @@ mod tests {
         // variable — a measurement run, or the shell — must be able to
         // overrule a plugin they installed to do something else; somebody who
         // said "auto" said "you decide", not "ignore everything".
-        assert_eq!(resolved(Some("fifo"), Some(("plugin:p", "immediate"))), 
-                   PresentModeChoice::Prefer(&[VK_PRESENT_MODE_FIFO_KHR]));
+        assert_eq!(
+            resolved(Some("fifo"), Some(("plugin:p", "immediate"))),
+            PresentModeChoice::Prefer(&[VK_PRESENT_MODE_FIFO_KHR])
+        );
         assert_eq!(
             resolved(Some("auto"), Some(("plugin:p", "immediate"))),
             PresentModeChoice::Prefer(&[VK_PRESENT_MODE_IMMEDIATE_KHR])
@@ -2832,9 +2586,7 @@ mod tests {
         distinct.dedup();
         assert!(distinct.len() < steps.len() / 2 + 1, "reported {distinct:?}");
 
-        let settle_time = start
-            + std::time::Duration::from_millis(48 * (steps.len() as u64 - 1))
-            + RESIZE_SETTLE;
+        let settle_time = start + std::time::Duration::from_millis(48 * (steps.len() as u64 - 1)) + RESIZE_SETTLE;
         let (reported, _) = settle_resize_extent(state, *steps.last().unwrap(), settle_time, LAG);
         assert_eq!(reported, *steps.last().unwrap());
     }
@@ -2960,10 +2712,7 @@ mod tests {
         ] {
             let family = format_family(format);
             let maskable = family == "etc2" || family == "astc";
-            assert_eq!(
-                maskable, expect_maskable,
-                "format {format} (family {family}) maskability"
-            );
+            assert_eq!(maskable, expect_maskable, "format {format} (family {family}) maskability");
         }
     }
 }

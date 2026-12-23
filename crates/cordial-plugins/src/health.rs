@@ -1,25 +1,10 @@
 //! The last thing that went wrong with each plugin, for the settings window.
 //!
-//! **A plugin that fails is currently invisible, and that is the gap.** If its
-//! process cannot start -- no Deno on the machine, an `entry` naming a file
-//! that is not there, a syntax error -- or if it exits on its own mid-session,
-//! the only trace is a `println!` that a packaged launch has no terminal for
-//! and a line in `plugin.log` that nobody thinks to open. In Settings the row
-//! looks exactly like a plugin that is working and simply has not done
-//! anything yet.
+//! A plugin that cannot start or exits mid-session otherwise looks in Settings exactly like a
+//! working one. Like [`crate::denials`], a small per-profile JSON file (ADR-013) written by the
+//! runtime and read by the shell.
 //!
-//! Same shape as [`crate::denials`], deliberately: a small JSON file in the
-//! profile, written by the runtime and read by the shell, because those are two
-//! processes and a file is the only thing they both already agree on. It is
-//! per profile for the same reason grants are (ADR-013) -- a plugin can fail in
-//! one profile's environment and be fine in another's, and reporting the first
-//! against the second would be a lie about the profile you are looking at.
-//!
-//! **Only the most recent failure per plugin is kept.** A history would need
-//! rotation and a cap and a policy about what to discard, which is the scope
-//! `plugin_host::append_plugin_log` already declines to take on for the same
-//! reason. What a person needs in a settings window is "is this thing broken,
-//! and what did it say" -- and the answer to that is the last one.
+//! Only the most recent failure per plugin is kept, so there is no rotation or cap to manage.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -64,10 +49,7 @@ pub fn path_in(profile_dir: &Path) -> PathBuf {
 /// would be the same inversion `append_plugin_log` avoids, and the worst case
 /// is a settings window that does not warn about something it could have.
 pub fn load(path: &Path) -> Record {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
 fn save(path: &Path, record: &Record) -> std::io::Result<()> {
@@ -85,10 +67,7 @@ fn save(path: &Path, record: &Record) -> std::io::Result<()> {
 }
 
 fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// Record that `plugin` failed, replacing whatever it last said.
@@ -120,8 +99,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("cordial-health-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cordial-health-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         path_in(&dir)

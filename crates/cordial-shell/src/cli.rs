@@ -3,7 +3,7 @@
 //! [ADR-058](../../../docs/adr/ADR-058-partydeck-and-gamescope.md) is why this
 //! exists. A launcher that runs several copies of a game at once -- PartyDeck is
 //! the one this was written for -- can pass each copy an argument vector and a
-//! working directory and nothing else. It cannot press the Roblox button, and it
+//! working directory and nothing else. It cannot press the Play button, and it
 //! cannot forward the second copy to the first, which is what a `GApplication`
 //! with a fixed id does with every later invocation. So the shell takes
 //! its instructions from `argv` and, when they are an instruction to *play*,
@@ -109,9 +109,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
             "--profile" => {
                 let name = value("a profile name")?;
                 if !cordial_shell::profile::is_valid_name(&name) {
-                    return Err(format!(
-                        "{name:?} is not a usable profile name; use letters, digits, - and _"
-                    ));
+                    return Err(format!("{name:?} is not a usable profile name; use letters, digits, - and _"));
                 }
                 cli.profile = Some(name);
             }
@@ -182,7 +180,8 @@ static STATUS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0)
 /// Record why the process is going to exit non-zero. The first wins, which is
 /// the cause rather than the consequence.
 pub fn set_status(code: u8) {
-    let _ = STATUS.compare_exchange(0, code, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed);
+    let _ =
+        STATUS.compare_exchange(0, code, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn status() -> u8 {
@@ -220,9 +219,9 @@ mod tests {
         let b = p(&["--profile", "P2", "--place-id", "1818", "--set", "mangohud=true"]).unwrap();
         assert_eq!(a, b);
         // The value of --set keeps its own '=': only the first one splits.
-        let c = p(&["--set", "audio_output=alsa_output.pci-0000:00:1f.3=x"]).unwrap();
-        assert_eq!(c.settings[0].0, "audio_output");
-        assert_eq!(c.settings[0].1, "alsa_output.pci-0000:00:1f.3=x");
+        let c = p(&["--set", "pad_name=pci-0000:00:1f.3=x"]).unwrap();
+        assert_eq!(c.settings[0].0, "pad_name");
+        assert_eq!(c.settings[0].1, "pci-0000:00:1f.3=x");
     }
 
     #[test]

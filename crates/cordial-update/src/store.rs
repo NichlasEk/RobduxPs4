@@ -1,36 +1,20 @@
 //! Keeping more than one Roblox build, and choosing between them.
 //!
-//! There was one slot. `~/.cache/cordial/lib/<abi>` held one `libroblox.so`
-//! and a stamp naming the APK it came out of, and a new build overwrote the
-//! old one. That is fine until a Roblox build regresses, and then it is the
-//! whole problem: the engine is the one component nobody here controls, and a
-//! user whose game stopped working had no way back short of finding an APK
-//! themselves.
+//! A Roblox build can regress and nobody here controls the engine, so a user needs a way back.
+//! `$XDG_DATA_HOME/cordial/builds/<version>/` holds the extracted library, the archives it came
+//! from and what proves them (who signed them, where they came from, which bytes), and a launch
+//! resolves to an entry and nothing else
+//! ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md),
+//! [ADR-033](../../../docs/adr/ADR-033-roblox-versions-are-a-keyed-store.md)). The old path
+//! `~/.cache/cordial/lib/<abi>` is kept as a symlink to the newest entry so that `justfile` and
+//! `--lib-dir` keep working; a launch no longer reads it.
 //!
-//! So the slot becomes a store. `$XDG_DATA_HOME/cordial/builds/<version>/` holds
-//! the extracted library, the archives it came from and what proves them (who
-//! signed them, where they came from, which bytes), and a launch resolves to an
-//! entry and to nothing else ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md);
-//! it was `~/.cache/cordial/builds` until then). The old single-slot path
-//! `~/.cache/cordial/lib/<abi>` is kept as a symlink to the newest entry so
-//! that `justfile` and every `--lib-dir` anybody has typed keep working, but a
-//! launch no longer reads it.
-//! [ADR-033](../../../docs/adr/ADR-033-roblox-versions-are-a-keyed-store.md)
-//! records the original decision and what it deliberately leaves out.
+//! **The version is a directory name, and it comes from scanning a binary** Cordial did not write.
+//! Joined onto a path that is a directory traversal, so [`is_valid_version`] is checked at every
+//! entry point here, as a whitelist of digits and dots rather than a blacklist of `..`.
 //!
-//! **The version is a directory name, and it comes from scanning a binary.**
-//! [`crate::engine::scan`] finds it by looking for a plausible run of digits
-//! and dots in `libroblox.so`, which is a heuristic over bytes Cordial did not
-//! write. Anything derived that way and then joined onto a path is a directory
-//! traversal waiting to be reported as one, so [`is_valid_version`] is checked
-//! at every entry point here rather than trusted to a caller -- and it is a
-//! whitelist of digits and dots, not a blacklist of `..`.
-//!
-//! **Ordering is component-wise and numeric, never lexicographic.** Roblox's
-//! versions look like `2.738.0.1393`, and sorted as strings `2.99` comes after
-//! `2.738` -- so a store sorted the obvious way offers the wrong build as the
-//! newest, and prunes the right one. That is a one-line bug with a
-//! months-later symptom.
+//! **Ordering is component-wise and numeric, never lexicographic.** As strings `2.99` sorts after
+//! `2.738`, so the store would offer the wrong build as newest and prune the right one.
 
 use crate::sha256::{Hasher, Sha256Hash};
 use std::cmp::Ordering;
@@ -122,6 +106,13 @@ pub fn data_root() -> PathBuf {
 /// `~/.var/app/<id>/data`, so nothing is shared with a host install.
 pub fn root() -> PathBuf {
     data_root().join(BUILDS)
+}
+
+/// Where kept macOS Player builds live, beside the Android store and for the
+/// same reason it is data and not cache: Roblox hides old macOS builds, so a
+/// kept one may be the only copy (ADR-066).
+pub fn macos_root() -> PathBuf {
+    data_root().join("macos-builds")
 }
 
 /// Where the store was before ADR-054, for [`relocate`] to move out of.
@@ -540,10 +531,7 @@ pub fn record_source(dir: &Path, source: Source) -> io::Result<()> {
     if provenance_of(dir).is_some() {
         return Ok(());
     }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     std::fs::write(dir.join(SOURCE), format!("{} {now}\n", source.as_str()))
 }
 
@@ -578,22 +566,15 @@ pub(crate) fn hash_file(path: &Path) -> io::Result<Sha256Hash> {
     Ok(hasher.finish())
 }
 
-/// Make sure `entry` has a recorded content hash, computing one only if it
-/// does not already have one.
+/// Make sure `entry` has a recorded content hash, computing one only if it does not already have
+/// one.
 ///
-/// Called by [`crate::install::file_into_store`] once an entry exists at its
-/// final name. See
-/// [ADR-037](../../../docs/adr/ADR-037-one-lock-and-a-content-hash-for-the-build-store.md).
+/// Called by [`crate::install::file_into_store`] once an entry exists at its final name
+/// ([ADR-037](../../../docs/adr/ADR-037-one-lock-and-a-content-hash-for-the-build-store.md)). The
+/// recorded `.content-sha256` is returned unhashed if it parses, so this is cheap to call wherever
+/// a build is filed.
 ///
-/// **The recorded-hash path is what makes this safe to call wherever a build is
-/// filed**, rather than hashing a 100+ MB file each time: it reads
-/// `.content-sha256` first and returns it unhashed if it parses. An entry filed
-/// before ADR-037 has none until something asks, which is a filing of the same
-/// engine again.
-///
-/// Failure is reported to the caller and is not fatal -- an entry with no
-/// recorded hash is exactly what one predating this feature looks like, and it
-/// still launches.
+/// Failure is not fatal: an entry with no recorded hash still launches.
 pub fn ensure_content_hash(entry: &Path) -> Option<Sha256Hash> {
     if let Some(existing) = content_hash(entry) {
         return Some(existing);
@@ -617,31 +598,18 @@ pub fn find_by_content_hash(root: &Path, hash: &Sha256Hash) -> Option<Entry> {
     list_in(root).into_iter().find(|e| e.content_hash.as_ref() == Some(hash))
 }
 
-/// An advisory lock over every write to the store at `root`, held for the
-/// duration of one mutation.
+/// An advisory lock over every write to the store at `root`, held for one mutation.
 ///
-/// Callers used to key or prune a build from three places, two of them taking
-/// different lock files and one taking none. Everything now reaches the store
-/// only through [`crate::install::file_into_store`], [`gc_in`],
-/// [`remove_in`] or [`relocate`], so the lock lives inside those rather than at
-/// each caller. See
-/// [ADR-037](../../../docs/adr/ADR-037-one-lock-and-a-content-hash-for-the-build-store.md).
+/// The store is only written through [`crate::install::file_into_store`], [`gc_in`],
+/// [`remove_in`] or [`relocate`], so the lock lives inside those rather than at each caller
+/// ([ADR-037](../../../docs/adr/ADR-037-one-lock-and-a-content-hash-for-the-build-store.md)).
 ///
-/// **Blocking, unlike [`crate::provider::exclusive`].** That lock guards a
-/// network fetch a user is watching progress for, so it refuses a second
-/// attempt instantly rather than queue it invisibly. This one guards a handful
-/// of local renames and, at most, one pass over a 100+ MB file with no network
-/// in it -- so a second caller waiting a fraction of a second for the first to
-/// finish is the honest behaviour, and refusing an ordinary launch's keying
-/// step because a Version-page download happened to be mid-rename would fail
-/// for a reason nobody watching it could act on.
+/// **Blocking, unlike [`crate::provider::exclusive`]**, which guards a network fetch and refuses a
+/// second attempt at once. This guards a few local renames and at most one pass over a 100+ MB
+/// file, so waiting is right and refusing would fail a launch for a reason nobody could act on.
 pub(crate) fn lock(root: &Path) -> io::Result<std::fs::File> {
     std::fs::create_dir_all(root)?;
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(root.join(".store.lock"))?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join(".store.lock"))?;
     rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive).map_err(io::Error::from)?;
     Ok(file)
 }
@@ -699,10 +667,7 @@ pub fn point_current_at(live: &Path, entry: &Path) -> io::Result<()> {
         if meta.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
-                format!(
-                    "{} is a directory holding an engine, not a link into the store",
-                    live.display()
-                ),
+                format!("{} is a directory holding an engine, not a link into the store", live.display()),
             ));
         }
     }
@@ -728,11 +693,7 @@ pub fn point_current_at(live: &Path, entry: &Path) -> io::Result<()> {
 /// Which entry `live` currently points at, if it points at one at all.
 pub fn current_in(root: &Path, live: &Path) -> Option<String> {
     let target = std::fs::read_link(live).ok()?;
-    let resolved = if target.is_absolute() {
-        target
-    } else {
-        live.parent()?.join(target)
-    };
+    let resolved = if target.is_absolute() { target } else { live.parent()?.join(target) };
     // Compared by name under the store root rather than by canonicalising
     // both: `canonicalize` needs the target to exist, and an entry that has
     // been pruned out from under a stale link is exactly the case worth
@@ -789,7 +750,23 @@ pub fn assets_dir(entry: &Path) -> PathBuf {
     entry.join(ASSETS)
 }
 
-/// Mark the entry at `dir` as in use, for as long as the returned file lives.
+/// An `flock` that is released by unlocking, not only by closing.
+///
+/// The lock belongs to the open file description, and a process being spawned on
+/// another thread holds a copy of the descriptor until it execs, so a lock that
+/// was only closed stays held for that moment and the next non-blocking claim is
+/// refused. That made garbage collection skip a build its own probe had just
+/// looked at. A process that dies without dropping it still releases it.
+#[derive(Debug)]
+pub struct Held(pub(crate) std::fs::File);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = rustix::fs::flock(&self.0, rustix::fs::FlockOperation::Unlock);
+    }
+}
+
+/// Mark the entry at `dir` as in use, for as long as the returned lock lives.
 ///
 /// A shared, non-blocking `flock` on [`IN_USE`]: any number of clients may run
 /// one build, and none of them can have it removed from under them, because
@@ -800,29 +777,19 @@ pub fn assets_dir(entry: &Path) -> PathBuf {
 /// Refuses (rather than waits) when the entry is being removed right now: the
 /// directory is about to disappear and starting a client in it would only fail
 /// later and elsewhere.
-pub fn hold_in_use(dir: &Path) -> io::Result<std::fs::File> {
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(dir.join(IN_USE))?;
-    rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockShared).map_err(|_| {
-        io::Error::new(io::ErrorKind::WouldBlock, format!("{} is being removed", dir.display()))
-    })?;
-    Ok(file)
+pub fn hold_in_use(dir: &Path) -> io::Result<Held> {
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(IN_USE))?;
+    rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockShared)
+        .map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, format!("{} is being removed", dir.display())))?;
+    Ok(Held(file))
 }
 
 /// Take the entry exclusively, which succeeds only when no client holds it.
-/// The caller keeps the file for as long as it needs the answer to stay true.
-fn claim_unused(dir: &Path) -> Option<std::fs::File> {
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(dir.join(IN_USE))
-        .ok()?;
+/// The caller keeps the lock for as long as it needs the answer to stay true.
+fn claim_unused(dir: &Path) -> Option<Held> {
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(IN_USE)).ok()?;
     rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).ok()?;
-    Some(file)
+    Some(Held(file))
 }
 
 /// Whether any client is running the entry at `dir` right now.
@@ -840,8 +807,7 @@ pub fn is_in_use(dir: &Path) -> bool {
 pub fn gc_in(root: &Path, pins: &[String], spare: usize) -> Vec<String> {
     let Ok(_lock) = lock(root) else { return Vec::new() };
     let entries = list_in(root);
-    let running: Vec<String> =
-        entries.iter().filter(|e| is_in_use(&e.dir)).map(|e| e.version.clone()).collect();
+    let running: Vec<String> = entries.iter().filter(|e| is_in_use(&e.dir)).map(|e| e.version.clone()).collect();
     let mut removed = Vec::new();
     for version in gc_plan(&entries, pins, &running, spare) {
         let Some(dir) = entry_dir_in(root, &version) else { continue };
@@ -955,7 +921,10 @@ pub enum Refusal {
     Empty,
     /// Something is there and none of it can be run: kept without its
     /// archives, or never checked for a signature.
-    NothingUsable { incomplete: Vec<String>, unsigned: Vec<String> },
+    NothingUsable {
+        incomplete: Vec<String>,
+        unsigned: Vec<String>,
+    },
     Missing(String),
     Incomplete(String),
     Unsigned(String),
@@ -976,11 +945,7 @@ impl std::fmt::Display for Refusal {
                     )?;
                 }
                 if !incomplete.is_empty() {
-                    write!(
-                        f,
-                        " {} kept without the APK it came from, so its assets are gone.",
-                        incomplete.join(", ")
-                    )?;
+                    write!(f, " {} kept without the APK it came from, so its assets are gone.", incomplete.join(", "))?;
                 }
                 write!(f, " Download Roblox again from Settings.")
             }
@@ -1147,11 +1112,7 @@ pub fn migration_plan(legacy: &Legacy) -> Vec<Step> {
         return Vec::new();
     }
     let candidate = match legacy.slot {
-        Slot::Directory => legacy
-            .slot_archive
-            .as_ref()
-            .or(legacy.managed_apk.as_ref())
-            .or(legacy.sober_apk.as_ref()),
+        Slot::Directory => legacy.slot_archive.as_ref().or(legacy.managed_apk.as_ref()).or(legacy.sober_apk.as_ref()),
         // No slot: the legacy evidence left is a build Cordial installed itself
         // into its own directory, or an entry the old Flatpak kept without its
         // archives, which is the old launch's own build with half of it
@@ -1207,8 +1168,7 @@ mod tests {
     struct Scratch(PathBuf);
     impl Scratch {
         fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("cordial-store-test-{}-{}", tag, std::process::id()));
+            let dir = std::env::temp_dir().join(format!("cordial-store-test-{}-{}", tag, std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
@@ -1356,10 +1316,7 @@ mod tests {
 
         // Writing the next build into the slot does not reach the old entry.
         std::fs::write(live.join(crate::engine::LIBRARY), b"the next build").unwrap();
-        assert_eq!(
-            std::fs::read(entry.join(crate::engine::LIBRARY)).unwrap(),
-            b"the build being kept"
-        );
+        assert_eq!(std::fs::read(entry.join(crate::engine::LIBRARY)).unwrap(), b"the build being kept");
     }
 
     #[test]
@@ -1469,11 +1426,7 @@ mod tests {
 
     #[test]
     fn latest_ignores_what_cannot_be_launched() {
-        let all = [
-            fake("2.740.0.5", true, false),
-            fake("2.739.0.1", false, true),
-            fake("2.738.0.1397", true, true),
-        ];
+        let all = [fake("2.740.0.5", true, false), fake("2.739.0.1", false, true), fake("2.738.0.1397", true, true)];
         assert_eq!(resolve(Choice::Latest, &all), Resolved::Entry("2.738.0.1397".into()));
     }
 
@@ -1497,16 +1450,9 @@ mod tests {
     /// pinned away from, silently.
     #[test]
     fn a_pin_refuses_when_its_entry_is_missing_incomplete_or_unsigned() {
-        let all = [
-            fake("2.738.0.1397", true, true),
-            fake("2.734.0.917", false, true),
-            fake("2.730.0.1", true, false),
-        ];
+        let all = [fake("2.738.0.1397", true, true), fake("2.734.0.917", false, true), fake("2.730.0.1", true, false)];
         assert_eq!(resolve(Choice::Pinned("2.738.0.1397"), &all), Resolved::Entry("2.738.0.1397".into()));
-        assert_eq!(
-            resolve(Choice::Pinned("2.700.0.1"), &all),
-            Resolved::Refused(Refusal::Missing("2.700.0.1".into()))
-        );
+        assert_eq!(resolve(Choice::Pinned("2.700.0.1"), &all), Resolved::Refused(Refusal::Missing("2.700.0.1".into())));
         assert_eq!(
             resolve(Choice::Pinned("2.734.0.917"), &all),
             Resolved::Refused(Refusal::Incomplete("2.734.0.917".into()))
@@ -1579,20 +1525,19 @@ mod tests {
 
     #[test]
     fn a_slot_linked_into_the_store_or_a_store_with_a_build_has_nothing_to_migrate() {
-        let sober = PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
+        let sober =
+            PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
         assert!(migration_plan(&Legacy { slot: Slot::LinkIntoStore, ..legacy() }).is_empty());
-        assert!(migration_plan(&Legacy { store_has_complete_entry: true, sober_apk: Some(sober), ..legacy() })
-            .is_empty());
+        assert!(
+            migration_plan(&Legacy { store_has_complete_entry: true, sober_apk: Some(sober), ..legacy() }).is_empty()
+        );
     }
 
     #[test]
     fn an_unkeyed_slot_is_filed_from_the_archive_its_stamp_names() {
-        let sober = PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
-        let plan = migration_plan(&Legacy {
-            slot: Slot::Directory,
-            slot_archive: Some(sober.clone()),
-            ..legacy()
-        });
+        let sober =
+            PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
+        let plan = migration_plan(&Legacy { slot: Slot::Directory, slot_archive: Some(sober.clone()), ..legacy() });
         assert_eq!(plan, [Step::File { apk: sober, source: Source::Sober }]);
 
         let managed = PathBuf::from("/home/u/.cache/cordial/build/x86_64/base.apk");
@@ -1609,7 +1554,8 @@ mod tests {
     /// names nothing else: the fallback after the stamp's own archive.
     #[test]
     fn a_slot_with_no_archive_of_its_own_falls_back_to_sober() {
-        let sober = PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
+        let sober =
+            PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
         let plan = migration_plan(&Legacy { slot: Slot::Directory, sober_apk: Some(sober.clone()), ..legacy() });
         assert_eq!(plan, [Step::File { apk: sober, source: Source::Sober }]);
     }
@@ -1619,7 +1565,8 @@ mod tests {
     /// the first-run screen offers the download and the copy.
     #[test]
     fn sober_alone_is_never_imported_without_being_asked() {
-        let sober = PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
+        let sober =
+            PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
         assert!(migration_plan(&Legacy { sober_apk: Some(sober.clone()), ..legacy() }).is_empty());
         assert!(migration_plan(&Legacy { slot: Slot::LinkIntoStore, sober_apk: Some(sober), ..legacy() }).is_empty());
         assert!(migration_plan(&legacy()).is_empty());
@@ -1631,7 +1578,8 @@ mod tests {
     /// ("kept without the APK it came from") and files nothing.
     #[test]
     fn an_entry_kept_without_its_archives_is_completed_from_the_archive_it_names() {
-        let sober = PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
+        let sober =
+            PathBuf::from("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
         let plan = migration_plan(&Legacy { orphan_archive: Some(sober.clone()), ..legacy() });
         assert_eq!(plan, [Step::File { apk: sober, source: Source::Sober }]);
         // Not a Sober path: filed as the old layout's own, like a managed build.
@@ -1689,7 +1637,8 @@ mod tests {
 
     #[test]
     fn a_source_is_told_by_where_the_archive_sits() {
-        let sober = Path::new("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
+        let sober =
+            Path::new("/home/u/.var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
         assert_eq!(Source::for_path(sober), Source::Sober);
         assert_eq!(Source::for_path(Path::new("/home/u/.local/share/sober/packages/x86_64/c/base.apk")), Source::Sober);
         assert_eq!(Source::for_path(Path::new("/home/u/Downloads/roblox.apk")), Source::File);
@@ -1728,6 +1677,17 @@ mod tests {
         assert!(refused.contains("running"), "{refused}");
         drop((a, b));
         remove_in(&root, "2.738.0.1", &[]).unwrap();
+    }
+
+    /// `try_clone` shares the open file description, which is what a fork does.
+    #[test]
+    fn a_dropped_lock_is_free_even_while_a_copy_of_its_descriptor_is_open() {
+        let scratch = Scratch::new("in-use-dup");
+        let dir = build(scratch.path(), "2.738.0.1");
+        let held = hold_in_use(&dir).unwrap();
+        let _copy = held.0.try_clone().unwrap();
+        drop(held);
+        assert!(!is_in_use(&dir));
     }
 
     #[test]

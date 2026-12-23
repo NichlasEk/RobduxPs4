@@ -1,42 +1,16 @@
 //! What to do when there is no Roblox build to launch.
 //!
-//! Not an error dialog, because this is not an error. A fresh install with no
-//! Roblox build is the ordinary first-run state -- Cordial ships no Roblox code
-//! and never will -- and it has a one-press way out, which is what an
-//! `AdwStatusPage` is for and what a red alert is not.
-//!
-//! ## One button, and it is not "install Sober"
-//!
-//! This screen used to be instructions: two `flatpak` commands, a note that any
-//! APK works, and the path Cordial had searched. That was the honest screen
-//! while Cordial could not fetch a build -- the only way forward genuinely was
-//! to go and run another program first, and a launcher that says "not found"
-//! without saying what to do about it leaves the user guessing.
-//!
-//! It is the wrong screen now. **Cordial owns getting the build**, so the way
-//! forward is a button, and putting another project's install commands in front
-//! of somebody who has just opened this one is asking them to do work Cordial
-//! is about to do anyway.
-//!
-//! None of that is a reason to stop crediting Sober, and the README still does,
-//! at length. A first-run screen and an acknowledgement are different things:
-//! one is a way out of a dead end, the other is saying who the work is owed to.
-//! Confusing them is how the acknowledgement ended up as an instruction.
-//!
-//! ## Sober is a second, explicit action
+//! Not an error dialog, because a fresh install with no build is the ordinary
+//! first-run state and has a one-press way out: a status page with a Download
+//! button. Cordial owns getting the build, so this does not send anybody to
+//! install another program first.
 //!
 //! Where Sober's package directory holds a build Cordial's store does not, a
-//! second control copies it in instead of downloading. It is below the
-//! download and says what it costs; the download is the default because
+//! second control copies it in instead. Download stays the default because
 //! Cordial keeps its own builds ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md)).
 //!
-//! ## It does not download on its own
-//!
-//! An empty first run could fetch the build without being asked, and it must
-//! not. This is a few hundred megabytes, `metered.rs` exists precisely because
-//! somebody may be paying for it by the megabyte, and a program that opens and
-//! immediately spends that is one people learn not to open on the train. One
-//! press is the whole difference and it costs nothing.
+//! **It must not download on its own.** This is a few hundred megabytes and
+//! somebody may be paying for it by the megabyte (`metered.rs`).
 
 use libadwaita as adw;
 use libadwaita::gtk;
@@ -78,10 +52,24 @@ const FETCH: &str = "Download Roblox";
 /// with the advice still on screen, because the user has not finished following
 /// it and taking the instructions away mid-task helps nobody.
 pub fn present(parent: &impl IsA<gtk::Window>, retry: impl Fn() -> bool + 'static) {
+    present_for(parent, false, retry)
+}
+
+/// The same screen for Cordial (rosemary): the macOS build instead of the
+/// Android one, through the same widgets. Only the data underneath differs.
+pub fn present_rosemary(parent: &impl IsA<gtk::Window>, retry: impl Fn() -> bool + 'static) {
+    present_for(parent, true, retry)
+}
+
+fn present_for(parent: &impl IsA<gtk::Window>, rosemary: bool, retry: impl Fn() -> bool + 'static) {
     let status = adw::StatusPage::builder()
         .icon_name("system-software-install-symbolic")
-        .title("No Roblox build found")
-        .description(ADVICE)
+        .title(if rosemary { "No macOS Roblox build found" } else { "No Roblox build found" })
+        .description(if rosemary {
+            "Cordial (rosemary) runs Roblox's macOS build. Cordial downloads it and keeps its own copy."
+        } else {
+            ADVICE
+        })
         .build();
 
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -93,11 +81,7 @@ pub fn present(parent: &impl IsA<gtk::Window>, retry: impl Fn() -> bool + 'stati
     fetch.set_halign(gtk::Align::Center);
     body.append(&fetch);
 
-    let checked = gtk::Label::builder()
-        .label(CHECKED)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .build();
+    let checked = gtk::Label::builder().label(CHECKED).wrap(true).justify(gtk::Justification::Center).build();
     checked.add_css_class("dim-label");
     checked.add_css_class("caption");
     body.append(&checked);
@@ -106,7 +90,8 @@ pub fn present(parent: &impl IsA<gtk::Window>, retry: impl Fn() -> bool + 'stati
     // hold. Looked for here, on the main thread, because it opens two archives
     // and reads one version string -- the same order of cost as the version
     // scan `diagnostics` already does when the launcher draws.
-    let sober = cordial_update::provider::import::sober_offer(&cordial_update::store::list());
+    let sober =
+        if rosemary { None } else { cordial_update::provider::import::sober_offer(&cordial_update::store::list()) };
     let copy = sober.as_ref().map(|found| {
         let line = gtk::Label::builder()
             .label(sober_line(found))
@@ -152,32 +137,26 @@ pub fn present(parent: &impl IsA<gtk::Window>, retry: impl Fn() -> bool + 'stati
     let retry = std::rc::Rc::new(retry);
     let (to_close_for_copy, retry_for_copy) = (to_close.clone(), retry.clone());
     let (fetch_for_copy, meter_for_copy) = (fetch.clone(), meter.clone());
+    // What a press stops while a download runs, and empty otherwise. One
+    // handler reads it, because a second handler for Cancel ran *after* this
+    // one: the press started another download and then stopped the first.
+    let running = std::rc::Rc::new(std::cell::RefCell::new(None::<std::sync::Arc<cordial_update::provider::Cancel>>));
     fetch.connect_clicked(move |b| {
+        if let Some(cancel) = running.borrow().as_ref() {
+            cancel.stop();
+            b.set_sensitive(false);
+            b.set_label("Stopping...");
+            return;
+        }
         // The button stays and becomes Cancel, rather than vanishing. See
         // `updater.rs` for the same treatment and the reason: a few hundred
         // megabytes with no way to stop it is the deviation, not the swap.
         checked.set_visible(false);
         meter.start();
         let cancel = std::sync::Arc::new(cordial_update::provider::Cancel::new());
+        *running.borrow_mut() = Some(cancel.clone());
         b.set_label("Cancel");
         b.remove_css_class("suggested-action");
-        {
-            let cancel = cancel.clone();
-            let handler = std::rc::Rc::new(std::cell::RefCell::new(None));
-            let id = b.connect_clicked({
-                let handler = handler.clone();
-                let cancel = cancel.clone();
-                move |b| {
-                    cancel.stop();
-                    b.set_sensitive(false);
-                    b.set_label("Stopping...");
-                    if let Some(id) = handler.borrow_mut().take() {
-                        b.disconnect(id);
-                    }
-                }
-            });
-            *handler.borrow_mut() = Some(id);
-        }
 
         let b = b.clone();
         let checked = checked.clone();
@@ -185,40 +164,54 @@ pub fn present(parent: &impl IsA<gtk::Window>, retry: impl Fn() -> bool + 'stati
         let failed_meter = meter.clone();
         let to_close = to_close.clone();
         let retry = retry.clone();
+        let running = running.clone();
         updater::on_worker_reporting(
             {
                 let cancel = cancel.clone();
                 move |report: &dyn Fn(cordial_update::provider::Progress)| {
-                // The mirror, newest first. A build already on this disk (Sober's)
-                // is no longer taken silently: it is the second control below,
-                // and a press of this one always downloads (ADR-054).
-                cordial_update::provider::update_store(
-                    &cordial_update::install::Store::live(cordial_shell::profile::all_pinned_versions()),
-                    &cancel,
-                    &mut |p| report(p),
-                )
-                    .map_err(|e| e.to_string())
-            }},
-            move |step| meter.step(&step),
-            move |outcome| match outcome {
-                Ok(version) => {
-                    failed_meter.finish(&version);
-                    // **Both go at once.** The build is installed and the
-                    // launcher can now find it, so leaving this window up for
-                    // the user to dismiss is asking them to acknowledge a
-                    // finished job. `retry` starts the client; if it somehow
-                    // cannot, the window stays and the bar keeps saying what
-                    // happened rather than vanishing into nothing.
-                    if retry() {
-                        to_close.close();
+                    if rosemary {
+                        return (crate::runtime_versions::rosemary_download_job())(report, &cancel);
                     }
+                    // The mirror, newest first. A build already on this disk (Sober's)
+                    // is no longer taken silently: it is the second control below,
+                    // and a press of this one always downloads (ADR-054).
+                    cordial_update::provider::update_store(
+                        &cordial_update::install::Store::live(cordial_shell::profile::all_pinned_versions()),
+                        &cancel,
+                        &mut |p| report(p),
+                    )
+                    .map_err(|e| e.to_string())
                 }
-                Err(why) => {
-                    failed_meter.failed(&why);
-                    b.set_sensitive(true);
-                    b.set_label(FETCH);
-                    b.add_css_class("suggested-action");
-                    checked.set_visible(true);
+            },
+            move |step| meter.step(&step),
+            move |outcome| {
+                running.borrow_mut().take();
+                // Whatever happened, the button stops being Cancel.
+                b.set_sensitive(true);
+                b.set_label(FETCH);
+                b.add_css_class("suggested-action");
+                match outcome {
+                    Ok(version) => {
+                        failed_meter.finish(&version);
+                        // **Both go at once.** The build is installed and the
+                        // launcher can now find it, so leaving this window up for
+                        // the user to dismiss is asking them to acknowledge a
+                        // finished job. `retry` starts the client; if it somehow
+                        // cannot, the window stays and the bar keeps saying what
+                        // happened rather than vanishing into nothing.
+                        if retry() {
+                            to_close.close();
+                        }
+                    }
+                    Err(why) => {
+                        // A cancel is not a failure; see `updater.rs`.
+                        if why == cordial_update::Unreachable::Cancelled.to_string() {
+                            failed_meter.stopped();
+                        } else {
+                            failed_meter.failed(&why);
+                        }
+                        checked.set_visible(true);
+                    }
                 }
             },
         );
@@ -248,7 +241,7 @@ pub fn present(parent: &impl IsA<gtk::Window>, retry: impl Fn() -> bool + 'stati
                         &cordial_update::provider::Cancel::new(),
                         &mut |p| report(p),
                     )
-                .map_err(|e| e.to_string())
+                    .map_err(|e| e.to_string())
                 },
                 move |step| meter_step.step(&step),
                 move |outcome| match outcome {
@@ -324,5 +317,92 @@ mod tests {
         assert!(line.contains("150.6 MB"), "{line}");
         assert!(line.contains("does not change Sober's files"), "{line}");
         assert!(line.contains("does not follow its updates"), "{line}");
+    }
+
+    /// Cancel stops the download and starts no other one, including after an
+    /// earlier attempt failed by itself. The provider is a listener named as
+    /// the proxy, so each download attempt is one connection and none leaves
+    /// this machine. Run it alone: it sets process-wide variables.
+    #[test]
+    #[ignore = "requires a GTK display; run alone with isolated XDG directories"]
+    fn cancel_on_the_first_run_screen_starts_no_second_download() {
+        use std::net::{TcpListener, TcpStream};
+        use std::time::{Duration, Instant};
+
+        fn find_button(widget: &gtk::Widget) -> Option<gtk::Button> {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                if button.label().as_deref() == Some(FETCH) {
+                    return Some(button.clone());
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(c) = child {
+                if let Some(found) = find_button(&c) {
+                    return Some(found);
+                }
+                child = c.next_sibling();
+            }
+            None
+        }
+
+        let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+        proxy.set_nonblocking(true).unwrap();
+        std::env::set_var("HTTPS_PROXY", format!("http://{}", proxy.local_addr().unwrap()));
+        std::env::remove_var("NO_PROXY");
+
+        adw::init().unwrap();
+        present(&gtk::Window::new(), || false);
+        let button = gtk::Window::list_toplevels().iter().find_map(find_button).unwrap();
+
+        // Pumps the main loop, keeping every connection open until told not to.
+        let mut held: Vec<TcpStream> = Vec::new();
+        let mut attempts = 0;
+        let mut pump = |held: &mut Vec<TcpStream>, ms| {
+            let until = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < until {
+                gtk::glib::MainContext::default().iteration(false);
+                if let Ok((stream, _)) = proxy.accept() {
+                    held.push(stream);
+                    attempts += 1;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            attempts
+        };
+        let mut seen = Vec::new();
+        let mut note = |step: &str, attempts: i32| {
+            let label = button.label().unwrap_or_default();
+            let line = format!("{step}: {label:?} sensitive={} attempts={attempts}", button.is_sensitive());
+            eprintln!("{line}");
+            seen.push(line);
+        };
+
+        button.emit_clicked();
+        note("download", pump(&mut held, 1000));
+        button.emit_clicked();
+        note("cancel", pump(&mut held, 1000));
+        held.clear();
+        note("unwound", pump(&mut held, 1000));
+        button.emit_clicked();
+        note("again", pump(&mut held, 1000));
+        held.clear();
+        note("failed by itself", pump(&mut held, 1000));
+        button.emit_clicked();
+        note("retry", pump(&mut held, 1000));
+        button.emit_clicked();
+        note("cancel", pump(&mut held, 1000));
+
+        assert_eq!(
+            seen,
+            [
+                r#"download: "Cancel" sensitive=true attempts=1"#,
+                r#"cancel: "Stopping..." sensitive=false attempts=1"#,
+                r#"unwound: "Download Roblox" sensitive=true attempts=1"#,
+                r#"again: "Cancel" sensitive=true attempts=2"#,
+                r#"failed by itself: "Download Roblox" sensitive=true attempts=2"#,
+                r#"retry: "Cancel" sensitive=true attempts=3"#,
+                r#"cancel: "Stopping..." sensitive=false attempts=3"#,
+            ]
+        );
     }
 }

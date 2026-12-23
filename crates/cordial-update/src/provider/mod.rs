@@ -1,76 +1,40 @@
 //! Where the Roblox build comes from, as a set of interchangeable sources.
 //!
-//! [ADR-015](../../../docs/adr/ADR-015-fetching-the-roblox-build.md) permits
-//! Cordial to download the official build to the user's own machine and never
-//! to ship one, and for a long time this crate could honour the first half only
-//! in theory: Roblox publishes no Android download, so
-//! [`crate::download::Source::official`] refuses in three plain sentences and
-//! the user was left to find an APK themselves. That is the single largest
-//! thing standing between somebody and a working client, and it is the reason
-//! the quickstart's first instruction is to install a different program.
+//! [ADR-015](../../../docs/adr/ADR-015-fetching-the-roblox-build.md) permits Cordial to download
+//! the official build to the user's own machine and never to ship one. Roblox publishes no
+//! Android download, so [ADR-025](../../../docs/adr/ADR-025-fetching-from-a-third-party-mirror.md)
+//! permits a distributor who is not Roblox, on one condition: the archive is worthless until
+//! [`crate::apk_signature`] says Roblox's certificate signed those exact bytes. A mirror can still
+//! go down, lie about what versions exist, or watch who asks, which is why the choice of source is
+//! the user's.
 //!
-//! [ADR-025](../../../docs/adr/ADR-025-fetching-from-a-third-party-mirror.md)
-//! is what changed. It permits a distributor who is not Roblox, on one
-//! condition, and the condition is the whole of it: the archive is worthless
-//! until [`crate::apk_signature`] says Roblox's own signing certificate signed
-//! those exact bytes. A mirror that alters a byte is caught; a mirror that
-//! serves something else entirely is caught; a mirror that is compromised is
-//! caught. What a mirror can still do is go down, lie about what versions
-//! exist, or watch who asks -- which is why the choice of source is the user's
-//! and why the one that needs no network is tried first.
+//! ## Two axes of extension
 //!
-//! ## Two axes of extension, and they are not the same axis
+//! **Same protocol, different host** is configuration: `CORDIAL_MIRROR_URL` points [`mirror`] at
+//! any endpoint that answers in APKPure's shape.
 //!
-//! Conflating them is easy and it produces the wrong design, so they are named
-//! separately here.
+//! **A different protocol is a new [`Provider`]**, because other mirrors enumerate versions and
+//! hand back URLs differently, some only as HTML. A new source is a new file in this directory and
+//! a line in [`all`].
 //!
-//! **Same protocol, different host** is configuration, not code:
-//! `CORDIAL_MIRROR_URL` points [`mirror`] at any endpoint that answers in
-//! APKPure's shape -- a caching proxy, a copy inside a company network, a
-//! different deployment of the same software. Nothing is compiled for it.
+//! ## What a new provider is not allowed to do
 //!
-//! **A different protocol is a new [`Provider`]**, because APKMirror, F-Droid
-//! and Aptoide do not merely live at other addresses: they enumerate versions
-//! differently, hand back download URLs differently, and in two of those cases
-//! are not machine-readable at all without scraping HTML. No base URL bridges
-//! that. A new source is a new file in this directory and a line in [`all`],
-//! and the trait exists so that it is only those two things.
+//! **A provider returns bytes. It never returns trust.** It does not verify a signature, decide
+//! what is installable, or write anywhere but the directory it was handed. [`obtain`] performs the
+//! signature check on whatever comes back, from every source.
 //!
-//! That is also why this is a trait rather than a function with a `match` in
-//! it. [`mirror`] speaks an undocumented binary protocol to a third party and
-//! validates every URL it is handed; a different protocol would share an
-//! output type with it and little else, and one function covering both would
-//! be a long `if` whose branches never meet.
-//!
-//! ## What a new provider is not allowed to do, and what enforces it
-//!
-//! **A provider returns bytes. It never returns trust.** It does not verify a
-//! signature, does not decide what is installable, and does not put anything
-//! anywhere but the directory it was handed. [`obtain`] performs the signature
-//! check on whatever comes back, from every source, without asking the source
-//! whether it thinks that is necessary.
-//!
-//! This is the property that makes adding a source cheap. A second mirror buys
-//! *availability* and nothing else -- the signature check is what makes any
-//! source acceptable at all, so another one adds no trust and removes no risk,
-//! and the bar for adding one is correspondingly low. It is also the property
-//! most easily lost by accident, by a provider that "helpfully" checks its own
-//! download and a later refactor that takes [`obtain`]'s check out as
-//! duplicated work.
-//!
-//! So it is tested against a deliberately hostile provider rather than
-//! documented and hoped for: see `a_hostile_provider_cannot_get_anything_past_the_check`.
+//! A second mirror therefore buys *availability* and nothing else. The property is easy to lose by
+//! a provider that "helpfully" checks its own download and a later refactor that removes
+//! [`obtain`]'s check as duplicated work, so it is tested against a hostile provider:
+//! `a_hostile_provider_cannot_get_anything_past_the_check`.
 //!
 //! ## There is one source, and Sober is not it
 //!
-//! [`all`] is the mirror alone. A machine that has Sober used to have its
-//! build found first, read in place, and reported as a download; that made
-//! Cordial's builds change when Sober's app did and left a first-time user
-//! with Sober never seeing the first-run screen. A build already on the
-//! disk is now an *import* ([`import`]): the user asks for it, it is verified
-//! like any download, copied into the store and forgotten.
-//! [ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md)
-//! amends ADR-025's "free source first" ordering accordingly.
+//! [`all`] is the mirror alone. A build already on the disk is an *import* ([`import`]): the user
+//! asks for it, it is verified like any download, copied into the store and forgotten. Reading
+//! Sober's copy in place made Cordial's builds change when Sober's did
+//! ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md), which amends
+//! ADR-025's "free source first").
 
 use crate::Unreachable;
 use std::path::{Path, PathBuf};
@@ -218,7 +182,7 @@ pub enum Want {
 ///
 /// Sober's copy is not a source. See the module documentation and [`import`].
 pub fn all() -> Vec<Box<dyn Provider>> {
-    vec![Box::new(mirror::ApkPure::default())]
+    vec![Box::new(mirror::ApkPure)]
 }
 
 /// The source named `name`, for a user who has chosen one.
@@ -287,11 +251,7 @@ fn free_bytes(path: &Path) -> Option<u64> {
     while !probe.exists() {
         probe = probe.parent()?.to_path_buf();
     }
-    let output = std::process::Command::new("df")
-        .args(["-Pk", "--output=avail"])
-        .arg(&probe)
-        .output()
-        .ok()?;
+    let output = std::process::Command::new("df").args(["-Pk", "--output=avail"]).arg(&probe).output().ok()?;
     let text = String::from_utf8(output.stdout).ok()?;
     text.lines().nth(1)?.trim().parse::<u64>().ok().map(|kb| kb * 1024)
 }
@@ -418,17 +378,10 @@ pub(crate) fn obtain_from(
 
         let certificate = verify_archives(&archives, cancel, trusted, progress)?;
 
-        return Ok(Obtained {
-            archives,
-            version,
-            provider: source.name(),
-            certificate_sha256: certificate,
-        });
+        return Ok(Obtained { archives, version, provider: source.name(), certificate_sha256: certificate });
     }
 
-    Err(Unreachable::NoSource {
-        why: format!("no source had a Roblox build.\n  {}", absent.join("\n  ")),
-    })
+    Err(Unreachable::NoSource { why: format!("no source had a Roblox build.\n  {}", absent.join("\n  ")) })
 }
 
 /// The signature check, on every distinct file a source returned, and the
@@ -450,14 +403,10 @@ fn verify_archives(
         // Verification hashes a few hundred megabytes; a user who has asked
         // to stop should not wait through it.
         cancel.check()?;
-        progress(Progress::Verifying {
-            file: file.file_name().unwrap_or_default().to_string_lossy().to_string(),
-        });
-        let signer = crate::apk_signature::verify_signed_by(file, trusted).map_err(|e| {
-            Unreachable::Refused {
-                what: file.file_name().unwrap_or_default().to_string_lossy().to_string(),
-                why: e.to_string(),
-            }
+        progress(Progress::Verifying { file: file.file_name().unwrap_or_default().to_string_lossy().to_string() });
+        let signer = crate::apk_signature::verify_signed_by(file, trusted).map_err(|e| Unreachable::Refused {
+            what: file.file_name().unwrap_or_default().to_string_lossy().to_string(),
+            why: e.to_string(),
         })?;
         // **The two halves must share a certificate.** Each being signed by
         // some pinned key is not enough: two archives signed by different
@@ -477,9 +426,7 @@ fn verify_archives(
             Some(_) => {}
         }
     }
-    certificate.ok_or_else(|| Unreachable::NoSource {
-        why: "the source returned no archives at all".into(),
-    })
+    certificate.ok_or_else(|| Unreachable::NoSource { why: "the source returned no archives at all".into() })
 }
 
 /// Refuse before any network activity when there is no room for a build.
@@ -511,7 +458,7 @@ fn ensure_room(dir: &Path) -> Result<(), Unreachable> {
 
 /// An advisory lock on `path`, refused at once rather than waited for: a
 /// second attempt should say so immediately rather than queue behind a 229 MB
-/// download the user cannot see. Released when the file is dropped.
+/// download the user cannot see. Released when the lock is dropped.
 ///
 /// `rustix::fs::flock` rather than the raw `libc::flock` this used to call
 /// directly: same `flock(2)`, but rustix turns the `-1`-on-failure C
@@ -520,7 +467,7 @@ fn ensure_room(dir: &Path) -> Result<(), Unreachable> {
 /// dependency at all, but it only stabilised in Rust 1.89 and this workspace
 /// pins `rust-version = "1.75"` for the Flatpak runtime — see
 /// [ADR-036](../../../docs/adr/ADR-036-unsafe-is-a-boundary-not-a-convention.md).
-fn exclusive(path: &Path, busy: &str) -> Result<std::fs::File, Unreachable> {
+fn exclusive(path: &Path, busy: &str) -> Result<crate::store::Held, Unreachable> {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -532,7 +479,7 @@ fn exclusive(path: &Path, busy: &str) -> Result<std::fs::File, Unreachable> {
         .map_err(|e| Unreachable::NoSource { why: e.to_string() })?;
     rustix::fs::flock(&lock, rustix::fs::FlockOperation::NonBlockingLockExclusive)
         .map_err(|_| Unreachable::NoSource { why: busy.into() })?;
-    Ok(lock)
+    Ok(crate::store::Held(lock))
 }
 
 /// The archives under the names a build directory and a store entry use.
@@ -586,8 +533,7 @@ pub(crate) fn obtain_into_store_from(
     progress: &mut dyn FnMut(Progress),
 ) -> Result<String, Unreachable> {
     cancel.check()?;
-    std::fs::create_dir_all(root)
-        .map_err(|e| Unreachable::NoSource { why: format!("{}: {e}", root.display()) })?;
+    std::fs::create_dir_all(root).map_err(|e| Unreachable::NoSource { why: format!("{}: {e}", root.display()) })?;
     ensure_room(root)?;
     // Its own lock rather than the install's: this writes only under `root`,
     // and a download for the store should not stop an update from running.
@@ -611,8 +557,7 @@ pub(crate) fn obtain_into_store_from(
             signer: certificate,
             version_code: Some(version.code).filter(|c| *c != 0),
         };
-        crate::install::file_into_store(&archive_names(&archives), root, &filing, cancel)
-            .map_err(from_install)
+        crate::install::file_into_store(&archive_names(&archives), root, &filing, cancel).map_err(from_install)
     })();
 
     let _ = std::fs::remove_dir_all(&staging);
@@ -682,10 +627,7 @@ pub(crate) fn update_store_from(
     cancel.check()?;
     let newest = source.newest(progress)?;
     let kept = crate::store::list_in(&store.root);
-    let version = match kept
-        .iter()
-        .find(|e| e.launchable() && crate::version::same_build(&newest.name, &e.version))
-    {
+    let version = match kept.iter().find(|e| e.launchable() && crate::version::same_build(&newest.name, &e.version)) {
         Some(have) => have.version.clone(),
         None => obtain_into_store_from(source, &newest, &store.root, trusted, cancel, progress)?,
     };
@@ -709,13 +651,13 @@ fn after_filing(store: &crate::install::Store, version: &str, slot: &Path) {
             .max_by(|a, b| crate::store::compare(&a.version, &b.version));
         if let Some(entry) = newest {
             if let Err(e) = crate::store::point_current_at(slot, &entry.dir) {
-                println!("[update] could not point {} at Roblox {}: {e}", slot.display(), entry.version);
+                tracing::warn!(target: "update", "could not point {} at Roblox {}: {e}", slot.display(), entry.version);
             }
         }
     }
     let dropped = crate::store::gc_in(&store.root, &store.protect, crate::store::SPARE);
     if !dropped.is_empty() {
-        println!("[update] filed Roblox {version}; removed builds nothing uses: {}", dropped.join(", "));
+        tracing::info!(target: "update", "filed Roblox {version}; removed builds nothing uses: {}", dropped.join(", "));
     }
 }
 
@@ -756,8 +698,7 @@ pub fn import_into_store_trusting(
     progress: &mut dyn FnMut(Progress),
 ) -> Result<String, Unreachable> {
     cancel.check()?;
-    std::fs::create_dir_all(root)
-        .map_err(|e| Unreachable::NoSource { why: format!("{}: {e}", root.display()) })?;
+    std::fs::create_dir_all(root).map_err(|e| Unreachable::NoSource { why: format!("{}: {e}", root.display()) })?;
     ensure_room(root)?;
     let _lock = exclusive(
         &root.join(".downloading"),
@@ -802,8 +743,7 @@ mod tests {
             version: "2.738.0.1397".into(),
             bytes: 1,
         };
-        let trusted =
-            vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
+        let trusted = vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
         let refused = check_import(&found, &trusted, &Cancel::new(), &mut |_| {}).unwrap_err();
         assert!(matches!(refused, Unreachable::Refused { .. }), "{refused}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -891,8 +831,7 @@ mod tests {
         let store = crate::install::Store { root: root.clone(), protect: vec![] };
         // The mirror says three components, the store keeps four: one build.
         let slot = dir.join("lib/x86_64");
-        let version =
-            update_store_from(&Never("2.738.1397"), &store, &[], &slot, &Cancel::new(), &mut |_| {}).unwrap();
+        let version = update_store_from(&Never("2.738.1397"), &store, &[], &slot, &Cancel::new(), &mut |_| {}).unwrap();
         assert_eq!(version, "2.738.0.1397");
         assert!(std::fs::symlink_metadata(&slot).is_ok(), "the scratch slot was the one pointed");
         let _ = std::fs::remove_dir_all(&dir);
@@ -920,10 +859,14 @@ mod tests {
             bytes: 1,
         };
         let root = dir.join("builds");
-        let trusted =
-            vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
+        let trusted = vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
         let refused = import_into_store_trusting(
-            &found, crate::store::Source::Sober, &root, &trusted, &Cancel::new(), &mut |_| {},
+            &found,
+            crate::store::Source::Sober,
+            &root,
+            &trusted,
+            &Cancel::new(),
+            &mut |_| {},
         )
         .unwrap_err();
         assert!(matches!(refused, Unreachable::Refused { .. }), "{refused}");
@@ -1046,8 +989,7 @@ mod tests {
         ) -> Result<Archives, Unreachable> {
             let path = into.join("base.apk");
             let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-            w.start_file("lib/x86_64/libroblox.so", zip::write::SimpleFileOptions::default())
-                .unwrap();
+            w.start_file("lib/x86_64/libroblox.so", zip::write::SimpleFileOptions::default()).unwrap();
             use std::io::Write;
             w.write_all(b"\x7fELF this is not Roblox 9999.9.9").unwrap();
             let bytes = w.finish().unwrap().into_inner();
@@ -1056,32 +998,12 @@ mod tests {
         }
     }
 
-    /// **The guarantee that makes adding a provider cheap.**
+    /// **The guarantee that makes adding a provider cheap:** nothing a provider does can reach
+    /// past `obtain`'s signature check, including one this crate does not contain.
     ///
-    /// A second mirror buys availability and nothing else, because the
-    /// signature check is what makes any source acceptable. That sentence is
-    /// only true while nothing a provider does can reach past it, and this is
-    /// the test that says so about a provider this crate does not contain --
-    /// which is the only kind worth testing, since the point of the trait is
-    /// that somebody will add one.
-    ///
-    /// It is also the property most easily lost by accident: a provider that
-    /// checks its own download, and a later refactor that removes `obtain`'s
-    /// check as duplicated work.
-    ///
-    /// **Controlled, because a refusal test that cannot fail is decoration.**
-    /// With the verification taken out of `obtain_from`, this test fails and
-    /// prints what got through:
-    ///
-    /// ```text
-    /// Obtained { version: Available { name: "9999.9.9", .. }, provider: "hostile", .. }
-    /// ```
-    ///
-    /// Note what does *not* discriminate: weakening `verify_signed_by` to a
-    /// bare `verify` leaves this passing, because an archive with no signing
-    /// block is refused either way. The pin is guarded by
-    /// `apk_signature::pin_tests` instead. Two checks, two tests, and neither
-    /// stands in for the other.
+    /// Controlled: with the verification taken out of `obtain_from`, this test fails. Weakening
+    /// `verify_signed_by` to a bare `verify` does not fail it, because an archive with no signing
+    /// block is refused either way; the pin is guarded by `apk_signature::pin_tests` instead.
     #[test]
     fn a_hostile_provider_cannot_get_anything_past_the_check() {
         let dir = std::env::temp_dir().join("cordial-hostile-provider");
@@ -1089,8 +1011,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch");
         let mut noise = |_: Progress| {};
 
-        let trusted =
-            vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
+        let trusted = vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
         let e = obtain_from(vec![Box::new(Hostile)], Want::Newest, &Cancel::new(), &trusted, &dir, &mut noise)
             .expect_err("an unsigned archive must never be accepted, whatever produced it");
 
@@ -1115,8 +1036,7 @@ mod tests {
     fn a_hostile_provider_cannot_get_a_build_into_the_store_either() {
         let root = std::env::temp_dir().join(format!("cordial-hostile-store-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let trusted =
-            vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
+        let trusted = vec!["44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477".to_string()];
         let e = obtain_into_store_from(
             &Hostile,
             &Available { name: "9999.9.9".into(), code: 1 },
@@ -1173,7 +1093,7 @@ mod tests {
             vec![Box::new(Genuine(apk))],
             Want::Newest,
             &Cancel::new(),
-            &[signer.certificate_sha256.clone()],
+            std::slice::from_ref(&signer.certificate_sha256),
             &dir,
             &mut noise,
         )
@@ -1184,9 +1104,9 @@ mod tests {
     }
 
     fn real_apk() -> Option<std::path::PathBuf> {
-        let p = std::env::var_os("HOME").map(std::path::PathBuf::from)?.join(
-            ".var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk",
-        );
+        let p = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)?
+            .join(".var/app/org.vinegarhq.Sober/data/sober/packages/x86_64/com.roblox.client/base.apk");
         p.is_file().then_some(p)
     }
 
@@ -1195,8 +1115,7 @@ mod tests {
         let dir = std::env::temp_dir().join("cordial-obtain-unknown");
         std::fs::create_dir_all(&dir).expect("scratch");
         let mut noise = |_: Progress| {};
-        let e = obtain(Some("no-such-source"), Want::Any, &Cancel::new(), &dir, &mut noise)
-            .unwrap_err();
+        let e = obtain(Some("no-such-source"), Want::Any, &Cancel::new(), &dir, &mut noise).unwrap_err();
         assert!(e.to_string().contains("no-such-source"), "{e}");
         assert!(e.to_string().contains("apkpure"), "the error should list what does exist: {e}");
     }

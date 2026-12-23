@@ -9,7 +9,7 @@
 Anything Cordial does only because a GPU is NVIDIA's is gated on the physical
 device's `VkPhysicalDeviceProperties.vendorID` being `0x10DE`, read in
 `crates/cordial-runtime/src/android/vulkan.rs` and decided by
-`crates/cordial-shell/src/nvidia.rs`. It is never gated on "an NVIDIA kernel
+`crates/cordial-host-core/src/nvidia.rs`. It is never gated on "an NVIDIA kernel
 module is loaded": a hybrid laptop has the module loaded and often renders on
 the other GPU, and a workaround applied there is applied to the wrong hardware.
 The one place the module is read is where the question is about the module, the
@@ -39,13 +39,17 @@ and are set by no packaging script, which is the same shape as
 
 ## What was decided not to do
 
-- **No renderer, window-system or GPU switch on NVIDIA's behalf.** Defaulting
+- **No renderer, window-system or GPU switch on NVIDIA's behalf** for the
+  engine. GTK's own renderer is the exception since 2026-11-17, see
+  [ADR-047](ADR-047-the-canvas-is-lowered-only-under-a-presented-frame.md):
+  nothing the engine sees changes, and a wrong guess on a two-GPU laptop costs
+  a title bar and web windows drawn in software. Defaulting
   NVIDIA-on-Wayland to X11 (mocktail's choice) loses the embedded web windows,
   which the X11 backend cannot attach, reverses the primary backend of ADR-011
   on one forum report and one comment, and is decided before the device is known.
   Defaulting 535 and 550 to OpenGL ES has the same timing problem and GLES is not
   known to be stable. Both are stated to the user with their cost instead.
-- **`FStringGraphicsVulkanShaderMTDenyPattern` is not applied.** TASKS.md T2
+- **`FStringGraphicsVulkanShaderMTDenyPattern` is not applied.** docs/analysis/mocktail-backlog.md T2
   proposed it on the strength of mocktail shipping `"4318:.*"`. Reading mocktail
   for its reason found a workaround for its own libc bridge, which merely used
   NVIDIA's vendor id as a switch; nothing in Sober's tracker involves it. The

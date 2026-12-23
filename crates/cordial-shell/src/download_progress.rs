@@ -1,44 +1,24 @@
 //! The bar and the line of status shown while Cordial fetches the Roblox build.
 //!
-//! Same primitives as `window::starting_dialog` -- a bar and a line under it --
-//! because they are the same kind of moment and two different-looking "please
-//! wait" treatments in one program is one too many.
+//! The same primitives as `window::starting_dialog`. It is a widget, not a
+//! window: it replaces the button that was pressed, so the screen the download
+//! was started from reports it.
 //!
-//! **It is a widget and not a window.** It began as a second modal dialog, and
-//! that was one window too many in both places it appeared: the first-run
-//! screen already has a button somebody just pressed and a line under it, and
-//! the changelog window already has a status line above its button. Opening a
-//! separate box in front of either says nothing the space already there could
-//! not, and leaves the user with two windows to dismiss for one action. So the
-//! button is replaced in place by the bar, and the screen the download was
-//! started from is the screen that reports it.
-//!
-//! **The bar is determinate, and that is the difference that matters.** The
-//! starting dialog pulses, and its comment is emphatic about why: the shell
-//! holds a pid and not a progress channel, so a bar that filled at a made-up
-//! rate would be inventing a measurement. Here the number is real. The provider
-//! reports bytes as they arrive and the server's `Content-Length` when it gave
-//! one, so this fills against something measured and says so in units somebody
-//! can check against their own network.
-//!
-//! When the server did not declare a length the bar goes back to pulsing rather
-//! than guessing a denominator. That case is rare on this path and it is the
-//! same rule from the other side: show what is known, never a plausible number
-//! that is not.
-//!
-//! The estimate is deliberately crude -- bytes so far over seconds so far, which
-//! is an average and not a forecast. It is honest about being one by only
-//! appearing once there is enough of a sample to be worth anything, and by
-//! rounding to whole minutes past sixty seconds. A countdown that ticks
-//! backwards precisely is a promise; this is an indication.
+//! The bar is determinate because the number is measured: bytes as they arrive
+//! against the server's `Content-Length`. Without a declared length it pulses
+//! rather than guess a denominator. The time estimate is a plain average, shown
+//! only once there is enough of a sample and rounded to whole minutes past
+//! sixty seconds.
 
 use libadwaita::gtk;
 use libadwaita::gtk::glib;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
+use cordial_update::provider;
 use cordial_update::provider::Progress as Step;
 
 const MIB: f64 = 1_048_576.0;
@@ -47,7 +27,6 @@ pub struct Meter {
     root: gtk::Box,
     bar: gtk::ProgressBar,
     status: gtk::Label,
-    started: Instant,
     /// When the first byte arrived, so a slow provider lookup beforehand does
     /// not drag the average down and produce an estimate that is wrong in the
     /// pessimistic direction for the whole transfer.
@@ -97,14 +76,7 @@ impl Meter {
         status.set_justify(gtk::Justification::Center);
         root.append(&status);
 
-        Rc::new(Meter {
-            root,
-            bar,
-            status,
-            started: Instant::now(),
-            transfer_began: RefCell::new(None),
-            pulse: RefCell::new(None),
-        })
+        Rc::new(Meter { root, bar, status, transfer_began: RefCell::new(None), pulse: RefCell::new(None) })
     }
 
     pub fn widget(&self) -> &gtk::Box {
@@ -150,11 +122,7 @@ impl Meter {
                 if self.transfer_began.borrow().is_none() {
                     *self.transfer_began.borrow_mut() = Some(Instant::now());
                 }
-                let elapsed = self
-                    .transfer_began
-                    .borrow()
-                    .map(|t| t.elapsed().as_secs_f64())
-                    .unwrap_or_default();
+                let elapsed = self.transfer_began.borrow().map(|t| t.elapsed().as_secs_f64()).unwrap_or_default();
 
                 match total {
                     Some(total) if *total > 0 => {
@@ -203,9 +171,15 @@ impl Meter {
     }
 
     pub fn finish(&self, version: &str) {
+        self.finish_with(&format!("Installed Roblox {version}"));
+    }
+
+    /// Done, with a line of the caller's own, for a job that is not a Roblox
+    /// build such as a runtime update.
+    pub fn finish_with(&self, text: &str) {
         self.stop_pulsing();
         self.bar.set_fraction(1.0);
-        self.status.set_label(&format!("Installed Roblox {version}"));
+        self.status.set_label(text);
     }
 
     /// Stopped by the user. Not a failure, and deliberately not styled as one.
@@ -228,10 +202,6 @@ impl Meter {
         self.status.set_label(why);
         self.status.add_css_class("error");
     }
-
-    pub fn elapsed_secs(&self) -> u64 {
-        self.started.elapsed().as_secs()
-    }
 }
 
 /// Marks a header-button bar that has no denominator yet, so its tick callback
@@ -249,7 +219,7 @@ const PULSING: &str = "cordial-pulsing";
 /// Roblox build".
 ///
 /// Stateless on purpose: the bar is the button's child, so whoever finishes the
-/// download puts the icon back with `set_icon_name`, GTK replaces the child, and
+/// download puts the icon back with `set_child`, GTK replaces the child, and
 /// the pulse callback goes with the widget it was attached to. There is no
 /// second piece of state to forget to clear.
 pub fn show_on_button(button: &gtk::Button, step: Option<&Step>) {
@@ -311,6 +281,52 @@ fn button_tooltip(done: u64, total: Option<u64>) -> String {
         ),
         _ => format!("Downloading Roblox: {} so far", bytes(done)),
     }
+}
+
+/// The meter in a row of its own, hidden until a download starts.
+///
+/// One home for what the Android list and every other runtime's list share. A
+/// bare hidden box inside an expander still leaves an empty sliver row, which
+/// reads as a double separator, so the box gets a `ListBoxRow` that is hidden
+/// with it.
+pub struct MeterRow {
+    pub meter: Rc<Meter>,
+    pub row: gtk::ListBoxRow,
+}
+
+impl MeterRow {
+    pub fn new() -> Self {
+        let meter = Meter::new();
+        meter.widget().set_margin_top(12);
+        meter.widget().set_margin_bottom(12);
+        let row = gtk::ListBoxRow::builder().activatable(false).selectable(false).child(meter.widget()).build();
+        row.set_visible(false);
+        MeterRow { meter, row }
+    }
+}
+
+/// The button on a download row: the download arrow, or Stop while this row's
+/// download runs. `others_busy` greys it out, because downloads share the
+/// store's staging directory and a second is refused by its lock anyway.
+pub fn download_button(tooltip: &str, running: Option<Arc<provider::Cancel>>, others_busy: bool) -> gtk::Button {
+    let (icon, tip) = match running {
+        Some(_) => ("process-stop-symbolic", "Stop the download"),
+        None => ("folder-download-symbolic", tooltip),
+    };
+    let button = gtk::Button::from_icon_name(icon);
+    button.set_valign(gtk::Align::Center);
+    button.add_css_class("flat");
+    button.set_tooltip_text(Some(tip));
+    match running {
+        Some(cancel) => {
+            button.connect_clicked(move |b| {
+                cancel.stop();
+                b.set_sensitive(false);
+            });
+        }
+        None => button.set_sensitive(!others_busy),
+    }
+    button
 }
 
 #[cfg(test)]

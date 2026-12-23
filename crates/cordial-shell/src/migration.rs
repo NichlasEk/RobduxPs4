@@ -1,35 +1,27 @@
 //! The first launch after ADR-054: moving what the old layout held into the
 //! store, once.
 //!
-//! Before this, a launch followed the slot `lib/<abi>`, which followed whichever
-//! archive `effective_apk` had found: the environment, a file chosen in
-//! Settings, Cordial's own download, or Sober's package directory. A machine
-//! that had only ever used Sober therefore had *no entry in the store at all*
-//! (measured on the maintainer's Flatpak: `lib/x86_64` a real directory naming
-//! Sober's `base.apk`, `builds/` empty), and one that had chosen a file had that
-//! file as its only launch source. Both must keep launching the same build, so
-//! this runs before the window exists and files them.
+//! Before it, a launch followed the slot `lib/<abi>`, so a Sober-only machine
+//! had no entry in the store and one with a chosen file had that file as its
+//! only source. Both must keep launching the same build, so this runs before the
+//! window exists and files them.
 //!
-//! What it does, in order:
+//! In order:
 //!
 //! 1. Moves a store left in `~/.cache/cordial/builds` to `$XDG_DATA_HOME/cordial/builds`
 //!    (`cordial_update::store::relocate`), because a cache is what cleaners
 //!    delete and a pinned build may not be obtainable again.
-//! 2. Asks `cordial_update::store::migration_plan` what else is owed, from what
-//!    is on disk, and does it: a slot or Sober build with nothing in the store is
-//!    verified, **copied** (never linked: a Flatpak sees Sober's directory
-//!    through a read-only grant) and filed with its provenance; a file chosen in
-//!    Settings is filed, every profile with no pin is pinned to it, and the
-//!    setting is cleared.
+//! 2. Does what `cordial_update::store::migration_plan` says is owed: a slot or
+//!    Sober build with nothing in the store is verified, **copied** (never
+//!    linked: a Flatpak sees Sober's directory through a read-only grant) and
+//!    filed with its provenance; a file chosen in Settings is filed, every
+//!    profile with no pin is pinned to it, and the setting is cleared.
 //! 3. Re-points the old slot at the newest entry, for `just client` and
 //!    hand-typed `--lib-dir`.
 //!
-//! **Once, by construction.** After it the store holds a complete entry and the
-//! Settings APK is cleared, so every condition that triggered it is gone; a wiped
-//! cache with Sober still installed finds an empty store and gets the first-run
-//! screen with both buttons, not a silent re-import. A failure (an archive that
-//! does not verify) leaves the conditions in place and is tried again next time,
-//! and is said, here and on the first-run screen's own Copy button.
+//! **Once, by construction**: success removes every condition that triggered it.
+//! A failure (an archive that does not verify) leaves them, is reported here and
+//! on the first-run screen, and is tried again next time.
 //!
 //! **Nothing of Sober's is deleted, moved or written to, in any path.**
 
@@ -68,19 +60,19 @@ impl Report {
 
     pub fn print(&self) {
         for v in &self.moved {
-            println!("  migration: moved {v} to the data directory");
+            tracing::info!(target: "update", "moved {v} to the data directory");
         }
         for (v, source) in &self.filed {
-            println!("  migration: filed Roblox {v} ({})", source.as_str());
+            tracing::info!(target: "update", "filed Roblox {v} ({})", source.as_str());
         }
         for p in &self.pinned_profiles {
-            println!("  migration: pinned profile {p} to the file chosen in Settings");
+            tracing::info!(target: "update", "pinned profile {p} to the file chosen in Settings");
         }
         if self.cleared_settings_apk {
-            println!("  migration: cleared the APK path saved in Settings");
+            tracing::info!(target: "update", "cleared the APK path saved in Settings");
         }
         for f in &self.failures {
-            println!("  migration: {f}");
+            tracing::warn!(target: "update", "{f}");
         }
     }
 }
@@ -125,10 +117,9 @@ pub fn run_with(config: &mut ShellConfig, env: &Env) -> Report {
 
     match store::relocate(&env.cache_store, &env.store_root) {
         Ok(moved) => report.moved = moved,
-        Err(e) => report.failures.push(format!(
-            "could not move the build store out of {}: {e}",
-            env.cache_store.display()
-        )),
+        Err(e) => {
+            report.failures.push(format!("could not move the build store out of {}: {e}", env.cache_store.display()))
+        }
     }
 
     let entries = store::list_in(&env.store_root);
@@ -157,10 +148,9 @@ pub fn run_with(config: &mut ShellConfig, env: &Env) -> Report {
                 // Left in place: the file may be on a drive that is not mounted
                 // right now, and clearing the only record of what the user chose
                 // would turn "try again later" into "lost".
-                Err(why) => report.failures.push(format!(
-                    "could not import the APK chosen in Settings ({}): {why}",
-                    apk.display()
-                )),
+                Err(why) => report
+                    .failures
+                    .push(format!("could not import the APK chosen in Settings ({}): {why}", apk.display())),
             },
         }
     }
@@ -242,10 +232,7 @@ pub fn slot_archive(slot: &Path) -> Option<PathBuf> {
 /// the fallback for a stamp whose file has since been replaced or is unreadable,
 /// and only because an entry like this exists, so Sober alone still files nothing.
 pub fn orphan_archive(entries: &[store::Entry], sober: Option<&Path>) -> Option<PathBuf> {
-    let newest = entries
-        .iter()
-        .filter(|e| !e.complete)
-        .max_by(|a, b| store::compare(&a.version, &b.version))?;
+    let newest = entries.iter().filter(|e| !e.complete).max_by(|a, b| store::compare(&a.version, &b.version))?;
     slot_archive(&newest.dir).or_else(|| sober.map(Path::to_path_buf))
 }
 
@@ -271,7 +258,7 @@ fn repoint_slot(slot: &Path, store_root: &Path) {
         .max_by(|a, b| store::compare(&a.version, &b.version));
     if let Some(entry) = newest {
         if let Err(e) = store::point_current_at(slot, &entry.dir) {
-            println!("  migration: could not point {} at Roblox {}: {e}", slot.display(), entry.version);
+            tracing::warn!(target: "update", "could not point {} at Roblox {}: {e}", slot.display(), entry.version);
         }
     }
 }

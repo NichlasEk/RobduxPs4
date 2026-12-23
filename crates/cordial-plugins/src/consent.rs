@@ -1,29 +1,14 @@
-//! What the user is asked at install, and when they are asked nothing.
+//! What the user is asked at install, and when they are asked nothing
+//! ([ADR-021](../../../docs/adr/ADR-021-everything-is-a-plugin.md)).
 //!
-//! [ADR-021](../../../docs/adr/ADR-021-everything-is-a-plugin.md). Everything
-//! is a plugin; some plugins happen to contain code. Whether one does is a
-//! property read off its manifest — an `entry`, or capabilities, or both — and
-//! it is what decides whether there is anything to ask about.
-//!
-//! Three rules, and the wording of the third is most of the work.
-//!
-//! **A plugin with no code gets no prompt at all.** No entry module, nothing to
-//! run; no capabilities, nothing it could reach. A texture pack installs
-//! silently, the same way copying a file into a folder does. This is not
-//! leniency: if every import prompts, the prompt means nothing by the third one
-//! and the user has been trained to dismiss the one that mattered.
-//!
-//! **Code starts disabled regardless.** The prompt is not the gate; the toggle
-//! is. Consent and enablement are separate acts, which is the argument
-//! [`crate::enablement`] already makes in the other direction — that disabling
-//! must not cost the approvals. Run forwards, the same separation means
-//! approving what a plugin *may* do does not start it doing it.
-//!
-//! **Every capability is spelled out as an effect.** The prompt lists what the
-//! plugin will be able to do, in sentences a person can judge, never
-//! `flags.write, presence.set` and never "this plugin wants to run code, allow?"
-//! The sentences live on [`Capability::consequence`] beside the enum, so a
-//! capability cannot be added without one.
+//! - **A plugin with no code gets no prompt**: no entry module and no capabilities means
+//!   nothing to run or reach, and if every import prompts, people learn to dismiss the prompt
+//!   that matters.
+//! - **Code starts disabled regardless.** Approving what a plugin may do does not start it
+//!   ([`crate::enablement`]).
+//! - **Every capability is spelled out as an effect**, in sentences a person can judge, never
+//!   `flags.write` or "wants to run code, allow?". They live on [`Capability::consequence`] so
+//!   a capability cannot be added without one.
 
 use crate::capability::Capability;
 use crate::manifest::Plugin;
@@ -100,11 +85,7 @@ pub fn verdict(plugin: &Plugin) -> Verdict {
     if !plugin.has_code() && plugin.requested.is_empty() {
         return Verdict::Silent;
     }
-    let name = if plugin.manifest.name.is_empty() {
-        plugin.manifest.id.clone()
-    } else {
-        plugin.manifest.name.clone()
-    };
+    let name = if plugin.manifest.name.is_empty() { plugin.manifest.id.clone() } else { plugin.manifest.name.clone() };
     Verdict::Ask(Prompt {
         name,
         id: plugin.manifest.id.clone(),
@@ -113,11 +94,7 @@ pub fn verdict(plugin: &Plugin) -> Verdict {
         // order and not the manifest's. Two plugins asking for the same things
         // then read the same way, and a manifest cannot put the alarming one
         // last by writing it last.
-        effects: plugin
-            .requested
-            .iter()
-            .map(|c| Effect { capability: *c, description: c.consequence() })
-            .collect(),
+        effects: plugin.requested.iter().map(|c| Effect { capability: *c, description: c.consequence() }).collect(),
     })
 }
 
@@ -138,34 +115,14 @@ pub fn starts_disabled(plugin: &Plugin) -> bool {
     plugin.has_code()
 }
 
-/// Whether a built-in's first-appearance question is due *now*, and what it
-/// says if so.
+/// Whether a built-in's first-appearance question is due now, and what it says if so.
 ///
-/// **Three things must all be true, and each is a way the dialog used to
-/// ambush somebody.** The plugin is switched on; this profile has not been
-/// asked about it; and something it requested is not yet granted.
+/// All three must hold: the plugin is switched on (one that is off has nothing to be silently
+/// denied, e.g. `fps-flex`, [`crate::enablement::SHIPS_DISABLED`]), this profile has not been
+/// asked, and something it requested is not yet granted.
 ///
-/// *Switched on*, because a plugin that is not running has nothing to be
-/// silently denied. `fps-flex` ships off ([`crate::enablement::SHIPS_DISABLED`])
-/// and was asked about anyway, on a page the user had not looked at, for a
-/// plugin they had not chosen to start. It is asked when it is switched on,
-/// which is when the answer starts to matter. This is ADR-021's second consent
-/// rule run in the other direction: consent and enablement are separate acts,
-/// but the question is only worth putting once there is something to start.
-///
-/// *Something ungranted*, because asking whether to allow what is already
-/// allowed is noise. It also covers a plugin that requests nothing at all: a
-/// built-in with no capabilities has nothing to grant, and "runs code, asks for
-/// no permissions" is not a question.
-///
-/// Default deny is untouched: this only decides whether to *ask*. Nothing here
-/// writes a grant.
-pub fn builtin_due(
-    plugin: &Plugin,
-    enabled: bool,
-    granted: &BTreeSet<Capability>,
-    asked: bool,
-) -> Option<Prompt> {
+/// This only decides whether to *ask*. Nothing here writes a grant.
+pub fn builtin_due(plugin: &Plugin, enabled: bool, granted: &BTreeSet<Capability>, asked: bool) -> Option<Prompt> {
     if asked || !enabled {
         return None;
     }
@@ -178,26 +135,13 @@ pub fn builtin_due(
     }
 }
 
-/// Which built-in plugins a profile has already been asked about, so the
-/// question is not asked again on every visit to the Plugins page.
+/// Which built-in plugins a profile has already been asked about.
 ///
-/// **Why a built-in needs this and a user install does not.** Installing a
-/// plugin is itself a single, one-off event — the moment the archive is
-/// unpacked is the one and only moment to ask, and nothing has to be
-/// remembered afterwards because the question is never asked a second time
-/// from that code path. A built-in has no such moment: it arrives with
-/// Cordial itself and is simply *present* the first time a profile's Plugins
-/// page is built, possibly a profile created long before this file existed.
-/// "Have we asked" therefore has to be a fact recorded somewhere both able to
-/// outlive one Settings session and scoped the same way grants and enablement
-/// already are — per profile, so a built-in asked about in one profile is
-/// asked about again in another, the same isolation ADR-013 gives everything
-/// else here.
+/// A user install has one natural moment to ask. A built-in arrives with Cordial and is simply
+/// present, so "have we asked" has to be recorded, per profile like grants (ADR-013).
 ///
-/// Recording *that* a plugin was asked, not *what was answered* — declining
-/// is a legitimate, complete answer and must not be treated as "still
-/// pending". What was granted lives in `grants`, exactly as it does for a
-/// user install; this file only ever says whether the question has been put.
+/// It records that the plugin was asked, not the answer: declining is a complete answer, not
+/// "still pending". Grants live in `grants`.
 pub fn seen_path_in(profile_dir: &Path) -> PathBuf {
     profile_dir.join("plugin-consent-seen.json")
 }
@@ -229,8 +173,8 @@ pub fn mark_asked(path: &Path, id: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let text = serde_json::to_string_pretty(&seen)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let text =
+        serde_json::to_string_pretty(&seen).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let tmp = path.with_extension("json.new");
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)
@@ -415,12 +359,7 @@ mod tests {
         // The reported bug: opening Settings on a fresh profile presented a
         // dialog for every built-in, `fps-flex` included, which ships off.
         let plugins = shipped();
-        let due = due_ids(
-            &plugins,
-            crate::enablement::default_for,
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-        );
+        let due = due_ids(&plugins, crate::enablement::default_for, &BTreeSet::new(), &BTreeSet::new());
         assert!(!due.is_empty());
         assert!(
             !due.contains(&"fps-flex".to_string()),

@@ -13,22 +13,14 @@
 //! }
 //! ```
 //!
-//! Capabilities are **requested**, not granted. A manifest asking for something
-//! is the start of a conversation with the user, not the end of one — nothing
-//! here decides what a plugin gets, and a manifest that asks for everything is
-//! not thereby entitled to anything.
+//! Capabilities are **requested**, not granted: nothing here decides what a plugin gets.
 //!
-//! An unrecognised capability name is an error rather than something to skip
-//! quietly. Skipping would mean a plugin built against a newer Cordial appears
-//! to install correctly and then behaves strangely, which is a much worse
-//! failure than refusing to load it.
+//! An unrecognised capability name is an error. Skipping it would let a plugin built for a
+//! newer Cordial install and then behave strangely.
 //!
-//! **`dependencies` names other Cordial plugins and nothing else.** It is not
-//! npm's field under another roof: a plugin written in TypeScript may well need
-//! both a Cordial plugin and a JavaScript package, and one key cannot honestly
-//! carry both. A `deno.json` beside this file is the JS runtime's business and
-//! Cordial neither reads nor validates it. See
-//! [ADR-014](../../../docs/adr/ADR-014-plugin-registry-and-unpacking.md).
+//! **`dependencies` names other Cordial plugins and nothing else**, not JavaScript packages. A
+//! `deno.json` beside this file is Deno's business and Cordial neither reads nor validates it
+//! ([ADR-014](../../../docs/adr/ADR-014-plugin-registry-and-unpacking.md)).
 
 use crate::capability::Capability;
 use semver::{Version, VersionReq};
@@ -44,19 +36,10 @@ pub struct Manifest {
     pub name: String,
     /// The module to run, if this plugin runs anything.
     ///
-    /// **Optional, and its absence is the whole signal that this plugin is
-    /// data** — a texture pack, a flag preset, a set of preferences — rather
-    /// than something with code in it
-    /// ([ADR-021](../../../docs/adr/ADR-021-everything-is-a-plugin.md)). There
-    /// is deliberately no `type` key saying which sort of thing this is: two
-    /// facts that can disagree eventually do, and the disagreement here would
-    /// be a plugin declaring itself data while shipping an entry module, or an
-    /// entry module that never runs because a key says it should not.
-    ///
-    /// It is also what the install prompt is gated on. A plugin with nothing
-    /// to run and nothing to reach gets no prompt at all, because a prompt
-    /// that appears for every import is answered yes by everybody by the third
-    /// one, and then it is not protecting anything. See
+    /// **Its absence is the signal that the plugin is data** (a texture pack, a flag preset,
+    /// preferences), with no `type` key that could disagree with it
+    /// ([ADR-021](../../../docs/adr/ADR-021-everything-is-a-plugin.md)). The install prompt is
+    /// gated on it too: nothing to run and nothing to reach means no prompt. See
     /// [`crate::consent`].
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub entry: String,
@@ -110,23 +93,18 @@ pub struct Requirement {
 
 impl Requirement {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let rest = text
-            .strip_prefix('^')
-            .or_else(|| text.strip_prefix('='))
-            .ok_or_else(|| {
-                format!(
-                    "{text:?} does not say which versions it means; write \"={text}\" for that \
+        let rest = text.strip_prefix('^').or_else(|| text.strip_prefix('=')).ok_or_else(|| {
+            format!(
+                "{text:?} does not say which versions it means; write \"={text}\" for that \
                      version exactly, or \"^{text}\" for versions compatible with it"
-                )
-            })?;
+            )
+        })?;
         // Insisting the remainder is a whole version is what rules out `^1.2`,
         // `>=1.0` and comma-separated lists in one place. The requirement
         // language is small on purpose: every operator in it is an operator a
         // user has to understand before they can tell what an install will do.
-        Version::parse(rest)
-            .map_err(|e| format!("{text:?} is not a version requirement ({e})"))?;
-        let req = VersionReq::parse(text)
-            .map_err(|e| format!("{text:?} is not a version requirement ({e})"))?;
+        Version::parse(rest).map_err(|e| format!("{text:?} is not a version requirement ({e})"))?;
+        let req = VersionReq::parse(text).map_err(|e| format!("{text:?} is not a version requirement ({e})"))?;
         Ok(Requirement { text: text.to_string(), req })
     }
 
@@ -157,7 +135,10 @@ impl Dependency {
         if !is_valid_id(id) {
             return Err(format!("{id:?} is not a usable plugin id, so nothing can depend on it"));
         }
-        Ok(Dependency { id: id.to_string(), req: Requirement::parse(req).map_err(|e| format!("dependency on {id:?}: {e}"))? })
+        Ok(Dependency {
+            id: id.to_string(),
+            req: Requirement::parse(req).map_err(|e| format!("dependency on {id:?}: {e}"))?,
+        })
     }
 }
 
@@ -198,10 +179,7 @@ impl Plugin {
 
     pub fn entry_path(&self) -> Result<PathBuf, String> {
         if self.manifest.entry.is_empty() {
-            return Err(format!(
-                "{:?} declares no entry module, so there is nothing to run",
-                self.manifest.id
-            ));
+            return Err(format!("{:?} declares no entry module, so there is nothing to run", self.manifest.id));
         }
         let entry = Path::new(&self.manifest.entry);
         if entry.is_absolute() || entry.components().any(|c| c.as_os_str() == "..") {
@@ -211,30 +189,15 @@ impl Plugin {
     }
 }
 
-/// Where plugins are installed.
 /// Plugin folders loaded from wherever they happen to be, for development.
 ///
-/// **Each entry is one plugin's own folder -- the one with `plugin.json` in it
-/// -- and not a folder that plugins are kept in.** That distinction is the
-/// whole feature. `plugin_root` and `system_plugin_dir` below are both
-/// *collections*: Cordial reads every subdirectory and each one is a plugin.
-/// This is the other thing entirely, and it is what "load unpacked" means
-/// elsewhere -- you point at the thing you are working on, in the checkout
-/// where you are working on it, and it loads.
+/// **Each entry is one plugin's own folder, the one holding `plugin.json`, not a folder of
+/// plugins** like `plugin_root` and `system_plugin_dir`. This is "load unpacked".
 ///
-/// Getting that backwards would mean somebody has to make a containing
-/// directory to hold their one plugin, and put their working copy inside it,
-/// which is the packaging step this exists to remove.
-///
-/// `CORDIAL_UNPACKED_PLUGINS`, colon-separated in the shape of `PATH`. The
-/// launcher sets it from Developer mode; nothing sets it otherwise, so an
-/// ordinary run pays one `var_os` miss.
-///
-/// Nothing here is trusted more for having been named explicitly. A folder
-/// listed here still parses through [`parse`], still starts with no grants at
-/// all (ADR-003's default deny), and still has to be granted whatever it asks
-/// for. The only step skipped is the copy into the plugin root -- not consent,
-/// not the manifest checks, not the id rules.
+/// `CORDIAL_UNPACKED_PLUGINS`, colon-separated like `PATH`; the launcher sets it from Developer
+/// mode. Nothing here is trusted more for being named: it still parses through [`parse`],
+/// starts with no grants (ADR-003) and must be granted whatever it asks for. Only the copy into
+/// the plugin root is skipped.
 pub fn unpacked_dirs() -> Vec<PathBuf> {
     let Some(raw) = std::env::var_os("CORDIAL_UNPACKED_PLUGINS") else {
         return Vec::new();
@@ -258,29 +221,28 @@ pub fn discover_unpacked() -> Vec<Plugin> {
     for dir in unpacked_dirs() {
         let path = dir.join("plugin.json");
         match std::fs::read_to_string(&path) {
-            Err(e) => println!("  plugin: unpacked {} could not be read ({e})", path.display()),
+            Err(e) => tracing::warn!(target: "plugins", "plugin: unpacked {} could not be read ({e})", path.display()),
             Ok(text) => match parse(&text, &dir) {
                 Ok(p) => {
-                    println!("  plugin {}: loaded unpacked from {}", p.manifest.id, dir.display());
+                    tracing::info!(target: "plugins", "plugin {}: loaded unpacked from {}", p.manifest.id, dir.display());
                     found.push(p);
                 }
-                Err(e) => println!("  plugin: unpacked {} is unusable ({e})", path.display()),
+                Err(e) => tracing::warn!(target: "plugins", "plugin: unpacked {} is unusable ({e})", path.display()),
             },
         }
     }
     found
 }
 
+/// Where plugins are installed.
 pub fn plugin_root() -> PathBuf {
-    std::env::var_os("CORDIAL_PLUGIN_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::var_os("XDG_DATA_HOME")
-                .map(PathBuf::from)
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-                .unwrap_or_else(std::env::temp_dir)
-                .join("cordial/plugins")
-        })
+    std::env::var_os("CORDIAL_PLUGIN_DIR").map(PathBuf::from).unwrap_or_else(|| {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+            .unwrap_or_else(std::env::temp_dir)
+            .join("cordial/plugins")
+    })
 }
 
 /// Where first-party plugins ship: read-only, installed alongside the binary.
@@ -347,10 +309,7 @@ pub fn parse(text: &str, dir: &Path) -> Result<Plugin, String> {
         return Err("id must not be empty".into());
     }
     if !is_valid_id(&manifest.id) {
-        return Err(format!(
-            "id {:?} may only contain letters, digits, dashes and underscores",
-            manifest.id
-        ));
+        return Err(format!("id {:?} may only contain letters, digits, dashes and underscores", manifest.id));
     }
     let mut requested = BTreeSet::new();
     for name in &manifest.capabilities {
@@ -367,9 +326,7 @@ pub fn parse(text: &str, dir: &Path) -> Result<Plugin, String> {
     // author debugs their own code for it.
     crate::preferences::check_all(&manifest.preferences)?;
     let version = match &manifest.version {
-        Some(v) => Some(
-            Version::parse(v).map_err(|e| format!("version {v:?} is not a semantic version ({e})"))?,
-        ),
+        Some(v) => Some(Version::parse(v).map_err(|e| format!("version {v:?} is not a semantic version ({e})"))?),
         None => None,
     };
     // `BTreeMap` iterates in key order, so the dependency list is sorted
@@ -384,27 +341,16 @@ pub fn parse(text: &str, dir: &Path) -> Result<Plugin, String> {
 
 /// Every plugin under `root`, one subdirectory each.
 ///
-/// A plugin that fails to parse is reported and skipped rather than aborting
-/// discovery: one bad manifest should not stop every other plugin from loading.
+/// A plugin that fails to parse is reported and skipped, so one bad manifest does not stop the
+/// rest.
 ///
-/// A plugin id must be unique across the whole root. This matters beyond
-/// tidiness: the event registry (ADR-006) namespaces a plugin's declared
-/// event types by its id, and grants and the broker index by id too, so two
-/// on-disk plugins claiming the same id would let the second one silently
-/// inherit whatever was approved for, or later declared by, the first. The
-/// second claimant is reported and skipped, the same way an unparseable
-/// manifest is — first one in the sorted directory listing wins, which keeps
-/// discovery deterministic rather than dependent on filesystem enumeration
-/// order.
+/// **Ids must be unique across the root.** Grants, the broker and the event namespace (ADR-006)
+/// are keyed by id, so a second claimant would inherit what was approved for the first. It is
+/// reported and skipped; the first in sorted directory order wins.
 ///
-/// **A directory whose name begins with `.` is not a plugin and is not looked
-/// at.** `unpack` builds an install in a dot-prefixed sibling of the finished
-/// directory and renames it into place only once it is whole, and the whole
-/// point of that is defeated if discovery can see the half-written copy: an
-/// interrupted install would leave a directory holding a real `plugin.json` and
-/// a truncated entry module, and Cordial would load it. `is_valid_id` already
-/// refuses a `.`, so no directory skipped here could ever have been a plugin
-/// under its own name.
+/// **A directory whose name begins with `.` is not looked at.** `unpack` builds an install in a
+/// dot-prefixed sibling and renames it when whole, so a half-written copy must stay invisible.
+/// `is_valid_id` refuses a `.`, so no real plugin is skipped.
 pub fn discover(root: &Path) -> Vec<Plugin> {
     let mut found = Vec::new();
     let mut seen_ids = BTreeSet::new();
@@ -415,11 +361,7 @@ pub fn discover(root: &Path) -> Vec<Plugin> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_dir())
-        .filter(|p| {
-            !p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with('.'))
-        })
+        .filter(|p| !p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.')))
         .collect();
     dirs.sort();
 
@@ -431,8 +373,9 @@ pub fn discover(root: &Path) -> Vec<Plugin> {
         match parse(&text, &dir) {
             Ok(p) => {
                 if !seen_ids.insert(p.manifest.id.clone()) {
-                    println!(
-                        "  plugin: {} claims id {:?}, already used by another plugin directory; skipping",
+                    tracing::warn!(
+                        target: "plugins",
+                        "plugin: {} claims id {:?}, already used by another plugin directory; skipping",
                         path.display(),
                         p.manifest.id
                     );
@@ -440,7 +383,7 @@ pub fn discover(root: &Path) -> Vec<Plugin> {
                 }
                 found.push(p)
             }
-            Err(e) => println!("  plugin: {} is not loadable ({e})", path.display()),
+            Err(e) => tracing::warn!(target: "plugins", "plugin: {} is not loadable ({e})", path.display()),
         }
     }
     found
@@ -456,11 +399,8 @@ mod tests {
 
     #[test]
     fn a_manifest_parses_and_requests_capabilities() {
-        let p = parse(
-            r#"{"id":"fps","name":"FPS","entry":"main.ts","capabilities":["flags.read","log"]}"#,
-            &dir(),
-        )
-        .unwrap();
+        let p = parse(r#"{"id":"fps","name":"FPS","entry":"main.ts","capabilities":["flags.read","log"]}"#, &dir())
+            .unwrap();
         assert_eq!(p.manifest.id, "fps");
         assert!(p.requested.contains(&Capability::FlagsRead));
         assert!(p.requested.contains(&Capability::Log));
@@ -470,11 +410,8 @@ mod tests {
     fn an_unknown_capability_is_refused_rather_than_skipped() {
         // Skipping would let a plugin built for a newer Cordial appear to
         // install and then misbehave.
-        let e = parse(
-            r#"{"id":"x","entry":"m.ts","capabilities":["flags.read","process.spawn"]}"#,
-            &dir(),
-        )
-        .unwrap_err();
+        let e =
+            parse(r#"{"id":"x","entry":"m.ts","capabilities":["flags.read","process.spawn"]}"#, &dir()).unwrap_err();
         assert!(e.contains("process.spawn"), "{e}");
     }
 
@@ -576,11 +513,7 @@ mod tests {
         // either silently means an author from the other ecosystem writes a
         // requirement that means the opposite of what they intended, and
         // nothing ever tells them.
-        let e = parse(
-            r#"{"id":"a","entry":"m.ts","dependencies":{"b":"1.2.0"}}"#,
-            &dir(),
-        )
-        .unwrap_err();
+        let e = parse(r#"{"id":"a","entry":"m.ts","dependencies":{"b":"1.2.0"}}"#, &dir()).unwrap_err();
         assert!(e.contains("=1.2.0") && e.contains("^1.2.0"), "{e}");
     }
 
@@ -600,11 +533,7 @@ mod tests {
         // A dependency id becomes a directory name at install time, by way of
         // the index. Checking it here means the resolver never carries a
         // string that `plugin_root().join(id)` could not safely take.
-        assert!(parse(
-            r#"{"id":"a","entry":"m.ts","dependencies":{"../evil":"^1.0.0"}}"#,
-            &dir()
-        )
-        .is_err());
+        assert!(parse(r#"{"id":"a","entry":"m.ts","dependencies":{"../evil":"^1.0.0"}}"#, &dir()).is_err());
     }
 
     #[test]
@@ -633,11 +562,8 @@ mod tests {
             r#"{"id":"half-written","entry":"main.ts","capabilities":["log"]}"#,
         )
         .unwrap();
-        std::fs::write(
-            root.join("real/plugin.json"),
-            r#"{"id":"real","entry":"main.ts","capabilities":["log"]}"#,
-        )
-        .unwrap();
+        std::fs::write(root.join("real/plugin.json"), r#"{"id":"real","entry":"main.ts","capabilities":["log"]}"#)
+            .unwrap();
 
         let found = discover(&root);
         assert_eq!(found.len(), 1, "only the finished plugin should be found");

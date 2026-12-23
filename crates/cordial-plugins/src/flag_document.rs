@@ -1,23 +1,12 @@
 //! The on-disk shape of a flags file, shared by the launcher and the client.
 //!
-//! **This is in `cordial-plugins` for a dependency reason and not a conceptual
-//! one, and that is worth saying plainly so nobody moves it back.**
-//! `cordial_runtime::flags` owns everything about flag *layering* -- which file
-//! beats which, what a plugin may contribute, how a conflict is reported -- and
-//! that is where this logic belongs by subject. It cannot live there, because
-//! `cordial-runtime` depends on `cordial-shell` (the client builds its window
-//! through the shell's `host_window`), so the settings window cannot depend on
-//! the runtime without a cycle. `cordial-plugins` is the crate both already
-//! share.
+//! **It is in `cordial-plugins` for a dependency reason, so do not move it back.** By subject
+//! it belongs in `cordial_runtime::flags`, which owns flag layering, but `cordial-runtime`
+//! depends on `cordial-shell`, so the settings window cannot depend on the runtime without a
+//! cycle.
 //!
-//! **The alternative was two implementations, and that alternative is the bug.**
-//! The settings window validates what somebody pasted; the client parses the
-//! same file at startup. If those two disagree by one case, the window accepts
-//! a document that the client then reports as malformed and ignores -- and the
-//! user sees a page that said "Saved 40 flags" and a game with none of them,
-//! with nothing anywhere connecting the two. One function, used by both, is
-//! what makes `flags::tests::a_written_document_round_trips_through_the_loader`
-//! able to assert that at all.
+//! Two implementations would be the bug: if the window accepted a document the client calls
+//! malformed, the user would see "Saved 40 flags" and a game with none.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -35,35 +24,23 @@ use std::path::{Path, PathBuf};
 /// switch rather than a supported arrangement; it is honoured here anyway,
 /// because a switch that half the program obeys is worse than one nothing does.
 pub fn path_in(profile_dir: &Path) -> PathBuf {
-    std::env::var_os("CORDIAL_FLAGS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| profile_dir.join("flags.json"))
+    std::env::var_os("CORDIAL_FLAGS").map(PathBuf::from).unwrap_or_else(|| profile_dir.join("flags.json"))
 }
 
 /// Parse the text of a flags document into name/value pairs.
 ///
-/// Bloxstrap's exports are a flat object of string values, so they paste in
-/// unchanged. Booleans and numbers are converted to their string form rather
-/// than refused, because Roblox stores every setting as a string and a person
-/// hand-writing the file should not have to know that -- and because
-/// `cordial_runtime::flags::read_layer` has always converted them, so refusing
-/// here would make the editor stricter than the loader for no reason.
+/// Bloxstrap exports (a flat object of strings) paste in unchanged. Booleans and numbers become
+/// strings, as `cordial_runtime::flags::read_layer` does. An object, array or null is refused
+/// **by name**, so nobody bisects a long paste to find it.
 ///
-/// What is refused is a value with no sensible string form: an object, an
-/// array, or a null. **Refused by name**, because "invalid JSON" against a
-/// two-hundred-line paste makes somebody bisect their own document by hand.
-///
-/// An empty document is `Ok` and empty. That is how the editor clears the file,
-/// and it is a different outcome from a parse failure.
+/// An empty document is `Ok` and empty: that is how the editor clears the file.
 pub fn parse(text: &str) -> Result<BTreeMap<String, String>, String> {
     if text.trim().is_empty() {
         return Ok(BTreeMap::new());
     }
-    let parsed: serde_json::Value =
-        serde_json::from_str(text).map_err(|e| format!("not valid JSON: {e}"))?;
-    let obj = parsed
-        .as_object()
-        .ok_or_else(|| "the document must be a JSON object of flag names to values".to_string())?;
+    let parsed: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not valid JSON: {e}"))?;
+    let obj =
+        parsed.as_object().ok_or_else(|| "the document must be a JSON object of flag names to values".to_string())?;
 
     let mut values = BTreeMap::new();
     for (key, value) in obj {
@@ -228,9 +205,8 @@ pub struct Imported {
 /// An entry that fails is reported in `skipped` and the others are kept.
 pub fn import(text: &str) -> Result<Imported, String> {
     let parsed: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not valid JSON: {e}"))?;
-    let object = parsed
-        .as_object()
-        .ok_or_else(|| "the document must be a JSON object of flag names to values".to_string())?;
+    let object =
+        parsed.as_object().ok_or_else(|| "the document must be a JSON object of flag names to values".to_string())?;
 
     let (format, entries) = match object.get("fflags") {
         Some(serde_json::Value::Object(inner)) => (Format::Sober, inner),
@@ -292,10 +268,7 @@ pub fn describe_skipped(imported: &Imported) -> String {
 pub fn sober_config_candidates() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
-    vec![
-        home.join(".var/app/org.vinegarhq.Sober/config/sober/config.json"),
-        config.join("sober/config.json"),
-    ]
+    vec![home.join(".var/app/org.vinegarhq.Sober/config/sober/config.json"), config.join("sober/config.json")]
 }
 
 /// A sentence for what an import did, for a toast or a terminal.

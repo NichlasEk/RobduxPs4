@@ -81,15 +81,7 @@ pub const AAUDIO_LIBRARY_NAME: &str = "libaaudio.so";
 /// have never been in `SYMBOLS`. The list is repeated here rather than shared
 /// because a build script cannot import from the crate it builds; if one
 /// changes, change both.
-const LINKER_PROVIDED: &[&str] = &[
-    "dlopen",
-    "dlsym",
-    "dlclose",
-    "dlerror",
-    "dladdr",
-    "dl_iterate_phdr",
-    "dlvsym",
-];
+const LINKER_PROVIDED: &[&str] = &["dlopen", "dlsym", "dlclose", "dlerror", "dladdr", "dl_iterate_phdr", "dlvsym"];
 
 /// In `libroblox.so`'s `DT_NEEDED` but contributing no undefined symbols — they
 /// are consulted via `dlsym` at runtime, if at all. They still have to exist for
@@ -246,9 +238,7 @@ fn resolve(
         Class::Khronos(lib) => lookup(host_libs, symbol).map(|(_, addr)| (*lib, addr, Source::Host)),
         Class::Generic => match lookup(host_libs, symbol) {
             Some((provides, addr)) => Some((provides, addr, Source::Host)),
-            None => libc
-                .and_then(|l| l.lookup(symbol))
-                .map(|addr| ("libc.so", addr, Source::Host)),
+            None => libc.and_then(|l| l.lookup(symbol)).map(|addr| ("libc.so", addr, Source::Host)),
         },
     }
 }
@@ -258,16 +248,12 @@ fn resolve(
 /// `host_libc` resolves libc symbols from the host as well. It is ABI-unsafe and
 /// exists to see how far execution gets, not to be correct.
 ///
-/// `imports` is what the engine's own ELF says it needs, read by `crate::elf`.
-/// **It is the answer to issue #15.** The generated stub table is only as
-/// current as `docs/analysis/undefined-symbols.tsv`, and twice a Roblox update
-/// has added an ordinary libc import the host had all along -- `hypotf`, then
-/// `getpwuid_r` -- and stopped the client loading until somebody hand-edited
-/// that file. Anything in `imports` and not in `SYMBOLS` is resolved here from
-/// the host on the same rules as everything else. What the host cannot answer
-/// is *not* given a stub: there is no generated one to give it, and inventing a
-/// silent zero is how the next `hypotf` becomes a mystery rather than an error.
-/// It goes in `unprovidable`, the load fails on it, and the log names it.
+/// `imports` is what the engine's own ELF says it needs, read by `crate::elf`, so
+/// that a new import the host has does not stop the client until somebody edits
+/// `docs/analysis/undefined-symbols.tsv` (issue #15). Anything in `imports` and
+/// not in `SYMBOLS` is resolved from the host on the same rules. What the host
+/// cannot answer is *not* given a stub: it goes in `unprovidable`, the load fails
+/// on it, and the log names it.
 pub fn build(host_libc: bool, imports: &crate::elf::Imports) -> SymbolTable {
     // (host soname, Android soname it stands in for)
     //
@@ -299,9 +285,7 @@ pub fn build(host_libc: bool, imports: &crate::elf::Imports) -> SymbolTable {
             None => missing_host_libs.push(*soname),
         }
     }
-    let libc = host_libc
-        .then(|| HostLib::open("libc.so.6", "libc.so"))
-        .flatten();
+    let libc = host_libc.then(|| HostLib::open("libc.so.6", "libc.so")).flatten();
 
     let mut table = SymbolTable {
         libraries: BTreeMap::new(),
@@ -313,14 +297,13 @@ pub fn build(host_libc: bool, imports: &crate::elf::Imports) -> SymbolTable {
 
     for (symbol, stub) in SYMBOLS.iter() {
         let class = classify(symbol);
-        let (library, address, source) = resolve(symbol, &class, &overrides, &host_libs, libc.as_ref())
-            .unwrap_or((fallback_library(&class), *stub as *mut c_void, Source::Stub));
+        let (library, address, source) = resolve(symbol, &class, &overrides, &host_libs, libc.as_ref()).unwrap_or((
+            fallback_library(&class),
+            *stub as *mut c_void,
+            Source::Stub,
+        ));
 
-        table.libraries.entry(library).or_default().push(Entry {
-            symbol,
-            address,
-            source,
-        });
+        table.libraries.entry(library).or_default().push(Entry { symbol, address, source });
         table.stats.entry(library).or_default().record(source);
     }
 
@@ -344,11 +327,7 @@ pub fn build(host_libc: bool, imports: &crate::elf::Imports) -> SymbolTable {
                 // the honest way to say that, and it is bounded by how many
                 // imports a Roblox update adds, which has been one at a time.
                 let leaked: &'static str = Box::leak(symbol.clone().into_boxed_str());
-                table.libraries.entry(library).or_default().push(Entry {
-                    symbol: leaked,
-                    address,
-                    source,
-                });
+                table.libraries.entry(library).or_default().push(Entry { symbol: leaked, address, source });
                 table.stats.entry(library).or_default().record(source);
                 table.beyond_stub_table.push((symbol.clone(), library));
             }
@@ -400,21 +379,10 @@ pub fn build(host_libc: bool, imports: &crate::elf::Imports) -> SymbolTable {
     // getters, and for what is and is not confirmed about whether the engine
     // ever asks for it.
     {
-        let mimalloc = table
-            .libraries
-            .entry(crate::mimalloc_lib::LIBRARY_NAME)
-            .or_default();
+        let mimalloc = table.libraries.entry(crate::mimalloc_lib::LIBRARY_NAME).or_default();
         for (symbol, address) in crate::mimalloc_lib::overrides() {
-            mimalloc.push(Entry {
-                symbol,
-                address,
-                source: Source::Cordial,
-            });
-            table
-                .stats
-                .entry(crate::mimalloc_lib::LIBRARY_NAME)
-                .or_default()
-                .record(Source::Cordial);
+            mimalloc.push(Entry { symbol, address, source: Source::Cordial });
+            table.stats.entry(crate::mimalloc_lib::LIBRARY_NAME).or_default().record(Source::Cordial);
         }
     }
 
@@ -435,16 +403,8 @@ pub fn build(host_libc: bool, imports: &crate::elf::Imports) -> SymbolTable {
     if crate::bionic::aaudio_selected() {
         let aaudio = table.libraries.entry(AAUDIO_LIBRARY_NAME).or_default();
         for (symbol, address) in crate::bionic::aaudio_overrides() {
-            aaudio.push(Entry {
-                symbol,
-                address,
-                source: Source::Cordial,
-            });
-            table
-                .stats
-                .entry(AAUDIO_LIBRARY_NAME)
-                .or_default()
-                .record(Source::Cordial);
+            aaudio.push(Entry { symbol, address, source: Source::Cordial });
+            table.stats.entry(AAUDIO_LIBRARY_NAME).or_default().record(Source::Cordial);
         }
     }
 
@@ -452,8 +412,7 @@ pub fn build(host_libc: bool, imports: &crate::elf::Imports) -> SymbolTable {
 }
 
 fn lookup(libs: &[HostLib], symbol: &str) -> Option<(&'static str, *mut c_void)> {
-    libs.iter()
-        .find_map(|lib| lib.lookup(symbol).map(|addr| (lib.provides, addr)))
+    libs.iter().find_map(|lib| lib.lookup(symbol).map(|addr| (lib.provides, addr)))
 }
 
 /// A host shared object consulted for real implementations.
@@ -609,10 +568,7 @@ mod tests {
             .find(|e| e.symbol == "hypotl")
             .expect("hypotl resolved into libm.so");
         assert_eq!(entry.source, Source::Host);
-        assert_eq!(
-            table.beyond_stub_table,
-            vec![("hypotl".to_string(), "libm.so")]
-        );
+        assert_eq!(table.beyond_stub_table, vec![("hypotl".to_string(), "libm.so")]);
     }
 
     /// The other half of the same issue, and the half that must stay loud: a
@@ -625,18 +581,10 @@ mod tests {
         let table = build(false, &imports);
 
         assert!(table.beyond_stub_table.is_empty());
-        let reported = table
-            .unprovidable
-            .iter()
-            .find(|u| u.symbol == name)
-            .expect("reported as unprovidable");
+        let reported = table.unprovidable.iter().find(|u| u.symbol == name).expect("reported as unprovidable");
         assert_eq!(reported.binding, Binding::Strong);
         assert!(
-            !table
-                .libraries
-                .values()
-                .flatten()
-                .any(|e| e.symbol == name),
+            !table.libraries.values().flatten().any(|e| e.symbol == name),
             "it must not be registered at all -- an unregistered symbol is what makes \
              the linker fail by name, which is the whole point"
         );
@@ -684,13 +632,9 @@ mod tests {
     fn thread_local_storage_resolves_without_host_libc() {
         let table = build(false, &Default::default());
         let libc = table.libraries.get("libc.so").expect("libc.so registered");
-        for symbol in [
-            "pthread_once",
-            "pthread_key_create",
-            "pthread_key_delete",
-            "pthread_getspecific",
-            "pthread_setspecific",
-        ] {
+        for symbol in
+            ["pthread_once", "pthread_key_create", "pthread_key_delete", "pthread_getspecific", "pthread_setspecific"]
+        {
             let entry = libc
                 .iter()
                 .find(|e| e.symbol == symbol)

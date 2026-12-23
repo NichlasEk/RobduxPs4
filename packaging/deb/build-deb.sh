@@ -56,7 +56,7 @@ export CC=clang CXX=clang++
 # packager may not override it -- a release job that stamped its own would
 # be the second, disagreeing number this scheme exists to remove. The build
 # happens outside a git checkout here, so the commit has to be passed in.
-export CORDIAL_GIT_SHA="$CORDIAL_SHORTHASH"
+export CORDIAL_GIT_SHA
 
 # Both crates' `webview` features, never one alone. The shell holds the
 # WebKit window and cordial-runtime holds the presenter that calls it, so
@@ -90,6 +90,8 @@ install -Dm755 target/release/cordial-shell "$root/usr/bin/cordial-shell"
 # it is the loader the shell launches and is not what anyone should run by hand.
 ln -sf cordial-shell "$root/usr/bin/cordial"
 install -Dm755 target/release/cordial-run   "$root/usr/bin/cordial-run"
+install -Dm755 target/release/cordial-rosemary "$root/usr/bin/cordial-rosemary"
+install -Dm755 target/release/cordial-session "$root/usr/bin/cordial-session"
 
 # **Strip our own two binaries, which are almost entirely debug info.**
 # `[profile.release]` in Cargo.toml sets `debug = true`, deliberately -- AGENTS.md
@@ -107,11 +109,11 @@ install -Dm755 target/release/cordial-run   "$root/usr/bin/cordial-run"
 # This package is built with plain `dpkg-deb` rather than debhelper -- see the
 # note above the control file for why -- so `dh_strip`, which every ordinary
 # Debian package gets for free, never runs here. Nothing else was going to.
-strip --strip-debug "$root/usr/bin/cordial-shell" "$root/usr/bin/cordial-run"
+strip --strip-debug "$root/usr/bin/cordial-shell" "$root/usr/bin/cordial-run" "$root/usr/bin/cordial-rosemary" "$root/usr/bin/cordial-session"
 
 # The square icons under packaging/icons/hicolor/, not the 680x480 README
 # banner. Both of them: Frostbite is the twice-a-year name in
-# crates/cordial-shell/src/branding.rs, and a missing one is a blank icon in
+# crates/cordial-host-core/src/branding.rs, and a missing one is a blank icon in
 # the task switcher on the one day nobody is watching for it.
 install -Dm644 packaging/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg \
     "$root/usr/share/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg"

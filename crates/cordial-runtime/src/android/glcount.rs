@@ -1,24 +1,13 @@
 //! Counts the graphics calls Roblox makes.
 //!
 //! "The engine took the surface" and "the engine is drawing" are different
-//! claims. Nothing in the log distinguishes them, and a window can look plausible
-//! while the compositor is painting all of it. Counting the calls that only a
-//! rendering engine makes — creating a window surface, clearing, drawing,
-//! swapping — settles it either way.
+//! claims, and a window can look plausible while the compositor paints all of it.
+//! Counting the calls only a rendering engine makes settles it.
 //!
-//! These wrap the host's real functions and forward, so they cost a counter
-//! increment and one relaxed atomic load per call and change nothing else.
-//!
-//! **That sentence used to say "a counter increment per call" and was wrong**,
-//! from the day it was written until 2026-08-26. The forwarding macro resolved
-//! the host function *inside* the wrapper body, so every wrapped call also
-//! allocated a `CString`, took glibc's global linker lock, walked the ELF link
-//! map and freed the string again. `glDrawElements` is wrapped. Counting is
-//! gated behind `CORDIAL_COUNT_GL`, so no shipped client ever paid it — but
-//! **anything timed with the counters on was timing the allocator and the
-//! loader too**, which makes this the exact failure this project keeps writing
-//! rules about: an instrument that changes what it measures, next to a comment
-//! saying it does not.
+//! These wrap the host's real functions and forward. **The host function must be
+//! resolved once, not inside the wrapper body**: resolving per call allocates,
+//! takes glibc's linker lock and walks the link map, so anything timed with the
+//! counters on would be timing the loader.
 
 use std::ffi::{c_void, CString};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -46,7 +35,7 @@ counters! {
     // Vulkan's counterpart to eglSwapBuffers. Without it the report reads all
     // zeros on a Vulkan session and looks exactly like "nothing rendered".
     QUEUE_PRESENT         => "vkQueuePresentKHR",
-    // The T3/NVIDIA-textures question from TASKS.md ("detex: premise
+    // The T3/NVIDIA-textures question from docs/analysis/mocktail-backlog.md ("detex: premise
     // unproven") and docs/adr/ADR-042: whether the engine ever asks the host
     // driver about a mobile compressed format at all, and whether any such
     // query comes back with zero support. Incremented from
@@ -69,15 +58,12 @@ counters! {
 /// Called once per wrapped symbol now rather than once per call; see
 /// [`forward!`] for the cache and the module doc for what it cost before.
 fn host(sym: &str) -> *mut c_void {
-    extern "C" {
-        fn dlsym(handle: *mut c_void, symbol: *const std::ffi::c_char) -> *mut c_void;
-    }
-    let Ok(c) = CString::new(sym) else {
-        return std::ptr::null_mut();
-    };
-    // SAFETY: RTLD_DEFAULT with a valid symbol name; libEGL and libGLESv2 are
-    // already loaded into the global scope by the symbol table.
-    unsafe { dlsym(std::ptr::null_mut(), c.as_ptr()) }
+    // libEGL and libGLESv2 are already loaded into the global scope by the
+    // symbol table.
+    CString::new(sym)
+        .ok()
+        .and_then(|c| crate::bionic::host_symbol(&c))
+        .map_or(std::ptr::null_mut(), |p| p as *mut c_void)
 }
 
 /// Build a counting wrapper for `sym`, or `None` if the host lacks it.
@@ -133,15 +119,15 @@ extern "C" fn swap_buffers_timed(a: *mut c_void, b: *mut c_void) -> *mut c_void 
     SWAP_BUFFERS.fetch_add(1, Ordering::Relaxed);
     let t0 = *SWAP_TRACE_T0.get_or_init(std::time::Instant::now);
     let before = t0.elapsed().as_secs_f64();
-    extern "C" {
-        fn dlsym(handle: *mut c_void, symbol: *const std::ffi::c_char) -> *mut c_void;
-    }
-    let f: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void = unsafe {
-        std::mem::transmute(dlsym(std::ptr::null_mut(), c"eglSwapBuffers".as_ptr()))
+    let Some(f) = crate::bionic::host_symbol(c"eglSwapBuffers") else {
+        return std::ptr::null_mut(); // EGL_FALSE
     };
+    // SAFETY: resolved from the host for exactly this name; two pointers in,
+    // one register out.
+    let f = unsafe { std::mem::transmute::<usize, extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void>(f) };
     let r = f(a, b);
     let after = t0.elapsed().as_secs_f64();
-    eprintln!("[swap-trace] enter={before:.4}s return={after:.4}s blocked={:.4}s", after - before);
+    tracing::info!(target: "instr", "enter={before:.4}s return={after:.4}s blocked={:.4}s", after - before);
     r
 }
 

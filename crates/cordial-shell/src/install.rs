@@ -1,32 +1,23 @@
 //! Where the Roblox build is, and how a launch gets it.
 //!
 //! **A launch resolves to a store entry, or to an explicit developer override,
-//! and to nothing else** ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md)).
-//! It used to look in four places -- the environment, a path chosen in
-//! Settings, Cordial's own download, and Sober's package directory -- and
-//! follow whichever answered, so a machine with Sober silently ran whatever
-//! Sober last fetched and never met the first-run screen. The sources now are:
+//! and to nothing else** ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md)):
 //!
 //! 1. `CORDIAL_APK`, the developer override: extracted into the old single
 //!    slot, never filed, never updated, and labelled as such.
 //! 2. The profile's pin, if it has one: that entry, or a refusal.
 //! 3. **Latest**: the newest complete, signature-recorded entry in the store.
 //!
-//! Sober's directory and a file chosen in Settings are *imports* now (see
-//! `cordial_update::provider::import` and [`crate::migration`]): the user asks,
-//! the archives are verified and copied into the store, and the original is
-//! forgotten.
+//! Sober's directory and a file chosen in Settings are *imports*
+//! (`cordial_update::provider::import` and [`crate::migration`]): verified,
+//! copied into the store, and the original forgotten.
 //!
-//! **Detection is a filesystem check every time, never a remembered answer.**
-//! A stored "yes, it is installed" goes stale the moment the user deletes the
-//! build, and a launcher that then fails with a path error is worse than one
-//! that simply looks again. The store is read from disk at each launch.
+//! **Detection is a filesystem check at each launch, never a remembered
+//! answer**, which goes stale when the user deletes the build.
 //!
-//! The override path keeps the old behaviour of stamping the extracted engine
-//! with the APK it came from, because presence alone used to be the whole test
-//! and a new build then left the old engine in the cache --
-//! [`cordial_update::cache`] owns that and writes the same stamp `justfile`'s
-//! `client` recipe does.
+//! The override stamps the extracted engine with the APK it came from, or a new
+//! build would leave the old engine in place. [`cordial_update::cache`] owns
+//! that, writing the same stamp as `justfile`'s `client` recipe.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -151,6 +142,19 @@ pub fn installed_version() -> Option<String> {
     store::latest(&store::list()).map(|e| e.version.clone())
 }
 
+/// The entry a profile would launch, for the launcher to name. Nothing is
+/// verified here: [`resolve`] does that, and may still refuse.
+pub fn selected(profile_dir: Option<&Path>) -> Option<Entry> {
+    let entries = store::list();
+    let pinned = profile_dir.and_then(cordial_shell::profile::pinned_version);
+    let found = match pinned {
+        Some(v) => entries.iter().find(|e| e.version == v),
+        // An entry nobody has checked yet is checked by the launch itself.
+        None => store::latest(&entries).or(entries.first()),
+    };
+    found.cloned()
+}
+
 /// What a profile's choice comes to on this machine, as a build.
 ///
 /// `CORDIAL_APK` first, then the profile's pin, else Latest. Every entry a
@@ -192,16 +196,14 @@ fn pick(entries: &[Entry], choice: Choice<'_>, trusted: &[String]) -> Result<Bui
             }
         }
     }
-    let usable: Vec<Entry> =
-        entries.iter().filter(|e| e.signer.as_deref().map_or(true, |fp| trusts(fp))).cloned().collect();
+    let usable: Vec<Entry> = entries.iter().filter(|e| e.signer.as_deref().is_none_or(&trusts)).cloned().collect();
     let skipped = entries.len() - usable.len();
     let entries = &usable[..];
     match store::resolve(choice, entries) {
         Resolved::Entry(version) => {
             let entry = entries.iter().find(|e| e.version == version).expect("resolved from this list");
-            let apk = entry
-                .base_apk()
-                .ok_or_else(|| NotFound::Unusable(Refusal::Incomplete(version.clone()).to_string()))?;
+            let apk =
+                entry.base_apk().ok_or_else(|| NotFound::Unusable(Refusal::Incomplete(version.clone()).to_string()))?;
             Ok(Build { apk, lib_dir: entry.dir.clone() })
         }
         // Nothing left only because everything was passed over: say so, rather
@@ -227,8 +229,8 @@ fn pick(entries: &[Entry], choice: Choice<'_>, trusted: &[String]) -> Result<Bui
 fn verify_store() {
     for (version, verdict) in store::ensure_verified(&store::root(), &cordial_update::apk_signature::pinned()) {
         match verdict {
-            Ok(fingerprint) => println!("  shell: checked Roblox {version}: signed by {fingerprint}"),
-            Err(why) => println!("  shell: Roblox {version} was not launchable: {why}"),
+            Ok(fingerprint) => tracing::debug!(target: "update", "checked Roblox {version}: signed by {fingerprint}"),
+            Err(why) => tracing::warn!(target: "update", "Roblox {version} was not launchable: {why}"),
         }
     }
 }
@@ -237,26 +239,17 @@ fn verify_store() {
 
 /// Establish that Roblox signed this archive, at most once per build.
 ///
-/// **The check belongs here because the override is the one launch path that
-/// reaches an archive nothing else verified.** The store's entries were checked
-/// when they were filed; `CORDIAL_APK` is a file somebody pointed at, and a
-/// substituted archive would otherwise launch exactly like a genuine one.
-/// Reported by @kanqz; issue #51.
+/// Store entries were checked when filed; the `CORDIAL_APK` override is the one
+/// launch path that reaches an archive nothing else verified (issue #51).
+/// Recorded rather than repeated, because verifying digests the whole archive.
+/// A refusal says which failure it was: the file was changed, or it is intact
+/// and not Roblox's.
 ///
-/// **Recorded rather than repeated**, because verifying digests the whole
-/// archive and `cordial_update::cache`'s own header argues against paying that
-/// on every launch.
-///
-/// A refusal names which of the two failures happened, because
-/// [`cordial_update::apk_signature::Refusal`] distinguishes "somebody changed
-/// this file" from "this is intact and is not Roblox's", and collapsing them
-/// into one shrug is what that type exists to prevent.
-///
-/// Returns the fingerprint when it had to verify, for [`locate_with`] to
-/// record once the engine directory has settled. Recording it here, before an
-/// extraction replaces that directory, wrote it into the build being replaced.
-/// The fingerprint comes back with the archive's stamp as it was *before* the
-/// digest, so what is recorded describes the bytes that were checked.
+/// Returns the fingerprint when it had to verify, for [`locate_with`] to record
+/// once the engine directory has settled: recorded before an extraction replaces
+/// that directory, it would go into the build being replaced. It comes with the
+/// archive's stamp from *before* the digest, so what is recorded describes the
+/// bytes that were checked.
 fn verified_once(apk: &Path, cache: &Path) -> Result<Option<(String, String)>, NotFound> {
     let pinned = cordial_update::apk_signature::pinned();
     if let Some(known) = cordial_update::cache::recorded_signer(cache, apk) {
@@ -299,10 +292,7 @@ fn locate_with(
     verify: impl FnOnce(&Path, &Path) -> Result<Option<(String, String)>, NotFound>,
 ) -> Result<Build, NotFound> {
     if !apk.is_file() {
-        return Err(NotFound::Unusable(format!(
-            "CORDIAL_APK names {}, and there is no file there.",
-            apk.display()
-        )));
+        return Err(NotFound::Unusable(format!("CORDIAL_APK names {}, and there is no file there.", apk.display())));
     }
     let fresh_signer = verify(apk, &engine_cache())?;
     let build = locate_verified(apk.to_path_buf())?;
@@ -310,7 +300,7 @@ fn locate_with(
     // launch, which is slow rather than wrong.
     if let Some((fingerprint, stamp)) = fresh_signer {
         if let Err(e) = cordial_update::cache::record_signer_stamped(&engine_cache(), &fingerprint, &stamp) {
-            println!("  shell: verified {} but could not record it: {e}", build.apk.display());
+            tracing::warn!(target: "update", "verified {} but could not record it: {e}", build.apk.display());
         }
     }
     Ok(build)
@@ -336,8 +326,9 @@ fn locate_verified(apk: PathBuf) -> Result<Build, NotFound> {
     let cache = engine_cache();
     let stale = cache.join(LIBRARY).is_file() && !cordial_update::cache::is_current(&cache, &apk);
     if stale {
-        println!(
-            "  shell: {} was extracted from a different {}; re-extracting",
+        tracing::info!(
+            target: "update",
+            "{} was extracted from a different {}; re-extracting",
             cache.display(),
             apk.display()
         );
@@ -361,7 +352,7 @@ fn locate_verified(apk: PathBuf) -> Result<Build, NotFound> {
             // and an extraction that then failed would claim a cache that is
             // not there, which is the same class of lie in the other direction.
             if let Err(e) = cordial_update::cache::write_stamp(&cache, &apk) {
-                println!("  shell: extracted {LIBRARY} but could not stamp the cache: {e}");
+                tracing::warn!(target: "update", "extracted {LIBRARY} but could not stamp the cache: {e}");
             }
             // The extracted engine, not the archive `from` names: scanning the
             // archive finds nothing -- measured, `split_config.x86_64.apk`
@@ -369,12 +360,12 @@ fn locate_verified(apk: PathBuf) -> Result<Build, NotFound> {
             match cordial_update::engine::version_of(&cache.join(LIBRARY)) {
                 Some(version) => {
                     if let Err(e) = cordial_update::cache::record_version(&cache, &version) {
-                        println!("  shell: extracted {LIBRARY} but could not record its version: {e}");
+                        tracing::warn!(target: "update", "extracted {LIBRARY} but could not record its version: {e}");
                     }
                 }
-                None => println!("  shell: could not read a version out of the extracted {LIBRARY}"),
+                None => tracing::warn!(target: "update", "could not read a version out of the extracted {LIBRARY}"),
             }
-            println!("  shell: extracted {LIBRARY} from {} into {}", from.display(), cache.display());
+            tracing::debug!(target: "update", "extracted {LIBRARY} from {} into {}", from.display(), cache.display());
             Ok(Build { apk, lib_dir: cache })
         }
         Err(e) => Err(NotFound::Unusable(e)),
@@ -442,7 +433,6 @@ fn extract_engine(apk: &Path, into: &Path) -> Result<PathBuf, String> {
         cordial_update::install::SPLIT_APK
     ))
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -515,7 +505,9 @@ mod tests {
         assert_eq!(pinned.lib_dir, root.join("2.736.0.1408"));
 
         // A pin refuses and names itself; it never becomes Latest.
-        for (pin, needle) in [("2.700.0.1", "not in Cordial's store"), ("2.739.0.1", "without the APK"), ("2.740.0.5", "who signed")] {
+        for (pin, needle) in
+            [("2.700.0.1", "not in Cordial's store"), ("2.739.0.1", "without the APK"), ("2.740.0.5", "who signed")]
+        {
             match pick(&entries, Choice::Pinned(pin), &trusted()) {
                 Err(NotFound::Unusable(msg)) => assert!(msg.contains(needle), "{pin}: {msg}"),
                 other => panic!("{pin}: expected a refusal, got {other:?}"),

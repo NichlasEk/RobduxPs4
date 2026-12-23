@@ -1,6 +1,6 @@
 # Installing Cordial
 
-<!-- description: Install Cordial from a Flatpak, AppImage, deb, rpm, Arch package, Nix or source, and get Roblox's Android build into it. -->
+<!-- description: Install Cordial from a Flatpak, AppImage, deb, rpm, Arch package, Nix or source, and get a Roblox build into it. -->
 <!-- icon: download -->
 
 **Use the Flatpak unless you have a reason not to.** It is sandboxed, updates in
@@ -10,20 +10,26 @@ problems reported with the other formats come from those libraries differing.
 
 ## What you need
 
-- **x86-64 Linux, or aarch64.** Nothing has been run on real ARM64 hardware;
-  [`multiarch.md`](multiarch.md) says what has been checked.
+- **x86-64 Linux, or aarch64.** On ARM, start with the `.deb` if your system can
+  install it: it is the package reported playing a game on a Raspberry Pi 5.
+  [`multiarch.md`](multiarch.md) says what else has been tried.
 - **A Wayland session.** Wayland is the primary backend. X11 works too
   ([ADR-024](adr/ADR-024-x11-is-supported-again.md)) and is the rougher one:
   what you type into a text box is drawn by a small window laid over the box
   ([ADR-062](adr/ADR-062-the-x11-editor-is-an-override-redirect-window.md)),
   which has been tried under openbox, xfwm4, icewm and Xwayland, and not under
   KWin, Mutter's X11 mode or a tiling window manager.
-- **Roblox's official Android client, which you supply.** Cordial ships no
-  Roblox code, APK or assets.
+- **A Roblox client.** Cordial ships no Roblox code, APK or assets. Cordial
+  (android) uses Roblox's official Android build, which Cordial fetches or you
+  supply (below). Cordial (rosemary) uses the macOS client, which Cordial
+  downloads for you when you press Play with it chosen
+  ([Cordial (rosemary)](cordial-rosemary.md)). It needs an x86-64 machine; on
+  ARM the choice is greyed out in Settings.
 
-### Getting Roblox's build
+### Getting Roblox's Android build
 
-On first run, press **Download Roblox**. Cordial fetches the newest build from a
+On first run, press **Download Roblox**; later, the same button is in
+**Settings → Version**, under Cordial (android). Cordial fetches the newest build from a
 mirror, checks that Roblox's own signing certificate signed it, and keeps its own
 copy in `~/.local/share/cordial/builds/` (in the Flatpak,
 `~/.var/app/io.github.luohoa97.Cordial/data/cordial/builds/`). Why:
@@ -32,12 +38,12 @@ copy in `~/.local/share/cordial/builds/` (in the Flatpak,
 [ADR-054](adr/ADR-054-cordial-owns-its-roblox-builds.md).
 
 - **Sober is installed:** the first-run screen also offers **Copy Sober's
-  build**, and **Settings → Roblox** has an **Import from Sober** row while Sober
+  build**, and **Settings → Version** has an **Import from Sober** row while Sober
   holds a build Cordial does not. Either copies the files into Cordial's own
   store after the same signature check. Cordial does not change Sober's files
   and does not follow its updates: from then on the build changes when you
   update it in Cordial (**Settings → Updates**), not when Sober updates.
-- **You have your own APK:** **Settings → Roblox → Import from a file** copies
+- **You have your own APK:** **Settings → Version → Import from a file** copies
   it into the store the same way. Keep `base.apk` and `split_config.x86_64.apk`
   in one folder: on a split build the engine is in the split, and Cordial says
   which file it looked for if it finds none. In the Flatpak the file chooser may
@@ -54,7 +60,7 @@ copy in `~/.local/share/cordial/builds/` (in the Flatpak,
 Each profile runs the newest build in the store (**Latest**) or one version you
 pinned on **Settings → Version**. The store keeps the newest build, the one
 before it, any build a profile is pinned to and any a client is running; an
-update removes the rest. **Settings → Roblox** lists what is kept, where each
+update removes the rest. **Settings → Version** lists what is kept, where each
 build came from, how much disk it takes and which profiles use it, and removes a
 build that nothing needs.
 
@@ -102,6 +108,18 @@ flatpak install cordial io.github.luohoa97.Cordial//stable
 
 To follow `main` on purpose, install `io.github.luohoa97.Cordial//master`.
 
+**The `.flatpak` file** on the
+[release page](https://github.com/luohoa97/cordial/releases/latest) installs the
+same thing from one download, and `flatpak update` then keeps it on `stable`:
+
+```bash
+flatpak install --user ./Cordial-*-x86_64.flatpak    # or -aarch64
+```
+
+The files on releases up to 0.36.2 never update and are labelled `master`. If you
+installed one, run `flatpak uninstall --user io.github.luohoa97.Cordial//master`
+first (drop `--user` if you installed it system-wide). Your profiles are kept.
+
 **Flatpak limitation.** The updater asks NetworkManager on the system bus
 whether your connection is metered. The sandbox has no system bus, so the check
 fails closed and a Flatpak install treats every connection as metered. It will
@@ -123,19 +141,28 @@ chmod +x Cordial-*.AppImage
 ./Cordial-*.AppImage
 ```
 
-It carries GTK4, libadwaita and WebKitGTK. Delete the file to remove it;
-profiles stay in `~/.local/share` until you delete them. It needs FUSE; if it
-refuses to start, run it with `--appimage-extract-and-run` to unpack to a
-temporary directory instead. Updates are manual.
+It carries GTK4, libadwaita, WebKitGTK and its TLS module, and uses your
+system's graphics drivers and the `libwayland-client` they link. Delete the file
+to remove it; profiles stay in `~/.local/share` until you delete them. It needs
+FUSE; if it refuses to start, run it with `--appimage-extract-and-run` to unpack
+to a temporary directory instead.
 
-**The web view is not established on a real machine.** The sign-in window uses
-WebKitGTK, which finds its helper processes through paths fixed when it was
-built, and the AppImage works around that inside a private mount namespace. That
-needs `bwrap` and unprivileged overlay mounts; if your kernel refuses either, the
-AppImage says so on standard error and the web view then needs WebKitGTK 6.0
-installed at Fedora's path. This has been measured on a stand-in for a machine
-with no WebKitGTK, and only for Fedora. If the sign-in window is blank, report it
-with whatever the terminal printed. The Flatpak is unaffected. Background:
+To update, run
+[appimageupdatetool](https://github.com/AppImage/AppImageUpdate/releases) on the
+file. It downloads only what changed and puts the new version beside the old one,
+under its own name. If it says it could not find update information, your copy is
+from before this was added: download the new version by hand once.
+
+```bash
+./appimageupdatetool-x86_64.AppImage Cordial-<version>-<commit>-x86_64.AppImage
+```
+
+**On Ubuntu 24.04 and newer, use the Flatpak.** The AppImage's sign-in window
+needs unprivileged user namespaces, which Ubuntu restricts by default
+(`INFERRED` from Ubuntu's documentation, not tried). Where they are refused, the
+AppImage warns on standard error and the window fails. HTTPS also needs
+`/etc/ssl/certs/ca-certificates.crt`, which a Fedora upgraded to 44 can lack. No
+built image has been tested signing in. The Flatpak is unaffected. Background:
 [ADR-032](adr/ADR-032-appimage-build-base-moves-to-ubuntu-24-04.md).
 
 ### Debian / Ubuntu
@@ -174,13 +201,13 @@ installs with no repository:
 sudo dnf install ./cordial-*.x86_64.rpm    # or .aarch64.rpm
 ```
 
-**Only Fedora 44 has a build.** The `.fcNN` in the filename is the Fedora release
-it was built against, and only one is built at a time. The repository is split by
+**Fedora 44 and 45 have builds.** The `.fcNN` in the filename is the Fedora
+release it was built for: pick yours. The repository is split by
 `$releasever`, so on any other release the command below returns a 404 rather
 than installing a build meant for a different Fedora. That is by design, not a
 bug to report ([design note](design/rpm-repository.md)).
 
-Cordial's own dnf repository, on Fedora 44:
+Cordial's own dnf repository, on Fedora 44 or 45:
 
 ```bash
 sudo curl -fsSL https://luohoa97.github.io/cordial/cordial.repo \
@@ -201,12 +228,15 @@ sudo pacman -U cordial-*-x86_64.pkg.tar.zst
 
 Arch is x86-64 only; Arch Linux does not build for aarch64.
 
-**The AUR packages are not published by this project.** `cordial`, `cordial-bin`
-and `cordial-git` on the AUR belong to an account that is not the maintainer's
-(`taxin-404`). On 2026-09-30 they were copies of
-[`packaging/aur/`](../packaging/aur) from 0.17.0, fetching only from this
-repository. Nobody here reviews what that account publishes next, so prefer the
-release package or Cordial's own repository.
+Or from the AUR, with a helper such as `yay`:
+
+```bash
+yay -S cordial-bin
+```
+
+`cordial-bin` repackages the release-page package. `cordial` builds the same
+release from source, and `cordial-git` builds the latest `main`. Only one of the
+three can be installed. They are updated by hand and can lag behind a release.
 
 Cordial's own pacman repository. Import its key, then add the stanza to
 `pacman.conf`:
@@ -299,21 +329,27 @@ Files on a release page and the package repositories are verified differently.
 <details>
 <summary>Release-page files (cosign)</summary>
 
-Every `.deb`, `.rpm`, `.AppImage` and Arch package on a release page has a
-`.cosign.bundle` beside it. The signature is keyless: there is no Cordial signing
-key to trust or lose. It proves the file came out of this repository's own
-release workflow at that tag. Install
-[cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then:
+Every release page has a `SHA256SUMS` listing its packages, and a
+`SHA256SUMS.cosign.bundle` signing that list. The signature is keyless: there is
+no Cordial signing key to trust or lose. It proves the list came out of this
+repository's own release workflow at that tag. Install
+[cosign](https://docs.sigstore.dev/cosign/system_config/installation/), put both
+files beside your download, then:
 
 ```bash
 cosign verify-blob \
-  --bundle cordial_0.11.0-1_amd64.deb.cosign.bundle \
-  --certificate-identity-regexp '^https://github\.com/luohoa97/cordial/\.github/workflows/release\.yml@refs/tags/v' \
+  --bundle SHA256SUMS.cosign.bundle \
+  --certificate-identity-regexp '^https://github\.com/luohoa97/cordial/\.github/workflows/attach-to-release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  cordial_0.11.0-1_amd64.deb
+  SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-`Verified OK` is the whole answer. **Do not drop the two `--certificate-*`
+You want `Verified OK` from the first command and `OK` beside your file from the
+second. Older releases have a `.cosign.bundle` beside each file instead: give the
+first command that bundle and that file, and skip the second.
+
+**Do not drop the two `--certificate-*`
 flags.** Without them cosign confirms that somebody signed the file, which is not
 the question you are asking. Every signature is recorded in Sigstore's public
 transparency log.

@@ -1,35 +1,17 @@
 //! A build that is already on this machine, taken into the store on request.
 //!
-//! **This used to be a provider, tried first, and it is not any more.** Sober
-//! downloads the same Android build and leaves it in a predictable place, and
-//! Cordial read it in place for as long as it could not download anything
-//! itself: a launch followed whatever Sober last fetched, "Download Roblox"
-//! copied Sober's archives and reported a download, and a machine with Sober
-//! never met the first-run screen. Those were the right behaviours while the
-//! mirror was a risk and Sober was the only road. They are the wrong ones now
-//! that Cordial keeps its own store and downloads into it
-//! ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md)),
-//! because Cordial's builds then change when Sober's app happens to.
+//! This module finds, and the caller decides. It is an *action*: the user asks for Sober's build to
+//! be copied in (first-run screen, Settings), the archives are verified against the pinned
+//! certificate exactly as a download is, filed in the store with `source=sober`, and Sober is then
+//! forgotten ([ADR-054](../../../docs/adr/ADR-054-cordial-owns-its-roblox-builds.md): reading it in
+//! place made Cordial's builds change when Sober's did). Nothing here writes to, moves or deletes
+//! anything of Sober's.
 //!
-//! So this module finds, and the caller decides. It is an *action*: the user
-//! asks for Sober's build to be copied in (first-run screen, Settings), the
-//! archives are verified against the pinned certificate exactly as a download
-//! is, filed in the store with `source=sober`, and Sober is then forgotten.
-//! Nothing here writes to, moves or deletes anything of Sober's, and nothing
-//! follows its later updates.
+//! Being on the disk says nothing about provenance (the path is under `$HOME` and anything running
+//! as the user could have written it), so an import takes the same [`crate::apk_signature`] check
+//! as a download.
 //!
-//! Being on the disk already is a statement about convenience and not about
-//! provenance -- the path is under `$HOME` and anything running as the user
-//! could have written it -- so an import takes the same
-//! [`crate::apk_signature`] check as a download.
-//!
-//! ## Where it looks
-//!
-//! Sober's package directory, in both the Flatpak location and the native
-//! one, because Sober ships as both and the two are not the same path.
-//! `CORDIAL_APK_DIR`, which used to be consulted first, is gone: it was
-//! undocumented, and a directory somebody wants to import is what "Import from
-//! a file" is for.
+//! It looks in Sober's package directory in both the Flatpak and native locations, which differ.
 
 use super::Archives;
 use std::path::{Path, PathBuf};
@@ -71,9 +53,7 @@ fn sober_candidates() -> Vec<PathBuf> {
         // this machine has it.
         out.push(home.join(".var/app/org.vinegarhq.Sober/data").join(&package));
         // Sober installed natively, which follows the XDG data directory.
-        let data = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/share"));
+        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
         out.push(data.join(&package));
     }
     out
@@ -97,8 +77,9 @@ fn unkept(found: Option<Found>, kept: &[crate::store::Entry]) -> Option<Found> {
 
 /// The archives in `dir`, if it holds a usable pair, and the version they carry.
 pub fn from_dir(dir: &Path) -> Result<Found, String> {
-    let archives = pair_in(dir)
-        .ok_or_else(|| format!("{} holds no Roblox build (base.apk and {})", dir.display(), crate::install::SPLIT_APK))?;
+    let archives = pair_in(dir).ok_or_else(|| {
+        format!("{} holds no Roblox build (base.apk and {})", dir.display(), crate::install::SPLIT_APK)
+    })?;
     finish(dir, archives)
 }
 
@@ -135,12 +116,7 @@ fn finish(dir: &Path, archives: Archives) -> Result<Found, String> {
     let version = version_in(&archives)
         .filter(|v| crate::store::is_valid_version(v))
         .ok_or_else(|| format!("the engine in {} carries no version Cordial can read", archives.split.display()))?;
-    let bytes = archives
-        .distinct()
-        .iter()
-        .filter_map(|p| std::fs::metadata(p).ok())
-        .map(|m| m.len())
-        .sum();
+    let bytes = archives.distinct().iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
     Ok(Found { dir: dir.to_path_buf(), archives, version, bytes })
 }
 

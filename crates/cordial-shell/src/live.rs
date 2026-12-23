@@ -1,51 +1,35 @@
 //! Changing a running game's settings from Settings (ADR-044), over the
 //! runtime protocol (ADR-055).
 //!
-//! The shell hands the client its settings once, in the launch environment.
-//! That left every row saying "saved" while a game already running kept the old
-//! value until the next launch. This module closes the gap for the settings
-//! that can change: it notices `shell.json` change, works out which live keys
-//! moved, and sends only those to each client this shell started, as
-//! `settings.set` on the persistent `cordial.runtime/1` connection the client
-//! serves (`cordial_runtime::control`).
+//! This notices `shell.json` change, works out which live keys moved and sends
+//! only those to each client this shell started, as `settings.set` on one
+//! `cordial.runtime/1` connection per client (`cordial_runtime::control`). The
+//! connection is opened with retry after the spawn and held until the client
+//! exits; closing the launcher window does not touch it (ADR-031), a dropped one
+//! is reconnected with `reattach`, and a launcher started later adopts a runtime
+//! it finds listening.
 //!
-//! **One connection per running client, kept.** It was a connection per request
-//! on a socket of its own (`live/settings.sock`); it is now the same channel
-//! the client's events arrive on, opened with retry after the spawn and held
-//! until the client exits. The launcher window closing does not touch it
-//! (ADR-031), a runtime that dropped it is reconnected to with `reattach`, and
-//! a launcher started later adopts a runtime it finds listening, which is the
-//! other half of "closing the launcher must not stop the game".
+//! `settings.get` declares per key `live` or `next-launch`, and `settings_table`
+//! is the fallback for a runtime that did not answer and the check that every
+//! key in `shell.json` was decided on. A `next-launch` change is not sent.
 //!
-//! **The runtime says how each key reaches it.** `settings.get` carries a
-//! declaration per key, `live` or `next-launch`, and the table below is the
-//! fallback for a runtime that did not answer and the check that every key in
-//! `shell.json` was decided on. A change to a key the running runtime declares
-//! `next-launch` is not sent; it is reported as applying at the next launch,
-//! which is what the row beside it already says.
+//! Every source of change (a save, a hand edit, a second shell) is "the file
+//! changed", so no settings row has to remember to call anything.
 //!
-//! **One path for every source of change.** The shell's own saves, a
-//! hand-edited file and a second shell instance all end up as "the file
-//! changed", so a directory watch feeds one reconcile and no settings row has to
-//! remember to call anything. A row that forgot would be the interface shape of
-//! a stub that returns success.
-//!
-//! **The directory is watched, not the file.** Editors and other instances save
-//! by writing a temporary file and renaming it over `shell.json`, which gives
-//! the path a new inode; a watch on the old inode goes quiet after the first
-//! save and never says so. Events are filtered to the file's name and debounced,
-//! because one save arrives as a burst (create, write, rename, done).
+//! **The directory is watched, not the file.** Saves rename a temporary file over
+//! `shell.json`, and a watch on the old inode goes quiet. Events are filtered to
+//! the file's name and debounced.
 //!
 //! **A half-written file is not the defaults.** `shell_config::load` answers
-//! "defaults" for anything it cannot parse, which is right for starting up and
-//! wrong here: reading a save in progress would push every live setting back to
-//! its default. So this parses strictly and, on failure, changes nothing and
-//! waits for the next event.
+//! defaults for anything it cannot parse, which here would push every live
+//! setting back to its default. So this parses strictly and on failure changes
+//! nothing.
 
 use crate::shell_config::{self, ShellConfig};
 use cordial_protocol::settings::{Accel, Applies as Declared, Throttle};
 use cordial_protocol::{msg, socket, Event, Update};
 use cordial_shell::runtime_session::{self as session, Link, OpenError, OpenOptions, SessionDir};
+use cordial_shell::settings_table::{setting, Applies};
 use libadwaita::gio;
 use libadwaita::glib;
 use libadwaita::prelude::*;
@@ -56,59 +40,6 @@ use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
-
-// ---- classification --------------------------------------------------------
-
-/// When a change to a `shell.json` key reaches the thing it configures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Applies {
-    /// Sent to every running client of this shell, and in force within a
-    /// moment. Exactly the keys in `cordial_protocol::settings::KEYS`.
-    Live,
-    /// Read by the shell itself, when it next needs the value. There is no
-    /// running client to tell.
-    Shell,
-    /// The client reads it once at startup, or it decides what the client
-    /// builds at startup. The Settings row says so.
-    NextLaunch,
-}
-
-/// Every `shell.json` key, with when it applies and why. A test fails if the
-/// config grows a key that is not listed here, so a new setting cannot ship
-/// without somebody deciding what it does to a running game.
-pub const CLASSIFICATION: &[(&str, Applies, &str)] = &[
-    ("appearance", Applies::Shell, "the shell's own theme, applied by the row itself"),
-    ("title_bar", Applies::Live, "the header bar is revealed, hidden or restyled on the game window in place; the window keeps its size, so the canvas takes the difference"),
-    ("roblox", Applies::NextLaunch, "which build to run is located at launch"),
-    ("profile", Applies::NextLaunch, "names the profile the next client runs"),
-    ("gamemode", Applies::Live, "registration with gamemoded is per pid and can be made or withdrawn at any time"),
-    ("throttle", Applies::Live, "the pump reads the policy every tick"),
-    ("pointer_acceleration", Applies::Live, "read on every locked-pointer motion event"),
-    ("automatic_updates", Applies::Shell, "read by the shell when a check runs"),
-    ("download_on", Applies::Shell, "read by the shell when a download starts"),
-    ("graphics", Applies::NextLaunch, "the backend is settled before the engine's first dlopen of libvulkan"),
-    ("graphics_optimization_mode", Applies::NextLaunch, "device profile and core count are read during engine initialisation"),
-    ("present_mode", Applies::NextLaunch, "a field of the swapchain, and Cordial never rebuilds a swapchain: the engine does, when the extent it reads changes, and nothing in Cordial can ask for one at the same size"),
-    ("frame_rate_limit", Applies::Live, "the client stores the choice and hands the engine the settings document again with the new DFIntTaskSchedulerTargetFps in it; the engine takes the new value at once; back to Display refresh waits for the engine's own next settings refresh, because it does not unset a flag the document stops carrying (ADR-051)"),
-    ("gamepad", Applies::Live, "the pump polls it each tick; switching off sends the engine a disconnect for every announced pad, the same call an unplugged one gets"),
-    ("close_on_leave", Applies::Live, "consulted when the engine's log reports leaving a game"),
-    ("unpacked_plugins", Applies::NextLaunch, "the folder list is an environment variable of the client, and the hot-swap reconciler is built never to see unpacked plugins (ADR-038); edits inside a listed folder already reload"),
-    ("carry_launch_ticket", Applies::Live, "consulted each time a link is translated"),
-    ("mangohud", Applies::NextLaunch, "a Vulkan layer, loaded at instance creation"),
-    ("vkbasalt", Applies::NextLaunch, "a Vulkan layer, loaded at instance creation"),
-    ("audio_output", Applies::Live, "the running streams are re-linked to the new sink in place; a host backend with no sink to move between (ALSA, OSS, PulseAudio) applies it to streams opened afterwards"),
-    ("audio_input", Applies::Live, "a recording in progress is re-linked to the new source in place; with none open nothing is opened and the choice is used the next time Roblox starts recording"),
-    ("record_session", Applies::NextLaunch, "the client reads it at launch and starts the recorder then; there is no live toggle yet (ADR-059)"),
-    ("record_audio", Applies::NextLaunch, "the encoder's audio input is chosen when the recorder starts, at launch"),
-    ("fullscreen_accel", Applies::NextLaunch, "bound when the launcher window is built; no Settings row"),
-    ("marketplace_index_dir", Applies::Shell, "read when the Plugins page loads"),
-    ("marketplace_public_key", Applies::Shell, "read when the Plugins page loads"),
-    ("multi_instance_warning_seen", Applies::Shell, "shell state, not a setting"),
-];
-
-pub fn classify(key: &str) -> Option<Applies> {
-    CLASSIFICATION.iter().find(|(k, _, _)| *k == key).map(|(_, a, _)| *a)
-}
 
 // ---- reading the live values out of a config --------------------------------
 
@@ -127,14 +58,9 @@ pub fn live_updates(config: &ShellConfig) -> Vec<Update> {
         }),
         Update::CloseOnLeave(config.close_on_leave),
         Update::CarryLaunchTicket(config.carry_launch_ticket),
-        // The same string the launch environment carries, trimmed the same way,
-        // and empty for "follow the default".
-        Update::AudioOutput(config.audio_output.env_value().unwrap_or("").to_string()),
-        Update::AudioInput(config.audio_input.env_value().unwrap_or("").to_string()),
         Update::Gamemode(config.gamemode),
         Update::Gamepad(config.gamepad),
         Update::TitleBar(config.title_bar),
-        Update::FrameRateLimit(config.frame_rate_limit),
     ]
 }
 
@@ -176,6 +102,9 @@ struct Target {
     /// A newer controller replaced this launcher. Not reconnected to: two
     /// controllers each replacing the other is not control.
     superseded: bool,
+    /// The runtime id its handshake must name, when it is not the built-in
+    /// Android runtime. The launcher knows what it started.
+    expect_id: Option<String>,
 }
 
 /// A client that has not answered in this many tries stops being retried until
@@ -212,10 +141,18 @@ struct Job {
     session: SessionDir,
     link: Option<Arc<Link>>,
     reattach: bool,
+    expect_id: Option<String>,
 }
 
 impl State {
-    fn register(&mut self, pid: u32, session: SessionDir, launched_with: Vec<Update>, link: Option<Arc<Link>>, adopted: bool) {
+    fn register(
+        &mut self,
+        pid: u32,
+        session: SessionDir,
+        launched_with: Vec<Update>,
+        link: Option<Arc<Link>>,
+        adopted: bool,
+    ) {
         self.targets.retain(|t| t.pid != pid);
         let ever_linked = link.is_some();
         self.targets.push(Target {
@@ -229,6 +166,7 @@ impl State {
             failures: 0,
             adopted,
             superseded: false,
+            expect_id: None,
         });
     }
 
@@ -266,7 +204,7 @@ impl State {
         if t.superseded || t.link.as_ref().is_some_and(|l| l.superseded()) {
             return false;
         }
-        t.link.as_ref().map_or(true, |l| !l.alive())
+        t.link.as_ref().is_none_or(|l| !l.alive())
     }
 
     fn outstanding(&self) -> bool {
@@ -282,6 +220,7 @@ impl State {
                 session: t.session.clone(),
                 link: t.link.clone().filter(|l| l.alive()),
                 reattach: t.ever_linked,
+                expect_id: t.expect_id.clone(),
             })
             .collect()
     }
@@ -345,7 +284,7 @@ impl State {
     /// How a key reaches this client: the runtime's own word when it has given
     /// one, and this shell's table when it has not.
     fn applies_to(t: &Target, key: &str) -> Option<Declared> {
-        t.declared.get(key).copied().or_else(|| match classify(key)? {
+        t.declared.get(key).copied().or_else(|| match setting(key)?.applies {
             Applies::Live => Some(Declared::Live),
             Applies::NextLaunch => Some(Declared::NextLaunch),
             Applies::Shell => None,
@@ -371,7 +310,7 @@ impl State {
             }
         }
         for n in fresh {
-            println!("  shell: pid {}: {}: {}", n.pid, n.key, n.text);
+            tracing::info!(target: "live", "pid {}: {}: {}", n.pid, n.key, n.text);
             if self.notices.len() == MAX_NOTICES {
                 self.notices.pop_front();
             }
@@ -448,11 +387,14 @@ fn narrate_event(pid: u32, ev: &Event) {
         // report's business and not the terminal's.
         _ => return,
     };
-    println!("  shell: pid {pid}: runtime event: {what}");
+    tracing::debug!(target: "live", "pid {pid}: runtime event: {what}");
 }
 
-fn options(pid: u32, session_id: &str, reattach: bool) -> OpenOptions {
+fn options(pid: u32, session_id: &str, reattach: bool, expect_id: Option<String>) -> OpenOptions {
     let mut o = OpenOptions::new(session_id);
+    if expect_id.is_some() {
+        o.expect_id = expect_id;
+    }
     o.reattach = reattach;
     o.on_event = Arc::new(move |ev| narrate_event(pid, ev));
     // The reader thread ends when the connection does. Waking the worker is
@@ -464,11 +406,12 @@ fn options(pid: u32, session_id: &str, reattach: bool) -> OpenOptions {
 
 /// Connect to a job's runtime, or say why not.
 fn connect(job: &Job) -> Option<Arc<Link>> {
-    match Link::open(&job.session.dir, options(job.pid, &job.session.id, job.reattach)) {
+    match Link::open(&job.session.dir, options(job.pid, &job.session.id, job.reattach, job.expect_id.clone())) {
         Ok(link) => {
             let est = link.established();
-            println!(
-                "  shell: pid {}: runtime {} {} ({}), {}, protocol {}, live: {}",
+            tracing::info!(
+                target: "live",
+                "pid {}: runtime {} {} ({}), {}, protocol {}, live: {}",
                 job.pid,
                 est.runtime.id,
                 est.runtime.version,
@@ -484,7 +427,7 @@ fn connect(job: &Job) -> Option<Arc<Link>> {
             // The first failure is expected while the engine is still loading,
             // so say nothing until it has gone on a while.
             if n == 5 || n == GIVE_UP_AFTER {
-                println!("  shell: live settings could not reach pid {} ({e}); try {n}", job.pid);
+                tracing::warn!(target: "live", "live settings could not reach pid {} ({e}); try {n}", job.pid);
             }
             None
         }
@@ -493,7 +436,7 @@ fn connect(job: &Job) -> Option<Arc<Link>> {
             // repeated, and repeating it would be a stream of refused hellos at
             // a process that already answered.
             state().give_up(job.pid);
-            println!("  shell: pid {}: the runtime's handshake failed ({why}); not retrying", job.pid);
+            tracing::warn!(target: "live", "pid {}: the runtime's handshake failed ({why}); not retrying", job.pid);
             None
         }
     }
@@ -505,7 +448,7 @@ fn deliver_once() {
         for t in s.targets.iter_mut().filter(|t| !t.superseded) {
             if t.link.as_ref().is_some_and(|l| l.superseded()) {
                 t.superseded = true;
-                println!("  shell: pid {}: another controller took over this runtime; leaving it", t.pid);
+                tracing::info!(target: "live", "pid {}: another controller took over this runtime; leaving it", t.pid);
             }
         }
     }
@@ -542,10 +485,11 @@ fn deliver_once() {
                 // window has no place to show it and "applied" alone would be
                 // read as "you will hear it".
                 for (key, note) in &reply.notes {
-                    println!("  shell: pid {}: {key}: {note}", job.pid);
+                    tracing::info!(target: "live", "pid {}: {key}: {note}", job.pid);
                 }
-                println!(
-                    "  shell: live settings -> pid {}: {}",
+                tracing::debug!(
+                    target: "live",
+                    "live settings -> pid {}: {}",
                     job.pid,
                     diff.iter().map(|u| u.key()).collect::<Vec<_>>().join(", ")
                 );
@@ -553,7 +497,7 @@ fn deliver_once() {
             Err(why) => {
                 let n = state().failed(job.pid);
                 if n == 5 || n == GIVE_UP_AFTER {
-                    println!("  shell: live settings could not reach pid {} ({why}); try {n}", job.pid);
+                    tracing::warn!(target: "live", "live settings could not reach pid {} ({why}); try {n}", job.pid);
                 }
             }
         }
@@ -567,7 +511,7 @@ fn drop_if_gone(job: &Job) {
     let gone = s.targets.iter().any(|t| t.pid == job.pid && t.adopted && t.failures >= GIVE_UP_AFTER);
     if gone {
         s.unregister(job.pid);
-        println!("  shell: pid {}: no longer answering; no longer controlling it", job.pid);
+        tracing::info!(target: "live", "pid {}: no longer answering; no longer controlling it", job.pid);
     }
 }
 
@@ -579,6 +523,23 @@ pub fn register(pid: u32, session: SessionDir, launched_with: Vec<Update>) {
     let outstanding = {
         let mut s = state();
         s.register(pid, session, launched_with, None, false);
+        s.outstanding()
+    };
+    if outstanding {
+        wake();
+    }
+}
+
+/// As [`register`], for a runtime that is not the built-in one: its handshake
+/// must name `runtime_id`, which is what the launcher started.
+pub fn register_runtime(pid: u32, session: SessionDir, launched_with: Vec<Update>, runtime_id: &str) {
+    ensure_worker();
+    let outstanding = {
+        let mut s = state();
+        s.register(pid, session, launched_with, None, false);
+        if let Some(t) = s.targets.iter_mut().find(|t| t.pid == pid) {
+            t.expect_id = Some(runtime_id.to_string());
+        }
         s.outstanding()
     };
     if outstanding {
@@ -641,6 +602,11 @@ pub fn running_summary() -> Option<Running> {
     s.targets.iter().find_map(|t| summarize(t, s.notices.back()))
 }
 
+/// Whether a client started or adopted by this launcher is running.
+pub fn any_running() -> bool {
+    !state().targets.is_empty()
+}
+
 /// The values the shell currently wants running clients to have.
 pub fn want(config: &ShellConfig) {
     ensure_worker();
@@ -676,12 +642,13 @@ pub fn adopt_running() {
                 if state().targets.iter().any(|t| t.pid == pid) {
                     continue;
                 }
-                match Link::open_stream(stream, options(pid, &found.id, true)) {
+                match Link::open_stream(stream, options(pid, &found.id, true, None)) {
                     Ok(link) => {
                         let link = Arc::new(link);
                         let est = link.established();
-                        println!(
-                            "  shell: found {} {} running as pid {pid} in profile {name:?}; reattached, live: {}",
+                        tracing::info!(
+                            target: "live",
+                            "found {} {} running as pid {pid} in profile {name:?}; reattached, live: {}",
                             est.runtime.id,
                             est.runtime.version,
                             est.caps.keys().cloned().collect::<Vec<_>>().join(" ")
@@ -696,13 +663,15 @@ pub fn adopt_running() {
                             wake();
                         }
                     }
-                    Err(e) => println!("  shell: pid {pid} in profile {name:?} did not take a reattach ({e})"),
+                    Err(e) => {
+                        tracing::warn!(target: "live", "pid {pid} in profile {name:?} did not take a reattach ({e})")
+                    }
                 }
             }
         }
     });
     if let Err(e) = spawned {
-        println!("  shell: could not look for running clients ({e})");
+        tracing::warn!(target: "live", "could not look for running clients ({e})");
     }
 }
 
@@ -736,15 +705,11 @@ pub fn watch_file(path: &Path, on_settled: impl Fn() + 'static) -> Result<FileWa
     let on_settled = Rc::new(on_settled);
     monitor.connect_changed(move |_, file, other, event| {
         use gio::FileMonitorEvent as E;
-        if !matches!(
-            event,
-            E::Created | E::Changed | E::ChangesDoneHint | E::Renamed | E::MovedIn | E::Deleted
-        ) {
+        if !matches!(event, E::Created | E::Changed | E::ChangesDoneHint | E::Renamed | E::MovedIn | E::Deleted) {
             return;
         }
-        let mentions = |f: Option<&gio::File>| {
-            f.and_then(|f| f.basename()).is_some_and(|b| b.as_os_str() == name.as_os_str())
-        };
+        let mentions =
+            |f: Option<&gio::File>| f.and_then(|f| f.basename()).is_some_and(|b| b.as_os_str() == name.as_os_str());
         if !(mentions(Some(file)) || mentions(other)) {
             return;
         }
@@ -793,8 +758,9 @@ pub fn start(config_path: &Path, current: &ShellConfig) -> Option<FileWatch> {
         }
         None => {
             if !announced_bad.replace(true) {
-                println!(
-                    "  shell: {} changed but could not be read; keeping the running settings",
+                tracing::warn!(
+                    target: "live",
+                    "{} changed but could not be read; keeping the running settings",
                     path.display()
                 );
             }
@@ -803,7 +769,7 @@ pub fn start(config_path: &Path, current: &ShellConfig) -> Option<FileWatch> {
     match result {
         Ok(w) => Some(w),
         Err(e) => {
-            println!("  shell: not watching {} ({e}); running games keep their settings", watch_path.display());
+            tracing::warn!(target: "live", "not watching {} ({e}); running games keep their settings", watch_path.display());
             None
         }
     }
@@ -813,37 +779,33 @@ pub fn start(config_path: &Path, current: &ShellConfig) -> Option<FileWatch> {
 mod tests {
     use super::*;
     use cordial_protocol::settings::KEYS;
+    use cordial_shell::settings_table::SETTINGS;
     use std::path::PathBuf;
 
     fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("cordial-live-shell-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cordial-live-shell-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
-    fn every_config_key_is_classified_and_the_live_ones_are_exactly_the_wire_keys() {
-        let value = serde_json::to_value(ShellConfig::default()).unwrap();
-        for key in value.as_object().unwrap().keys() {
-            assert!(classify(key).is_some(), "{key} is in shell.json and not in CLASSIFICATION");
-        }
-        let mut live: Vec<_> = CLASSIFICATION
-            .iter()
-            .filter(|(_, a, _)| *a == Applies::Live)
-            .map(|(k, _, _)| *k)
-            .collect();
-        live.sort_unstable();
+    fn every_config_field_has_an_entry_and_the_live_ones_are_exactly_the_wire_keys() {
+        // Every field changed, so that an optional one is not skipped as unset.
+        let changed = shell_config::every_setting_changed();
+        let config = serde_json::to_value(&changed).unwrap();
+        let mut fields: Vec<_> = config.as_object().unwrap().keys().map(String::as_str).collect();
+        let mut keys: Vec<_> = SETTINGS.iter().map(|s| s.key).collect();
+        fields.sort_unstable();
+        keys.sort_unstable();
+        assert_eq!(keys, fields, "SETTINGS on the left, ShellConfig on the right");
+
+        let mut live: Vec<_> = SETTINGS.iter().filter(|s| s.applies == Applies::Live).map(|s| s.key).collect();
         let mut wire = KEYS.to_vec();
+        assert_eq!(live_updates(&changed).iter().map(Update::key).collect::<Vec<_>>(), wire);
+        live.sort_unstable();
         wire.sort_unstable();
         assert_eq!(live, wire, "a live key with no wire message applies to nothing");
-        // Optional keys are skipped when unset, so also check the table against
-        // itself: no key listed twice.
-        let mut names: Vec<_> = CLASSIFICATION.iter().map(|(k, _, _)| *k).collect();
-        names.sort_unstable();
-        names.dedup();
-        assert_eq!(names.len(), CLASSIFICATION.len());
     }
 
     #[test]
@@ -854,56 +816,7 @@ mod tests {
         a.pointer_acceleration = shell_config::PointerAcceleration::UnlockedCursor;
         a.close_on_leave = true;
         let moved = changed(&before, &live_updates(&a));
-        assert_eq!(
-            moved,
-            vec![Update::PointerAcceleration(Accel::Unlocked), Update::CloseOnLeave(true)]
-        );
-    }
-
-    #[test]
-    fn the_audio_output_reaches_the_wire_as_the_launch_environment_spells_it() {
-        let audio = |c: &ShellConfig| {
-            live_updates(c).into_iter().find(|u| u.key() == "audio_output").unwrap()
-        };
-        let mut c = ShellConfig::default();
-        assert_eq!(audio(&c), Update::AudioOutput(String::new()), "no choice is the empty string");
-
-        // Stored with stray whitespace, sent the way CORDIAL_AUDIO_SINK is: trimmed.
-        c.audio_output = shell_config::AudioOutput("  alsa_output.usb-Headset  ".into());
-        assert_eq!(audio(&c), Update::AudioOutput("alsa_output.usb-Headset".into()));
-
-        // Control: of everything in the config, only this key moved.
-        let before = live_updates(&ShellConfig::default());
-        assert_eq!(
-            changed(&before, &live_updates(&c)),
-            vec![Update::AudioOutput("alsa_output.usb-Headset".into())]
-        );
-        // And choosing the default again is a change too, back to empty.
-        assert_eq!(
-            changed(&live_updates(&c), &before),
-            vec![Update::AudioOutput(String::new())]
-        );
-    }
-
-    #[test]
-    fn the_audio_input_is_its_own_key_and_does_not_move_with_the_output() {
-        let input = |c: &ShellConfig| {
-            live_updates(c).into_iter().find(|u| u.key() == "audio_input").unwrap()
-        };
-        let mut c = ShellConfig::default();
-        assert_eq!(input(&c), Update::AudioInput(String::new()), "no choice is the empty string");
-
-        c.audio_input = shell_config::AudioOutput("  alsa_input.usb-Headset  ".into());
-        assert_eq!(input(&c), Update::AudioInput("alsa_input.usb-Headset".into()));
-
-        // Control: choosing a microphone moves that key and nothing else, in
-        // particular not the sink.
-        let before = live_updates(&ShellConfig::default());
-        assert_eq!(
-            changed(&before, &live_updates(&c)),
-            vec![Update::AudioInput("alsa_input.usb-Headset".into())]
-        );
-        assert_eq!(changed(&live_updates(&c), &before), vec![Update::AudioInput(String::new())]);
+        assert_eq!(moved, vec![Update::PointerAcceleration(Accel::Unlocked), Update::CloseOnLeave(true)]);
     }
 
     #[test]
@@ -962,7 +875,11 @@ mod tests {
         s.register(2, session("c"), vec![Update::Gamepad(true), Update::Throttle(Throttle::Visible)], None, false);
         s.targets[0].declared.insert("gamepad".into(), Declared::Unsupported);
         s.want(vec![Update::Gamepad(false), Update::Throttle(Throttle::Off)]);
-        assert_eq!(s.diff(&s.targets[0]), vec![Update::Throttle(Throttle::Off)], "gamepad is the runtime's to refuse, and it did");
+        assert_eq!(
+            s.diff(&s.targets[0]),
+            vec![Update::Throttle(Throttle::Off)],
+            "gamepad is the runtime's to refuse, and it did"
+        );
     }
 
     #[test]
@@ -979,7 +896,10 @@ mod tests {
         s.note_changes(&serde_json::to_value(&config).unwrap());
         let n = s.notices.back().expect("a next-launch change is reported");
         assert_eq!((n.pid, n.key.as_str()), (3, "present_mode"));
-        assert!(n.text.starts_with("applies at next launch") && n.text.contains("org.example.rt 1 declares it"), "{n:?}");
+        assert!(
+            n.text.starts_with("applies at next launch") && n.text.contains("org.example.rt 1 declares it"),
+            "{n:?}"
+        );
 
         // Control: a live key moving reports nothing, because it was sent and
         // took effect; a next-launch notice for it would be a lie the other way.
@@ -993,12 +913,19 @@ mod tests {
     fn the_running_summary_is_the_runtimes_declaration_in_words() {
         let mut s = State::default();
         s.register(9, session("g"), Vec::new(), None, false);
-        assert!(summarize(&s.targets[0], None).is_none(), "nothing is said before the runtime has said how it takes settings");
+        assert!(
+            summarize(&s.targets[0], None).is_none(),
+            "nothing is said before the runtime has said how it takes settings"
+        );
         s.targets[0].runtime = Some("org.example.rt 2.0".into());
         s.targets[0].declared.insert("throttle".into(), Declared::Live);
         s.targets[0].declared.insert("present_mode".into(), Declared::NextLaunch);
         s.targets[0].declared.insert("gamepad".into(), Declared::Unsupported);
-        let notice = Notice { pid: 9, key: "present_mode".into(), text: "applies at next launch (org.example.rt 2.0 declares it)".into() };
+        let notice = Notice {
+            pid: 9,
+            key: "present_mode".into(),
+            text: "applies at next launch (org.example.rt 2.0 declares it)".into(),
+        };
         let r = summarize(&s.targets[0], Some(&notice)).unwrap();
         assert_eq!(r.title, "org.example.rt 2.0 is running (pid 9)");
         assert_eq!(
@@ -1027,7 +954,11 @@ mod tests {
         s.want(vec![Update::Throttle(Throttle::Visible)]);
         assert!(s.diff(&s.targets[0]).is_empty(), "the launch environment already says Visible");
         s.targets[0].sent = vec![Update::Throttle(Throttle::Off)];
-        assert_eq!(s.diff(&s.targets[0]), vec![Update::Throttle(Throttle::Visible)], "the runtime said Off, so Visible is a change");
+        assert_eq!(
+            s.diff(&s.targets[0]),
+            vec![Update::Throttle(Throttle::Visible)],
+            "the runtime said Off, so Visible is a change"
+        );
     }
 
     /// Run `ctx` until `done()` or `limit` passes.

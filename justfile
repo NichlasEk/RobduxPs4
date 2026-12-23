@@ -90,8 +90,9 @@ build where="host":
         # produces a binary with no libwebkitgtk in it is the worst of both --
         # the dependency was installed, the build succeeded, and `openWindow`
         # still did nothing.
+        # Its own sccache port and cache, as `toolbox` below explains.
         distrobox enter "$box" -- bash -lc \
-          'CARGO_TARGET_DIR=target-distrobox cargo build --release --features cordial-shell/webview,cordial-runtime/webview,cordial-runtime/vr'
+          'SCCACHE_SERVER_PORT=4228 SCCACHE_DIR="$HOME/.cache/sccache-distrobox" CARGO_TARGET_DIR=target-distrobox cargo build --release --features cordial-shell/webview,cordial-runtime/webview,cordial-runtime/vr'
         echo "built into target-distrobox/release"
         ;;
       toolbox)
@@ -145,8 +146,15 @@ build where="host":
         # views silently do nothing for months, reappearing one layer up.
         # `readelf -d target-toolbox/release/cordial-run | grep -i webkit` is the
         # check that it actually linked.
+        #
+        # A port and a cache of its own for sccache. The container shares the
+        # host's network and $HOME, and the sccache client hands its compile to
+        # whatever server answers on localhost:4226 -- so with a host server
+        # running, the container's compiles ran the host's rustc and clang, the
+        # thing this recipe exists to pin. Separate ports keep it the other way
+        # round too.
         distrobox enter "$box" -- bash -lc \
-          'CARGO_TARGET_DIR=target-toolbox cargo build --release --features cordial-shell/webview,cordial-runtime/webview,cordial-runtime/vr'
+          'SCCACHE_SERVER_PORT=4227 SCCACHE_DIR="$HOME/.cache/sccache-toolbox" CARGO_TARGET_DIR=target-toolbox cargo build --release --features cordial-shell/webview,cordial-runtime/webview,cordial-runtime/vr'
         echo "built into target-toolbox/release"
         ;;
       nix)
@@ -166,8 +174,9 @@ build where="host":
 test:
     cargo test --workspace
 
-# Build and test, the pre-pull-request gate
-check: build test
+# Format check, build and test, the pre-pull-request gate
+check: && build test
+    cargo fmt --all -- --check
 
 # Start Cordial: just dev [--in host|toolbox|distrobox|nix] [--apk PATH] [--play]
 dev *args:
@@ -189,7 +198,7 @@ dev *args:
             --in)    env="${2:-}"; shift 2 ;;
             --in=*)  env="${1#*=}"; shift ;;
             # Start playing straight away, so a harness or an agent gets a
-            # running client without a human pressing Roblox. Goes through the
+            # running client without a human pressing Play. Goes through the
             # window's own `win.launch` action, which is the same thing the
             # button does.
             --play)  export CORDIAL_AUTOSTART=1; shift ;;
@@ -431,7 +440,7 @@ mcp *args:
 
 # `just client` with text-entry tracing, which is the one wanted most often
 client-text *args:
-    @CORDIAL_TRACE_TEXT=1 just client {{ args }}
+    @CORDIAL_LOG=info,engine=debug,input::text=trace just client {{ args }}
 
 # What a new APK needs that the stub table lacks: just symbols --lib-dir DIR
 symbols lib_dir:
