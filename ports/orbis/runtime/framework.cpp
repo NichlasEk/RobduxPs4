@@ -129,6 +129,36 @@ public:
     }
 };
 class MemStorageConnection : public Object {};
+// Adapted from native/quote_interface.cpp (Cordial #249): reply [1, 0, text]
+// so the engine receives an honest "no AndroidKeyStore" response instead of null.
+class NativeQuoteInterface : public Object {
+public:
+    static std::shared_ptr<Array<jbyte>> requestResponse(
+        ENV*, Class*, std::shared_ptr<Array<jbyte>>) {
+        static constexpr char kUnavailableMessage[] =
+            "java.security.KeyStoreException: AndroidKeyStore is not available";
+        constexpr size_t kMessageLen = sizeof(kUnavailableMessage) - 1;
+        auto out = std::make_shared<Array<jbyte>>(static_cast<jsize>(2 + kMessageLen));
+        jbyte* bytes = out->getArray();
+        bytes[0] = 1; // status ok
+        bytes[1] = 0; // attestation unavailable
+        std::memcpy(bytes + 2, kUnavailableMessage, kMessageLen);
+        return out;
+    }
+};
+class AndroidDebug : public Object {
+public:
+    static jboolean isDebuggerConnected(ENV*, Class*) { return JNI_FALSE; }
+};
+class AndroidBuild : public Object {
+public:
+    static std::shared_ptr<String> cordialValue(ENV*, Class*) { return text("Cordial"); }
+};
+class SystemThemeProtocol : public Object {
+public:
+    static jboolean isSystemThemeAvailable(ENV*, Class*) { return JNI_TRUE; }
+    static jint getSystemTheme(ENV*, Class*) { return 4; } // systemDark
+};
 class AndroidContext : public Object {};
 class AndroidApplication : public Object {
 public:
@@ -229,6 +259,24 @@ void register_bootstrap_framework(ENV* env,const FrameworkIdentity& identity){
     auto nu=env->GetClass<NetworkUtils>("com/roblox/engine/jni/util/NetworkUtils");
     nu->Hook(env,"getPublicIPv4Addresseses",&NetworkUtils::getPublicIPv4Addresseses);
     env->GetClass<MemStorageConnection>("com/roblox/engine/jni/memstorage/Connection");
+    auto nq=env->GetClass<NativeQuoteInterface>("com/roblox/engine/jni/NativeQuoteInterface");
+    nq->Hook(env,"requestResponse",&NativeQuoteInterface::requestResponse);
+    auto dbg=env->GetClass<AndroidDebug>("android/os/Debug");
+    dbg->Hook(env,"isDebuggerConnected",&AndroidDebug::isDebuggerConnected);
+    auto bld=env->GetClass<AndroidBuild>("android/os/Build");
+    const std::string b_mfg=cordial::cordial_identity_diagnostic.enabled?"Cordial":identity.manufacturer;
+    const std::string b_mod=cordial::cordial_identity_diagnostic.enabled?"Cordial":identity.model;
+    const std::string b_dev=cordial::cordial_identity_diagnostic.enabled?"cordial":identity.device;
+    bld->HookGetterFunction(env,"BRAND",[b_mfg](ENV*,Class*){return std::make_shared<String>(b_mfg);});
+    bld->HookGetterFunction(env,"MANUFACTURER",[b_mfg](ENV*,Class*){return std::make_shared<String>(b_mfg);});
+    bld->HookGetterFunction(env,"MODEL",[b_mod](ENV*,Class*){return std::make_shared<String>(b_mod);});
+    bld->HookGetterFunction(env,"DEVICE",[b_dev](ENV*,Class*){return std::make_shared<String>(b_dev);});
+    bld->HookGetterFunction(env,"PRODUCT",[b_dev](ENV*,Class*){return std::make_shared<String>(b_dev);});
+    for(const char* f:{"BOARD","BOOTLOADER","FINGERPRINT","HARDWARE","TAGS","USER"})
+        bld->HookGetterFunction(env,f,&AndroidBuild::cordialValue);
+    auto st=env->GetClass<SystemThemeProtocol>("com/roblox/universalapp/systemtheme/SystemThemeProtocol");
+    st->Hook(env,"isSystemThemeAvailable",&SystemThemeProtocol::isSystemThemeAvailable);
+    st->Hook(env,"getSystemTheme",&SystemThemeProtocol::getSystemTheme);
 
     auto params=env->GetClass<DeviceStaticParams>("com/roblox/engine/jni/model/DeviceStaticParams");
 #define FIELD(name) params->HookInstance(env,#name,&DeviceStaticParams::name)

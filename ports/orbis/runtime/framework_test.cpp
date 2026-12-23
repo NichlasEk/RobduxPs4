@@ -97,6 +97,20 @@ int test_bootstrap_framework(){
         jclass mc=e->FindClass("com/roblox/engine/jni/video/MediaCodecInfoUtils");CHECK(mc);
         jobject codecs=e->CallStaticObjectMethod(mc,e->GetStaticMethodID(mc,"getVideoCodecs","()[Lcom/roblox/engine/jni/video/VideoCodecCapability;"));
         CHECK(codecs&&e->GetArrayLength((jobjectArray)codecs)==0&&!e->ExceptionCheck());
+        jclass nq=e->FindClass("com/roblox/engine/jni/NativeQuoteInterface");CHECK(nq);
+        jbyteArray req=e->NewByteArray(4);
+        jbyteArray reply=(jbyteArray)e->CallStaticObjectMethod(nq,e->GetStaticMethodID(nq,"requestResponse","([B)[B"),req);
+        CHECK(reply&&e->GetArrayLength(reply)>2&&!e->ExceptionCheck());
+        jbyte hdr[2]={};e->GetByteArrayRegion(reply,0,2,hdr);CHECK(hdr[0]==1&&hdr[1]==0);
+        jclass dbg=e->FindClass("android/os/Debug");CHECK(dbg);
+        CHECK(e->CallStaticBooleanMethod(dbg,e->GetStaticMethodID(dbg,"isDebuggerConnected","()Z"))==JNI_FALSE&&!e->ExceptionCheck());
+        jclass bld=e->FindClass("android/os/Build");CHECK(bld);
+        jstring board=(jstring)e->GetStaticObjectField(bld,e->GetStaticFieldID(bld,"BOARD","Ljava/lang/String;"));
+        CHECK(board&&!e->ExceptionCheck());
+        const char* board_c=e->GetStringUTFChars(board,nullptr);CHECK(board_c&&!std::strcmp(board_c,"Cordial"));e->ReleaseStringUTFChars(board,board_c);
+        jclass st=e->FindClass("com/roblox/universalapp/systemtheme/SystemThemeProtocol");CHECK(st);
+        CHECK(e->CallStaticBooleanMethod(st,e->GetStaticMethodID(st,"isSystemThemeAvailable","()Z"))==JNI_TRUE&&!e->ExceptionCheck());
+        CHECK(e->CallStaticIntMethod(st,e->GetStaticMethodID(st,"getSystemTheme","()I"))==4&&!e->ExceptionCheck());
         shared_prefs::set_files_root("");
         std::filesystem::remove_all(tmp);
     }

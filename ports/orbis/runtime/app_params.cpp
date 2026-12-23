@@ -85,6 +85,7 @@ public:
     jboolean get_isTablet(ENV*) { return isTablet; }
     jboolean get_isVrDevice(ENV*) { return isVrDevice; }
     std::shared_ptr<AndroidActivity> get_vrContext(ENV*) { return vrContext; }
+    jlong get_pioneerPlaceId(ENV*) { return 0; }
 
 
     static void Register(ENV* env) {
@@ -98,7 +99,7 @@ public:
         // uses whichever the generated class provided.
 #define G(name) c->HookInstanceFunction(env, #name, &InitParams::get_##name)
         G(baseURL); G(buildVariant); G(userAgent); G(deviceParams); G(platformParams);
-        G(isPotato); G(isTablet); G(isVrDevice); G(vrContext);
+        G(isPotato); G(isTablet); G(isVrDevice); G(vrContext); G(pioneerPlaceId);
 #undef G
     }
 };

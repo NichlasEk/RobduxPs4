@@ -100,6 +100,7 @@ public:
     std::shared_ptr<NativeHelper> helper;
     std::shared_ptr<NativeHelper> getNativeHelper(){return helper;}
     void syncCookiesFromEngine(){}
+    static std::shared_ptr<String> getAppUpgradeKey(ENV*,Class*){return std::make_shared<String>("");}
     std::shared_ptr<Resources> resources;
     std::shared_ptr<Resources> getResources(){return resources;}
     std::shared_ptr<cordial::EditorState> editor;
@@ -270,6 +271,7 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     auto c=env->GetClass<Activity>(name);c->Hook(env,"bootstrapTheApp",&Activity::bootstrapTheApp);
     c->Hook(env,"finish",&Activity::finish);
     c->Hook(env,"syncCookiesFromEngine",&Activity::syncCookiesFromEngine);
+    c->Hook(env,"getAppUpgradeKey",&Activity::getAppUpgradeKey);
     c->HookInstanceFunction(env,"getSharedPreferences",&shared_prefs::get_for_object);
     register_native_textbox(env);
 
