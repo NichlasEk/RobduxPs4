@@ -41,6 +41,7 @@ def main():
     p.add_argument('--save-cache', action='store_true', help='Use the dedicated SaveData cache volume with storage measurements')
     p.add_argument('--menu-profile', action='store_true', help='Bounded native menu timing, without payloads or URLs')
     p.add_argument('--raw-syscall-probe', action='store_true', help='Log the native Orbis result of Android raw syscall numbers 257 and 138')
+    p.add_argument('--runtime-only', action='store_true', help='Build a zero-Roblox public open-source runtime PKG (client loaded from /data/robdux/clients/)')
     p.add_argument('--version', help='SFO version as NN.NN; defaults to the stable package version')
     a = p.parse_args()
     title = 'RBDX00002' if a.weekend else TITLE
@@ -71,17 +72,19 @@ def main():
     shutil.copy2(a.sdk/'samples/piglet/sce_sys/about/right.sprx', stage/'sce_sys/about/right.sprx')
     for name in ('libc.prx', 'libSceFios2.prx'):
         shutil.copy2(a.sdk/'samples/SDL2/sce_module'/name, stage/'sce_module'/name)
-    shutil.copy2(a.inputs/'libroblox.so', stage/'libroblox.so')
-    shutil.copy2(a.inputs/'candidate-0.apk', stage/'assets.apk')
-    release = client_release(stage/'assets.apk', stage/'libroblox.so')
-    (output/'client-release.json').write_text(json.dumps(release, indent=2))
-    stage_assets(stage/'assets.apk', stage/'assets')
-    if not (stage/'assets/ssl/cacert.pem').stat().st_size:
-        raise ValueError('Missing APK CA roots')
-    settings = (a.inputs/'client-settings.json').read_bytes()
-    if len(settings)>8*1024*1024 or not isinstance(json.loads(settings).get('applicationSettings'), dict):
-        raise ValueError('Invalid client settings')
-    (stage/'client-settings.json').write_bytes(settings)
+    release = None
+    if not a.runtime_only:
+        shutil.copy2(a.inputs/'libroblox.so', stage/'libroblox.so')
+        shutil.copy2(a.inputs/'candidate-0.apk', stage/'assets.apk')
+        release = client_release(stage/'assets.apk', stage/'libroblox.so')
+        (output/'client-release.json').write_text(json.dumps(release, indent=2))
+        stage_assets(stage/'assets.apk', stage/'assets')
+        if not (stage/'assets/ssl/cacert.pem').stat().st_size:
+            raise ValueError('Missing APK CA roots')
+        settings = (a.inputs/'client-settings.json').read_bytes()
+        if len(settings)>8*1024*1024 or not isinstance(json.loads(settings).get('applicationSettings'), dict):
+            raise ValueError('Invalid client settings')
+        (stage/'client-settings.json').write_bytes(settings)
     shutil.copy2(ROOT/'docs/traces/native-flag-names.txt', stage/'native-flag-names.txt')
     # Hardware RAM identity, never the workstation RAM advertised by the runner.
     markers = {'client-jni-onload':'1', 'client-activity':'1', 'client-pad':'1',
@@ -90,8 +93,9 @@ def main():
                'client-observation-seconds':'0', 'client-gl-integer-compatibility':'1',
                'client-gl-guarded-dispatch':'1',
                'client-gl-version-diagnostic':'1',
-               'client-android-api-diagnostic':'33',
-               'client-cordial-identity-diagnostic':f"{release['engine_version']} 8192 android"}
+               'client-android-api-diagnostic':'33'}
+    if release is not None:
+        markers['client-cordial-identity-diagnostic'] = f"{release['engine_version']} 8192 android"
     if a.weekend:
         from package.weekend.assets import build
         build(output,stage,a.sdk)
@@ -111,15 +115,21 @@ def main():
         (stage/name).write_text(value+'\n')
     shutil.copy2(ROOT/'LICENSE', stage/'licenses/Cordial-LICENSE')
     shutil.copy2(a.sdk/'LICENSE', stage/'licenses/OpenOrbis-LICENSE')
-    if any(path.is_symlink() for path in (stage/'assets').rglob('*')):
+    if (stage/'assets').exists() and any(path.is_symlink() for path in (stage/'assets').rglob('*')):
         raise ValueError('Packaged assets must contain only regular files and directories')
+    if a.runtime_only:
+        forbidden = [p.relative_to(stage).as_posix() for p in stage.rglob('*')
+                     if 'roblox' in p.name.lower() or p.suffix.lower() == '.apk' or p.relative_to(stage).parts[0] == 'assets']
+        if forbidden:
+            raise ValueError('Runtime-only package must contain zero Roblox files: ' + str(forbidden))
     sfo = stage/'sce_sys/param.sfo'
     run(a.pkgtool, 'sfo_new', sfo)
     for key, value in {'APP_TYPE':1, 'ATTRIBUTE':0, 'DOWNLOAD_DATA_SIZE':0, 'SYSTEM_VER':0}.items():
         run(a.pkgtool, 'sfo_setentry', sfo, key, '--type', 'Integer', '--maxsize', 4, '--value', value)
+    app_title = 'Robdux PS4' if a.runtime_only else ('Robdux - Helgtest' if a.weekend else 'Robdux PS4 - Boot Test')
     for key, size, value in [('APP_VER',8,version), ('VERSION',8,version), ('CATEGORY',4,'gd'),
                               ('CONTENT_ID',48,content), ('TITLE_ID',12,title),
-                              ('TITLE',128,'Robdux - Helgtest' if a.weekend else 'Robdux PS4 - Boot Test')]:
+                              ('TITLE',128,app_title)]:
         run(a.pkgtool, 'sfo_setentry', sfo, key, '--type', 'Utf8', '--maxsize', size, '--value', value)
     files = {x.relative_to(stage).as_posix():sha(x) for x in sorted(stage.rglob('*')) if x.is_file()}
     # Do not pass asset names through a shell or create-gp4's space-separated parser.
@@ -140,7 +150,10 @@ def main():
     tree.write(output/'package.gp4', encoding='utf-8', xml_declaration=True)
     run(a.pkgtool, 'pkg_build', output/'package.gp4', output)
     label = version[1:] if version.startswith('0') else version
-    package = output/(f'Robdux-Guarded-{label}.pkg' if a.weekend else f'Robdux-PS4-Boot-Test-{label}.pkg')
+    if a.runtime_only:
+        package = output / f'Robdux-PS4-Runtime-{label}.pkg'
+    else:
+        package = output/(f'Robdux-Guarded-{label}.pkg' if a.weekend else f'Robdux-PS4-Boot-Test-{label}.pkg')
     (output/(content+'.pkg')).rename(package)
     digest = sha(package)
     (output/(package.name+'.sha256')).write_text(digest+'  '+package.name+'\n')
@@ -149,7 +162,7 @@ def main():
                     elf_sha256=sha(elf), needed=needed, markers=markers,
                     source_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
                     source_changes=subprocess.check_output(['git','status','--short'],cwd=ROOT,text=True),
-                    local_proprietary_inputs=True, bundled_session=False, physical_boot_verified=False)
+                    local_proprietary_inputs=not a.runtime_only, bundled_session=False, physical_boot_verified=False)
     (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print(json.dumps({k:manifest[k] for k in ('package','sha256','bytes','title_id')}, indent=2))
 
