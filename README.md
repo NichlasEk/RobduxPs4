@@ -2,6 +2,12 @@
 > Sustained live gameplay past the 60-second `reason=304` boundary is physically verified on FW `13.52` (GoldHEN + `v6` `/proc/self/maps` ABI bridge, Roblox `2.749.0.1427`).
 > See [PS4 Installer & Release Guide](ports/orbis/installer/README.md) and [port status and tests](ports/orbis/README.md).
 > The upstream Linux Cordial documentation follows below.
+
+### Physical PS4 Screenshots (`13.52`, Roblox `2.749.0.1427`)
+
+| Boot / Shader Cache | Roblox Home on PS4 | Live 3D Gameplay on PS4 |
+|---|---|---|
+| ![Boot & Shader Cache](ports/orbis/screenshots/ps4-boot-shaders.jpg) | ![Roblox Home on PS4](ports/orbis/screenshots/ps4-roblox-home.jpg) | ![Live 3D Gameplay on PS4](ports/orbis/screenshots/ps4-ingame-3d.jpg) |
 >
 > **Upstream maintenance:** [@LimesKey](https://github.com/LimesKey) is the active upstream maintainer.
 > The original author, [@luohoa97](https://github.com/luohoa97), is no longer involved.

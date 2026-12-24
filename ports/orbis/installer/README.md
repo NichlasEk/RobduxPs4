@@ -7,6 +7,12 @@ No Roblox code, APK, or assets are distributed in this repository or in the
 public runtime PKG. Users supply their own official signed Roblox Android
 x86-64 `.apk`.
 
+## Screenshots (Physical PS4 FW `13.52`, Roblox `2.749.0.1427`)
+
+| Boot / Shader Cache | Roblox Home on PS4 | Live 3D Gameplay on PS4 |
+|---|---|---|
+| ![Boot & Shader Cache](../screenshots/ps4-boot-shaders.jpg) | ![Roblox Home on PS4](../screenshots/ps4-roblox-home.jpg) | ![Live 3D Gameplay on PS4](../screenshots/ps4-ingame-3d.jpg) |
+
 ## Release artifacts (0 bytes proprietary Roblox data)
 
 1. **`Robdux-PS4-Runtime-1.10.pkg`** — Clean open-source PS4 runtime PKG
