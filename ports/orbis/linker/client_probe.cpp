@@ -151,6 +151,7 @@ extern "C" int cordial_network_compare(void);
 #ifdef CORDIAL_ORBIS
 extern "C" int cordial_memory_read_probe(void);
 #include "../runtime/raw_syscall_probe.h"
+#include "../runtime/abi_bridge_client.h"
 #endif
 int main(int argc, char** argv) {
     FILE* out = stdout;
@@ -180,7 +181,7 @@ int main(int argc, char** argv) {
 #ifdef CORDIAL_ORBIS
     extern void robdux_boot_phase(const char*);
     extern void robdux_boot_finish();
-    struct BootGuard {~BootGuard(){robdux_boot_finish();}} boot_guard;
+    struct BootGuard {FILE* log; ~BootGuard(){cordial::abi_bridge::deactivate(log); robdux_boot_finish();}} boot_guard{out};
     auto marker_exists=[](const char* path){
         FILE* marker=std::fopen(path,"r");
         if(!marker)return false;
@@ -407,6 +408,9 @@ int main(int argc, char** argv) {
         void* entry=linker::dlsym(guest,"JNI_OnLoad");
         if(!entry){cordial::diagnostic_report(out,"FAIL client loaded without JNI_OnLoad: %s\n",linker::dlerror());return 1;}
         cordial::diagnostic_report(out,"PASS client relocation and constructors returned; JNI_OnLoad NOT called\n");
+#ifdef CORDIAL_ORBIS
+        cordial::abi_bridge::register_maps(out, linker::get_library_base(guest), path);
+#endif
 #ifdef CORDIAL_ORBIS
         FILE* flag=std::fopen("/app0/client-jni-onload","r");
         if(flag){
@@ -920,6 +924,7 @@ int main(int argc, char** argv) {
                             cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);
 #ifdef CORDIAL_ORBIS
                             cordial::diagnostic_report(out,"NATIVE heap_direct_backing=%zu\n",cordial_native_heap_backed_bytes());
+                            cordial::abi_bridge::log_stats_if_changed(out);
 #endif
                             cordial::poll_player_resources();
                             cordial_flow_report();

@@ -15,21 +15,41 @@ import struct
 import sys
 
 
-SYSENT_OFFSET = 0x10F92F0
 SYSENT_SIZE = 0x30
-STOCK_263_CALL_OFFSET = 0x28BB50
 DATA_SLOTS = (0, 3, 8, 138, 257, 264)
-STOCK_DATA_SHAPES = {
-    0: {"sy_narg": 0, "call_offset": 0x28BB50, "sy_auevent": 0,
-        "sy_flags": 0, "sy_thrcnt": 1},
-    3: {"sy_narg": 3, "call_offset": 0x2B2020, "sy_auevent": 0,
-        "sy_flags": 1, "sy_thrcnt": 1},
-    8: {"sy_narg": 0, "call_offset": 0x28BB50, "sy_auevent": 4,
-        "sy_flags": 0, "sy_thrcnt": 1},
-    138: {"sy_narg": 2, "call_offset": 0x1F6270, "sy_auevent": 49,
-          "sy_flags": 0, "sy_thrcnt": 1},
-    264: {"sy_narg": 0, "call_offset": 0x28BB50, "sy_auevent": 0,
-          "sy_flags": 0, "sy_thrcnt": 4},
+FIRMWARE_TABLES = {
+    960: {
+        "sysent_offset": 0x10F92F0,
+        "stock_263_call_offset": 0x28BB50,
+        "stock_data_shapes": {
+            0: {"sy_narg": 0, "call_offset": 0x28BB50, "sy_auevent": 0,
+                "sy_flags": 0, "sy_thrcnt": 1},
+            3: {"sy_narg": 3, "call_offset": 0x2B2020, "sy_auevent": 0,
+                "sy_flags": 1, "sy_thrcnt": 1},
+            8: {"sy_narg": 0, "call_offset": 0x28BB50, "sy_auevent": 4,
+                "sy_flags": 0, "sy_thrcnt": 1},
+            138: {"sy_narg": 2, "call_offset": 0x1F6270, "sy_auevent": 49,
+                  "sy_flags": 0, "sy_thrcnt": 1},
+            264: {"sy_narg": 0, "call_offset": 0x28BB50, "sy_auevent": 0,
+                  "sy_flags": 0, "sy_thrcnt": 4},
+        },
+    },
+    1352: {
+        "sysent_offset": 0x1102B70,
+        "stock_263_call_offset": 0x1C0280,
+        "stock_data_shapes": {
+            0: {"sy_narg": 0, "call_offset": 0x1C0280, "sy_auevent": 0,
+                "sy_flags": 0, "sy_thrcnt": 1},
+            3: {"sy_narg": 3, "call_offset": 0x20A2E0, "sy_auevent": 0,
+                "sy_flags": 1, "sy_thrcnt": 1},
+            8: {"sy_narg": 0, "call_offset": 0x1C0280, "sy_auevent": 4,
+                "sy_flags": 0, "sy_thrcnt": 1},
+            138: {"sy_narg": 2, "call_offset": 0x347B20, "sy_auevent": 49,
+                  "sy_flags": 0, "sy_thrcnt": 1},
+            264: {"sy_narg": 0, "call_offset": 0x1C0280, "sy_auevent": 0,
+                  "sy_flags": 0, "sy_thrcnt": 4},
+        },
+    },
 }
 CMD_KERN_BASE = 0xBDCC0001
 CMD_KERN_READ = 0xBDCC0002
@@ -70,8 +90,8 @@ def owner_shape(entry):
     )
 
 
-def stock_data_shape(slot, entry, kernel_base):
-    expected = STOCK_DATA_SHAPES[slot]
+def stock_data_shape(fw, slot, entry, kernel_base):
+    expected = FIRMWARE_TABLES[fw]["stock_data_shapes"][slot]
     return (
         entry["sy_narg"] == expected["sy_narg"]
         and entry["sy_call"] == kernel_base + expected["call_offset"]
@@ -120,8 +140,9 @@ def main():
     client = DebugClient(args.host, timeout=5)
     try:
         identity = client.version()
-        if identity["firmware_raw"] != 960:
-            raise RuntimeError("firmware is not 9.60")
+        fw = identity["firmware_raw"]
+        if fw not in FIRMWARE_TABLES:
+            raise RuntimeError(f"firmware {fw} is not 960 or 1352")
         record["debugger"] = identity
 
         running = []
@@ -136,7 +157,7 @@ def main():
         client.send(CMD_KERN_BASE)
         client.status()
         kernel_base, = client.unpack("<Q")
-        sysent_base = kernel_base + SYSENT_OFFSET
+        sysent_base = kernel_base + FIRMWARE_TABLES[fw]["sysent_offset"]
         address_263 = sysent_base + 263 * SYSENT_SIZE
         data_entries = {
             slot: read_kernel(client, sysent_base + slot * SYSENT_SIZE,
@@ -147,8 +168,8 @@ def main():
         decoded_263 = decode(before_263)
         if not owner_shape(decode(data_entries[257])):
             raise RuntimeError("slot 257 is not the restored ps4debug owner shape")
-        for slot in STOCK_DATA_SHAPES:
-            if not stock_data_shape(slot, decode(data_entries[slot]),
+        for slot in FIRMWARE_TABLES[fw]["stock_data_shapes"]:
+            if not stock_data_shape(fw, slot, decode(data_entries[slot]),
                                     kernel_base):
                 raise RuntimeError(
                     f"slot {slot} is not the expected restored stock shape"
@@ -158,7 +179,7 @@ def main():
 
         stock_263 = bytearray(SYSENT_SIZE)
         struct.pack_into("<Q", stock_263, 0x08,
-                         kernel_base + STOCK_263_CALL_OFFSET)
+                         kernel_base + FIRMWARE_TABLES[fw]["stock_263_call_offset"])
         struct.pack_into("<I", stock_263, 0x2C, 4)
         stock_263 = bytes(stock_263)
         record.update({

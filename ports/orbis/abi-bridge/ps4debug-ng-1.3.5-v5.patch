@@ -1,0 +1,443 @@
+diff --git a/debugger/Makefile b/debugger/Makefile
+index baccff7..6cbf85f 100644
+--- a/debugger/Makefile
++++ b/debugger/Makefile
+@@ -16,7 +16,7 @@ LDIRS	:=	-L$(LIBPS4) -L. -Llib -L$(CXXRT)/lib -L$(KSDIR)/lib
+ 
+ ZYDEFS	:=	-DZYAN_NO_LIBC
+ 
+-ARCHFLAGS := -fPIE -nostartfiles -nostdlib -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -ffunction-sections -fdata-sections
++ARCHFLAGS := -fPIE -fno-stack-protector -nostartfiles -nostdlib -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -ffunction-sections -fdata-sections
+ 
+ CFLAGS	:=	$(IDIRS) -O2 -std=c11 -fno-builtin $(ARCHFLAGS) -Wall $(ZYDEFS)
+ SFLAGS	:=	-nostartfiles -nostdlib -march=btver2 -mtune=btver2
+diff --git a/installer/Makefile b/installer/Makefile
+index 5cde85e..47414ba 100644
+--- a/installer/Makefile
++++ b/installer/Makefile
+@@ -10,7 +10,7 @@ SDIR	:=	source
+ IDIRS	:=	-I$(KSDK)/include -I. -Iinclude
+ LDIRS	:=	-L$(KSDK) -L. -Llib
+ 
+-CFLAGS	:=	$(IDIRS) -Os -std=gnu11 -ffunction-sections -fdata-sections -fno-builtin -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fpie
++CFLAGS	:=	$(IDIRS) -Os -std=gnu11 -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fpie
+ SFLAGS	:=	-nostartfiles -nostdlib -march=btver2 -mtune=btver2
+ LFLAGS	:=	$(LDIRS) -Xlinker -T linker.x -Wl,--build-id=none -Wl,--gc-sections
+ CFILES	:=	$(wildcard $(SDIR)/*.c)
+diff --git a/kdebugger/Makefile b/kdebugger/Makefile
+index 5baea79..f62c90e 100644
+--- a/kdebugger/Makefile
++++ b/kdebugger/Makefile
+@@ -11,7 +11,7 @@ ODIR	:=	build
+ SDIR	:=	source
+ IDIRS	:=	-I$(KSDK)/include -I. -Iinclude
+ LDIRS	:=	-L$(KSDK) -L. -Llib
+-CFLAGS	:=	$(IDIRS) -O3 -std=gnu11 -fno-builtin -fno-exceptions -fno-asynchronous-unwind-tables -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fPIE
++CFLAGS	:=	$(IDIRS) -O3 -std=gnu11 -fno-builtin -fno-exceptions -fno-asynchronous-unwind-tables -fno-stack-protector -nostartfiles -nostdlib -Wall -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small -fPIE
+ SFLAGS	:=	-nostartfiles -nostdlib -masm=intel -march=btver2 -mtune=btver2 -m64 -mabi=sysv -mcmodel=small
+ LFLAGS	:=	$(LDIRS) -Xlinker -T $(LFILE) -Wl,--build-id=none -pie
+ CFILES	:=	$(wildcard $(SDIR)/*.c)
+diff --git a/kdebugger/include/hooks.h b/kdebugger/include/hooks.h
+index 86cf547..d7f5785 100644
+--- a/kdebugger/include/hooks.h
++++ b/kdebugger/include/hooks.h
+@@ -119,6 +119,60 @@ struct sys_console_cmd_args {
+ } __attribute__((packed));
+ int sys_console_cmd(struct thread *td, struct sys_console_cmd_args *uap);
+ 
++#define ROBDUX_BRIDGE_REGISTER 1
++#define ROBDUX_BRIDGE_DEACTIVATE 2
++#define ROBDUX_BRIDGE_RESTORE_DATA_SLOTS 3
++#define ROBDUX_BRIDGE_FIXTURE_MODE 0x52424458u
++#define ROBDUX_BRIDGE_FIXTURE_RESULT 264
++#define ROBDUX_BRIDGE_RESOURCE_MAGIC 0x52424458u
++
++struct robdux_bridge_control_args {
++    uint64_t token;
++    uint64_t action;
++    const void *resource;
++    uint64_t resource_length;
++} __attribute__((packed));
++
++struct robdux_bridge_openat_args {
++    int64_t directory_fd;
++    const char *path;
++    int64_t flags;
++    uint64_t mode;
++} __attribute__((packed));
++
++struct robdux_bridge_read_args {
++    void *output;
++    uint64_t length;
++} __attribute__((packed));
++
++struct robdux_bridge_fstatfs_args {
++    int64_t descriptor;
++    void *output;
++} __attribute__((packed));
++
++struct robdux_bridge_lseek_args {
++    int64_t descriptor;
++    int64_t offset;
++    int64_t whence;
++} __attribute__((packed));
++
++struct robdux_bridge_close_args {
++    int64_t descriptor;
++} __attribute__((packed));
++
++int robdux_bridge_control(struct thread *td,
++                          struct robdux_bridge_control_args *uap);
++int robdux_bridge_openat(struct thread *td,
++                         struct robdux_bridge_openat_args *uap);
++int robdux_bridge_read(struct thread *td,
++                       struct robdux_bridge_read_args *uap);
++int robdux_bridge_fstatfs(struct thread *td,
++                          struct robdux_bridge_fstatfs_args *uap);
++int robdux_bridge_lseek(struct thread *td,
++                        struct robdux_bridge_lseek_args *uap);
++int robdux_bridge_close(struct thread *td,
++                        struct robdux_bridge_close_args *uap);
++
+ void hook_trap_fatal(struct trapframe *tf);
+ void install_syscall(uint32_t n, void *func);
+ int install_hooks();
+diff --git a/kdebugger/source/hooks.c b/kdebugger/source/hooks.c
+index 0bee270..6ae6d3e 100644
+--- a/kdebugger/source/hooks.c
++++ b/kdebugger/source/hooks.c
+@@ -3,6 +3,294 @@
+ #include "hooks.h"
+ #include "../../syscalls.h"
+ 
++#define EINVAL 22
++#define EBUSY 16
++#define EPERM 1
++#define EFAULT 14
++#define EBADF 9
++#define ROBDUX_FW_960_SLOT_263_CALL_OFFSET 0x28BB50ull
++#define ROBDUX_FW_1352_SLOT_263_CALL_OFFSET 0x1C0280ull
++#define ROBDUX_RESOURCE_LIMIT 4096ull
++
++struct robdux_linux_statfs {
++    int64_t type;
++    int64_t block_size;
++    uint64_t blocks;
++    uint64_t blocks_free;
++    uint64_t blocks_available;
++    uint64_t files;
++    uint64_t files_free;
++    int32_t filesystem_id[2];
++    int64_t name_length;
++    int64_t fragment_size;
++    int64_t flags;
++    int64_t spare[4];
++} __attribute__((packed));
++
++static struct sysent robdux_previous_3;
++static struct sysent robdux_previous_8;
++static struct sysent robdux_previous_138;
++static struct sysent robdux_previous_257;
++static struct sysent robdux_previous_263;
++static struct sysent robdux_previous_264;
++static int robdux_bridge_pid = -1;
++static struct proc *robdux_bridge_proc = NULL;
++static uint64_t robdux_bridge_token = 0;
++static int robdux_bridge_installed = 0;
++static int robdux_bridge_active = 0;
++static const void *robdux_resource = NULL;
++static uint64_t robdux_resource_length = 0;
++static uint64_t robdux_resource_offset = 0;
++static int robdux_resource_open = 0;
++
++static uint64_t robdux_expected_slot_263_offset(void) {
++    if (cachedFirmware == 960) {
++        return ROBDUX_FW_960_SLOT_263_CALL_OFFSET;
++    }
++    if (cachedFirmware == 1352) {
++        return ROBDUX_FW_1352_SLOT_263_CALL_OFFSET;
++    }
++    return 0;
++}
++
++static int robdux_slot_263_is_expected(const struct sysent *entry) {
++    const uint64_t expected_offset = robdux_expected_slot_263_offset();
++    return entry && expected_offset != 0 && entry->sy_narg == 0 &&
++           entry->sy_call == (void *)(get_kbase() + expected_offset) &&
++           entry->sy_auevent == 0 && entry->sy_systrace_args_func == 0 &&
++           entry->sy_entry == 0 && entry->sy_return == 0 &&
++           entry->sy_flags == 0 && entry->sy_thrcnt == 4;
++}
++
++static int robdux_chain(struct sysent *previous, struct thread *td, void *uap) {
++    if (!previous || !previous->sy_call) {
++        return 78;
++    }
++    return ((int (*)(struct thread *, void *))previous->sy_call)(td, uap);
++}
++
++static int robdux_is_target(struct thread *td) {
++    return td && td->td_proc && robdux_bridge_installed &&
++           robdux_bridge_active && td->td_proc == robdux_bridge_proc &&
++           td->td_proc->pid == robdux_bridge_pid &&
++           robdux_bridge_token != 0;
++}
++
++static int robdux_copy_from_target(struct thread *td, const void *source,
++                                   void *destination, uint64_t length) {
++    uint64_t copied = 0;
++    return !source || !destination ||
++           proc_read_mem(td->td_proc, (void *)source, length, destination,
++                         &copied) != 0 || copied != length;
++}
++
++static int robdux_copy_to_target(struct thread *td, void *destination,
++                                 const void *source, uint64_t length) {
++    uint64_t copied = 0;
++    return !source || !destination ||
++           proc_write_mem(td->td_proc, destination, length, (void *)source,
++                          &copied) != 0 || copied != length;
++}
++
++int robdux_bridge_openat(struct thread *td,
++                         struct robdux_bridge_openat_args *uap) {
++    if (!uap || !robdux_is_target(td)) {
++        return robdux_chain(&robdux_previous_257, td, uap);
++    }
++
++    if (uap->directory_fd != -100 || uap->flags != 0 ||
++        uap->mode != ROBDUX_BRIDGE_FIXTURE_MODE) {
++        return robdux_chain(&robdux_previous_257, td, uap);
++    }
++
++    static const char expected[] = "/robdux/bridge/resource";
++    char observed[sizeof(expected)];
++    if (robdux_copy_from_target(td, uap->path, observed, sizeof(observed)) ||
++        memcmp(observed, expected, sizeof(expected)) != 0) {
++        td->td_retval[0] = -(int64_t)EFAULT;
++        return 0;
++    }
++
++    robdux_resource_offset = 0;
++    robdux_resource_open = 1;
++    td->td_retval[0] = ROBDUX_BRIDGE_FIXTURE_RESULT;
++    return 0;
++}
++
++int robdux_bridge_read(struct thread *td,
++                       struct robdux_bridge_read_args *uap) {
++    if (!uap || !robdux_is_target(td)) {
++        return robdux_chain(&robdux_previous_264, td, uap);
++    }
++    if (!robdux_resource_open) {
++        td->td_retval[0] = -(int64_t)EBADF;
++        return 0;
++    }
++
++    uint64_t amount = uap->length;
++    const uint64_t remaining = robdux_resource_length - robdux_resource_offset;
++    if (amount > remaining) {
++        amount = remaining;
++    }
++    uint64_t completed = 0;
++    unsigned char chunk[256];
++    while (completed < amount) {
++        uint64_t current = amount - completed;
++        if (current > sizeof(chunk)) {
++            current = sizeof(chunk);
++        }
++        if (robdux_copy_from_target(
++                td, (const unsigned char *)robdux_resource +
++                        robdux_resource_offset + completed,
++                chunk, current) ||
++            robdux_copy_to_target(td, (unsigned char *)uap->output + completed,
++                                  chunk, current)) {
++            td->td_retval[0] = completed ? (int64_t)completed : -(int64_t)EFAULT;
++            robdux_resource_offset += completed;
++            return 0;
++        }
++        completed += current;
++    }
++    robdux_resource_offset += completed;
++    td->td_retval[0] = completed;
++    return 0;
++}
++
++int robdux_bridge_fstatfs(struct thread *td,
++                          struct robdux_bridge_fstatfs_args *uap) {
++    if (!uap || !robdux_is_target(td) ||
++        uap->descriptor != ROBDUX_BRIDGE_FIXTURE_RESULT) {
++        return robdux_chain(&robdux_previous_138, td, uap);
++    }
++    if (!robdux_resource_open) {
++        td->td_retval[0] = -(int64_t)EBADF;
++        return 0;
++    }
++    struct robdux_linux_statfs information;
++    memset(&information, 0, sizeof(information));
++    information.type = ROBDUX_BRIDGE_RESOURCE_MAGIC;
++    information.block_size = 1;
++    information.blocks = robdux_resource_length;
++    information.files = 1;
++    information.name_length = 63;
++    information.fragment_size = 1;
++    if (robdux_copy_to_target(td, uap->output, &information,
++                              sizeof(information))) {
++        td->td_retval[0] = -(int64_t)EFAULT;
++        return 0;
++    }
++    td->td_retval[0] = 0;
++    return 0;
++}
++
++int robdux_bridge_lseek(struct thread *td,
++                        struct robdux_bridge_lseek_args *uap) {
++    if (!uap || !robdux_is_target(td) ||
++        uap->descriptor != ROBDUX_BRIDGE_FIXTURE_RESULT) {
++        return robdux_chain(&robdux_previous_8, td, uap);
++    }
++    if (!robdux_resource_open) {
++        td->td_retval[0] = -(int64_t)EBADF;
++        return 0;
++    }
++    int64_t base = 0;
++    if (uap->whence == 1) {
++        base = robdux_resource_offset;
++    } else if (uap->whence == 2) {
++        base = robdux_resource_length;
++    } else if (uap->whence != 0) {
++        td->td_retval[0] = -(int64_t)EINVAL;
++        return 0;
++    }
++    if (uap->offset < -base ||
++        uap->offset > (int64_t)robdux_resource_length - base) {
++        td->td_retval[0] = -(int64_t)EINVAL;
++        return 0;
++    }
++    robdux_resource_offset = base + uap->offset;
++    td->td_retval[0] = robdux_resource_offset;
++    return 0;
++}
++
++int robdux_bridge_close(struct thread *td,
++                        struct robdux_bridge_close_args *uap) {
++    if (!uap || !robdux_is_target(td) ||
++        uap->descriptor != ROBDUX_BRIDGE_FIXTURE_RESULT) {
++        return robdux_chain(&robdux_previous_3, td, uap);
++    }
++    if (!robdux_resource_open) {
++        td->td_retval[0] = -(int64_t)EBADF;
++        return 0;
++    }
++    robdux_resource_open = 0;
++    robdux_resource_offset = 0;
++    td->td_retval[0] = 0;
++    return 0;
++}
++
++int robdux_bridge_control(struct thread *td,
++                          struct robdux_bridge_control_args *uap) {
++    if (!td || !td->td_proc || !uap || uap->token == 0) {
++        return EINVAL;
++    }
++
++    const int pid = td->td_proc->pid;
++    if (uap->action == ROBDUX_BRIDGE_REGISTER) {
++        if (!uap->resource || uap->resource_length == 0 ||
++            uap->resource_length > ROBDUX_RESOURCE_LIMIT) {
++            return EINVAL;
++        }
++        if (robdux_bridge_token != 0 &&
++            (robdux_bridge_pid != pid || robdux_bridge_token != uap->token)) {
++            return EBUSY;
++        }
++        robdux_bridge_pid = pid;
++        robdux_bridge_proc = td->td_proc;
++        robdux_bridge_token = uap->token;
++        robdux_bridge_active = 1;
++        robdux_resource = uap->resource;
++        robdux_resource_length = uap->resource_length;
++        robdux_resource_offset = 0;
++        robdux_resource_open = 0;
++        td->td_retval[0] = 0;
++        return 0;
++    }
++
++    if (robdux_bridge_pid != pid || robdux_bridge_token != uap->token) {
++        return EPERM;
++    }
++
++    if (uap->action == ROBDUX_BRIDGE_DEACTIVATE) {
++        robdux_bridge_active = 0;
++        td->td_retval[0] = 0;
++        return 0;
++    }
++
++    if (uap->action == ROBDUX_BRIDGE_RESTORE_DATA_SLOTS) {
++        robdux_bridge_pid = -1;
++        robdux_bridge_proc = NULL;
++        robdux_bridge_token = 0;
++        robdux_bridge_active = 0;
++        robdux_resource = NULL;
++        robdux_resource_length = 0;
++        robdux_resource_offset = 0;
++        robdux_resource_open = 0;
++        uint64_t original_cr0 = read_cr0();
++        write_cr0(original_cr0 & ~X86_CR0_WP);
++        sysents[3] = robdux_previous_3;
++        sysents[8] = robdux_previous_8;
++        sysents[138] = robdux_previous_138;
++        sysents[PS4DEBUG_SYS_PROC_LIST] = robdux_previous_257;
++        sysents[264] = robdux_previous_264;
++        write_cr0(original_cr0);
++        robdux_bridge_installed = 0;
++        td->td_retval[0] = 0;
++        return 0;
++    }
++
++    return EINVAL;
++}
++
+ inline void write_jmp(uint64_t address, uint64_t destination) {
+ 
+     *(uint8_t *)(address) = 0xFF;
+@@ -492,6 +780,28 @@ int install_hooks() {
+ 
+     install_syscall(PS4DEBUG_SYS_CONSOLE_CMD, sys_console_cmd);
+ 
++    robdux_previous_263 = sysents[ROBDUX_SYS_BRIDGE_CONTROL];
++    if (!robdux_slot_263_is_expected(&robdux_previous_263)) {
++        cpu_enable_wp();
++        return EBUSY;
++    }
++    robdux_previous_257 = sysents[PS4DEBUG_SYS_PROC_LIST];
++    robdux_previous_3 = sysents[3];
++    robdux_previous_8 = sysents[8];
++    robdux_previous_138 = sysents[138];
++    robdux_previous_264 = sysents[264];
++    install_syscall(3, robdux_bridge_close);
++    install_syscall(8, robdux_bridge_lseek);
++    install_syscall(138, robdux_bridge_fstatfs);
++    install_syscall(PS4DEBUG_SYS_PROC_LIST, robdux_bridge_openat);
++    install_syscall(264, robdux_bridge_read);
++    /* Syscall 0 consumes the virtual descriptor as its multiplexer number.
++       Only buffer and length remain; copying eight arguments would reach
++       beyond the five remaining register arguments into an unrelated stack. */
++    sysents[264].sy_narg = 2;
++    install_syscall(ROBDUX_SYS_BRIDGE_CONTROL, robdux_bridge_control);
++    robdux_bridge_installed = 1;
++
+     cpu_enable_wp();
+ 
+     return 0;
+diff --git a/syscalls.h b/syscalls.h
+index 40194f5..2b56116 100644
+--- a/syscalls.h
++++ b/syscalls.h
+@@ -8,5 +8,6 @@
+ #define PS4DEBUG_SYS_KERN_BASE    260
+ #define PS4DEBUG_SYS_KERN_RW      261
+ #define PS4DEBUG_SYS_CONSOLE_CMD  262
++#define ROBDUX_SYS_BRIDGE_CONTROL 263
+ 
+ #endif

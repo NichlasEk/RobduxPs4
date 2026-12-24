@@ -20,6 +20,8 @@ EXPECTED_PAYLOADS = {
     "890077761eedc53a8f9469283717619c6024d65ab97419a8707263750fd3ec06": "v3",
     "ba3f1f4ed78ec184a0707e0c0e895e40433723bcb6093a742211813351996bf3": "v4-r2",
     "f5b68e8fdef57a8170bd310ed65101467d7a6338720ccec48a1199fa267a9f84": "v5-r2",
+    "ac878eec2be4ffa6b969bd8dd7f7aea6230a373942d67fe3735d55217345d29b": "v5-135",
+    "2e1d3d8e4fa534219c34ba79fe3e3cb8e42d530e31f97886c7a0f68c49e2fcca": "v6-135",
 }
 
 
@@ -102,9 +104,14 @@ def main():
         client = DebugClient(args.host, timeout=5)
         try:
             identity = client.version()
-            if identity["firmware_raw"] != 960:
-                raise RuntimeError("loaded debugger did not report firmware 9.60")
-            if "ps4debug-NG by OSR v1.3.2" not in identity["branding"]:
+            if identity["firmware_raw"] not in (960, 1352):
+                raise RuntimeError(
+                    f"loaded debugger reported unsupported firmware {identity['firmware_raw']}"
+                )
+            if (
+                "ps4debug-NG by OSR v1.3.2" not in identity["branding"]
+                and "ps4debug-NG by Pharaoh2k v1.3.5" not in identity["branding"]
+            ):
                 raise RuntimeError("loaded debugger identity mismatch")
             processes = client.processes()
         finally:

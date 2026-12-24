@@ -15,7 +15,10 @@ import struct
 import sys
 
 
-FW_960_SYSENT_OFFSET = 0x10F92F0
+FW_SYSENT_OFFSETS = {
+    960: 0x10F92F0,
+    1352: 0x1102B70,
+}
 SYSENT_SIZE = 0x30
 SLOTS = (0, 3, 8, 138, 257, 263, 264)
 CMD_KERN_BASE = 0xBDCC0001
@@ -70,10 +73,14 @@ def main():
     client = DebugClient(args.host, timeout=5)
     try:
         record["debugger"] = client.version()
-        if record["debugger"]["firmware_raw"] != 960:
-            raise RuntimeError("firmware is not the pinned 9.60 target")
-        if "ps4debug-NG by OSR v1.3.2" not in record["debugger"]["branding"]:
-            raise RuntimeError("debugger is not pinned ps4debug-NG 1.3.2")
+        fw = record["debugger"]["firmware_raw"]
+        if fw not in FW_SYSENT_OFFSETS:
+            raise RuntimeError(f"firmware {fw} is not a pinned target (960 or 1352)")
+        if (
+            "ps4debug-NG by OSR v1.3.2" not in record["debugger"]["branding"]
+            and "ps4debug-NG by Pharaoh2k v1.3.5" not in record["debugger"]["branding"]
+        ):
+            raise RuntimeError("debugger is not pinned ps4debug-NG 1.3.2 or 1.3.5")
 
         processes = client.processes()
         record["process_count"] = len(processes)
@@ -95,10 +102,11 @@ def main():
         kernel_base, = client.unpack("<Q")
         if kernel_base < 0xFFFFFFFF80000000:
             raise RuntimeError("kernel base is outside the expected high range")
-        sysent_base = kernel_base + FW_960_SYSENT_OFFSET
+        sysent_offset = FW_SYSENT_OFFSETS[fw]
+        sysent_base = kernel_base + sysent_offset
         record["kernel_base"] = f"0x{kernel_base:016x}"
         record["sysent_base"] = f"0x{sysent_base:016x}"
-        record["sysent_offset"] = f"0x{FW_960_SYSENT_OFFSET:x}"
+        record["sysent_offset"] = f"0x{sysent_offset:x}"
 
         for slot in SLOTS:
             address = sysent_base + slot * SYSENT_SIZE
