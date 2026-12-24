@@ -40,7 +40,7 @@ python3 ports/orbis/installer/robdux_ps4_installer.py
 **CLI mode:**
 ```sh
 python3 ports/orbis/installer/robdux_ps4_installer.py \
-  --host 192.168.32.242 \
+  --host 192.168.1.100 \
   --apk /path/to/roblox-x86_64.apk \
   --runtime-pkg build/release-110-runtime/Robdux-PS4-Runtime-1.10.pkg \
   --bridge-payload build/ps4debug-ng-1.3.5-robdux-bridge-v6.bin

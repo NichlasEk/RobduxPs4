@@ -359,7 +359,7 @@ def launch_gui() -> int:
     root.configure(bg="#111622")
 
     lang = tk.StringVar(value="sv")
-    host_var = tk.StringVar(value="192.168.32.242")
+    host_var = tk.StringVar(value="192.168.1.100")
     ftp_var = tk.StringVar(value=str(DEFAULT_FTP_PORT))
     apk_var = tk.StringVar(value="")
     pkg_var = tk.StringVar(value="")
