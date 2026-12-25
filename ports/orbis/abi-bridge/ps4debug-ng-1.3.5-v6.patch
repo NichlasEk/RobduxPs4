@@ -122,10 +122,10 @@ index 86cf547..c01ad38 100644
  void install_syscall(uint32_t n, void *func);
  int install_hooks();
 diff --git a/kdebugger/source/hooks.c b/kdebugger/source/hooks.c
-index 0bee270..1928af3 100644
+index 0bee270..7ce9a36 100644
 --- a/kdebugger/source/hooks.c
 +++ b/kdebugger/source/hooks.c
-@@ -3,6 +3,493 @@
+@@ -3,6 +3,486 @@
  #include "hooks.h"
  #include "../../syscalls.h"
  
@@ -134,8 +134,7 @@ index 0bee270..1928af3 100644
 +#define EPERM 1
 +#define EFAULT 14
 +#define EBADF 9
-+#define ROBDUX_FW_960_SLOT_263_CALL_OFFSET 0x28BB50ull
-+#define ROBDUX_FW_1352_SLOT_263_CALL_OFFSET 0x1C0280ull
++#define ROBDUX_KTEXT_WINDOW 0x1000000ull
 +#define ROBDUX_RESOURCE_LIMIT 4096ull
 +
 +struct robdux_linux_statfs {
@@ -273,20 +272,14 @@ index 0bee270..1928af3 100644
 +    return 0;
 +}
 +
-+static uint64_t robdux_expected_slot_263_offset(void) {
-+    if (cachedFirmware == 960) {
-+        return ROBDUX_FW_960_SLOT_263_CALL_OFFSET;
-+    }
-+    if (cachedFirmware == 1352) {
-+        return ROBDUX_FW_1352_SLOT_263_CALL_OFFSET;
-+    }
-+    return 0;
-+}
-+
 +static int robdux_slot_263_is_expected(const struct sysent *entry) {
-+    const uint64_t expected_offset = robdux_expected_slot_263_offset();
-+    return entry && expected_offset != 0 && entry->sy_narg == 0 &&
-+           entry->sy_call == (void *)(get_kbase() + expected_offset) &&
++    const uint64_t kbase = get_kbase();
++    const uint64_t nosys_addr = (uint64_t)sysents[0].sy_call;
++    if (!entry || nosys_addr < kbase || nosys_addr >= kbase + ROBDUX_KTEXT_WINDOW) {
++        return 0;
++    }
++    return entry->sy_narg == 0 &&
++           entry->sy_call == (void *)nosys_addr &&
 +           entry->sy_auevent == 0 && entry->sy_systrace_args_func == 0 &&
 +           entry->sy_entry == 0 && entry->sy_return == 0 &&
 +           entry->sy_flags == 0 && entry->sy_thrcnt == 4;
@@ -619,7 +612,7 @@ index 0bee270..1928af3 100644
  inline void write_jmp(uint64_t address, uint64_t destination) {
  
      *(uint8_t *)(address) = 0xFF;
-@@ -492,6 +979,28 @@ int install_hooks() {
+@@ -492,6 +972,28 @@ int install_hooks() {
  
      install_syscall(PS4DEBUG_SYS_CONSOLE_CMD, sys_console_cmd);
  

@@ -22,7 +22,11 @@ x86-64 `.apk`.
    (`ps4debug-NG v1.3.5` + Robdux v6 `/proc/self/maps` translator) that resolves
    the ~60-second `reason=304` disconnect by answering Roblox's inlined raw
    Linux `/proc/self/maps` syscalls from the real Orbis kernel `vm_map`.
-   - Physically verified on **FW `9.60`** (zero-Roblox `Robdux-PS4-Runtime-1.10.pkg` + `robdux_ps4_installer.py`: `open=1 fstatfs=1 read=29 bytes=109788 lseek=1 close=1`) and **FW `13.52`** (`open=1 fstatfs=1 read=52 bytes=204680 lseek=1 close=1`) with sustained live gameplay past the 60-second `reason=304` deadline.
+   - **Firmware-independent single `.bin`** across all PS4 firmwares supported
+     by `ps4debug-NG v1.3.5` (**FW `5.05`–`14.05`**, including `9.00`, `9.60`,
+     `11.00`, `12.02`, `13.52`, `14.05`): verifies stock `sysents[263]` against
+     `sysents[0]` (`nosys`) dynamically without hardcoded firmware offsets.
+   - Physically verified on **FW `9.60`** (zero-Roblox `Robdux-PS4-Runtime-1.10.pkg` + `robdux_ps4_installer.py`: `open=1 fstatfs=1 read=29 bytes=109788 lseek=1 close=1`) and **FW `13.52`** (`open=1 fstatfs=1 read=52 bytes=204680 lseek=1 close=1`) with sustained live gameplay past the 60-second `reason=304` deadline. Other firmwares supported by `ps4debug-NG v1.3.5` are untested and welcome community reports.
 3. **`robdux_ps4_installer.py`** — Pure Python 3 (zero third-party packages)
    GUI + CLI provisioner for Linux and Windows (bilingual SV / EN).
 
