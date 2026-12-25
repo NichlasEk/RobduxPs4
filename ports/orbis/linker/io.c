@@ -117,6 +117,7 @@ int cordial_loader_lstat(const char *path, struct stat *value) {
     int packaged_asset = clean_subpath(path, "/app0/assets");
     int activity_data = result && errno == EPERM &&
         (strcmp(path, "/data") == 0 ||
+         clean_subpath(path, "/data/robdux") ||
          clean_subpath(path, "/data/robdux-weekend-activity-v2") ||
          clean_subpath(path, "/data/cordial-activity") ||
          strcmp(path, "/savedata0") == 0 ||
