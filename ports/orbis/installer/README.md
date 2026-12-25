@@ -55,9 +55,16 @@ python3 ports/orbis/installer/robdux_ps4_installer.py \
 
 ### 3. Install & Play
 1. Install `/data/pkg/000Robdux-PS4-Runtime-1.10.pkg` in GoldHEN Package Installer.
-2. After each PS4 reboot, load `ps4debug-ng-1.3.5-robdux-bridge-v6.bin` once via
-   the installer's **Load ABI Bridge (v6)** button (port `9090`).
+2. After each PS4 reboot, load `ps4debug-ng-1.3.5-robdux-bridge-v6.bin` once before launching Robdux — via any of:
+   - The installer's **3. Load ABI Bridge (v6)** button (auto-detected if placed in the same folder),
+   - Any standard PS4 payload sender (NetCat GUI, PS4 Payload Sender, or `nc <PS4-IP> 9090 < ps4debug-ng-1.3.5-robdux-bridge-v6.bin`), or
+   - **Payload Guest** directly on the PS4 (place the `.bin` in `/data/payloads/` — no PC needed after setup!).
 3. Launch **Robdux PS4** and play!
+
+### DualShock 4 Controls
+- **Home screen / menus:** Left Stick or D-Pad moves the pointer, **Cross (`✕`)** clicks, **Circle (`○`)** goes back.
+- **In-game:** Left Stick moves (`WASD`), Right Stick turns the camera, **Square / Touchpad** jumps (`Space`), **Triangle / L2** interacts (`E`), **L3** toggles Shift Lock, **D-Pad** moves the cursor.
+- **In-game Cursor Mode (`R3`):** Press **R3** (click Right Stick) at any time to toggle Cursor Mode ON/OFF — releases camera drag and lets the Left Stick smoothly steer the pointer for in-game menus/UI.
 
 Updating Roblox in the future only requires dropping the new official x86-64
 `.apk` into the installer — no PKG reinstall needed.
