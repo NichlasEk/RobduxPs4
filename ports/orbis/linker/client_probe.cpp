@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
         fprintf(log,"MENU client choice=%d\n",choice);
         fclose(log);
         if(choice<0)return 1;
-        packaged_fallback=choice==1;
+        packaged_fallback=(choice==1)&&marker_exists("/app0/libroblox.so");
     }
     const int random_module=sceSysmoduleLoadModule(ORBIS_SYSMODULE_RANDOM);
     std::fprintf(out,"START libSceRandom load=0x%x\n",static_cast<unsigned>(random_module));
