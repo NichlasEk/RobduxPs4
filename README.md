@@ -1,5 +1,5 @@
 > **RobduxPs4:** open-source native PS4 port of Cordial (`v0.37.0`) with zero-copyright runtime PKG and Linux/Windows installer.
-> Sustained live gameplay past the 60-second `reason=304` boundary is physically verified on FW `13.52` (GoldHEN + `v6` `/proc/self/maps` ABI bridge, Roblox `2.749.0.1427`).
+> Sustained live gameplay past the 60-second `reason=304` boundary is physically verified on **FW `9.60` and FW `13.52`** (GoldHEN + `v6` `/proc/self/maps` ABI bridge, Roblox `2.749.0.1427`).
 > See [PS4 Installer & Release Guide](ports/orbis/installer/README.md) and [port status and tests](ports/orbis/README.md).
 > The upstream Linux Cordial documentation follows below.
 
