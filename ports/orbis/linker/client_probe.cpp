@@ -724,6 +724,8 @@ int main(int argc, char** argv) {
                     bool diagnostic_key_keepalive=false,control_pointer_known=false;float control_pointer_x=0,control_pointer_y=0;
                     cordial::GameplayPad gameplay;
                     bool looking=false;
+                    bool cursor_mode=false;
+                    bool prev_r3=false;
                     auto send_pad_key=[&](bool down,int code){
                         if(!activity->key_input(input_exports[2],down,code))return false;
                         cordial::diagnostic_report(out,"INPUT gameplay key=%d down=%d\n",code,down);
@@ -867,20 +869,32 @@ int main(int argc, char** argv) {
                             }
                             if(direct_pad){
                                 const bool active=result>=0 && data.connected && pointer_rearmed;
-                                if(!gameplay.keys(active?data.buttons:0,active?data.leftStick.x:128,
-                                                  active?data.leftStick.y:128,send_pad_key))return 1;
-                                data.leftStick.x=data.leftStick.y=128; // D-pad still moves the UI pointer.
-                                const float scale=500.f*std::clamp(dt,0.f,.1f);
-                                const float dx=active?cordial::GameplayPad::look(data.rightStick.x)*scale:0;
-                                const float dy=active?cordial::GameplayPad::look(data.rightStick.y)*scale:0;
-                                const bool turn=dx!=0 || dy!=0;
-                                if(turn || looking){
-                                    if(!activity->pointer_input(input_exports,pointer.x,pointer.y,dx,dy,turn,-1,-1,
-                                                                turn==looking?-1:int(turn)))return 1;
-                                    if(turn!=looking)cordial::diagnostic_report(out,"INPUT gameplay camera=%d\n",turn);
-                                    looking=turn;
-                                }else if(gameplay.held && pointer_sent){
-                                    if(!activity->pointer_input(input_exports,pointer.x,pointer.y,0,0,true,-1,-1))return 1;
+                                const bool r3=active && ((data.buttons&0x0004)!=0);
+                                if(r3 && !prev_r3){
+                                    cursor_mode=!cursor_mode;
+                                    if(cursor_mode && !stop_gameplay())return 1;
+                                    cordial::diagnostic_report(out,"INPUT cursor_mode=%d experience_started=%u\n",int(cursor_mode),experience_started);
+                                }
+                                prev_r3=r3;
+                                const bool in_gameplay=(experience_started>0) && !cursor_mode;
+                                if(in_gameplay){
+                                    if(!gameplay.keys(active?data.buttons:0,active?data.leftStick.x:128,
+                                                      active?data.leftStick.y:128,send_pad_key))return 1;
+                                    data.leftStick.x=data.leftStick.y=128; // D-pad still moves the UI pointer.
+                                    const float scale=500.f*std::clamp(dt,0.f,.1f);
+                                    const float dx=active?cordial::GameplayPad::look(data.rightStick.x)*scale:0;
+                                    const float dy=active?cordial::GameplayPad::look(data.rightStick.y)*scale:0;
+                                    const bool turn=dx!=0 || dy!=0;
+                                    if(turn || looking){
+                                        if(!activity->pointer_input(input_exports,pointer.x,pointer.y,dx,dy,turn,-1,-1,
+                                                                    turn==looking?-1:int(turn)))return 1;
+                                        if(turn!=looking)cordial::diagnostic_report(out,"INPUT gameplay camera=%d\n",turn);
+                                        looking=turn;
+                                    }else if(gameplay.held && pointer_sent){
+                                        if(!activity->pointer_input(input_exports,pointer.x,pointer.y,0,0,true,-1,-1))return 1;
+                                    }
+                                }else{
+                                    if(!stop_gameplay())return 1;
                                 }
                             }
                             auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
