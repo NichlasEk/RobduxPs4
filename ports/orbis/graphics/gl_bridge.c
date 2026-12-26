@@ -36,7 +36,10 @@ int cordial_gl_disk_shader_cache(int enabled){return ps4glGLSLSetDiskCache(enabl
 void cordial_gl_integer_compatibility(int enabled){
     ps4glLegacyIntegerCompatibility(enabled);
 }
-static void diagnostic_log(const char* format,...);
+static void diagnostic_write(const char* format,...);
+/* Guard at the call site so normal dispatch also skips the trace arguments,
+ * including the two current-context queries after each GLES call. */
+#define diagnostic_log(...) do { if(diagnostic_fd>=0)diagnostic_write(__VA_ARGS__); } while(0)
 static void loading_progress(unsigned completed);
 static void loading_pump(void){loading_progress(0);}
 void cordial_gl_loading_bound(void){
@@ -48,7 +51,7 @@ static PS4GLContext* context;
 static unsigned pipeline_saved_owned;
 static FILE* frame_profile;
 static uint64_t next_policy_poll,policy_polls;
-static unsigned frame_times_only;
+static unsigned frame_times_only,runtime_timing;
 static unsigned diagnostic_raw_issued;
 static unsigned diagnostic_dispatch_cache=1;
 static unsigned guarded_dispatch;
@@ -175,6 +178,9 @@ static void report_frame_times(void){
     fprintf(frame_profile," monotonic_end_us=%llu thread=%llu",(unsigned long long)cordial_menu_profile_clock(),(unsigned long long)(uintptr_t)pthread_self());
     fprintf(frame_profile," frame_times_only=%u issued_draws=%llu",frame_times_only,(unsigned long long)context->issued_draws);
     if(frame_times_only){
+        fprintf(frame_profile," cpu_packed_recycle=%u cpu_packed_page_pool=%u cpu_packed_allocations=%llu cpu_packed_reuses=%llu",
+                context->cpu_packed_recycle,context->cpu_packed_page_pool,
+                (unsigned long long)context->cpu_packed_allocations,(unsigned long long)context->cpu_packed_reuses);
         fprintf(frame_profile," gpu_packed_fit=%u gpu_packed_suffix=%u index_range_cache=%u policy_poll_batched=%u index_range_hits=%llu index_range_saved=%llu",
                 context->gpu_packed_fit,context->gpu_packed_suffix,context->index_range_cache,next_policy_poll!=0,
                 (unsigned long long)context->index_range_hits,(unsigned long long)context->index_range_saved);
@@ -322,6 +328,15 @@ static void texture_parameter_float(GLenum target, GLenum pname, GLfloat value) 
 static void texture_parameter_vector(GLenum target, GLenum pname, const GLfloat* values) {
     texture_parameter_float(target, pname, values[0]);
 }
+static void configure_vertex_storage(void) {
+    context->pack_skip_prefix_zero=access("/data/cordial-pack-zero-prefix",F_OK)!=0;
+    /* Live profiling has its own controls. Normal draws reuse only idle CPU
+     * allocations, charged at page capacity against the existing 64 MiB. */
+    unsigned reuse=(!frame_profile || menu_profile || runtime_timing) &&
+        access("/data/cordial-cpu-packed-recycle-disable",F_OK)!=0;
+    context->cpu_packed_recycle=reuse;
+    context->cpu_packed_page_pool=reuse;
+}
 int cordial_gl_start(FILE* log) {
     loading_frames=loading_done=loading_count=0;
     loading_previous=0;loading_enabled=-1;loading_phase="PREPARING GRAPHICS";
@@ -349,8 +364,6 @@ int cordial_gl_start(FILE* log) {
     menu_profile=menu_marker!=NULL;if(menu_marker)fclose(menu_marker);
     FILE* extended=fopen("/app0/client-texture-cache-128","r");
     extended_texture_cache=extended!=NULL;if(extended)fclose(extended);
-    context->pack_skip_prefix_zero=access("/data/cordial-pack-zero-prefix",F_OK)!=0;
-    fprintf(log,"VERTEX_PREFIX_ZERO_POLICY skip=%u\n",context->pack_skip_prefix_zero);
     if(extended_texture_cache){
         context->texture_cache_large=1;
         context->texture_cache_extended=1;
@@ -359,6 +372,7 @@ int cordial_gl_start(FILE* log) {
         fprintf(log,"TEXTURE_CACHE budget_mib=128 lookup_scan=%u sampler_variants=%u\n",
                 context->texture_lookup_scan,context->texture_sampler_variants);
     }
+    runtime_timing=0;
     if(menu_profile || access("/app0/client-frame-profile",F_OK)==0){
         frame_profile=fopen("/data/cordial-frame-times.log","w");
         if(menu_profile && !frame_profile){fprintf(log,"FAIL menu graphics profile log errno=%d\n",errno);return 4;}
@@ -366,7 +380,20 @@ int cordial_gl_start(FILE* log) {
         frame_times_only=0;next_policy_poll=policy_polls=0;
         context->timing.enabled=frame_profile!=NULL;context->timing.suppress_api_time=menu_profile;profile_start=ps4glProfileClock();profile_frames=profile_records=0;
         if(frame_profile){fprintf(frame_profile,"FLIP_INITIAL native=%d\n",cordial_gl_defer_flip_state());fflush(frame_profile);}
+    }else if(access("/data/cordial-runtime-timing",F_OK)==0){
+        /* Capture presentation intervals without per-call clocks, upload
+         * hashing, or the live profiler's render-policy polling. */
+        frame_profile=fopen("/data/cordial-runtime-timing.log","w");
+        if(frame_profile){
+            runtime_timing=frame_times_only=1;
+            next_policy_poll=0;
+            profile_start=ps4glProfileClock();profile_frames=profile_records=0;
+        }
+        fprintf(log,"RUNTIME_TIMING enabled=%u\n",runtime_timing);
     }
+    configure_vertex_storage();
+    fprintf(log,"VERTEX_PREFIX_ZERO_POLICY skip=%u\n",context->pack_skip_prefix_zero);
+    fprintf(log,"CPU_PACKED_RECYCLE enabled=%u page_pool=%u\n",context->cpu_packed_recycle,context->cpu_packed_page_pool);
     context->default_depth_stencil=1;
     context->diagnostic_upload=diagnostic_upload; context->begin_frame=begin_frame; context->sync_texture=sync_texture; context->finish_commands=finish_commands; context->insert_sync=insert_sync; context->wait_sync=wait_sync;
     ps4glMakeCurrent(context);
@@ -479,7 +506,7 @@ int cordial_gl_present(void) {
     if(result)return result;
     if(before!=presented_frames)report_frame_times();
     /* This measurement must not apply the older live rendering-policy switches. */
-    if(menu_profile)return result;
+    if(menu_profile || runtime_timing)return result;
     diagnostic_draw_isolation();
     if(frame_profile && context){
         if(next_policy_poll && ps4glProfileClock()<next_policy_poll)return result;
@@ -815,7 +842,7 @@ int cordial_gl_reset(void) {
     ps4glDestroyPrograms(display.device,context);
     if (!ps4glInit(context,display.width,display.height)) return 1;
     next_policy_poll=0;
-    context->pack_skip_prefix_zero=access("/data/cordial-pack-zero-prefix",F_OK)!=0;
+    configure_vertex_storage();
     if(extended_texture_cache){
         context->texture_cache_large=1;
         context->texture_cache_extended=1;
@@ -871,7 +898,7 @@ static unsigned char diagnostic_lock;
 static unsigned diagnostic_lines;
 static unsigned char diagnostic_saturated;
 enum { diagnostic_record_limit=262144 };
-static void diagnostic_log(const char* format,...){
+static void diagnostic_write(const char* format,...){
     if(diagnostic_fd<0 || __atomic_load_n(&diagnostic_saturated,__ATOMIC_ACQUIRE))return;
     int saved=errno;char buffer[1024];va_list args;va_start(args,format);
     int length=vsnprintf(buffer,sizeof(buffer),format,args);va_end(args);

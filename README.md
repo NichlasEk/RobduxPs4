@@ -1,4 +1,5 @@
-> **RobduxPs4:** open-source native PS4 port of Cordial (`v0.37.0`) with zero-copyright runtime PKG and Linux/Windows installer.
+> **Robdux PS4** runs Cordial (`v0.37.0`) on PS4. [Download runtime 1.11](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.11.0) for the graphics performance update.
+> Keep your existing client when upgrading from 1.10. First-time users need their own signed Roblox Android x86-64 APK.
 > Sustained live gameplay past the 60-second `reason=304` boundary is physically verified on **FW `9.60` and FW `13.52`** (GoldHEN + `v6` `/proc/self/maps` ABI bridge, Roblox `2.749.0.1427`).
 > See [PS4 Installer & Release Guide](ports/orbis/installer/README.md) and [port status and tests](ports/orbis/README.md).
 > The upstream Linux Cordial documentation follows below.

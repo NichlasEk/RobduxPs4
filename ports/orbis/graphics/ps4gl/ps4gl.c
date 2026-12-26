@@ -397,7 +397,14 @@ void glClear(GLbitfield mask) {
 }
 static PS4GLBuffer *find_buffer(PS4GLContext *ctx, GLuint name) {
   if(!name) return NULL;
-  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) if(ctx->buffers[i].name==name && !ctx->buffers[i].deleted) return &ctx->buffers[i];
+  _Static_assert(PS4GL_MAX_BUFFERS<=UINT16_MAX,"slot hint width");
+  uint16_t *slot=&ctx->buffer_slots[name%PS4GL_MAX_BUFFERS];
+  PS4GLBuffer *candidate=&ctx->buffers[*slot];
+  if(candidate->name==name && !candidate->deleted)return candidate;
+  for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) if(ctx->buffers[i].name==name && !ctx->buffers[i].deleted) {
+    *slot=(uint16_t)i;
+    return &ctx->buffers[i];
+  }
   return NULL;
 }
 static void invalidate_packed_buffer(PS4GLContext *,const PS4GLBuffer *);
@@ -469,6 +476,7 @@ void glDeleteBuffers(GLsizei n, const GLuint *names) {
       if(current->attribs[a].object==b) {current->attribs[a].buffer=0;current->attribs[a].object=NULL;}
     end_buffer_mapping(current,b,1);
     b->deleted=GL_TRUE;
+    ++current->deleted_buffer_count;
     collect_buffer(current,b);
   }
 }
@@ -859,6 +867,7 @@ void ps4glDestroyBuffers(PS4GLContext *ctx) {
   if(!ctx) return;
   ps4glClearPackedCache(ctx);
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) { end_buffer_mapping(ctx,&ctx->buffers[i],0); ps4glBufferFree(ctx->buffers[i].data); ctx->buffers[i]=(PS4GLBuffer){0}; }
+  ctx->deleted_buffer_count=0;
   ps4glClearMapStaging(ctx);
   ctx->copy_read_buffer=ctx->copy_write_buffer=0;
   ctx->uniform_buffer=0;memset(ctx->uniform_ranges,0,sizeof(ctx->uniform_ranges));
@@ -1324,7 +1333,14 @@ PS4GLProc ps4glGetProcAddress(const char *name) {
 
 static PS4GLTexture *texture_name(PS4GLContext *ctx, GLuint name) {
   if(!name) return NULL;
-  for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) if(ctx->textures[i].name==name && !ctx->textures[i].deleted) return &ctx->textures[i];
+  _Static_assert(PS4GL_MAX_TEXTURES<=UINT16_MAX,"slot hint width");
+  uint16_t *slot=&ctx->texture_slots[name%PS4GL_MAX_TEXTURES];
+  PS4GLTexture *candidate=&ctx->textures[*slot];
+  if(candidate->name==name && !candidate->deleted)return candidate;
+  for(unsigned i=0;i<PS4GL_MAX_TEXTURES;++i) if(ctx->textures[i].name==name && !ctx->textures[i].deleted) {
+    *slot=(uint16_t)i;
+    return &ctx->textures[i];
+  }
   return NULL;
 }
 const PS4GLTexture *ps4glTextureAtUnit(PS4GLContext *ctx, unsigned unit) {

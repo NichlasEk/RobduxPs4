@@ -7,15 +7,29 @@ No Roblox code, APK, or assets are distributed in this repository or in the
 public runtime PKG. Users supply their own official signed Roblox Android
 x86-64 `.apk`.
 
+## Upgrade to 1.11
+
+[Download the 1.11 runtime PKG and checksum](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.11.0).
+If 1.10 already loads your external client, install just the new PKG over
+the existing title. It uses the same title ID, client directory and v6 bridge.
+The update reduces graphics CPU work and retains the 64 MiB vertex cache budget.
+
+For a fresh installation, get the unchanged installer, `native-flag-names.txt`
+and v6 bridge from the [1.10 release](https://github.com/NichlasEk/RobduxPs4/releases/tag/v1.10.0).
+Put those three files next to the 1.11 PKG. Use the installer to provision
+your APK before launching the runtime. If the startup log says
+`/app0/libroblox.so not found`, check that APK provisioning completed and
+created `/data/robdux-active-client` on this console.
+
 ## Screenshots (Physical PS4 FW `13.52`, Roblox `2.749.0.1427`)
 
 | Boot / Shader Cache | Roblox Home on PS4 | Live 3D Gameplay on PS4 |
 |---|---|---|
 | ![Boot & Shader Cache](../screenshots/ps4-boot-shaders.jpg) | ![Roblox Home on PS4](../screenshots/ps4-roblox-home.jpg) | ![Live 3D Gameplay on PS4](../screenshots/ps4-ingame-3d.jpg) |
 
-## Release artifacts (0 bytes proprietary Roblox data)
+## Runtime and setup files
 
-1. **`Robdux-PS4-Runtime-1.10.pkg`** — Clean open-source PS4 runtime PKG
+1. **`Robdux-PS4-Runtime-1.11.pkg`** — Clean open-source PS4 runtime PKG
    (`RBDX00002`, ~45 MB). Loads the user's provisioned Roblox client from
    `/data/robdux/clients/`.
 2. **`ps4debug-ng-1.3.5-robdux-bridge-v6.bin`** — Open-source kernel ABI bridge
@@ -39,22 +53,24 @@ x86-64 `.apk`.
 
 ### 2. Run the Installer
 
+Open a terminal in the folder containing the downloaded files.
+
 **GUI mode (Linux & Windows):**
 ```sh
-python3 ports/orbis/installer/robdux_ps4_installer.py
+python3 robdux_ps4_installer.py
 ```
 
 **CLI mode:**
 ```sh
-python3 ports/orbis/installer/robdux_ps4_installer.py \
+python3 robdux_ps4_installer.py \
   --host 192.168.1.100 \
   --apk /path/to/roblox-x86_64.apk \
-  --runtime-pkg build/release-110-runtime/Robdux-PS4-Runtime-1.10.pkg \
-  --bridge-payload build/ps4debug-ng-1.3.5-robdux-bridge-v6.bin
+  --runtime-pkg Robdux-PS4-Runtime-1.11.pkg \
+  --bridge-payload ps4debug-ng-1.3.5-robdux-bridge-v6.bin
 ```
 
 ### 3. Install & Play
-1. Install `/data/pkg/000Robdux-PS4-Runtime-1.10.pkg` in GoldHEN Package Installer.
+1. Install `/data/pkg/000Robdux-PS4-Runtime-1.11.pkg` in GoldHEN Package Installer.
 2. After each PS4 reboot, load `ps4debug-ng-1.3.5-robdux-bridge-v6.bin` once before launching Robdux — via any of:
    - The installer's **3. Load ABI Bridge (v6)** button (auto-detected if placed in the same folder),
    - Any standard PS4 payload sender (NetCat GUI, PS4 Payload Sender, or `nc <PS4-IP> 9090 < ps4debug-ng-1.3.5-robdux-bridge-v6.bin`), or

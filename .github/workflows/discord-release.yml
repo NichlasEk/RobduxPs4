@@ -68,6 +68,8 @@ concurrency:
 
 jobs:
   announce:
+    # PS4 runtime releases do not build the Linux packages this job waits for.
+    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'ps4-')
     name: Post the release to Discord
     runs-on: ubuntu-latest
     # Long because the job spends nearly all of it asleep -- see "Wait for the

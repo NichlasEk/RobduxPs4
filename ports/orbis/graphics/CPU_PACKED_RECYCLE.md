@@ -1,5 +1,9 @@
 # Reusing invalidated CPU vertex-cache storage
 
+> Runtime 1.11 enables CPU recycling by page capacity with a 64 MiB budget
+> in the normal GL bridge. See [the runtime measurements and controls](../../../EXPERIMENT.md#2026-12-26--robdux-ps4-graphics-performance-runtime-111).
+> The original live profiling experiment below retains its opt-in controls.
+
 `/data/cordial-cpu-packed-recycle` is a default-off profiled-game experiment.
 It retains up to 32 invalidated CPU packed-vertex payload allocations and
 reuses only exact sizes. A full pool replaces its oldest idle block so obsolete

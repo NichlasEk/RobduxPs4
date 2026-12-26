@@ -13,7 +13,10 @@ typedef struct PackedKey {
   size_t stride;
 } PackedKey;
 struct PS4GLPackedCache {
-  struct { PackedKey key; void *data; size_t capacity; uint64_t age,token; unsigned uploaded; } entries[PACK_CACHE_SLOTS];
+  /* Keep the slot search contiguous. Only a matching capacity needs its
+   * full attribute key, and the LRU scan needs no attribute data. */
+  struct { void *data; size_t capacity; uint64_t age,token; unsigned uploaded; } entries[PACK_CACHE_SLOTS];
+  PackedKey keys[PACK_CACHE_SLOTS];
   struct { void *data; size_t bytes; uint64_t age; } idle[32];
   uint64_t clock;
 };
@@ -51,7 +54,7 @@ static void drop_packed_entry(PS4GLContext *ctx,unsigned i) {
   if(cache->entries[i].token && ctx->discard_packed_vertices)
     ctx->discard_packed_vertices(ctx,cache->entries[i].token);
   if(cache->entries[i].data)for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a) {
-    const PS4GLAttrib *attrib=&cache->entries[i].key.attribs[a];
+    const PS4GLAttrib *attrib=&cache->keys[i].attribs[a];
     if(attrib->enabled && attrib->object)--attrib->object->packed_references;
   }
   ctx->pack_cache_bytes-=cache->entries[i].capacity;
@@ -87,7 +90,7 @@ static void invalidate_packed_buffer(PS4GLContext *ctx,const PS4GLBuffer *buffer
   if(ctx->timing.enabled)++ctx->pack_invalidation_scans;
   for(unsigned i=0;i<PACK_CACHE_SLOTS;++i)if(ctx->packed_cache->entries[i].data)
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a) {
-      const PS4GLAttrib *attrib=&ctx->packed_cache->entries[i].key.attribs[a];
+      const PS4GLAttrib *attrib=&ctx->packed_cache->keys[i].attribs[a];
       if(attrib->enabled && attrib->object==buffer) {
         drop_packed_entry(ctx,i);++ctx->pack_cache_invalidations;break;
       }
@@ -121,7 +124,7 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
     }
     cache=ctx->packed_cache;
     for(unsigned i=0;i<PACK_CACHE_SLOTS;++i)if(cache->entries[i].data &&
-        cache->entries[i].capacity==capacity && !memcmp(&cache->entries[i].key,&key,sizeof(key))) {
+        cache->entries[i].capacity==capacity && !memcmp(&cache->keys[i],&key,sizeof(key))) {
       cache->entries[i].age=++cache->clock;
       ++ctx->pack_cache_hits;ctx->pack_cache_hit_bytes+=bytes;
       if(uploaded)*uploaded=&cache->entries[i].uploaded;
@@ -168,7 +171,7 @@ static const void *cached_packed_vertices(PS4GLContext *ctx,const PS4GLProgram *
     }
   }
   pack_uncached_instances(ctx,p,count,instances,first,copy);
-  cache->entries[slot].key=key;cache->entries[slot].data=copy;
+  cache->keys[slot]=key;cache->entries[slot].data=copy;
   for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a)
     if(key.attribs[a].enabled && key.attribs[a].object)++key.attribs[a].object->packed_references;
   cache->entries[slot].capacity=capacity;cache->entries[slot].age=++cache->clock;
@@ -184,7 +187,18 @@ static void pack_validated_instances(PS4GLContext *ctx,const PS4GLProgram *p,
   const void *copy=cached_packed_vertices(ctx,p,count,instances,first,&token,NULL);
   if(copy){
     PS4GL_PROFILE(&ctx->timing,PS4GL_TIME_PACK_COPY);
-    memcpy(dest,copy,(size_t)(count>instances?count:instances)*p->vertex_stride);
+    /* Match uncached packing: leave unreachable vertex rows untouched.
+     * Constants and instance attributes still need data from row zero. */
+    size_t skip=0;
+    if(first>0 && ctx->pack_skip_prefix_zero && !ctx->pack_full_prefix) {
+      skip=(size_t)first*p->vertex_stride;
+      for(unsigned i=0;i<PS4GL_MAX_ATTRIBS;++i)
+        if(p->components[i] && (!ctx->attribs[i].enabled || ctx->attribs[i].divisor)) {
+          skip=0;break;
+        }
+    }
+    size_t bytes=(size_t)(count>instances?count:instances)*p->vertex_stride;
+    memcpy((unsigned char *)dest+skip,(const unsigned char *)copy+skip,bytes-skip);
   }
   else pack_uncached_instances(ctx,p,count,instances,first,dest);
 }

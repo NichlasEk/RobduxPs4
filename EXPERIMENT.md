@@ -184,3 +184,108 @@ diagnostics, rollback and compatibility with real resources exposed by Orbis.
 The bridge must translate operations to real Orbis resources and report their
 real results; client binary patching and fabricated resource answers are not
 part of this experiment.
+
+## 2026-12-26 — Robdux PS4 graphics performance, runtime 1.11
+
+Built locally from main at `29a10511` with the graphics changes in the working
+tree. The older physical 0.94 capture under `build/physical-094-playing-*/`
+motivated the tests. Its last 60 records span 902 presentations, with 18
+fresh CPU vertex allocations and 18 invalidations per presentation and about
+5.61 MB of logical cache hits per presentation. Input was uncontrolled.
+The recent 1.10 logs lack that breakdown. No physical speedup is established.
+
+### Changes and controls
+
+- Buffer and texture name lookups remember one slot per bucket. The full name
+  and deletion state are checked on every hit. A collision uses the existing
+  search. A VAO switch skips the 4096-slot collection scan when no deleted
+  buffer is waiting for its last reference. The hints cost 10 KiB per context.
+- Packed vertex slot metadata is separate from the large attribute keys.
+  Cached copies now skip untouched leading rows for per-vertex inputs under
+  the existing skip-zero policy. Constants, instance divisors, full-prefix
+  conversion and zero-fill controls retain full copies. Original indices,
+  shader vertex IDs, upload sizes and GPU ownership stay unchanged.
+- The normal GL bridge enables the previously tested 32-slot CPU pool using
+  page capacity. Idle storage can live longer, but live and idle payloads
+  together still fit the 64 MiB cache budget. GPU cache settings, texture
+  budget and resolution are unchanged. Guarded dispatch skips evaluating
+  trace arguments when tracing is closed and keeps pending-command guards.
+- To disable CPU recycling and page pooling, create the empty file
+  `/data/cordial-cpu-packed-recycle-disable` before launch. Remove it and
+  relaunch to restore reuse. This isolates pooling only. The live developer
+  profiler retains its existing independent controls.
+- For optional interval logging create `/data/cordial-runtime-timing` before
+  launch or use `run-emulator.py --client-runtime-timing` with client Activity.
+  Read `/data/cordial-runtime-timing.log` while the scene is active. The log
+  restarts on GL startup, flushes every 30 presentations and stops after 4096
+  records. It avoids per-call clocks, upload hashing and live policy polling.
+  Remove the marker and relaunch for normal operation. Existing full and menu
+  profiling take precedence.
+
+### Local evidence
+
+The Orbis probe has no Cordial MCP endpoint. Use the existing isolated display
+runner and private client input channel. Host tests exercise GL operations and
+cache bytes that are invisible to the desktop control interface.
+
+Four runs per build on one Xeon E5-2697 v3 logical CPU, Clang -O2, in
+A/B/B/A/B/A/A/B order. A is the graphics code from `29a10511`. B includes
+the changes above. Medians measure isolated operations on Linux.
+
+| Operation | A | B |
+| --- | ---: | ---: |
+| Bind buffer and set attribute pointer, 128 objects | 96.98 ns | 12.75 ns |
+| Bind texture and resolve current unit, 128 objects | 100.18 ns | 10.88 ns |
+| Alternate two VAOs, no pending deletion, 128 objects | 12.19 µs | 0.049 µs |
+| Dense synthetic vertex batch | 3.00 ms | 1.09 ms |
+| High-index synthetic batch, last 512 rows referenced | 1.89 ms | 0.046 ms |
+
+Run `object_lookup_test --bench` in an optimized host build for the first
+three operations. Each run uses 200000 buffer pairs, 200000 texture pairs
+and 20000 VAO switches per table size. The separate local packing harness
+uses five warm-up batches and 200 measured batches. Each updates one buffer
+and packs 18 lengths near 16384 float4 rows twice each. Across those 200
+batches per case the 3600 allocations became 3600 reuses with 3600 hits on
+both sides. These synthetic sizes favour page reuse. Host mappings differ
+from Orbis direct memory. Do not convert these savings into gameplay FPS.
+Harnesses, control sources and raw results are under `build/perf111/`
+(`bench.sh`, `bench.log`, `build-all.sh`, `pack-bench.c`).
+
+- 123/123 host tests passed, including ELF preflight. ASan/UBSan with leak
+  detection passed object lookup, CPU packed reuse and native vertex tests.
+  Both OpenOrbis targets built. The standalone graphics fixture supplies its
+  own no-op client-only hooks for linking. The runtime keeps its real hooks.
+- The integer vertex fixture passed on GPU-backed shadPS4 with Vulkan
+  validation, exit 0 and cleanup in `run-siuxzizc` (control), `run-d4unqi8q`
+  and `run-9sjbwt1r` (final build). The new test poisons the unused prefix
+  differently on a cache miss and hit and checks both the bytes and pixel.
+  Validation reported a deprecated layer setting, no validation errors.
+- Runtime-only `build/perf111/runtime-111/Robdux-PS4-Runtime-1.11.pkg`,
+  RBDX00002, 46989312 bytes, SHA-256
+  `45b35c499ee9957569d073f9cce95bed628594d0e6b23d8b62e0cac6f0850387`.
+  All 35 payload files verified after extraction. Only eboot and SFO differ
+  from local 1.10 r4. No client bundle or login is included. The extracted
+  menu launched external client 2.749.0.1427 in a fresh shadPS4 profile.
+  The signed-out screen was visually verified. The unbounded menu smoke
+  test was stopped by the harness after capture. A second fresh launch with
+  both timing and recycle-disable markers produced 22 complete timing rows,
+  each confirming recycling and page pooling off and exact interval sums.
+- Separate 45-second signed-out Activity tests used 250 acknowledged pointer
+  moves over 25 seconds (10 Hz) with isolated profiles. Both 1.11
+  (`run-3suwk_i4`) and 1.10 r4 (`run-nnf9kn0e`) finished observation and
+  Activity teardown, then failed during the first guest finalizer with
+  `mutex lock failed: Invalid argument` on RBX Worker A, exit -5. Cleanup
+  completed. Cause unresolved. The 1.11 timing log contained 36 complete
+  windows with interval sums matching elapsed microseconds. The signed-out
+  screen did not exercise large vertex allocations.
+
+Next physical test: compare the same world, camera, graphics quality and
+movement route on the same console. Warm up before each window and maintain
+active input throughout. Compare repeated runs with the pool on and off,
+excluding startup, idle and partial windows. Record input cadence, draw count,
+median and P95 intervals and fresh allocations alongside observed gameplay.
+The 1.11 PKG passed full FTP readback on a physical PS4. The first launch
+failed at `/app0/libroblox.so` because the external client was absent.
+After provisioning, all 610 client files passed readback. The console log
+confirmed a 1280×720 display, CPU page reuse enabled, and advancing
+presentations and input events. No controlled physical FPS comparison was made.

@@ -17,10 +17,14 @@ static void collect_buffer(PS4GLContext *ctx, PS4GLBuffer *b) {
     if(v->element_object==b) return;
     for(unsigned a=0;a<PS4GL_MAX_ATTRIBS;++a) if(v->attribs[a].object==b) return;
   }
+  --ctx->deleted_buffer_count;
   invalidate_packed_buffer(ctx,b);
   end_buffer_mapping(ctx,b,0);ps4glBufferFree(b->data); *b=(PS4GLBuffer){0};
 }
 static void collect_vertex_buffers(PS4GLContext *ctx) {
+  /* Most VAO switches have no pending deletions. Only retained objects
+   * can become collectible when a VAO releases its last reference. */
+  if(!ctx->deleted_buffer_count)return;
   for(unsigned i=0;i<PS4GL_MAX_BUFFERS;++i) collect_buffer(ctx,&ctx->buffers[i]);
 }
 void glGenVertexArrays(GLsizei n, GLuint *names) {

@@ -145,6 +145,7 @@ def main():
     parser.add_argument("--client-android-api-diagnostic", type=int, choices=[26,33], help="explicit API-level parameter experiment; no Android conformance claim")
     parser.add_argument("--client-observation-seconds", type=int, default=5, choices=range(1,901), metavar="1..900", help="bounded Activity observation window (1-900 seconds)")
     parser.add_argument("--client-horse-trials-profile", action="store_true", help="stage the measured Horse Trials graphics settings in this emulator run and record frame intervals")
+    parser.add_argument("--client-runtime-timing", action="store_true", help="record intervals with normal client graphics policies and no per-call profiling")
     parser.add_argument("--client-frame-profile", action="store_true", help="measure inclusive native graphics phase wall times")
     parser.add_argument("--client-native-allocation-profile", action="store_true", help="sample owned native malloc/new callsites during observation")
     parser.add_argument("--client-direct-memory", action="store_true", help="explicit direct backing for large anonymous client mappings")
@@ -204,6 +205,8 @@ def main():
     horse_trials_frame_times_only = args.client_horse_trials_profile and not args.client_frame_profile
     if args.client_horse_trials_profile:
         args.client_frame_profile = True
+    if args.client_runtime_timing and (args.probe != "client_probe" or not args.client_activity or args.client_frame_profile):
+        parser.error("--client-runtime-timing requires client Activity without the live frame profiler")
     if args.client_frame_profile and (args.probe != "client_probe" or not args.client_activity):
         parser.error("client frame profiling requires --probe client_probe --client-activity")
     if args.client_native_allocation_profile and (args.probe != "client_probe" or not args.client_activity):
@@ -705,6 +708,8 @@ def main():
             cert_target = profile / "shadPS4/data/cordial-activity/exe/cacert.pem"
             cert_target.parent.mkdir(parents=True)
             shutil.copy2(cert, cert_target)
+            if args.client_runtime_timing:
+                (profile / "shadPS4/data/cordial-runtime-timing").touch(mode=0o600)
 
         if name == "client_probe" and args.client_horse_trials_profile:
             data = profile / "shadPS4/data"
@@ -918,6 +923,7 @@ def main():
                             activity_init_returned=("END client Activity initializeNativeCode handle=" in guest_text) if name=="client_probe" else None,
                             activity_surface_delivered=("PASS client Activity lifecycle and Surface delivered" in guest_text) if name=="client_probe" else None,
                             timeout_seconds=args.timeout_seconds,
+                            runtime_timing_requested=args.client_runtime_timing if name=="client_probe" else None,
                             frame_profile_requested=args.client_frame_profile if name=="client_probe" else None,
                             native_allocation_profile_requested=args.client_native_allocation_profile if name=="client_probe" else None,
                             direct_memory_requested=args.client_direct_memory if name=="client_probe" else None,

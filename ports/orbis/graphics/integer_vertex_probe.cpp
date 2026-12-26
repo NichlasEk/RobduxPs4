@@ -20,6 +20,12 @@ extern "C" {
 #include <sys/mman.h>
 #include <fcntl.h>
 #include <unistd.h>
+// This standalone fixture links libc directly. Only client_probe wraps
+// allocations with native_heap_guard and has serialization to toggle.
+extern "C" void cordial_allocator_serialization(int) {}
+// The fixture has no client resource timeline or Android errno provider.
+extern "C" void cordial_resource_event(unsigned,uint64_t,uint64_t,int,const void*,size_t) {}
+extern "C" int* cordial_guest_errno() {return nullptr;}
 #define CHECK(x) do{if(!(x)){std::fprintf(out,"FAIL integer vertex line=%d error=%x\n",__LINE__,glGetError());return 1;}}while(0)
 static GLuint compile_program(FILE* out,const char* vertex,const char* fragment){
  GLuint shaders[2]={glCreateShader(GL_VERTEX_SHADER),glCreateShader(GL_FRAGMENT_SHADER)};
@@ -381,6 +387,27 @@ static int flat_varying_test(FILE* out){
  glBindBuffer(GL_ARRAY_BUFFER,buffers[1]);glBufferData(GL_ARRAY_BUFFER,(base+3)*sizeof(unsigned),nullptr,GL_STATIC_DRAW);glBufferSubData(GL_ARRAY_BUFFER,base*sizeof(unsigned),sizeof(values),values);
  GLuint ibo;glGenBuffers(1,&ibo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ibo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
  auto* range_ctx=ps4glCurrentContext();
+ // A cache hit must preserve the untouched prefix just like the first draw.
+ // Alternate the poison to catch accidental copies of a previous upload.
+ static decltype(range_ctx->map_vertices) map;
+ static unsigned char *upload;
+ static unsigned char poison;
+ map=range_ctx->map_vertices;CHECK(map);
+ range_ctx->map_vertices=[](PS4GLContext* c,size_t bytes,size_t vertices,GLenum type)->void* {
+  upload=(unsigned char*)map(c,bytes,vertices,type);
+  if(upload)std::memset(upload,poison,vertices);
+  return upload;
+ };
+ const auto initial_hits=range_ctx->pack_cache_hits;
+ for(unsigned round=0;round<2;++round){
+  poison=round?0x5a:0xa5;upload=nullptr;
+  glDrawElements(GL_TRIANGLES,3,GL_UNSIGNED_INT,nullptr);CHECK(upload && !glGetError());
+  for(unsigned i=0;i<base*range_ctx->programs[program-1].vertex_stride;++i)CHECK(upload[i]==poison);
+ }
+ CHECK(range_ctx->pack_cache_hits==initial_hits+1);
+ range_ctx->map_vertices=map;
+ read(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);CHECK(!glGetError() && pixel[0]==203);
+ std::fprintf(out,"PASS cached indexed miss/hit preserve unused upload prefix and visible pixels\n");
  const auto old_range=range_ctx->index_range_cache;
  range_ctx->index_range_cache=1;
  const uint32_t ranges[]={base,base+1,base+2,base+2,base,base+1};
@@ -2393,6 +2420,7 @@ int main(){
  CHECK(ctx->texture_cache_large==1);
  CHECK(ctx->upload_pages_transient==1);
  CHECK(ctx->pack_cache_enabled==1);
+ CHECK(ctx->cpu_packed_recycle && ctx->cpu_packed_page_pool && !ctx->cpu_packed_large);
  CHECK(ctx->timing.detail_uniform==0);
  {PS4GLTiming t={};t.enabled=1;t.detail_pack=1;
   auto disabled=ps4glProfileStart(&t,PS4GL_TIME_UNIFORM_LAYOUT);CHECK(!disabled.timing);ps4glProfileEnd(&disabled);
@@ -2537,6 +2565,7 @@ int main(){
  glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  CHECK(!cordial_gl_reset());CHECK(!cordial_gl_bind(1));CHECK(!ps4glCurrentContext()->detached_recordings);CHECK(!ps4glCurrentContext()->snapshot_pool[0]&&!ps4glCurrentContext()->snapshot_pool[1]);
+ CHECK(ps4glCurrentContext()->cpu_packed_recycle && ps4glCurrentContext()->cpu_packed_page_pool);
  CHECK(!cordial_gl_pipeline(1));CHECK(!cordial_gl_defer_flip(1));glClearColor(0,1,0,1);glClear(GL_COLOR_BUFFER_BIT);CHECK(!cordial_gl_present());
  std::fprintf(out,"PASS pipeline empty toggles and reset with queued image; queued shutdown follows\n");
  // Retire a real GPU upload allocation, then reuse its address for a read-only

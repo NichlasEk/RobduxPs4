@@ -722,6 +722,9 @@ typedef struct PS4GLContext {
   size_t map_staging_bytes;
   unsigned map_staging_transient;
   uint64_t map_staging_allocations,map_staging_reuses;
+  /* Non-owning slot hints. Name reuse and deferred deletion are checked on lookup. */
+  uint16_t buffer_slots[PS4GL_MAX_BUFFERS],texture_slots[PS4GL_MAX_TEXTURES];
+  unsigned deleted_buffer_count;
   PS4GLBuffer buffers[PS4GL_MAX_BUFFERS];
   PS4GLAttrib attribs[PS4GL_MAX_ATTRIBS];
   GLuint array_buffer, element_buffer, next_buffer, uniform_buffer, copy_read_buffer, copy_write_buffer;
