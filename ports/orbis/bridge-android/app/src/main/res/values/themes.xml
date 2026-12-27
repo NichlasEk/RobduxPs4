@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher">#07152F</color>
+    <color name="night">#070F1F</color>
+    <color name="mint">#51F4E3</color>
+    <style name="Theme.Robdux" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/mint</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@color/night</item>
+        <item name="android:navigationBarColor">@color/night</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.Robdux.Start" parent="Theme.Robdux" />
+</resources>

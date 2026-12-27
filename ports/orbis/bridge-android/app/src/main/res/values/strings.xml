@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Robdux Bridge</string>
+    <string name="subtitle">Start Robdux ABI bridge v6 on your PS4 over local Wi-Fi</string>
+
+    <string name="empty_title">No PS4 added yet</string>
+    <string name="empty_body">Add your PS4 on the same local network to start the Robdux ABI bridge v6 directly from your phone.</string>
+    <string name="add_ps4">Add PS4</string>
+    <string name="add_ps4_short">+ Add PS4</string>
+
+    <string name="selected_console_label">Selected PS4</string>
+    <string name="start_bridge">Start bridge</string>
+    <string name="try_again">Try again</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="stage_checking">Checking bridge status…</string>
+    <string name="stage_sending">Sending bridge v6…</string>
+    <string name="stage_confirming">Confirming bridge…</string>
+
+    <string name="status_active">Active</string>
+    <string name="status_already_active">Already active</string>
+    <string name="status_unreachable">Could not reach console</string>
+    <string name="status_unconfirmed">Could not confirm start</string>
+    <string name="status_cancelled">Cancelled</string>
+
+    <string name="detail_active">Confirmed Robdux bridge v6 on %1$s (%2$s)%3$s. You can open Robdux on your PS4 now.</string>
+    <string name="detail_already_active">Robdux bridge v6 was already running on %1$s (%2$s)%3$s. No new start was needed.</string>
+    <string name="detail_unreachable">Could not connect to %1$s (%2$s). Check that the PS4 is on the same Wi-Fi and GoldHEN BinLoader (port 9090) is enabled.</string>
+    <string name="detail_network">Phone is not on the same local Wi-Fi/Ethernet network as %1$s (%2$s), or a VPN is active.</string>
+    <string name="detail_unconfirmed">Contacted %1$s (%2$s), but could not confirm that Robdux bridge v6 is active.</string>
+    <string name="detail_cancelled">Start attempt for %1$s (%2$s) was cancelled.</string>
+    <string name="detail_payload_error">Bundled bridge payload failed integrity verification.</string>
+
+    <string name="consoles_heading">Saved PS4s</string>
+    <string name="edit">Edit</string>
+    <string name="remove">Remove</string>
+
+    <string name="dialog_add_title">Add PS4</string>
+    <string name="dialog_edit_title">Edit PS4</string>
+    <string name="field_name">Name</string>
+    <string name="hint_name">e.g. Living room</string>
+    <string name="field_ip">IP address (local IPv4)</string>
+    <string name="hint_ip">192.168.1.100</string>
+    <string name="save">Save</string>
+
+    <string name="error_name">Enter a valid name (1–40 characters).</string>
+    <string name="error_ip">Enter a valid private IPv4 address (e.g. 192.168.x.x or 10.x.x.x).</string>
+    <string name="error_duplicate_ip">Another saved PS4 already uses this IP address.</string>
+
+    <string name="remove_title">Remove PS4?</string>
+    <string name="remove_message">Remove %1$s (%2$s) from this phone?</string>
+    <string name="banner_description">Phone connected to a game console</string>
+
+    <string name="bridge_heading">ABI bridge</string>
+    <string name="bridge_bundled_label">Built-in v6</string>
+    <string name="bridge_custom_label">Custom: %1$s</string>
+    <string name="bridge_meta">%1$s · SHA-256 %2$s…</string>
+    <string name="choose_bridge">Choose .bin</string>
+    <string name="reset_bridge">Use built-in v6</string>
+    <string name="bridge_importing">Reading bridge file…</string>
+    <string name="bridge_import_error">Could not use that file. Choose a valid .bin payload (4 KB – 16 MB).</string>
+</resources>

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Robdux Bridge</string>
+    <string name="subtitle">Starta Robdux ABI-brygga v6 på din PS4 via lokalt Wi-Fi</string>
+
+    <string name="empty_title">Ingen PS4 tillagd ännu</string>
+    <string name="empty_body">Lägg till din PS4 på samma lokala nätverk för att starta Robdux ABI-brygga v6 direkt från mobilen.</string>
+    <string name="add_ps4">Lägg till PS4</string>
+    <string name="add_ps4_short">+ Lägg till PS4</string>
+
+    <string name="selected_console_label">Vald PS4</string>
+    <string name="start_bridge">Starta bryggan</string>
+    <string name="try_again">Försök igen</string>
+    <string name="cancel">Avbryt</string>
+
+    <string name="stage_checking">Kontrollerar bryggans status…</string>
+    <string name="stage_sending">Skickar brygga v6…</string>
+    <string name="stage_confirming">Bekräftar bryggan…</string>
+
+    <string name="status_active">Aktiv</string>
+    <string name="status_already_active">Redan aktiv</string>
+    <string name="status_unreachable">Kunde inte nå konsolen</string>
+    <string name="status_unconfirmed">Kunde inte bekräfta start</string>
+    <string name="status_cancelled">Avbruten</string>
+
+    <string name="detail_active">Robdux-brygga v6 är bekräftad på %1$s (%2$s)%3$s. Du kan starta Robdux på konsolen nu.</string>
+    <string name="detail_already_active">Robdux-brygga v6 var redan igång på %1$s (%2$s)%3$s. Ingen ny start behövdes.</string>
+    <string name="detail_unreachable">Kunde inte ansluta till %1$s (%2$s). Kontrollera att konsolen är på samma Wi-Fi och att GoldHEN BinLoader (port 9090) är aktiverad.</string>
+    <string name="detail_network">Mobilen är inte på samma lokala Wi-Fi/nätverk som %1$s (%2$s), eller så är VPN aktivt.</string>
+    <string name="detail_unconfirmed">Kontakten med %1$s (%2$s) lyckades, men appen kunde inte bekräfta att Robdux-brygga v6 är aktiv.</string>
+    <string name="detail_cancelled">Startförsöket för %1$s (%2$s) avbröts.</string>
+    <string name="detail_payload_error">Den inbyggda bryggfilen klarade inte integritetskontrollen.</string>
+
+    <string name="consoles_heading">Sparade PS4:or</string>
+    <string name="edit">Ändra</string>
+    <string name="remove">Ta bort</string>
+
+    <string name="dialog_add_title">Lägg till PS4</string>
+    <string name="dialog_edit_title">Ändra PS4</string>
+    <string name="field_name">Namn</string>
+    <string name="hint_name">t.ex. Vardagsrummet</string>
+    <string name="field_ip">IP-adress (lokal IPv4)</string>
+    <string name="hint_ip">192.168.1.100</string>
+    <string name="save">Spara</string>
+
+    <string name="error_name">Ange ett giltigt namn (1–40 tecken).</string>
+    <string name="error_ip">Ange en giltig privat IPv4-adress (t.ex. 192.168.x.x eller 10.x.x.x).</string>
+    <string name="error_duplicate_ip">En annan sparad PS4 använder redan den här IP-adressen.</string>
+
+    <string name="remove_title">Ta bort PS4?</string>
+    <string name="remove_message">Ta bort %1$s (%2$s) från telefonen?</string>
+    <string name="banner_description">Mobil och spelkonsol förbundna</string>
+
+    <string name="bridge_heading">ABI-brygga</string>
+    <string name="bridge_bundled_label">Inbyggd v6</string>
+    <string name="bridge_custom_label">Egen: %1$s</string>
+    <string name="bridge_meta">%1$s · SHA-256 %2$s…</string>
+    <string name="choose_bridge">Välj .bin</string>
+    <string name="reset_bridge">Återställ inbyggd v6</string>
+    <string name="bridge_importing">Läser in bryggfil…</string>
+    <string name="bridge_import_error">Kunde inte använda filen. Välj en giltig .bin-fil (4 KB – 16 MB).</string>
+</resources>
