@@ -295,11 +295,16 @@ int poll_once(int timeout,int* fd,int* events,void** data){
      * sleep before every poll reduced a physical client's pump from roughly
      * 700k to 1k polls/s and prevented its first frame.  Keep the initial
      * threshold, then yield once per additional 64 empty polls. */
-    if(looper && coalesce && timeout==0 && looper->empty_zero_streak>=64 &&
-       (looper->empty_zero_streak&63u)==0){
-        timespec delay{0,250000};
-        nanosleep(&delay,nullptr);
-        looper->idle_sleeps.fetch_add(1,std::memory_order_relaxed);
+    if(looper && coalesce && timeout==0 && looper->empty_zero_streak>=64){
+        if(looper->empty_zero_streak>=128 && (looper->empty_zero_streak&15u)==0){
+            timespec delay{0,1000000};
+            nanosleep(&delay,nullptr);
+            looper->idle_sleeps.fetch_add(1,std::memory_order_relaxed);
+        }else if(looper->empty_zero_streak==64){
+            timespec delay{0,250000};
+            nanosleep(&delay,nullptr);
+            looper->idle_sleeps.fetch_add(1,std::memory_order_relaxed);
+        }
     }
     if(looper){looper->polls.fetch_add(1,std::memory_order_relaxed);looper->last_timeout.store(timeout,std::memory_order_relaxed);}
     cordial::surface_trace("poll",timeout,0,0,__builtin_return_address(0));

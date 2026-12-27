@@ -5,11 +5,14 @@
 #include <signal.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <atomic>
 #include <mutex>
 #include <cstring>
 #include <new>
-#ifndef CORDIAL_ORBIS
+#ifdef CORDIAL_ORBIS
+#include <orbis/libkernel.h>
+#else
 #include <ucontext.h>
 #endif
 extern "C" int* cordial_guest_errno();
@@ -124,6 +127,90 @@ std::atomic<Record*> records[32]{},callback_records[32]{};
 static_assert(std::atomic<Record*>::is_always_lock_free);
 std::mutex registration;
 Record* retained=nullptr;
+std::atomic<const char*> crash_log_path{nullptr};
+std::atomic<uintptr_t> crash_module_base{0};
+
+bool is_fatal_guest_signal(int guest){
+    return guest==4||guest==6||guest==7||guest==8||guest==11;
+}
+
+size_t append_str(char* out,size_t cap,size_t pos,const char* s){
+    if(!s)return pos;
+    while(*s && pos+1<cap)out[pos++]=*s++;
+    return pos;
+}
+
+size_t append_dec(char* out,size_t cap,size_t pos,int64_t val){
+    if(val<0){
+        if(pos+1<cap)out[pos++]='-';
+        val=-val;
+    }
+    char tmp[24];size_t n=0;
+    uint64_t u=static_cast<uint64_t>(val);
+    do{tmp[n++]=char('0'+(u%10));u/=10;}while(u&&n<sizeof(tmp));
+    while(n&&pos+1<cap)out[pos++]=tmp[--n];
+    return pos;
+}
+
+size_t append_hex(char* out,size_t cap,size_t pos,uint64_t val){
+    pos=append_str(out,cap,pos,"0x");
+    static constexpr char hex[]="0123456789abcdef";
+    char tmp[16];size_t n=0;
+    do{tmp[n++]=hex[val&0xfu];val>>=4;}while(val&&n<sizeof(tmp));
+    while(n&&pos+1<cap)out[pos++]=tmp[--n];
+    return pos;
+}
+
+void write_crash_log(int guest,const Info* info,const Context* ctx,bool guest_handler){
+    const char* path=crash_log_path.load(std::memory_order_acquire);
+    if(!path)return;
+    int fd=::open(path,O_WRONLY|O_CREAT|O_APPEND,0644);
+    if(fd<0)return;
+    char buf[384];size_t pos=0;
+    pos=append_str(buf,sizeof(buf),pos,"CRASH sig=");
+    pos=append_dec(buf,sizeof(buf),pos,guest);
+    pos=append_str(buf,sizeof(buf),pos," code=");
+    pos=append_dec(buf,sizeof(buf),pos,info?info->code:0);
+    uint64_t fault_addr=0;
+    if(info)std::memcpy(&fault_addr,info->payload,sizeof(fault_addr));
+    pos=append_str(buf,sizeof(buf),pos," addr=");
+    pos=append_hex(buf,sizeof(buf),pos,fault_addr);
+    // Linux/Android mcontext gregs indices: 10=rbp, 15=rsp, 16=rip.
+    uint64_t rip=ctx?ctx->machine.registers[16]:0;
+    uint64_t rsp=ctx?ctx->machine.registers[15]:0;
+    uint64_t rbp=ctx?ctx->machine.registers[10]:0;
+    pos=append_str(buf,sizeof(buf),pos," rip=");
+    pos=append_hex(buf,sizeof(buf),pos,rip);
+    pos=append_str(buf,sizeof(buf),pos," rsp=");
+    pos=append_hex(buf,sizeof(buf),pos,rsp);
+    pos=append_str(buf,sizeof(buf),pos," rbp=");
+    pos=append_hex(buf,sizeof(buf),pos,rbp);
+    uintptr_t base=crash_module_base.load(std::memory_order_acquire);
+    if(base && rip>=base && (rip-base)<0x40000000ull){
+        pos=append_str(buf,sizeof(buf),pos," libroblox_off=");
+        pos=append_hex(buf,sizeof(buf),pos,rip-base);
+    }
+    pos=append_str(buf,sizeof(buf),pos," guest_handler=");
+    pos=append_dec(buf,sizeof(buf),pos,guest_handler?1:0);
+    pos=append_str(buf,sizeof(buf),pos,"\n");
+    (void)::write(fd,buf,pos);
+    ::close(fd);
+}
+
+void fallback_crash_handler(int number,void* info,void* raw){
+    NativeError preserve;
+    int guest=guest_number(number);
+    Info translated{};Context context{};
+    if(info)info_in(info,translated);
+    if(raw)context_in(raw,context);
+    write_crash_log(guest>0?guest:number,info?&translated:nullptr,raw?&context:nullptr,false);
+    // Reset to SIG_DFL and re-raise so the OS terminates with the real fault.
+    NativeAction dfl{};sigset_t empty_mask{};std::memset(&empty_mask,0,sizeof(empty_mask));
+    populate(dfl,0,0,empty_mask);
+    (void)native_action(number,&dfl,nullptr);
+    pthread_kill(pthread_self(),number);
+}
+
 unsigned& depth(){auto* p=cordial_signal_depth();if(!p)_exit(127);return *p;}
 void trampoline(int number,void* info,void* raw){
     NativeError preserve;
@@ -133,9 +220,18 @@ void trampoline(int number,void* info,void* raw){
     ++depth();
     if(r->action.flags&4){
         Info translated{};info_in(info,translated);Context context{};context_in(raw,context);context.machine.fp=reinterpret_cast<uintptr_t>(context.fp);
+        if(is_fatal_guest_signal(guest))write_crash_log(guest,&translated,&context,true);
         reinterpret_cast<void(*)(int,Info*,Context*)>(r->action.callback)(guest,&translated,&context);
         context_out(context,raw);
-    }else reinterpret_cast<void(*)(int)>(r->action.callback)(guest);
+    }else{
+        if(is_fatal_guest_signal(guest)){
+            Info translated{};Context context{};
+            if(info)info_in(info,translated);
+            if(raw)context_in(raw,context);
+            write_crash_log(guest,info?&translated:nullptr,raw?&context:nullptr,true);
+        }
+        reinterpret_cast<void(*)(int)>(r->action.callback)(guest);
+    }
     --depth();
 }
 int sigaction_guest(int signal,const Action* input,Action* previous){
@@ -161,7 +257,10 @@ int sigaction_guest(int signal,const Action* input,Action* previous){
     NativeAction before{};if(native_action(n,nullptr,&before))return fail(cordial::guest_error(errno,false));
     Action old{};auto* current=records[signal].load(std::memory_order_acquire);
     uintptr_t native_callback=callback(before);
+    const bool is_fallback=(native_callback==reinterpret_cast<uintptr_t>(&fallback_crash_handler));
     if(native_callback==reinterpret_cast<uintptr_t>(&trampoline)&&current)old=current->action;
+    else if(is_fallback&&current&&(current->action.callback==0||current->reset.load(std::memory_order_acquire))){old=current->action;old.callback=0;}
+    else if(is_fallback){old.callback=0;old.flags=0;old.mask=0;}
     else if(native_callback<=1&&current&&(native_callback==current->action.callback||(!native_callback&&current->reset.load(std::memory_order_acquire)))){old=current->action;old.callback=native_callback;}
     else if(native_callback<=1){old.callback=native_callback;old.flags=flags_to_guest(
 #ifdef CORDIAL_ORBIS
@@ -174,7 +273,14 @@ int sigaction_guest(int signal,const Action* input,Action* previous){
     if(input){
         auto* next=new(std::nothrow) Record{requested,retained};if(!next)return fail(12);retained=next;
         auto* prior_callback=callback_records[signal].load(std::memory_order_acquire);
-        NativeAction install{};populate(install,requested.callback>1?reinterpret_cast<uintptr_t>(&trampoline):requested.callback,requested.flags| (requested.callback>1?4:0),m);
+        const bool keep_fallback=(requested.callback==0 && crash_log_path.load(std::memory_order_acquire)!=nullptr && is_fatal_guest_signal(signal));
+        NativeAction install{};
+        if(keep_fallback){
+            sigset_t empty_mask{};std::memset(&empty_mask,0,sizeof(empty_mask));
+            populate(install,reinterpret_cast<uintptr_t>(&fallback_crash_handler),4u|0x80000000u,empty_mask);
+        }else{
+            populate(install,requested.callback>1?reinterpret_cast<uintptr_t>(&trampoline):requested.callback,requested.flags|(requested.callback>1?4:0),m);
+        }
         if(requested.callback>1)callback_records[signal].store(next,std::memory_order_release);
         records[signal].store(next,std::memory_order_release);
         if(native_action(n,&install,nullptr)){
@@ -235,6 +341,26 @@ int stack_guest(const Stack* input,Stack* previous){
 }
 }
 namespace cordial {
+void set_crash_log_module(uintptr_t base){
+    crash_module_base.store(base,std::memory_order_release);
+}
+void install_crash_logger(const char* path){
+    crash_log_path.store(path,std::memory_order_release);
+    if(!path)return;
+    std::lock_guard<std::mutex> guard(registration);
+    sigset_t empty_mask{};std::memset(&empty_mask,0,sizeof(empty_mask));
+    NativeAction install{};
+    populate(install,reinterpret_cast<uintptr_t>(&fallback_crash_handler),4u|0x80000000u,empty_mask);
+    static constexpr int fatal_guests[]={4,6,7,8,11};
+    for(int g:fatal_guests){
+        int n=native_number(g);
+        if(n<=0)continue;
+        NativeAction before{};
+        if(!native_action(n,nullptr,&before) && callback(before)==0){
+            (void)native_action(n,&install,nullptr);
+        }
+    }
+}
 Symbols signal_symbols(){return {{"pthread_sigmask",reinterpret_cast<void*>(&thread_mask)},{"sigaction",reinterpret_cast<void*>(&sigaction_guest)},{"signal",reinterpret_cast<void*>(&signal_guest)},
  {"sigemptyset",reinterpret_cast<void*>(&empty)},{"sigfillset",reinterpret_cast<void*>(&fill)},{"sigaddset",reinterpret_cast<void*>(&add)},
  {"sigdelset",reinterpret_cast<void*>(&del)},{"sigismember",reinterpret_cast<void*>(&member)},{"raise",reinterpret_cast<void*>(&raise_guest)},

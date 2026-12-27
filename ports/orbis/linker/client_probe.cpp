@@ -98,9 +98,12 @@ JavaVM* invocation_vm(jnivm::VM* vm){
     public_invocation.DetachCurrentThread=invoke_detach;public_invocation.GetEnv=invoke_getenv;
     public_vm.functions=&public_invocation;return &public_vm;
 }
+static bool verbose_probe_log=false;
+
 // Only metadata at our JNI boundary: no arguments, object contents or engine
 // state. Caller and native thread distinguish startup gaps from worker failures.
 void jni_lookup(const char* kind,const char* name,const char* signature,bool found,void* caller,void* method=nullptr){
+    if(found && !verbose_probe_log)return;
     const int saved=errno;int* guest=cordial_guest_errno();const int saved_guest=*guest;
     static std::atomic<unsigned> count{0};unsigned seq=count.fetch_add(1,std::memory_order_relaxed);
     if(seq<8192){
@@ -139,10 +142,11 @@ jmethodID traced_get_static_method(JNIEnv* env,jclass type,const char* name,cons
 }
 auto real_find_class=jnivm::VM::GetNativeInterfaceTemplate<true>().FindClass;
 jclass traced_find_class(JNIEnv* env,const char* name){
-    cordial::diagnostic_report(jni_report,"BEGIN JNI FindClass %s\n",name?name:"<null>");
+    if(verbose_probe_log)cordial::diagnostic_report(jni_report,"BEGIN JNI FindClass %s\n",name?name:"<null>");
     jclass value=real_find_class(env,name);
     jni_lookup("class",name,nullptr,value!=nullptr,__builtin_return_address(0));
-    cordial::diagnostic_report(jni_report,"END JNI FindClass %s: %s\n",name?name:"<null>",value?"found":"missing");return value;
+    if(verbose_probe_log || !value)cordial::diagnostic_report(jni_report,"END JNI FindClass %s: %s\n",name?name:"<null>",value?"found":"missing");
+    return value;
 }
 }
 
@@ -158,6 +162,8 @@ int main(int argc, char** argv) {
     FILE* out = stdout;
 #ifdef CORDIAL_ORBIS
     out = std::fopen("/data/cordial-client-probe.log", "w");
+    verbose_probe_log = (access("/data/cordial-verbose-probe", F_OK) == 0);
+    cordial::install_crash_logger("/data/robdux-crash.log");
     if (!out) return 1;
     cordial::set_finalizer_trace(out);
     cordial_native_heap_guard_enable();
@@ -411,6 +417,7 @@ int main(int argc, char** argv) {
         if(!entry){cordial::diagnostic_report(out,"FAIL client loaded without JNI_OnLoad: %s\n",linker::dlerror());return 1;}
         cordial::diagnostic_report(out,"PASS client relocation and constructors returned; JNI_OnLoad NOT called\n");
 #ifdef CORDIAL_ORBIS
+        cordial::set_crash_log_module(reinterpret_cast<uintptr_t>(linker::get_library_base(guest)));
         cordial::abi_bridge::register_maps(out, linker::get_library_base(guest), path);
 #endif
 #ifdef CORDIAL_ORBIS
@@ -905,7 +912,7 @@ int main(int argc, char** argv) {
                                 int status=result<0?result:int(data.connected);
                                 unsigned axes=(unsigned(data.leftStick.x)<<8)|data.leftStick.y;
                                 if(result>=0&&data.connected&&(data.buttons!=previous_buttons||axes!=previous_axes)){
-                                    cordial::diagnostic_report(out,"INPUT raw buttons=0x%x left=%u,%u\n",data.buttons,unsigned(data.leftStick.x),unsigned(data.leftStick.y));
+                                    if(verbose_probe_log)cordial::diagnostic_report(out,"INPUT raw buttons=0x%x left=%u,%u\n",data.buttons,unsigned(data.leftStick.x),unsigned(data.leftStick.y));
                                     previous_buttons=data.buttons;previous_axes=axes;
                                 }
                                 if(status!=pad_status){cordial::diagnostic_report(out,"INPUT pad status read=%d connected=%u\n",result,unsigned(data.connected));pad_status=status;}
@@ -976,7 +983,7 @@ int main(int argc, char** argv) {
                             if((!pointer_sent&&!navigation.using_gamepad())||change.moved||change.click_changed||change.back_changed){
                                 if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\n",activity->error());return 1;}
                                 pointer_sent=true;control_pointer_known=true;control_pointer_x=change.x;control_pointer_y=change.y;++input_events;
-                                cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                                if(verbose_probe_log)cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
                             }else if(active&&navigation.playing()&&!navigation.native&&!gameplay.held&&!looking&&!change.click&&!change.back){
                                 pad_hover_idle=true;
                             }
@@ -985,7 +992,7 @@ int main(int argc, char** argv) {
                                     cordial::diagnostic_report(out,"FAIL pad wheel: %s\n",activity->error());return 1;
                                 }
                                 ++input_events;
-                                cordial::diagnostic_report(out,"INPUT wheel x=%.1f y=%.1f steps=%d\n",change.x,change.y,wheel);
+                                if(verbose_probe_log)cordial::diagnostic_report(out,"INPUT wheel x=%.1f y=%.1f steps=%d\n",change.x,change.y,wheel);
                             }
                         }
                         if(notifications.experience_started!=experience_started||notifications.game_loaded!=game_loaded){
