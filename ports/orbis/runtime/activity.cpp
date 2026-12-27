@@ -13,6 +13,7 @@ extern "C" int* cordial_guest_errno();
 #include "shared_prefs.h"
 #include <sys/stat.h>
 #include "activity.h"
+#include "native_gamepad.h"
 #include "activity_input.h"
 #include "surface.h"
 #include "window.h"
@@ -68,7 +69,14 @@ public:
     std::shared_ptr<cordial::HelperState> state;
     void onExperienceStart(){
         if(!state)throw std::logic_error("unowned NativeHelper");
-        std::lock_guard<std::mutex> lock(state->mutex);++state->value.experience_started;
+        std::lock_guard<std::mutex> lock(state->mutex);
+        ++state->value.experience_started;
+        state->value.experience_active=true;
+    }
+    void onExperienceStop(jdouble){
+        if(!state)throw std::logic_error("unowned NativeHelper");
+        std::lock_guard<std::mutex> lock(state->mutex);
+        state->value.experience_active=false;
     }
     void onGameLoaded(jlong place){
         if(!state)throw std::logic_error("unowned NativeHelper");
@@ -312,6 +320,7 @@ ActivityBoundary::ActivityBoundary(ENV* env,void* window,std::function<bool()> b
     nh->Hook(env,"gameActivity_showKeyboard",&NativeHelper::showKeyboard);
     nh->Hook(env,"gameActivity_hideKeyboard",&NativeHelper::hideKeyboard);
     nh->Hook(env,"gameActivity_onExperienceStart",&NativeHelper::onExperienceStart);
+    nh->Hook(env,"gameActivity_onExperienceStop",&NativeHelper::onExperienceStop);
     nh->Hook(env,"gameActivity_onGameLoaded",&NativeHelper::onGameLoaded);
     nh->Hook(env,"gameActivity_onScreenOrientationChanged",&NativeHelper::onOrientation);
     nh->Hook(env,"gameActivity_onDidLogInReceived",&NativeHelper::onDidLogInReceived);
@@ -424,6 +433,21 @@ bool ActivityBoundary::finish_text(void* sync,void* finish,jlong handle,const st
         return true;
     }catch(...){error_="text callback threw";return false;}
 }
+bool ActivityBoundary::wheel_input(void* callback,float x,float y,float steps){
+    if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!callback){
+        error_="invalid wheel input state/export";return false;
+    }
+    auto* e=env_->GetJNIEnv();
+    if(e->ExceptionCheck()){error_="pending wheel input exception";return false;}
+    try{
+        AppLocalFrame frame(e);
+        auto cls=e->FindClass("com/roblox/engine/jni/NativeInputInterface");
+        if(!cls||e->ExceptionCheck()){error_="missing wheel input class";return false;}
+        reinterpret_cast<void(*)(JNIEnv*,jclass,jfloat,jfloat,jfloat)>(callback)(e,cls,x,y,steps);
+        if(e->ExceptionCheck()){error_="wheel input callback exception";return false;}
+        return true;
+    }catch(...){error_="wheel input callback threw";return false;}
+}
 bool ActivityBoundary::key_input(void* callback,bool down,int evdev_code){
     if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!callback||evdev_code<1||evdev_code>255){error_="invalid key input state/arguments";return false;}
     auto* e=env_->GetJNIEnv();if(e->ExceptionCheck()){error_="pending key input exception";return false;}
@@ -435,6 +459,41 @@ bool ActivityBoundary::key_input(void* callback,bool down,int evdev_code){
         reinterpret_cast<void(*)(JNIEnv*,jclass,jboolean,jint,jint,jboolean)>(callback)(e,cls,down?JNI_TRUE:JNI_FALSE,evdev_code,0,JNI_FALSE);
         if(e->ExceptionCheck()){error_="key input callback exception";return false;}return true;
     }catch(...){error_="key input callback threw";return false;}
+}
+bool ActivityBoundary::gamepad_input(const GamepadExports& api,const GamepadEvent& event){
+    if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!api.complete()){
+        error_="invalid gamepad input state/exports";return false;
+    }
+    auto* e=env_->GetJNIEnv();
+    if(e->ExceptionCheck()){error_="pending gamepad input exception";return false;}
+    try{
+        AppLocalFrame frame(e);
+        auto cls=e->FindClass("com/roblox/engine/jni/NativeInputInterface");
+        if(!cls||e->ExceptionCheck()){error_="missing gamepad input class";return false;}
+        constexpr jint id=0,playstation=1;
+        // INFERRED by the Linux adapter as SOURCE_GAMEPAD | SOURCE_JOYSTICK.
+        constexpr jint source=0x401|0x01000010;
+        switch(event.kind){
+            case GamepadEvent::Connect:
+                reinterpret_cast<void(*)(JNIEnv*,jclass,jint,jint)>(api.connect)(e,cls,id,playstation);break;
+            case GamepadEvent::Disconnect:
+                reinterpret_cast<void(*)(JNIEnv*,jclass,jint)>(api.disconnect)(e,cls,id);break;
+            case GamepadEvent::SupportedKey:
+                reinterpret_cast<void(*)(JNIEnv*,jclass,jint,jint,jboolean,jint)>(api.supported_key)(
+                    e,cls,id,event.code,JNI_TRUE,playstation);break;
+            case GamepadEvent::SupportedMotion:
+                reinterpret_cast<void(*)(JNIEnv*,jclass,jint,jint,jint,jboolean,jint)>(api.supported_motion)(
+                    e,cls,id,event.code,source,JNI_TRUE,playstation);break;
+            case GamepadEvent::Button:
+                reinterpret_cast<void(*)(JNIEnv*,jclass,jint,jint,jint)>(api.button)(e,cls,id,event.code,event.value);break;
+            case GamepadEvent::Axis:
+                reinterpret_cast<void(*)(JNIEnv*,jclass,jint,jint,jfloat,jfloat,jfloat)>(api.axis)(
+                    e,cls,id,event.code,event.x,event.y,event.z);break;
+            default:error_="invalid gamepad event";return false;
+        }
+        if(e->ExceptionCheck()){error_="gamepad input callback exception";return false;}
+        return true;
+    }catch(...){error_="gamepad input callback threw";return false;}
 }
 bool ActivityBoundary::pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back,int right){
     if(state_!=State::started||!app_ready_||!app_called_||!input_attached_||!exports[0]||!exports[1]||!exports[2]||click < -1||click>1||back < -1||back>1||right < -1||right>1){error_="invalid pointer input state/exports";return false;}

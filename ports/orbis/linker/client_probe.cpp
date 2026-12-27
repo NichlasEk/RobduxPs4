@@ -23,6 +23,7 @@ extern "C" void cordial_flow_report(void);
 #include "../runtime/finalizer_trace.h"
 #include "../runtime/monotonic_clock.h"
 #include "../runtime/game_input_seed.h"
+#include "../runtime/native_gamepad.h"
 #include <mcpelauncher/linker.h>
 #include "../runtime/providers.h"
 #include "../runtime/paths.h"
@@ -176,6 +177,7 @@ int main(int argc, char** argv) {
         return cordial_network_compare();
     }
 #endif
+    std::string client_root;
     bool packaged_fallback=false;
     bool trace_startup=false;
 #ifdef CORDIAL_ORBIS
@@ -202,22 +204,21 @@ int main(int argc, char** argv) {
         trace_startup=true;
         cordial::enable_looper_event_wakeup();
         std::fclose(weekend_screen);
-        extern int robdux_weekend_menu(FILE *,bool);
+        extern int robdux_weekend_menu(FILE *,bool,std::string&);
         FILE *log=fopen("/data/robdux-weekend.log","a");
         if(!log)return 1;
         setvbuf(log,nullptr,_IONBF,0);
-        int choice=robdux_weekend_menu(log,boot_progress);
+        int choice=robdux_weekend_menu(log,boot_progress,client_root);
         fprintf(log,"MENU client choice=%d\n",choice);
         fclose(log);
         if(choice<0)return 1;
-        packaged_fallback=(choice==1)&&marker_exists("/app0/libroblox.so");
+        packaged_fallback=(choice==1)&&client_root=="/app0";
     }
     const int random_module=sceSysmoduleLoadModule(ORBIS_SYSMODULE_RANDOM);
     std::fprintf(out,"START libSceRandom load=0x%x\n",static_cast<unsigned>(random_module));
     if(random_module<0 && sceSysmoduleIsLoaded(ORBIS_SYSMODULE_RANDOM)!=0)return 1;
 #endif
-    std::string client_root;
-    try { client_root = packaged_fallback ? "/app0" : cordial::client_bundle_root(); }
+    try { if(client_root.empty())client_root=cordial::client_bundle_root(); }
     catch (const std::exception& error) {
         cordial::diagnostic_report(out,"FAIL client bundle: %s\n",error.what());return 1;
     }
@@ -695,11 +696,26 @@ int main(int argc, char** argv) {
                     if(FILE* marker=std::fopen("/app0/client-pad","r")){pad_enabled=true;std::fclose(marker);}
                     if(FILE* marker=std::fopen("/app0/client-input-click-test","r")){scripted_click=true;std::fclose(marker);}
                     std::array<void*,3> input_exports{};
+                    void* wheel_export=nullptr;
                     const bool direct_pad=pad_enabled && marker_exists("/app0/client-direct-pad");
+                    cordial::GamepadExports gamepad_api;
+                    if(direct_pad){
+                        gamepad_api={
+                            linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadConnectEventWithGamepadType"),
+                            linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadDisconnectEvent"),
+                            linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadButtonEvent"),
+                            linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadAxisEvent"),
+                            linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativeSetGamepadSupportedKeyWithGamepadType"),
+                            linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativeSetGamepadSupportedMotionWithGamepadType")
+                        };
+                        cordial::diagnostic_report(out,"INPUT native gamepad available=%d\n",int(gamepad_api.complete()));
+                    }
                     int pad_handle=-1;
                     if(pad_enabled||scripted_click||control_enabled){
                         const char* names[]={"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseMove","Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseButton","Java_com_roblox_engine_jni_NativeGLInterface_nativePassKeyEvent"};
                         for(int i=0;i<3;++i){input_exports[i]=linker::dlsym(guest,names[i]);if(!input_exports[i]){cordial::diagnostic_report(out,"FAIL missing input export %s\n",names[i]);return 1;}}
+                        wheel_export=linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseWheel");
+                        if(!wheel_export)cordial::diagnostic_report(out,"INPUT wheel unavailable: missing nativePassMouseWheel\n");
                         if(pad_enabled){
                             sceUserServiceInitialize(nullptr);int user=-1;
                             int init=scePadInit(),usr=sceUserServiceGetInitialUser(&user);
@@ -723,15 +739,38 @@ int main(int argc, char** argv) {
                     const auto deadline=cordial::MonotonicClock::now()+std::chrono::seconds(observation_seconds);
                     bool diagnostic_key_keepalive=false,control_pointer_known=false;float control_pointer_x=0,control_pointer_y=0;
                     cordial::GameplayPad gameplay;
+                    cordial::PadNavigation navigation(gamepad_api.complete());
+                    cordial::NativeGamepad gamepad;
+                    unsigned active_axes=0;
+                    auto send_gamepad=[&](const cordial::GamepadEvent& event){
+                        using E=cordial::GamepadEvent;
+                        if(!activity->gamepad_input(gamepad_api,event)){
+                            cordial::diagnostic_report(out,"FAIL gamepad input: %s\n",activity->error());return false;
+                        }
+                        if(event.kind==E::Connect||event.kind==E::Disconnect)
+                            cordial::diagnostic_report(out,"INPUT native connected=%d\n",int(event.kind==E::Connect));
+                        if(event.kind==E::Button)
+                            cordial::diagnostic_report(out,"INPUT native button=%d down=%d\n",event.code,event.value);
+                        if(event.kind==E::Axis){
+                            const unsigned bit=1u<<event.code;
+                            const bool moving=(event.code==15||event.code==16)?event.z!=0:
+                                event.x!=0||event.y!=0||event.z!=0;
+                            if(bool(active_axes&bit)!=moving){
+                                active_axes^=bit;
+                                cordial::diagnostic_report(out,"INPUT native axis=%d active=%d\n",event.code,int(moving));
+                            }
+                        }
+                        ++input_events;return true;
+                    };
                     bool looking=false;
-                    bool cursor_mode=false;
-                    bool prev_r3=false;
                     auto send_pad_key=[&](bool down,int code){
                         if(!activity->key_input(input_exports[2],down,code))return false;
                         cordial::diagnostic_report(out,"INPUT gameplay key=%d down=%d\n",code,down);
                         ++input_events;return true;
                     };
                     auto stop_gameplay=[&]{
+                        if(gamepad.connected())pointer_sent=false;
+                        if(!gamepad.disconnect(send_gamepad))return false;
                         if(!gameplay.keys(0,128,128,send_pad_key))return false;
                         if(looking && !activity->pointer_input(input_exports,pointer.x,pointer.y,0,0,false,-1,-1,0))return false;
                         looking=false;return true;
@@ -747,9 +786,11 @@ int main(int argc, char** argv) {
                         return std::rename("/data/cordial-key-result.tmp","/data/cordial-key-result")==0;
                     };
                     unsigned web_deliveries=0,experience_started=0,game_loaded=0;
-                    // Opt-in comparison with Linux Cordial's startup hovers. Neither its
-                    // 8s window nor this 120s window fixed the tested native first spawn.
-                    cordial::GameInputSeed game_seed(120000);bool game_seed_enabled=false;unsigned game_seed_events=0;
+                    bool experience_active=false;
+                    // A PS4 join can take longer than the eight-second post-load window.
+                    // The separate control harness keeps its opt-in 120-second comparison.
+                    cordial::GameInputSeed game_seed(direct_pad?8000:120000,direct_pad?30000:120000);
+                    bool game_seed_enabled=false;unsigned game_seed_events=0;
                     auto session_tick=cordial::MonotonicClock::now();bool session_saved=false;
                     auto looper_report=cordial::MonotonicClock::now();
 #ifdef CORDIAL_ORBIS
@@ -798,12 +839,9 @@ int main(int argc, char** argv) {
                                 int x=0,y=0,steps=0;char extra=0;int fields=std::fscanf(command,"%d %d %d %c",&x,&y,&steps,&extra);
                                 std::fclose(command);std::remove("/data/cordial-wheel-command");
                                 if(fields!=3||x<0||x>=1280||y<0||y>=720||steps< -20||steps>20){cordial::diagnostic_report(out,"FAIL invalid diagnostic wheel command\n");return 1;}
-                                auto wheel=reinterpret_cast<void(*)(JNIEnv*,jclass,jfloat,jfloat,jfloat)>(linker::dlsym(guest,"Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseWheel"));
-                                if(!wheel){cordial::diagnostic_report(out,"FAIL missing wheel export\n");return 1;}
-                                auto* e=vm->GetEnv()->GetJNIEnv();auto c=e->FindClass("com/roblox/engine/jni/NativeInputInterface");
-                                if(!c||e->ExceptionCheck()){cordial::diagnostic_report(out,"FAIL wheel class\n");return 1;}
-                                wheel(e,c,float(x),float(y),float(steps));e->DeleteLocalRef(c);
-                                if(e->ExceptionCheck()){cordial::diagnostic_report(out,"FAIL wheel exception\n");return 1;}
+                                if(!activity->wheel_input(wheel_export,x,y,steps)){
+                                    cordial::diagnostic_report(out,"FAIL wheel dispatch: %s\n",activity->error());return 1;
+                                }
                                 ++input_events;cordial::diagnostic_report(out,"CONTROL wheel x=%d y=%d steps=%d\n",x,y,steps);
                             }
                         }
@@ -817,7 +855,11 @@ int main(int argc, char** argv) {
                         if((pad_enabled||scripted_text)&&!text_dialog.tick(*activity,text_sync,text_finish,out,pointer_rearmed,text_return))return 1;
                         if(was_editing&&!text_dialog.active())pointer_rearmed=false;
                         if(text_dialog.active()){
-                            if(!was_editing){if(!stop_gameplay())return 1;dialog_open_since=cordial::MonotonicClock::now();}
+                            if(!was_editing){
+                                if(!stop_gameplay())return 1;
+                                navigation.update(false,0,128,0);
+                                dialog_open_since=cordial::MonotonicClock::now();
+                            }
                             if(cordial::MonotonicClock::now()-dialog_open_since>=std::chrono::seconds(2))dialog_sustained=true;
                         }
                         if(text_roundtrip){
@@ -839,6 +881,17 @@ int main(int argc, char** argv) {
                                 if(focus.password||focus.text!="CordialTest42"){cordial::diagnostic_report(out,"FAIL text roundtrip bytes=%zu\n",focus.text.size());return 1;}
                                 cordial::diagnostic_report(out,"PASS synthetic text roundtrip: engine refocus returned dummy text; password dialog opened\n");text_test_phase=5;
                             }
+                        }
+                        const auto notifications=activity->helper_snapshot();
+                        bool pad_hover_idle=false;
+                        // Home also reports onGameLoaded. Only the experience lifecycle owns the sticks.
+                        if(notifications.experience_started!=experience_started||notifications.experience_active!=experience_active){
+                            if(!stop_gameplay())return 1;
+                            experience_active=notifications.experience_active;
+                            navigation.experience(notifications.experience_started,direct_pad&&experience_active);
+                            if(direct_pad)game_seed_enabled=experience_active&&!marker_exists("/data/cordial-no-game-seed");
+                            cordial::diagnostic_report(out,"INPUT experience active=%d gameplay=%d native=%d\n",
+                                int(experience_active),int(navigation.playing()),int(navigation.using_gamepad()));
                         }
                         if((pad_enabled||scripted_click)&&!text_dialog.active()){
                             const auto now=cordial::MonotonicClock::now();float dt=std::chrono::duration<float>(now-previous_input).count();previous_input=now;
@@ -866,18 +919,36 @@ int main(int argc, char** argv) {
                             if(!pointer_rearmed){
                                 if(result>=0&&data.connected&&!data.buttons)pointer_rearmed=true;
                                 data.buttons=0;data.leftStick.x=data.leftStick.y=128;
+                                data.rightStick.x=data.rightStick.y=128;
                             }
+                            const bool active=pad_enabled&&result>=0&&data.connected&&pointer_rearmed;
+                            const bool was_cursor=navigation.cursor,was_native=navigation.native;
+                            const int wheel=navigation.update(active,data.buttons,data.rightStick.y,dt);
+                            if(was_native!=navigation.native||was_cursor!=navigation.cursor){
+                                if(!stop_gameplay())return 1;
+                                if(!navigation.using_gamepad())pointer_sent=false;
+                            }
+                            if(was_native!=navigation.native)
+                                cordial::diagnostic_report(out,"INPUT native selected=%d\n",int(navigation.native));
+                            if(was_cursor!=navigation.cursor)
+                                cordial::diagnostic_report(out,"INPUT cursor_mode=%d experience_started=%u\n",int(navigation.cursor),notifications.experience_started);
                             if(direct_pad){
-                                const bool active=result>=0 && data.connected && pointer_rearmed;
-                                const bool r3=active && ((data.buttons&0x0004)!=0);
-                                if(r3 && !prev_r3){
-                                    cursor_mode=!cursor_mode;
-                                    if(cursor_mode && !stop_gameplay())return 1;
-                                    cordial::diagnostic_report(out,"INPUT cursor_mode=%d experience_started=%u\n",int(cursor_mode),experience_started);
-                                }
-                                prev_r3=r3;
-                                const bool in_gameplay=(experience_started>0) && !cursor_mode;
-                                if(in_gameplay){
+                                data.buttons=navigation.routed_buttons();
+                                if(navigation.using_gamepad()){
+                                    // Finish a Play click before the pad takes ownership of Cross.
+                                    if(pointer.click||pointer.back){
+                                        auto release=pointer.update(false,0,128,128,0);
+                                        if(!activity->pointer_input(input_exports,release.x,release.y,0,0,false,
+                                            release.click_changed?0:-1,release.back_changed?0:-1))return 1;
+                                        ++input_events;
+                                    }
+                                    if(active){
+                                        const cordial::GamepadSample sample{data.buttons,data.leftStick.x,data.leftStick.y,
+                                            data.rightStick.x,data.rightStick.y,data.analogButtons.l2,data.analogButtons.r2};
+                                        if(!gamepad.update(sample,send_gamepad))return 1;
+                                    }else if(!gamepad.disconnect(send_gamepad))return 1;
+                                    data.buttons=0;data.leftStick.x=data.leftStick.y=128;
+                                }else if(navigation.playing()){
                                     if(!gameplay.keys(active?data.buttons:0,active?data.leftStick.x:128,
                                                       active?data.leftStick.y:128,send_pad_key))return 1;
                                     data.leftStick.x=data.leftStick.y=128; // D-pad still moves the UI pointer.
@@ -898,13 +969,21 @@ int main(int argc, char** argv) {
                                 }
                             }
                             auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
-                            if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
+                            if((!pointer_sent&&!navigation.using_gamepad())||change.moved||change.click_changed||change.back_changed){
                                 if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\n",activity->error());return 1;}
                                 pointer_sent=true;control_pointer_known=true;control_pointer_x=change.x;control_pointer_y=change.y;++input_events;
                                 cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                            }else if(active&&navigation.playing()&&!navigation.native&&!gameplay.held&&!looking&&!change.click&&!change.back){
+                                pad_hover_idle=true;
+                            }
+                            if(wheel&&wheel_export){
+                                if(!activity->wheel_input(wheel_export,change.x,change.y,wheel)){
+                                    cordial::diagnostic_report(out,"FAIL pad wheel: %s\n",activity->error());return 1;
+                                }
+                                ++input_events;
+                                cordial::diagnostic_report(out,"INPUT wheel x=%.1f y=%.1f steps=%d\n",change.x,change.y,wheel);
                             }
                         }
-                        const auto notifications=activity->helper_snapshot();
                         if(notifications.experience_started!=experience_started||notifications.game_loaded!=game_loaded){
                             if(notifications.game_loaded!=game_loaded && cordial::asset_io::mutations.load())
                                 cordial::cache_permission_probe(out,cache+"/rbx-storage",cordial::save_cache::contains(cache)?0666:0600);
@@ -913,8 +992,8 @@ int main(int argc, char** argv) {
                             cordial::diagnostic_report(out,"EXPERIENCE start_notifications=%u loaded_notifications=%u; gameplay unverified\n",experience_started,game_loaded);
                         }
                         auto seed_now=cordial::MonotonicClock::now();
-                        if(game_seed.due(experience_started,game_loaded,std::chrono::duration_cast<std::chrono::milliseconds>(seed_now.time_since_epoch()).count())
-                           &&game_seed_enabled&&control_pointer_known&&!text_dialog.active()&&!activity->textbox_snapshot().requested){
+                        if(game_seed.due(experience_started,game_loaded,std::chrono::duration_cast<std::chrono::milliseconds>(seed_now.time_since_epoch()).count(),cordial_egl_presentations())
+                           &&game_seed_enabled&&(!direct_pad||pad_hover_idle)&&control_pointer_known&&!text_dialog.active()&&!activity->textbox_snapshot().requested){
                             if(!activity->pointer_input(input_exports,control_pointer_x,control_pointer_y,0,0,true,-1,-1)){cordial::diagnostic_report(out,"FAIL game seed pointer\n");return 1;}
                             ++game_seed_events;
                             cordial::diagnostic_report(out,"INPUT game seed hover=%u start=%u loaded=%u\n",game_seed_events,experience_started,game_loaded);

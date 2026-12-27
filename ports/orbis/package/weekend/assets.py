@@ -29,6 +29,12 @@ def build(output,stage,sdk):
         'menu-muted':[line.replace('Music ON','Music OFF') for line in menu],
         'result':['The external module drew the letter below.','Circle    Back to menu'],
         'error':['The external module could not start.','Circle    Back to menu','Details are in robdux-weekend.log.'],
+        'client-error':['Roblox client missing or incomplete.',
+                        'Open the Robdux installer on your computer.',
+                        'Select your x86-64 APK and run step 1 again.',
+                        'Wait for verification before choosing Play.',
+                        'Details in /data/robdux-weekend.log',
+                        'Circle    Back to menu'],
         'cache-confirm':['Clear downloaded game content and cache volumes?',
                          'Content will download again on the next launch.',
                          'Your sign-in and shader cache are kept.',
@@ -46,6 +52,10 @@ def build(output,stage,sdk):
         draw.text((24,58),'by Apothic TECH and AI',font=font(15),fill=180)
         for i,line in enumerate(lines):
             draw.text((24,102+32*i),line,font=font(17),fill=225)
+        if name in ('menu','menu-muted'):
+            draw.line((24,295,616,295),fill=80)
+            draw.text((24,301),'Roblox Home    Scroll with the right stick or L1 / R1',font=font(16),fill=220)
+            draw.text((24,325),'In game    R3 toggles cursor    Options switches controls',font=font(16),fill=220)
         (refs/(name+'.gray')).write_bytes(im.tobytes())
     from .chiptune import render
     render(refs/'menu.pcm')

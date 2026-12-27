@@ -3,6 +3,78 @@
 #include <cmath>
 #include <cstdint>
 namespace cordial {
+// A tap moves one notch. Repeat by elapsed time, not by looper poll count.
+struct PadScroll {
+    int direction=0;
+    float delay=0;
+
+    int update(uint32_t buttons,uint8_t right_y,float seconds){
+        const bool up=buttons&0x0400,down=buttons&0x0800; // L1 / R1
+        const int axis=128-int(right_y); // Android wheel is positive upwards.
+        const int magnitude=std::abs(axis);
+        const int sign=(axis>0)-(axis<0);
+        const int threshold=sign==direction?28:40;
+        const int next=(up||down)?int(up)-int(down):(magnitude>=threshold?sign:0);
+        if(next!=direction){
+            direction=next;
+            delay=.30f;
+            return direction;
+        }
+        if(!next)return 0;
+        delay-=std::clamp(seconds,0.f,.1f);
+        if(delay>0)return 0;
+        const float strength=std::clamp((magnitude-40)/87.f,0.f,1.f);
+        delay+=1.f/((up||down)?6.f:3.f+6.f*strength);
+        return direction;
+    }
+};
+
+struct PadNavigation {
+    explicit PadNavigation(bool available=false):gamepad_available(available){}
+    bool gamepad_available;
+    unsigned starts=0;
+    bool in_experience=false,cursor=false,r3_down=false;
+    bool native=false,options_down=false;
+    uint32_t previous=0,blocked=0;
+    PadScroll scroll;
+
+    bool playing()const{return (in_experience||native)&&!cursor;}
+    bool using_gamepad()const{return native&&!cursor;}
+    uint32_t routed_buttons()const{return previous&~blocked;}
+    void experience(unsigned count,bool active){
+        if(starts==count&&in_experience==active)return;
+        // Choose again for each game, even if stop and start arrived together.
+        // Home keeps mouse and wheel controls until the player presses Options.
+        native=active&&gamepad_available;
+        blocked|=previous;
+        starts=count;
+        in_experience=active;
+        cursor=false;
+        scroll={};
+    }
+    int update(bool connected,uint32_t buttons,uint8_t right_y,float seconds){
+        if(!connected)buttons=0;
+        const bool r3=buttons&0x0004,options=buttons&0x0008;
+        if(gamepad_available&&options&&!options_down){
+            native=!native;
+            cursor=false;
+            blocked|=previous;
+        }else if((in_experience||native)&&r3&&!r3_down){
+            cursor=!cursor;
+            blocked|=previous;
+        }
+        // A held Cross must be released before it can become a click or jump.
+        blocked&=buttons;
+        previous=buttons;
+        r3_down=r3;options_down=options;
+        if(!connected||playing()){
+            scroll={};
+            return 0;
+        }
+        return scroll.update(routed_buttons(),right_y,seconds);
+    }
+};
+
 // Translate stick and action transitions to the evdev keys used by NativeGLInterface.
 struct GameplayPad {
     unsigned held=0;

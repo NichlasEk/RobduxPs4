@@ -26,6 +26,12 @@ import zipfile
 
 ENGINE_VERSION_RE = re.compile(rb"\x00(2\.\d{3,4}\.0\.\d{3,5})\x00")
 SETTINGS_URL = "https://clientsettingscdn.roblox.com/v2/settings/application/AndroidApp"
+FLAG_NAMES_URL = (
+    "https://raw.githubusercontent.com/NichlasEk/RobduxPs4/"
+    "0e30ad6c76d39173b29311a3dcdfe4cc23bf6c42/docs/traces/native-flag-names.txt"
+)
+FLAG_NAMES_SHA256 = "0fb265c7eafb948555c5c374dbf6e137fa4eab1920c390379c20a8e7b3c7d386"
+CLIENT_SELECTOR = "/data/robdux-active-client"
 DEFAULT_FTP_PORT = 2121
 DEFAULT_BINLOADER_PORT = 9090
 DEFAULT_DEBUG_PORT = 744
@@ -66,15 +72,59 @@ TEXTS = {
 }
 
 
-def find_flag_names_file() -> Path | None:
-    here = Path(__file__).resolve()
+def load_flag_names(log) -> bytes:
+    """Prefer a verified local copy. Standalone scripts can live at a drive root."""
+    here = Path(__file__).resolve().parent
     for candidate in (
-        here.parent / "native-flag-names.txt",
-        here.parents[3] / "docs/traces/native-flag-names.txt",
+        here / "native-flag-names.txt",
+        here.parent.parent.parent / "docs/traces/native-flag-names.txt",
     ):
         if candidate.is_file():
-            return candidate
-    return None
+            data = candidate.read_bytes().replace(b"\r\n", b"\n")
+            if hashlib.sha256(data).hexdigest() == FLAG_NAMES_SHA256:
+                log(f"Verified {candidate} ({len(data)} bytes)")
+                return data
+            log(f"Ignoring empty or incorrect {candidate}")
+    log("Fetching native-flag-names.txt from the Robdux PS4 repository...")
+    try:
+        with urllib.request.urlopen(FLAG_NAMES_URL, timeout=15) as response:
+            data = response.read(65536)
+        if hashlib.sha256(data).hexdigest() != FLAG_NAMES_SHA256:
+            raise ValueError("unexpected SHA-256")
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            "Could not verify native-flag-names.txt. Place the file from the Robdux "
+            f"release next to this installer and retry. Download error: {exc}"
+        ) from exc
+    log(f"Verified native-flag-names.txt ({len(data)} bytes)")
+    return data
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def apk_assets(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+    assets = {}
+    for entry in zf.infolist():
+        name = entry.filename
+        if not name.startswith("assets/") or entry.is_dir():
+            continue
+        if any(part in ("", ".", "..") for part in name.split("/")) or any(c in name for c in "\r\n\\"):
+            raise ValueError(f"Unsafe archive path: {name!r}")
+        if name in assets:
+            raise ValueError(f"Duplicate APK asset: {name}")
+        assets[name] = entry
+    cert = assets.get("assets/ssl/cacert.pem")
+    if cert is None or not cert.file_size:
+        raise ValueError("APK is missing a non-empty assets/ssl/cacert.pem")
+    if not any(name.startswith("assets/content/") for name in assets):
+        raise ValueError("APK is missing assets/content/")
+    return list(assets.values())
 
 
 def inspect_roblox_apk(apk_path: Path) -> dict:
@@ -87,14 +137,7 @@ def inspect_roblox_apk(apk_path: Path) -> dict:
             raise ValueError(
                 "APK does not contain lib/x86_64/libroblox.so (x86-64 Roblox APK required)"
             )
-        if "assets/ssl/cacert.pem" not in names:
-            raise ValueError("APK is missing assets/ssl/cacert.pem")
-        asset_entries = [
-            info for info in zf.infolist()
-            if info.filename.startswith("assets/") and not info.is_dir()
-        ]
-        if not any(i.filename.startswith("assets/content/") for i in asset_entries):
-            raise ValueError("APK is missing assets/content/")
+        asset_entries = apk_assets(zf)
 
         lib_data = zf.read("lib/x86_64/libroblox.so")
         lib_sha = hashlib.sha256(lib_data).hexdigest()
@@ -109,7 +152,7 @@ def inspect_roblox_apk(apk_path: Path) -> dict:
             counts[m] = counts.get(m, 0) + 1
         engine_version = max(counts, key=lambda k: counts[k]).decode("ascii")
 
-    apk_sha = hashlib.file_digest(apk_path.open("rb"), "sha256").hexdigest()
+    apk_sha = file_sha256(apk_path)
     return {
         "engine_version": engine_version,
         "engine_sha256": lib_sha,
@@ -160,67 +203,74 @@ def ftp_mkdirs(ftp: ftplib.FTP, remote_dir: str, created_cache: set[str]) -> Non
         created_cache.add(cur)
 
 
-def ftp_remote_size(ftp: ftplib.FTP, remote_path: str) -> int | None:
-    try:
-        return ftp.size(remote_path)
-    except Exception:
-        return None
+def ftp_matches(ftp: ftplib.FTP, remote: str, size: int, sha256: str) -> bool:
+    digest = hashlib.sha256()
+    received = 0
+
+    def check(chunk: bytes) -> None:
+        nonlocal received
+        digest.update(chunk)
+        received += len(chunk)
+
+    ftp.retrbinary(f"RETR {remote}", check, blocksize=262144)
+    return received == size and digest.hexdigest() == sha256
 
 
-def ftp_upload_bytes(
-    ftp: ftplib.FTP,
-    remote_path: str,
-    data: bytes,
-    created_cache: set[str],
-    skip_if_same_size: bool = False,
+def ftp_store_verified(
+    ftp: ftplib.FTP, remote: str, source, size: int, sha256: str,
+    created_cache: set[str], *, resume: bool = True,
 ) -> bool:
-    if skip_if_same_size and ftp_remote_size(ftp, remote_path) == len(data):
-        return False
-    parent = str(PurePosixPath(remote_path).parent)
-    ftp_mkdirs(ftp, parent, created_cache)
-    ftp.storbinary(f"STOR {remote_path}", io.BytesIO(data), blocksize=262144)
+    """Return True for uploaded files, False for a verified existing copy."""
+    if resume:
+        try:
+            existing = ftp.size(remote)
+        except ftplib.error_perm:
+            existing = None
+        if existing == size and ftp_matches(ftp, remote, size, sha256):
+            return False
+    ftp_mkdirs(ftp, str(PurePosixPath(remote).parent), created_cache)
+    ftp.storbinary(f"STOR {remote}", source, blocksize=262144)
+    if not ftp_matches(ftp, remote, size, sha256):
+        raise RuntimeError(f"FTP readback failed for {remote}. Check free space and retry.")
     return True
 
 
-def ftp_upload_file_verified(
-    ftp: ftplib.FTP,
-    local_path: Path,
-    remote_path: str,
-    created_cache: set[str],
-    log,
-) -> str:
-    expected_size = local_path.stat().st_size
-    expected_sha = hashlib.file_digest(local_path.open("rb"), "sha256").hexdigest()
-    parent = str(PurePosixPath(remote_path).parent)
-    ftp_mkdirs(ftp, parent, created_cache)
-
-    t0 = time.monotonic()
-    log(f"Uploading {local_path.name} ({expected_size:,} bytes) -> {remote_path} ...")
-    with local_path.open("rb") as f:
-        ftp.storbinary(f"STOR {remote_path}", f, blocksize=262144)
-    t1 = time.monotonic()
-    rsize = ftp_remote_size(ftp, remote_path)
-    if rsize != expected_size:
-        raise RuntimeError(f"Size mismatch after upload: {rsize} != {expected_size}")
-
-    log("Verifying full FTP readback SHA-256...")
-    h = hashlib.sha256()
-    read_bytes = [0]
-
-    def on_chunk(chunk: bytes) -> None:
-        h.update(chunk)
-        read_bytes[0] += len(chunk)
-
-    ftp.retrbinary(f"RETR {remote_path}", on_chunk, blocksize=262144)
-    t2 = time.monotonic()
-    got_sha = h.hexdigest()
-    if read_bytes[0] != expected_size or got_sha != expected_sha:
-        raise RuntimeError(f"SHA-256 readback mismatch: {got_sha} != {expected_sha}")
-    log(
-        f"VERIFIED {remote_path} ({expected_size:,} bytes, upload {t1 - t0:.1f}s, "
-        f"readback {t2 - t1:.1f}s, sha256={got_sha[:16]}...)"
+def ftp_upload_bytes(
+    ftp: ftplib.FTP, remote: str, data: bytes, created_cache: set[str],
+) -> bool:
+    return ftp_store_verified(
+        ftp, remote, io.BytesIO(data), len(data), hashlib.sha256(data).hexdigest(), created_cache,
     )
-    return got_sha
+
+
+def ftp_upload_file_verified(
+    ftp: ftplib.FTP, local_path: Path, remote_path: str, created_cache: set[str], log,
+) -> str:
+    size = local_path.stat().st_size
+    sha256 = file_sha256(local_path)
+    log(f"Uploading and verifying {local_path.name} ({size:,} bytes) -> {remote_path} ...")
+    start = time.monotonic()
+    with local_path.open("rb") as source:
+        ftp_store_verified(ftp, remote_path, source, size, sha256, created_cache, resume=False)
+    log(f"VERIFIED {remote_path} in {time.monotonic() - start:.1f}s (sha256={sha256[:16]}...)")
+    return sha256
+
+
+def read_selector(ftp: ftplib.FTP) -> bytes:
+    data = bytearray()
+
+    def collect(chunk: bytes) -> None:
+        if len(data) + len(chunk) > 65:
+            raise RuntimeError(f"Unexpected size of {CLIENT_SELECTOR}")
+        data.extend(chunk)
+
+    try:
+        ftp.retrbinary(f"RETR {CLIENT_SELECTOR}", collect)
+    except ftplib.error_perm as exc:
+        if not str(exc).startswith("550"):
+            raise
+        return b""
+    return bytes(data)
 
 
 def provision_apk_to_ps4(
@@ -237,68 +287,58 @@ def provision_apk_to_ps4(
         f"(libroblox.so {info['engine_bytes']:,} bytes, {info['asset_count']} assets)"
     )
 
-    settings_bytes = fetch_client_settings(settings_override, log)
-    flag_names_path = find_flag_names_file()
-    flag_names_bytes = flag_names_path.read_bytes() if flag_names_path else b""
-    identity_bytes = f"{info['engine_version']} 8192 android\n".encode("ascii")
+    flag_names = load_flag_names(log)
+    metadata = {
+        "native-flag-names.txt": flag_names,
+        "client-settings.json": fetch_client_settings(settings_override, log),
+        "client-cordial-identity-diagnostic": f"{info['engine_version']} 8192 android\n".encode("ascii"),
+    }
+    for name, data in metadata.items():
+        if not data.strip():
+            raise ValueError(f"Missing required file: {name}")
 
-    bundle_root = f"/data/robdux/clients/{info['token']}"
     created_cache: set[str] = set()
-
     log(f"Connecting to PS4 FTP {host}:{ftp_port} ...")
     with ftplib.FTP() as ftp:
         ftp.connect(host, ftp_port, timeout=30)
         ftp.login()
         ftp.voidcmd("TYPE I")
-        ftp_mkdirs(ftp, bundle_root, created_cache)
-
-        # Upload assets.apk
-        apk_remote = f"{bundle_root}/assets.apk"
-        if ftp_remote_size(ftp, apk_remote) == info["apk_bytes"]:
-            log("Skipping assets.apk (already present with exact size)")
-        else:
-            ftp_upload_file_verified(ftp, apk_path, apk_remote, created_cache, log)
+        previous = read_selector(ftp)
+        # Reinstalling the same version must leave the active files intact on failure.
+        if previous.strip() == info["token"].encode("ascii"):
+            info["token"] += "-b"
+        bundle_root = f"/data/robdux/clients/{info['token']}"
+        log(f"Staging {info['token']} with full FTP readback before activation.")
+        log(f"Transferring and verifying assets.apk ({info['apk_bytes']:,} bytes)...")
+        with apk_path.open("rb") as source:
+            ftp_store_verified(ftp, f"{bundle_root}/assets.apk", source,
+                               info["apk_bytes"], info["apk_sha256"], created_cache)
 
         with zipfile.ZipFile(apk_path, "r") as zf:
-            # Upload libroblox.so
-            lib_remote = f"{bundle_root}/libroblox.so"
-            if ftp_remote_size(ftp, lib_remote) == info["engine_bytes"]:
-                log("Skipping libroblox.so (already present with exact size)")
-            else:
-                log(f"Uploading libroblox.so ({info['engine_bytes']:,} bytes)...")
-                ftp_upload_bytes(ftp, lib_remote, zf.read("lib/x86_64/libroblox.so"), created_cache)
-
-            # Upload extracted APK assets
-            asset_infos = [
-                zi for zi in zf.infolist()
-                if zi.filename.startswith("assets/") and not zi.is_dir()
-            ]
+            log(f"Transferring and verifying libroblox.so ({info['engine_bytes']:,} bytes)...")
+            with zf.open("lib/x86_64/libroblox.so") as source:
+                ftp_store_verified(ftp, f"{bundle_root}/libroblox.so", source,
+                                   info["engine_bytes"], info["engine_sha256"], created_cache)
+            assets = apk_assets(zf)
             uploaded = 0
-            skipped = 0
-            for idx, zi in enumerate(asset_infos, 1):
-                rel = zi.filename.lstrip("/")
-                if ".." in PurePosixPath(rel).parts:
-                    raise ValueError(f"Unsafe archive path: {zi.filename}")
-                remote_asset = f"{bundle_root}/{rel}"
-                if ftp_remote_size(ftp, remote_asset) == zi.file_size:
-                    skipped += 1
-                else:
-                    ftp_upload_bytes(ftp, remote_asset, zf.read(zi.filename), created_cache)
+            for idx, entry in enumerate(assets, 1):
+                remote = f"{bundle_root}/{entry.filename}"
+                if ftp_upload_bytes(ftp, remote, zf.read(entry), created_cache):
                     uploaded += 1
-                if idx % 100 == 0 or idx == len(asset_infos):
-                    log(f"Assets progress: {idx}/{len(asset_infos)} (uploaded={uploaded}, skipped={skipped})")
+                if idx % 100 == 0 or idx == len(assets):
+                    log(f"Verified assets {idx}/{len(assets)} (uploaded={uploaded}, reused={idx - uploaded})")
 
-        # Upload metadata files required by client_bundle.h
-        ftp_upload_bytes(ftp, f"{bundle_root}/client-settings.json", settings_bytes, created_cache)
-        ftp_upload_bytes(ftp, f"{bundle_root}/native-flag-names.txt", flag_names_bytes, created_cache)
-        ftp_upload_bytes(
-            ftp,
-            f"{bundle_root}/client-cordial-identity-diagnostic",
-            identity_bytes,
-            created_cache,
-        )
-        # Activate bundle last so partial uploads are never selected
-        ftp_upload_bytes(ftp, "/data/robdux-active-client", f"{info['token']}\n".encode("ascii"), created_cache)
+        for name, data in metadata.items():
+            ftp_upload_bytes(ftp, f"{bundle_root}/{name}", data, created_cache)
+
+        selector = f"{info['token']}\n".encode("ascii")
+        pending = CLIENT_SELECTOR + ".tmp"
+        ftp_upload_bytes(ftp, pending, selector, created_cache)
+        if read_selector(ftp) != previous:
+            raise RuntimeError("The active client changed during installation. Please retry.")
+        ftp.rename(pending, CLIENT_SELECTOR)
+        if read_selector(ftp) != selector:
+            raise RuntimeError(f"Could not verify {CLIENT_SELECTOR} after activation.")
 
     log(f"DONE! Activated /data/robdux-active-client -> {info['token']}")
     return info
@@ -355,7 +395,7 @@ def launch_gui() -> int:
     from tkinter import filedialog, messagebox, scrolledtext
 
     root = tk.Tk()
-    root.geometry("760x560")
+    root.geometry("760x600")
     root.configure(bg="#111622")
 
     lang = tk.StringVar(value="sv")
@@ -410,6 +450,8 @@ def launch_gui() -> int:
 
     btns = tk.Frame(root, bg="#111622")
     btns.pack(fill="x", padx=14, pady=10)
+    for column in range(2):
+        btns.columnconfigure(column, weight=1, uniform="actions")
 
     log_lbl = tk.Label(root, fg="#9fb3c8", bg="#111622")
     log_lbl.pack(anchor="w", padx=14)
@@ -423,13 +465,21 @@ def launch_gui() -> int:
     def log(msg: str) -> None:
         root.after(0, lambda: (log_box.insert("end", msg + "\n"), log_box.see("end")))
 
+    def set_busy(busy):
+        for button in btns.winfo_children():
+            button.configure(state=tk.DISABLED if busy else tk.NORMAL)
+
     def run_bg(fn):
+        set_busy(True)
+
         def target():
             try:
                 fn()
             except Exception as exc:
                 log(f"ERROR: {exc}")
-                root.after(0, lambda: messagebox.showerror("Robdux PS4 Installer", str(exc)))
+                root.after(0, messagebox.showerror, "Robdux PS4 Installer", str(exc))
+            finally:
+                root.after(0, set_busy, False)
         threading.Thread(target=target, daemon=True).start()
 
     def do_provision():
@@ -455,14 +505,15 @@ def launch_gui() -> int:
         if bridge_var.get():
             do_bridge()
 
-    for key, color, fn in (
+    actions = (
         ("btn_provision", "#1f6feb", do_provision),
         ("btn_pkg", "#238636", do_pkg),
         ("btn_bridge", "#8957e5", do_bridge),
         ("btn_all", "#d29922", do_all),
-    ):
+    )
+    for index, (key, color, fn) in enumerate(actions):
         b = tk.Button(btns, bg=color, fg="#ffffff", relief="flat", padx=10, pady=6, command=lambda f=fn: run_bg(f))
-        b.pack(side="left", padx=(0, 8))
+        b.grid(row=index // 2, column=index % 2, padx=4, pady=3, sticky="ew")
         widgets[key] = b
 
     def refresh_text():

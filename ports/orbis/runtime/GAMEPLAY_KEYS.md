@@ -1,4 +1,29 @@
-# Bounded gameplay-key diagnostics
+# PS4 game controls and bounded gameplay-key diagnostics
+
+## Physical pad and game startup in runtime 1.14
+
+The runtime package uses `client-direct-pad`. Each experience starts in
+PlayStation gamepad mode if all six controller callbacks are available.
+See [PS4 input](../INPUT.md) for the controls. `INPUT native gamepad available=1`
+means the client exports all six functions. `INPUT native connected=1`
+records a connection and `INPUT native axis=0 active=1` records a left-stick
+deflection. Check for the corresponding zero on release. To compare the
+two mappings, try walking towards a fixed landmark before and after Options.
+
+In keyboard mode the adapter offers the last real pointer position every
+250 ms during a join, with zero delta and no button transitions. The initial
+window runs for up to 30 seconds. On the load notification it restarts
+and covers eight seconds after the first subsequent presentation, capped
+at 30 seconds from the notification. The pad must be connected and idle.
+Text editing, cursor mode, gamepad mode and Home suppress these hovers.
+The standalone control harness below keeps its own opt-in 120-second schedule.
+
+For a comparison, create an empty `/data/cordial-no-game-seed` before
+joining. Remove it before the next join to restore the usual schedule.
+Look for `INPUT game seed hover=` in the client log. The historical tests
+below show why a callback count alone cannot establish that an avatar moved.
+
+## Standalone control harness
 
 The standalone Orbis probe has no Cordial MCP socket. The existing private
 control-client.py harness now accepts --key w/a/s/d/space/escape and --hold-ms
@@ -104,7 +129,7 @@ Linux Cordial already handles the same dead-WASD/live-Escape symptom in
 not been connected to the Orbis probe. Held-key keepalive is different: it
 starts after joining, when the game's initial input choice may already be made.
 
-The Orbis main loop has an opt-in diagnostic watching its existing
+The standalone Orbis control harness has an opt-in diagnostic watching its existing
 experience-start and game-loaded notifications. When enabled it offers the last known pointer position with zero delta and
 no buttons every250ms, without consulting or modifying engine state. No known
 pointer means no delivery. Text editing suppresses delivery. Native loading

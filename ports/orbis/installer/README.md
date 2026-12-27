@@ -7,19 +7,36 @@ No Roblox code, APK, or assets are distributed in this repository or in the
 public runtime PKG. Users supply their own official signed Roblox Android
 x86-64 `.apk`.
 
-## Upgrade to 1.11
+## Upgrade to 1.14
 
-[Download the 1.11 runtime PKG and checksum](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.11.0).
-If 1.10 already loads your external client, install just the new PKG over
-the existing title. It uses the same title ID, client directory and v6 bridge.
-The update reduces graphics CPU work and retains the 64 MiB vertex cache budget.
+[Download the 1.14 runtime PKG and checksum](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.14.0).
+If your external client already works on 1.10 or later, install only
+`Robdux-PS4-Runtime-1.14.pkg` over the existing title. Keep your client and
+v6 ABI bridge.
 
-For a fresh installation, get the unchanged installer, `native-flag-names.txt`
-and v6 bridge from the [1.10 release](https://github.com/NichlasEk/RobduxPs4/releases/tag/v1.10.0).
-Put those three files next to the 1.11 PKG. Use the installer to provision
-your APK before launching the runtime. If the startup log says
-`/app0/libroblox.so not found`, check that APK provisioning completed and
-created `/data/robdux-active-client` on this console.
+Games start in **gamepad mode**. Use both sticks and the game's own button
+bindings. **R3** switches between playing and the pointer. **Options**
+switches to the older keyboard and mouse controls for games that need them.
+Press Options again to return to gamepad mode.
+
+On **Roblox Home**, put the pointer over the list and move the **right stick**
+up or down. Tap **L1** for one step up or **R1** for one step down. Hold
+either button to repeat. No overlay is needed. The Robdux launcher still
+uses L1 for cache management and R1 for music.
+
+## First installation
+
+For a fresh installation use the [current installer](robdux_ps4_installer.py)
+with the v6 bridge from the [1.10 release](https://github.com/NichlasEk/RobduxPs4/releases/tag/v1.10.0).
+The current installer checks `native-flag-names.txt` beside the script or in
+the source tree, then downloads a pinned copy if needed. For offline use,
+put the 4,506-byte file from the 1.10 release next to the script. The old
+installer needs this file beside it even when online.
+
+Run step 1 before launching a fresh installation. Wait for **DONE! Activated**.
+The installer reads the client files back over FTP and checks their SHA-256
+hashes. Reinstalling the same version uses a second directory to keep the
+active copy available until the new one is verified. Allow space for both.
 
 ## Screenshots (Physical PS4 FW `13.52`, Roblox `2.749.0.1427`)
 
@@ -29,7 +46,7 @@ created `/data/robdux-active-client` on this console.
 
 ## Runtime and setup files
 
-1. **`Robdux-PS4-Runtime-1.11.pkg`** — Clean open-source PS4 runtime PKG
+1. **`Robdux-PS4-Runtime-1.14.pkg`** — Clean open-source PS4 runtime PKG
    (`RBDX00002`, ~45 MB). Loads the user's provisioned Roblox client from
    `/data/robdux/clients/`.
 2. **`ps4debug-ng-1.3.5-robdux-bridge-v6.bin`** — Open-source kernel ABI bridge
@@ -55,32 +72,57 @@ created `/data/robdux-active-client` on this console.
 
 Open a terminal in the folder containing the downloaded files.
 
-**GUI mode (Linux & Windows):**
+**GUI mode (Linux & Windows)**
 ```sh
 python3 robdux_ps4_installer.py
 ```
 
-**CLI mode:**
+**CLI mode**
 ```sh
 python3 robdux_ps4_installer.py \
   --host 192.168.1.100 \
   --apk /path/to/roblox-x86_64.apk \
-  --runtime-pkg Robdux-PS4-Runtime-1.11.pkg \
+  --runtime-pkg Robdux-PS4-Runtime-1.14.pkg \
   --bridge-payload ps4debug-ng-1.3.5-robdux-bridge-v6.bin
 ```
 
 ### 3. Install & Play
-1. Install `/data/pkg/000Robdux-PS4-Runtime-1.11.pkg` in GoldHEN Package Installer.
+1. Install `/data/pkg/000Robdux-PS4-Runtime-1.14.pkg` in GoldHEN Package Installer.
 2. After each PS4 reboot, load `ps4debug-ng-1.3.5-robdux-bridge-v6.bin` once before launching Robdux — via any of:
    - The installer's **3. Load ABI Bridge (v6)** button (auto-detected if placed in the same folder),
    - Any standard PS4 payload sender (NetCat GUI, PS4 Payload Sender, or `nc <PS4-IP> 9090 < ps4debug-ng-1.3.5-robdux-bridge-v6.bin`), or
    - **Payload Guest** directly on the PS4 (place the `.bin` in `/data/payloads/` — no PC needed after setup!).
 3. Launch **Robdux PS4** and play!
 
-### DualShock 4 Controls
-- **Home screen / menus:** Left Stick or D-Pad moves the pointer, **Cross (`✕`)** clicks, **Circle (`○`)** goes back.
-- **In-game:** Left Stick moves (`WASD`), Right Stick turns the camera, **Square / Touchpad** jumps (`Space`), **Triangle / L2** interacts (`E`), **L3** toggles Shift Lock, **D-Pad** moves the cursor.
-- **In-game Cursor Mode (`R3`):** Press **R3** (click Right Stick) at any time to toggle Cursor Mode ON/OFF — releases camera drag and lets the Left Stick smoothly steer the pointer for in-game menus/UI.
+### DualShock 4 controls
+
+| Where | Controls |
+|---|---|
+| Home and menus | Left stick or D-pad moves the pointer. Cross clicks and Circle goes back. Right stick and L1/R1 scroll. |
+| In a game | Left stick moves, right stick turns the camera and Cross usually jumps. The touchpad button sends Start. Button actions depend on the game. |
+| In-game menus | Press R3 to use the pointer and scroll. Press R3 again to return to the selected controls. |
+| Keyboard and mouse mode | Press Options inside Roblox. Left stick sends WASD, right stick turns the camera and D-pad moves the pointer. Square or touchpad sends Space, Triangle or L2 sends E and L3 sends Shift. |
+
+If the left stick moves the pointer when you want to walk, press **R3**
+once in the game. If the camera turns but the avatar stays still, try
+**Options**. Returning from a game restores Home controls. The next game
+starts in gamepad mode when the client supports it.
+
+### Troubleshooting
+
+- **Missing or incomplete client** — Check `/data/robdux-weekend.log` in
+  1.14 or `/data/cordial-client-probe.log` in 1.11. If the log mentions
+  `incomplete client bundle` or `/app0/libroblox.so not found`, run step 1
+  with the current installer. In 1.14 press Circle to return to the launcher,
+  then choose Play again after verification.
+- **Connection error at sign-in** — In the latest run in
+  `/data/cordial-native-network.log`, repeated `op=dns` entries with
+  `error=226` mean DNS timeouts. Check that the console can reach its
+  configured DNS server and that the server resolves Roblox hostnames.
+  A local FTP connection can work while DNS fails.
+- When reporting an input issue, include the runtime version, the game
+  name, whether the pointer moves with the left stick and what happens
+  after pressing R3 and Options. Keep account data, session files and APKs private.
 
 Updating Roblox in the future only requires dropping the new official x86-64
 `.apk` into the installer — no PKG reinstall needed.

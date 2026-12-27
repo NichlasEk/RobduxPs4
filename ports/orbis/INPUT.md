@@ -14,13 +14,34 @@ No credentials are supplied or saved by this launcher.
 | Input | Action |
 | --- | --- |
 | Left stick, D-pad, WASD or arrows | Move the UI pointer |
+| Right stick up/down, I/K | Scroll the list under the pointer from 1.12 |
+| L1/R1, Q/U | Scroll one step up/down from 1.12, hold to repeat |
 | Cross, N or keypad 2 | Left mouse press/release |
 | Circle, B or keypad 6 | Android Back key press/release |
 
+The 1.14 runtime PKG enables `client-direct-pad`. Home starts with pointer
+controls. Each game starts with a PlayStation controller when the client
+supports it. Roblox also reports `onGameLoaded` on Home, so the experience
+start and stop notifications select the controls.
+
+Inside Roblox, **Options** (Enter) switches between gamepad and mouse plus
+keyboard. In the latter mode, the left stick sends WASD and the right
+stick turns the camera. **R3** (M) temporarily restores the pointer and
+scrolling. Press R3 again to return to the selected mapping. Leaving a game
+restores Home's pointer controls. Options on the Robdux launcher still
+starts the configured client.
+
+The gamepad uses the six `NativeInputInterface` callbacks described in
+[ADR-064](../../docs/adr/ADR-064-a-gamepad-axis-call-is-a-stick-not-an-axis.md). If any are missing,
+the keyboard and mouse mapping takes over. The port sends each stick as one vector,
+the D-pad as a hat and L2/R2 as analogue triggers. The touchpad click sends
+Start. The game decides what each input does. Switching out of gamepad mode,
+opening the keyboard or losing the controller releases buttons and centres
+the axes before disconnecting.
+
 Keyboard bindings are shadPS4 defaults in this isolated profile. The pointer
 starts at (640,397), over Sign In on the initial 1280x720 welcome page. Roblox
-renders its own pointer. This is a controller-to-mouse adapter for menus, not
-native Roblox gamepad movement. Selecting a text field now opens the Orbis IME
+renders its own pointer. Selecting a text field now opens the Orbis IME
 dialog. Click its text area with the mouse, type, then select OK; Cancel keeps
 the prior value. Start with dummy text. Actual keyboard entry and authentication
 still need an interactive check. Back delivery

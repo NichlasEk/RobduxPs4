@@ -4,6 +4,8 @@
 #include <atomic>
 #include <array>
 namespace cordial {
+struct GamepadExports;
+struct GamepadEvent;
 struct EditorSnapshot {
     jint fields[3]={};unsigned generation=0;
     std::string text;
@@ -12,7 +14,16 @@ struct EditorSnapshot {
 };
 struct TextBoxSnapshot {jlong handle=0;unsigned generation=0;bool requested=false,password=true,multiline=false,manual_release=false;std::string text;};
 struct TextBoxState {std::mutex mutex;TextBoxSnapshot value;};
-struct HelperSnapshot {unsigned flags_loaded=0,flags_failed=0;jlong flag_bytes=0;std::string app_ready;unsigned experience_started=0,game_loaded=0,orientation_changes=0;jlong place_id=0;jint orientation=0;bool orientation_locked=false;};
+struct HelperSnapshot {
+    unsigned flags_loaded=0,flags_failed=0;
+    jlong flag_bytes=0;
+    std::string app_ready;
+    unsigned experience_started=0,game_loaded=0,orientation_changes=0;
+    bool experience_active=false;
+    jlong place_id=0;
+    jint orientation=0;
+    bool orientation_locked=false;
+};
 struct HelperState {std::mutex mutex;HelperSnapshot value;};
 struct EditorState {std::mutex mutex;EditorSnapshot value;};
 // Single controlling thread; VM and platform window outlive this boundary.
@@ -28,7 +39,9 @@ public:
     bool stop(); // Explicit lifecycle teardown; never called implicitly by destructor.
     bool attach_input();
     bool pointer_input(const std::array<void*,3>& exports,float x,float y,float dx,float dy,bool move,int click,int back,int right=-1);
+    bool wheel_input(void* callback,float x,float y,float steps);
     bool key_input(void* callback,bool down,int evdev_code);
+    bool gamepad_input(const GamepadExports&,const GamepadEvent&);
     TextBoxSnapshot textbox_snapshot()const;
     bool finish_text(void* sync,void* finish,jlong handle,const std::u16string& text,void* return_pressed=nullptr);
     bool initialize_assets(void* fn);

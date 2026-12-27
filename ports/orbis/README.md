@@ -1,5 +1,9 @@
 # Orbis bring-up
 
+For the PS4 runtime, see [installation and DualShock 4 controls](installer/README.md)
+and the [physical controller trials](../../EXPERIMENT.md). The sections below
+also cover earlier standalone probes.
+
 This directory starts a native PS4 port of Cordial. It builds standalone memory,
 JNI, Android ELF-loader, TLS and guest mutex probes with OpenOrbis. The standalone
 client also reaches sign-in and renders some experiences in the patched shadPS4

@@ -41,4 +41,16 @@ inline std::string client_bundle_root(const std::string& data = "/data",
         throw std::runtime_error("incomplete client bundle: assets/content");
     return root;
 }
+
+// Keep the menu open when a runtime-only installation has no usable client.
+inline std::string launch_client_root(bool prefer_packaged,const std::string& data="/data",
+                                      const std::string& packaged="/app0") {
+    struct stat info{};
+    const bool bundled=stat((packaged+"/libroblox.so").c_str(),&info)==0 &&
+                       S_ISREG(info.st_mode) && info.st_size>0;
+    if(prefer_packaged&&bundled)return packaged;
+    const auto root=client_bundle_root(data,packaged);
+    if(root==packaged&&!bundled)throw std::runtime_error("no client selected; provision the APK first");
+    return root;
+}
 }

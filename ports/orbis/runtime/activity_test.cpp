@@ -1,6 +1,7 @@
 #include "cordial_identity_diagnostic.h"
 #include "app_params.h"
 #include "pad_pointer.h"
+#include "native_gamepad.h"
 #include "activity.h"
 #include "game_input_seed.h"
 #include "surface.h"
@@ -11,7 +12,34 @@
 namespace cordial {
 namespace {
 bool valid=true;
+int gamepad_calls=0;bool gamepad_throw=false;
+void gamepad_call(JNIEnv* e,jclass cls,jint id,bool args){
+    valid=valid&&args&&id==0&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeInputInterface"));
+    ++gamepad_calls;
+    if(gamepad_throw)e->ThrowNew(e->FindClass("java/lang/Throwable"),"gamepad failure");
+}
+void gamepad_connect(JNIEnv* e,jclass cls,jint id,jint type){gamepad_call(e,cls,id,type==1);}
+void gamepad_disconnect(JNIEnv* e,jclass cls,jint id){gamepad_call(e,cls,id,true);}
+void gamepad_key(JNIEnv* e,jclass cls,jint id,jint key,jboolean supported,jint type){
+    gamepad_call(e,cls,id,key==96&&supported==JNI_TRUE&&type==1);
+}
+void gamepad_motion(JNIEnv* e,jclass cls,jint id,jint axis,jint source,jboolean supported,jint type){
+    gamepad_call(e,cls,id,axis==11&&source==0x01000411&&supported==JNI_TRUE&&type==1);
+}
+void gamepad_button(JNIEnv* e,jclass cls,jint id,jint key,jint value){
+    gamepad_call(e,cls,id,key==96&&value==(gamepad_calls==3?1:0));
+}
+void gamepad_axis(JNIEnv* e,jclass cls,jint id,jint axis,jfloat x,jfloat y,jfloat z){
+    gamepad_call(e,cls,id,axis==11&&x==-.25f&&y==.5f&&z==0);
+}
 int pointer_calls=0;bool pointer_throw=false;
+int wheel_calls=0;bool wheel_throw=false;
+void pointer_wheel(JNIEnv* e,jclass cls,jfloat x,jfloat y,jfloat steps){
+    valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeInputInterface"))
+          &&x==20&&y==30&&steps==-1;
+    ++wheel_calls;
+    if(wheel_throw)e->ThrowNew(e->FindClass("java/lang/Throwable"),"wheel failure");
+}
 void pointer_move(JNIEnv* e,jclass cls,jfloat x,jfloat y,jfloat dx,jfloat dy){
     valid=valid&&e->IsSameObject(cls,e->FindClass("com/roblox/engine/jni/NativeInputInterface"))&&x==20&&y==30&&dx==2&&dy==3;++pointer_calls;
     if(pointer_throw)e->ThrowNew(e->FindClass("java/lang/Throwable"),"input failure");
@@ -299,9 +327,17 @@ int test_activity_boundary(){
                 e->CallVoidMethod(helper,e->GetMethodID(e->GetObjectClass(helper),"gameActivity_onGameLoaded","(J)V"),jlong(42));
                 e->CallVoidMethod(helper,e->GetMethodID(e->GetObjectClass(helper),"gameActivity_onScreenOrientationChanged","(IZ)V"),jint(4),jboolean(1));
                 CHECK(!e->ExceptionCheck());
+                CHECK(!context.helper_snapshot().experience_active);
                 e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onExperienceStart","()V"));
                 CHECK(!e->ExceptionCheck());
                 auto notification=context.helper_snapshot();CHECK(notification.experience_started==1);CHECK(notification.game_loaded==1&&notification.place_id==42&&notification.orientation_changes==1&&notification.orientation==4&&notification.orientation_locked);CHECK(notification.flags_failed==1&&notification.flags_loaded==1&&notification.flag_bytes==3&&notification.app_ready=="fixture-stage");
+                CHECK(notification.experience_active);
+                auto stop=e->GetMethodID(hc,"gameActivity_onExperienceStop","(D)V");CHECK(stop);
+                e->CallVoidMethod(helper,stop,jdouble(42.5));
+                CHECK(!e->ExceptionCheck()&&!context.helper_snapshot().experience_active);
+                e->CallVoidMethod(helper,e->GetMethodID(hc,"gameActivity_onExperienceStart","()V"));
+                notification=context.helper_snapshot();
+                CHECK(!e->ExceptionCheck()&&notification.experience_active&&notification.experience_started==2);
                 auto setter=e->GetMethodID(cls,"setImeEditorInfoFields","(III)V");CHECK(setter);
                 CHECK(context.editor_snapshot().generation==0);
                 auto connection=context.input_connection();auto conclass=e->GetObjectClass(connection);
@@ -356,11 +392,36 @@ int test_activity_boundary(){
                     CHECK(context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==3&&valid);
                     pointer_calls=0;pointer_throw=true;CHECK(!context.pointer_input(inputs,20,30,2,3,true,1,0)&&pointer_calls==1&&e->ExceptionCheck());e->ExceptionClear();pointer_throw=false;
 
+                    auto wheel=reinterpret_cast<void*>(pointer_wheel);wheel_calls=0;
+                    CHECK(!context.wheel_input(nullptr,20,30,-1)&&wheel_calls==0);
+                    CHECK(context.wheel_input(wheel,20,30,-1)&&wheel_calls==1&&valid);
+                    wheel_throw=true;
+                    CHECK(!context.wheel_input(wheel,20,30,-1)&&wheel_calls==2&&e->ExceptionCheck());
+                    CHECK(!context.wheel_input(wheel,20,30,-1)&&wheel_calls==2);
+                    e->ExceptionClear();wheel_throw=false;
                     auto key=reinterpret_cast<void*>(movement_key);key_calls=0;
                     CHECK(!context.key_input(nullptr,true,17)&&!context.key_input(key,true,0)&&!context.key_input(key,true,256)&&key_calls==0);
                     CHECK(context.key_input(key,true,17)&&context.key_input(key,false,17)&&key_calls==2&&valid);
                     key_throw=true;CHECK(!context.key_input(key,false,17)&&e->ExceptionCheck());
                     e->ExceptionClear();key_throw=false;
+
+                    using E=GamepadEvent;
+                    GamepadExports api{reinterpret_cast<void*>(gamepad_connect),reinterpret_cast<void*>(gamepad_disconnect),
+                        reinterpret_cast<void*>(gamepad_button),reinterpret_cast<void*>(gamepad_axis),
+                        reinterpret_cast<void*>(gamepad_key),reinterpret_cast<void*>(gamepad_motion)};
+                    auto partial=api;partial.supported_motion=nullptr;gamepad_calls=0;
+                    CHECK(!context.gamepad_input(partial,{E::Connect})&&gamepad_calls==0);
+                    CHECK(context.gamepad_input(api,{E::Connect}));
+                    CHECK(context.gamepad_input(api,{E::SupportedKey,96}));
+                    CHECK(context.gamepad_input(api,{E::SupportedMotion,11}));
+                    CHECK(context.gamepad_input(api,{E::Button,96,1}));
+                    CHECK(context.gamepad_input(api,{E::Button,96,0}));
+                    CHECK(context.gamepad_input(api,{E::Axis,11,0,-.25f,.5f,0}));
+                    CHECK(context.gamepad_input(api,{E::Disconnect})&&gamepad_calls==7&&valid);
+                    gamepad_throw=true;
+                    CHECK(!context.gamepad_input(api,{E::Connect})&&e->ExceptionCheck()&&gamepad_calls==8);
+                    CHECK(!context.gamepad_input(api,{E::Connect})&&gamepad_calls==8);
+                    e->ExceptionClear();gamepad_throw=false;
 
                     auto tc=e->FindClass("com/roblox/engine/jni/model/NativeTextBoxInfo");CHECK(tc);
                     auto ctor=e->GetMethodID(tc,"<init>","(FFFFFZIIIIIIZZZ)V");CHECK(ctor);

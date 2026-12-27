@@ -289,3 +289,199 @@ failed at `/app0/libroblox.so` because the external client was absent.
 After provisioning, all 610 client files passed readback. The console log
 confirmed a 1280×720 display, CPU page reuse enabled, and advancing
 presentations and input events. No controlled physical FPS comparison was made.
+
+## 2026-12-27 · PS4 controller and installation checks for 1.12
+
+The local candidate is based on `0e30ad6c` with the changes in this tree.
+The control was the extracted, published 1.11 package. The Linux MCP cannot
+drive the Orbis pad, the launcher or its FTP installer. The emulator tests
+used separate signed-out shadPS4 profiles on isolated GPU-backed Xwayland
+displays. The test sent keys directly to the emulator window and used the
+launcher's existing menu commands. No account was created or signed in.
+
+### Input (#5 and #6)
+
+The Android 2.749.0.1427 declarations include
+`nativePassMouseWheel(FFF)V`, `gameActivity_onExperienceStart()V` and
+`gameActivity_onExperienceStop(D)V`. The app shell also reports
+`onGameLoaded`. The controller now follows the start and stop signals.
+Pressing R3 at Home cannot preselect cursor mode for the next game.
+
+- In shadPS4, 1.11 produced no wheel events for I/K and Q/U. Pressing M
+  (R3) on the welcome page logged `cursor_mode=1 experience_started=0`.
+  The two 1.12 trials delivered signed wheel steps without changing modes
+  at the welcome page. The first held K for 850 ms and I for 650 ms,
+  yielding six negative and five positive steps. Each shoulder tap sent one.
+- On the signed-out date picker, with the pointer at (640,289), the right
+  stick moved the day from 1 to 3 and back, then from 1 to 7 and back.
+  R1 moved it from 1 to 2 and L1 returned it to 1. All three return captures
+  matched the initial PNG byte for byte. Local evidence is under
+  `build/input112/emu2/`. The date was never confirmed.
+- At polling rates of 20, 30, 60, 120 and 240 Hz the host test counted the
+  same 17 full-stick steps, seven light-stick steps and 12 shoulder steps
+  over two seconds including the initial press. JNI fixtures covered the
+  callbacks, exception handling and start, stop and rejoin transitions.
+
+**INFERRED** — A stale cursor mode was an initial hypothesis for #6.
+The report has no gameplay trace. The physical trials below reproduced
+loss of movement even when the keyboard mapping was active.
+
+### Installer and startup (#3)
+
+An isolated standalone installer fetched the pinned 4,506-byte flag file
+and matched the source copy. On loopback FTP, three installations of the
+local 2.749.0.1427 APK matched all 610 files in an independently staged
+client. The second repaired an empty flag file. The third repaired same-size
+corruption in the APK, engine and CA file. Synthetic failures during readback
+of each required component left the old selector and its files intact.
+The later 1.14 checks cover the replacement rename with disposable files
+on the console's FTP server.
+
+In the extracted 1.12 package, a missing selector and an empty flag file
+both showed the recovery screen. Circle returned to the launcher each time.
+After installing a valid client in the same profile the launcher opened
+the client. This covers the failure reported in #3. The cause of #2 is
+unknown. On Linux Tk, all four installer actions now fit at the default
+window size in Swedish and English. Missing APK input displayed an error
+and re-enabled the actions. Windows has not been tested.
+
+### Network report (#4)
+
+In the last contiguous run of the attached network log all 16 recorded
+`op=dns` results were `-2143223326` (`0x804101e2`, resolver timeout 226).
+The trace caps this event at 16 per process. Earlier runs include successes.
+The timeout identifies the failing operation, but the log does not establish
+why the resolver timed out. Network behaviour is unchanged.
+
+### Build and checks
+
+- 125/125 host tests passed. Pad navigation, activity, bundle selection and
+  installer tests passed five consecutive runs. ASan and UBSan passed for
+  navigation and bundle selection. Nine installer tests passed under pytest.
+- Cargo release build and formatting passed. Workspace tests reported
+  2,166 passed and 60 ignored. A separate local issue form trial passed all
+  188 issue bridge tests, form validation, lint and formatting. No issue
+  replies or announcements were sent.
+- OpenOrbis runtime-only `build/input112/runtime-112/Robdux-PS4-Runtime-1.12.pkg`
+  is 47,251,456 bytes, title `RBDX00002`, SHA-256
+  `7ab5cd6477855408fd61267411a5d31d1a4f9e667f179d1cae74e0962fc9668f`.
+  Verification checked all 36 files including the original SFO application
+  fields. PkgTool added the two publishing fields and a keystone. The final
+  rebuilt eboot matched the tested copy. No APK, client or session was bundled.
+- The physical PS4 received `/data/pkg/000Robdux-PS4-Runtime-1.12.pkg` over
+  FTP. Full readback matched the local bytes before the rename and again
+  after reconnecting. The 1.11 PKG remained available. The active client
+  selector, required file sizes, flag file hash and content directory passed
+  a read-only check. The following trial covers installation and gameplay.
+
+## 2026-12-27 · PS4 movement on first spawn, runtime 1.13
+
+### Physical comparison
+
+The player confirmed that Home scrolling worked in 1.12. In Build a Bakery,
+the camera and pointer worked but the avatar would not walk. A different
+experience allowed walking in the same process. On the return to Build a
+Bakery the failure recurred. The log shows all four movement keys going
+down and up in the latter visit. The first movement followed the load by
+34 heartbeat intervals. There was no pointer motion during that load.
+The cursor toggle alone does not explain this case.
+
+The runtime now offers the current pointer position with zero motion and
+no clicks every 250 ms during a join and for eight seconds after loading.
+An independent Options toggle selects the native PlayStation gamepad in
+Roblox. See [the input notes](ports/orbis/runtime/GAMEPLAY_KEYS.md) for
+the comparison switch and the older negative results in Zoo Tycoon.
+
+On the physical console, the new client run reported the registered ABI
+bridge and all six controller callbacks available. It sent no startup
+hovers on Home. The first game received 42 hovers before the load callback
+and 33 afterwards. The player could walk in Build a Bakery straight away
+in the default mode. No native gamepad connection occurred before the
+successful walk. The trace also shows both cursor transitions and 21
+paired movement presses and releases in the first 122 heartbeat intervals.
+
+On rejoining the bakery in the same process, the keyboard mapping failed
+again. The session had 31 startup hovers before the load and 33 after it.
+Thirteen WASD presses and releases left the character stationary. The player
+pressed Options without leaving, then confirmed walking, turning the camera
+and jumping with Cross. The log shows a native connection, left and right
+stick events on axes 0 and 11 and two press/release pairs for button 96.
+
+On the successful first visit the presentation counter advanced within
+two heartbeat intervals of the load notification. On the return visit
+it stayed flat for about twelve, beyond the eight-second hover window.
+**INFERRED** — Load timing may contribute to the difference. The comparison
+within that second visit establishes a working alternative using the
+controller callbacks. Startup hovers alone were insufficient.
+
+### Build and checks
+
+- 125/125 host tests passed. Pad navigation and the activity boundary
+  passed five consecutive runs. The tests cover the six JNI callbacks,
+  incomplete exports, exceptions, stick vectors, trigger values, button
+  release on mode changes, disconnect, rejoin and startup timing. ASan
+  and UBSan passed for pad navigation and bundle selection. Cargo release
+  build and formatting passed. Workspace tests had 2,166 passes and 60 ignored.
+- The standalone PS4 client has no Cordial MCP endpoint. Two isolated
+  shadPS4 runs of the extracted package used the signed-out welcome screen.
+  On both runs Options enabled the controller. Left stick up selected
+  Create Account, down selected Sign In. D-pad up and down selected the
+  same items with byte-identical captures across both runs. R3 and Options
+  restored the pointer and wheel. Axis and shoulder events were balanced.
+  Neither run signed in or attempted a game. Local evidence is under
+  `build/input112/emu4` and `build/input112/emu5`.
+- `build/input112/runtime-113/Robdux-PS4-Runtime-1.13.pkg` contains
+  47,316,992 bytes, title `RBDX00002`, SHA-256
+  `e2a8e0a591ad058ce670e11411d5450d720f78861d3763b50fe165612b0b4f0e`.
+  Extraction checked 36 files. No APK, engine or session was bundled.
+  The rebuilt eboot matched the packaged copy after adding JNI fixtures.
+- FTP readback compared every byte while staged and again after reconnecting
+  to `/data/pkg/000Robdux-PS4-Runtime-1.13.pkg`. Both 1.11 and 1.12 were
+  retained. This is a local test build.
+
+## 2026-12-27 · PS4 runtime 1.14, DualShock 4 by default
+
+The client now selects the native PlayStation mapping on every experience
+start when all six controller callbacks exist. Home keeps the pointer and
+wheel. R3 temporarily restores the pointer in a game. Options switches
+between controller and keyboard mappings. In keyboard mode the startup
+hover period now covers the first presentation after the load callback
+plus eight seconds, bounded at 30 seconds from that callback.
+
+### Physical console
+
+The player reported walking, camera control and Cross to jump in Build a
+Bakery without pressing Options, including on returning to the game. The
+captured 1.14 log covers one experience start and a round trip through
+R3 cursor mode. It shows an automatic native connection, input on axes
+0 and 11, controller release and reconnection, and a balanced Cross press
+on button 96. There were no keyboard movement events or startup hovers
+during that interval. A separate second join is not visible in this log.
+The existing v6 bridge registered successfully. No ABI change was needed.
+
+### Verification
+
+- The OpenOrbis runtime-only package
+  `build/input112/runtime-114/Robdux-PS4-Runtime-1.14.pkg` is 47,316,992
+  bytes, title `RBDX00002`, SHA-256
+  `1e1572a94514a692b434a9d129b705e72cfc4a3360c96937d0f832b58aec5d17`.
+  All 36 files passed extraction checks. The runtime contains no APK,
+  engine, account session or bridge payload. Both full FTP comparisons
+  matched, before rename and after reconnecting to the final name.
+- In isolated shadPS4 runs `emu6` and `emu7` the extracted package reached
+  the signed-out welcome screen. The left stick and D-pad selected the
+  same items as in the 1.13 trial. Both runs passed mode switching, axis
+  release and wheel checks. In `emu7` a missing client and an empty flag
+  file each showed the recovery screen. Circle returned to the launcher,
+  then a valid bundle started normally in the same profile.
+- All 125 host tests passed. Pad navigation, activity, bundle selection
+  and installer checks passed five consecutive runs. The startup timing
+  test includes the observed twelve-second presentation gap. ASan and
+  UBSan passed for pad navigation and client selection. The Cargo release
+  build and formatting check passed. Workspace tests reported 2,166
+  passed, zero failed and 60 ignored.
+- Nine installer tests passed. Three loopback FTP installations each matched
+  all 610 expected files, including repair of same-size corruption. On
+  physical FTP, replacing a disposable file by rename and reading it back
+  succeeded. Both temporary files were removed. The active client selector
+  was left alone. Windows installer behaviour remains untested.

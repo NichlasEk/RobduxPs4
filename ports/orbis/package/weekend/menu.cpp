@@ -8,6 +8,7 @@
 #include <memory>
 #include <thread>
 #include "../../graphics/ps4gl/ps4gl-loading-view.h"
+#include "../../runtime/client_bundle.h"
 #include <unistd.h>
 #include "cache_clear.h"
 #include "music.h"
@@ -130,10 +131,10 @@ bool matches_reference(const char *path,const char *reference){
     return match;
 }
 }
-// 1 chooses the packaged fallback, 0 the configured client, -1 a launch failure.
 void robdux_boot_phase(const char* phase){boot_screen.phase.store(phase);}
 void robdux_boot_finish(){boot_screen.finish();}
-int robdux_weekend_menu(FILE *log,bool show_loading){
+// 1 is Cross, 0 is Options and -1 is a menu failure.
+int robdux_weekend_menu(FILE *log,bool show_loading,std::string& client_root){
     auto owner=std::make_unique<Screen>();
     Screen& screen=*owner;
     if(!screen.open()){fprintf(log,"MENU display/pad initialization failed\n");return -1;}
@@ -164,6 +165,14 @@ int robdux_weekend_menu(FILE *log,bool show_loading){
             continue;
         }
         if(button&(ORBIS_PAD_BUTTON_CROSS|ORBIS_PAD_BUTTON_OPTIONS)){
+            try{
+                client_root=cordial::launch_client_root(button&ORBIS_PAD_BUTTON_CROSS);
+            }catch(const std::runtime_error& error){
+                fprintf(log,"MENU client unavailable: %s\n",error.what());
+                if(!screen.paint("/app0/weekend/client-error.gray")||!screen.present())return -1;
+                screen.choice(ORBIS_PAD_BUTTON_CIRCLE);
+                continue;
+            }
             music.stop();
             if(show_loading)boot_screen.start(std::move(owner));
             return (button&ORBIS_PAD_BUTTON_CROSS)?1:0;
