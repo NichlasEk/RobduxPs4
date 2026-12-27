@@ -485,3 +485,59 @@ The existing v6 bridge registered successfully. No ABI change was needed.
   physical FTP, replacing a disposable file by rename and reading it back
   succeeded. Both temporary files were removed. The active client selector
   was left alone. Windows installer behaviour remains untested.
+
+## 2026-12-27 · PS4 runtime 1.15, release notification
+
+The launcher checks the public GitHub release list on a worker and shows
+a matching newer PS4 package in the menu and early loading screen. The
+package supplies the printed address and QR code. There is no download or
+installer in the launcher. [Build and cache details](ports/orbis/package/README.md#runtime-release-notices).
+
+### Package and local checks
+
+- The runtime-only package
+  `build/input112/runtime-115/Robdux-PS4-Runtime-1.15.pkg` is 47,579,136
+  bytes, title `RBDX00002`, SHA-256
+  `fa18cc20f8fed406c2bb49697c1fabb630a181b686501df4f0b9c0e15871e4a2`.
+  Extraction checked 38 files. There is no APK, engine, user session or
+  bridge payload. The ABI bridge is unchanged.
+- All 126 Orbis host tests passed. ASan and UBSan passed for the release
+  reader, controller navigation and bundle selection. The release reader
+  found 1.14 in the saved GitHub response. Cargo formatting and release
+  build passed. Workspace tests reported 2,166 passed and 60 ignored.
+  Release, session, cache, input and bundle tests also passed five consecutive
+  runs. Building the banner without qrencode preserved the address and
+  version glyphs.
+- The native launcher runs before the engine and has no Cordial MCP
+  endpoint. Isolated shadPS4 runs used the existing launcher commands and
+  screen captures. The emulator's LibreSSL expects `etc/ssl/cert.pem`
+  relative to its working directory. Test profiles used the host trust
+  store there. The missing-store control failed certificate verification.
+- Runs `notice115-emu09` and `10` used an emulator-only package labelled
+  1.13 with the same eboot and banner as 1.15. Both found the published
+  1.14 package and displayed it. Cross left the launcher while the request
+  was pending in 09. The loading screen then showed the notice. In 10 a
+  stale cached result was replaced. The notice survived R1 and a round trip
+  through the missing-client screen. QR decoding on both the launcher
+  and loading screen returned `https://github.com/NichlasEk/RobduxPs4/releases`.
+- Runs 11–19 used the extracted 1.15 package. The live comparison and
+  repeat from cache were silent. Cross again left the menu before the
+  response in 13 and the signed-out client presented frames. A synthetic
+  cached 1.16 showed the notice, while 1.15 and the opt-out file suppressed
+  it. These cases sent zero requests. Offline and failed TLS checks left
+  the menu usable and wrote no cache. A malformed cache triggered a fresh
+  successful check. Local results are in `build/notice115/verification.json`.
+
+### Physical console
+
+FTP delivery of `/data/pkg/000Robdux-PS4-Runtime-1.15.pkg` matched every
+byte before rename and after reconnecting. Packages 1.11–1.14 were retained.
+The tester confirmed the installed launcher displayed 1.15. Its first
+check returned `UPDATE source=github installed=1.15 latest=1.14 notice=0 elapsed_ms=376`.
+This is one measurement of the console's GitHub request.
+
+An additional GCC warning check flagged ambiguous indentation in two
+lines moved from the session JSON reader. After adding braces the GCC
+check and all 126 host tests passed. The two linked ELFs differed only
+in `.debug_info` and `.debug_line`. The shipped and rebuilt eboots differ
+by 32 bytes. The package checksum above identifies the tested copy.

@@ -17,6 +17,7 @@ TITLE = 'RBDX00001'
 CONTENT = 'IV0000-RBDX00001_00-ROBDUXBOOT000001'
 ALLOWED = {'libkernel.so', 'libSceAudioOut.so', 'libScePad.so', 'libSceUserService.so',
            'libSceImeDialog.so', 'libSceSysmodule.so', 'libSceRandom.so', 'libSceNet.so',
+           'libSceHttp.so', 'libSceSsl.so',
            'libSceSaveData.so', 'libSceGnmDriver.so', 'libSceVideoOut.so', 'libSceSystemService.so'}
 
 
@@ -96,9 +97,12 @@ def main():
                'client-android-api-diagnostic':'33'}
     if release is not None:
         markers['client-cordial-identity-diagnostic'] = f"{release['engine_version']} 8192 android"
+    label = version[1:] if version.startswith('0') else version
     if a.weekend:
         from package.weekend.assets import build
-        build(output,stage,a.sdk)
+        build(output,stage,a.sdk,label if a.runtime_only else None)
+        if a.runtime_only:
+            markers['client-runtime-version'] = version
         markers['client-direct-pad']='1'
         markers['client-observation-seconds']='0'
     if a.weekend and not a.no_heap_guard: markers['client-native-heap-guard']='1'
@@ -149,7 +153,6 @@ def main():
     ET.indent(tree)
     tree.write(output/'package.gp4', encoding='utf-8', xml_declaration=True)
     run(a.pkgtool, 'pkg_build', output/'package.gp4', output)
-    label = version[1:] if version.startswith('0') else version
     if a.runtime_only:
         package = output / f'Robdux-PS4-Runtime-{label}.pkg'
     else:

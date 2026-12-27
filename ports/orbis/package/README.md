@@ -148,3 +148,24 @@ repeated clearing, preserved account sentinel and client launch. Emulated audio
 used a dummy output device, so audible quality remains a hardware check. The
 652-file package extraction audit passed. Physical menu, sound and SaveData
 removal remain unverified at this stage.
+
+## Runtime release notices
+
+`package-client.py --weekend --runtime-only --version NN.NN` uses the same
+version for the SFO, launcher label and `/app0/client-runtime-version`.
+Install `qrencode` on the build host to include a QR code. The release
+address is printed even when the tool is absent. Builds without the version
+file skip the network check.
+
+The launcher requests the [first ten GitHub releases](https://docs.github.com/en/rest/releases/releases#list-releases)
+of `NichlasEk/RobduxPs4` over HTTPS. Publish a stable `ps4-v1.16.0` tag
+with a non-empty `Robdux-PS4-Runtime-1.16.pkg` asset for SFO `01.16`, for
+example. The highest matching version wins. Drafts, pre-releases, Linux
+tags and incomplete uploads are ignored. The client never follows a link
+from the response. The only variable text in the notice is the version number.
+
+`/data/robdux-update.log` records the result of the last enabled check.
+Delete `/data/robdux-release-v1` to refresh on the next launch. See
+[update notices](../installer/README.md#robdux-update-notices)
+for the opt-out. The host test `release_check_test` also accepts a saved
+GitHub releases JSON file for an offline comparison.

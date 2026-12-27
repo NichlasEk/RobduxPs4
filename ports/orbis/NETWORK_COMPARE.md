@@ -6,9 +6,10 @@ Linux MCP cannot exercise the physical console's POSIX versus sceNet boundary,
 so this native harness is necessary.
 
 Configure the existing Orbis build with `-DCORDIAL_NETWORK_PROBE=ON` and build
-`client_probe`. This opt-in adds the diagnostic and SceHttp/SceSsl dependencies;
-normal builds must use `-DCORDIAL_NETWORK_PROBE=OFF`. The standalone target also
-builds, but has not successfully started on hardware.
+`client_probe` to add the diagnostic. Keep this option off for normal builds.
+The launcher also uses SceHttp and SceSsl for
+[runtime release notices](package/README.md#runtime-release-notices).
+The standalone target also builds, but has not successfully started on hardware.
 
 The physical test uses a copy of the complete known-working weekend package
 stage, replacing only eboot and adding `client-network-probe` plus

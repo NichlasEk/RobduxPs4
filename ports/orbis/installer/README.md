@@ -7,12 +7,13 @@ No Roblox code, APK, or assets are distributed in this repository or in the
 public runtime PKG. Users supply their own official signed Roblox Android
 x86-64 `.apk`.
 
-## Upgrade to 1.14
+## Upgrade to 1.15
 
-[Download the 1.14 runtime PKG and checksum](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.14.0).
+[Download the 1.15 runtime PKG and checksum](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.15.0).
 If your external client already works on 1.10 or later, install only
-`Robdux-PS4-Runtime-1.14.pkg` over the existing title. Keep your client and
-v6 ABI bridge.
+`Robdux-PS4-Runtime-1.15.pkg` over the existing title. Keep your client and
+v6 ABI bridge. Versions through 1.14 need this manual upgrade to receive
+[future update notices](#robdux-update-notices).
 
 Games start in **gamepad mode**. Use both sticks and the game's own button
 bindings. **R3** switches between playing and the pointer. **Options**
@@ -23,6 +24,21 @@ On **Roblox Home**, put the pointer over the list and move the **right stick**
 up or down. Tap **L1** for one step up or **R1** for one step down. Hold
 either button to repeat. No overlay is needed. The Robdux launcher still
 uses L1 for cache management and R1 for music.
+
+## Robdux update notices
+
+The launcher shows the installed runtime version next to **ROBDUX**.
+When a newer stable PS4 package is available, **New Robdux version**
+appears in the menu and during early loading. Scan the QR code or open
+[Robdux releases](https://github.com/NichlasEk/RobduxPs4/releases)
+and install the new PKG manually. You can press Cross immediately.
+
+At launch, Robdux checks GitHub in the background. It reuses a successful
+result for six hours. The request uses no Roblox login, console ID or
+installed version. Network errors leave the menu usable. To turn off
+both the check and the banner, create an empty file named
+`/data/robdux-no-update-check` on the console and restart Robdux.
+Remove that file to turn checks back on.
 
 ## First installation
 
@@ -46,7 +62,7 @@ active copy available until the new one is verified. Allow space for both.
 
 ## Runtime and setup files
 
-1. **`Robdux-PS4-Runtime-1.14.pkg`** — Clean open-source PS4 runtime PKG
+1. **`Robdux-PS4-Runtime-1.15.pkg`** — Clean open-source PS4 runtime PKG
    (`RBDX00002`, ~45 MB). Loads the user's provisioned Roblox client from
    `/data/robdux/clients/`.
 2. **`ps4debug-ng-1.3.5-robdux-bridge-v6.bin`** — Open-source kernel ABI bridge
@@ -82,12 +98,12 @@ python3 robdux_ps4_installer.py
 python3 robdux_ps4_installer.py \
   --host 192.168.1.100 \
   --apk /path/to/roblox-x86_64.apk \
-  --runtime-pkg Robdux-PS4-Runtime-1.14.pkg \
+  --runtime-pkg Robdux-PS4-Runtime-1.15.pkg \
   --bridge-payload ps4debug-ng-1.3.5-robdux-bridge-v6.bin
 ```
 
 ### 3. Install & Play
-1. Install `/data/pkg/000Robdux-PS4-Runtime-1.14.pkg` in GoldHEN Package Installer.
+1. Install `/data/pkg/000Robdux-PS4-Runtime-1.15.pkg` in GoldHEN Package Installer.
 2. After each PS4 reboot, load `ps4debug-ng-1.3.5-robdux-bridge-v6.bin` once before launching Robdux — via any of:
    - The installer's **3. Load ABI Bridge (v6)** button (auto-detected if placed in the same folder),
    - Any standard PS4 payload sender (NetCat GUI, PS4 Payload Sender, or `nc <PS4-IP> 9090 < ps4debug-ng-1.3.5-robdux-bridge-v6.bin`), or
@@ -111,9 +127,9 @@ starts in gamepad mode when the client supports it.
 ### Troubleshooting
 
 - **Missing or incomplete client** — Check `/data/robdux-weekend.log` in
-  1.14 or `/data/cordial-client-probe.log` in 1.11. If the log mentions
+  1.14 or later, or `/data/cordial-client-probe.log` in 1.11. If the log mentions
   `incomplete client bundle` or `/app0/libroblox.so not found`, run step 1
-  with the current installer. In 1.14 press Circle to return to the launcher,
+  with the current installer. In 1.14 or later press Circle to return to the launcher,
   then choose Play again after verification.
 - **Connection error at sign-in** — In the latest run in
   `/data/cordial-native-network.log`, repeated `op=dns` entries with

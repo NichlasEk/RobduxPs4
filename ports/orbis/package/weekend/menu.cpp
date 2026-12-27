@@ -12,10 +12,12 @@
 #include <unistd.h>
 #include "cache_clear.h"
 #include "music.h"
+#include "release_notice.h"
 
 namespace {
 constexpr size_t allocation=8*1024*1024;
 constexpr int width=1280,height=720;
+robdux_menu::ReleaseNotice update;
 struct Screen {
     int video=-1,pad=-1,index=0;
     bool registered=false;
@@ -64,7 +66,7 @@ struct Screen {
         }
         return false;
     }
-    unsigned choice(unsigned mask){
+    unsigned choice(unsigned mask,const char* menu=nullptr){
         bool released=false;
         for(;;){
             // FTP uploads use a temporary name and rename after completion.
@@ -81,6 +83,10 @@ struct Screen {
             if(scePadReadState(pad,&data)>=0 && data.connected){
                 if(!data.buttons)released=true;
                 if(released && (data.buttons&mask))return data.buttons&mask;
+            }
+            if(menu && update.ready()){
+                if(paint(menu) && update.draw(pixels(),width))present();
+                menu=nullptr;
             }
             usleep(16000);
         }
@@ -108,6 +114,7 @@ struct BootScreen {
             worker=std::thread([this]{
                 while(!stop.load()){
                     ps4glLoadingView(boot_rect,screen->pixels(),width,height,phase.load(),0,sceKernelGetProcessTime());
+                    update.draw(screen->pixels(),width,true);
                     if(!screen->present())break;
                     for(int i=0;i<8&&!stop.load();++i)usleep(15000);
                 }
@@ -138,17 +145,20 @@ int robdux_weekend_menu(FILE *log,bool show_loading,std::string& client_root){
     auto owner=std::make_unique<Screen>();
     Screen& screen=*owner;
     if(!screen.open()){fprintf(log,"MENU display/pad initialization failed\n");return -1;}
+    update.start();
     robdux_menu::Music music;
     bool music_enabled=true;
     music.start(log);
     for(;;){
         const auto start=sceKernelGetProcessTime();
-        if(!screen.paint(music_enabled?"/app0/weekend/menu.gray":"/app0/weekend/menu-muted.gray"))return -1;
+        const char* menu=music_enabled?"/app0/weekend/menu.gray":"/app0/weekend/menu-muted.gray";
+        if(!screen.paint(menu))return -1;
+        bool shown=update.draw(screen.pixels(),width);
         const auto paint_us=sceKernelGetProcessTime()-start;
         if(!screen.present())return -1;
         fprintf(log,"MENU paint_us=%llu\n",(unsigned long long)paint_us);
         fprintf(log,"MENU ready layout=cache-music-v1\n");fflush(log);
-        unsigned button=screen.choice(0xfc08);
+        unsigned button=screen.choice(0xfc08,shown?nullptr:menu);
         if(button&ORBIS_PAD_BUTTON_R1){
             music_enabled=!music_enabled;
             if(music_enabled)music.start(log);else music.stop();
