@@ -149,6 +149,44 @@ used a dummy output device, so audible quality remains a hardware check. The
 652-file package extraction audit passed. Physical menu, sound and SaveData
 removal remain unverified at this stage.
 
+## In-game frame timing (1.17)
+
+Use the D-pad left and right in the launcher to select Standard, Fast or
+Fast+. The selection lasts until the process exits. Standard is the default.
+The activity thread passes the selection to the graphics thread only while an
+experience is active. The graphics thread switches at a presentation boundary
+and rechecks the mode when EGL creates a replacement display.
+
+Fast defers the wait for the accepted VideoOut flip. The driver still checks
+completion before reusing that image or submitting the next flip. Fast+ also
+uses two recording owners and asynchronous fences. An unguarded GL procedure
+limits Fast+ to Fast. See `GAME_FRAMES` in the local client log for actual
+settings. `mode=0`, `1` and `2` mean Standard, Fast and Fast+ respectively.
+
+To compare gameplay, create an empty `/data/cordial-runtime-timing` **before**
+launch. Wait for the game to finish loading, then turn the camera continuously
+with the right stick for one minute. Release the stick. Copy both logs from
+`/data` **before leaving the game** because creating a new display restarts
+the graphics log. Keep the input log local. Remove the marker and relaunch
+to stop sampling.
+
+```sh
+python3 ports/orbis/remote/summarize-runtime-timing.py \
+  cordial-runtime-timing.log cordial-client-probe.log --seconds 60
+```
+
+The report uses complete 30-presentation blocks inside each stick hold,
+skips the initial two seconds and the last 100 ms, and excludes loading,
+mode transitions and discontinuities. The times measure client presentation
+intervals. Nested wall times overlap. Fence wait time alone cannot establish
+GPU execution time.
+
+For developer comparisons only, a timing marker whose first line is
+`benchmark` followed by a newline overrides the menu choice. Each completed
+report checks `/data/cordial-runtime-mode`. Write `flip` or `both` with a
+trailing newline for Fast or Fast+. Removing this second file selects Standard.
+Ordinary measurement with an empty marker ignores these live switches.
+
 ## Runtime release notices
 
 `package-client.py --weekend --runtime-only --version NN.NN` uses the same
@@ -158,8 +196,8 @@ address is printed even when the tool is absent. Builds without the version
 file skip the network check.
 
 The launcher requests the [first ten GitHub releases](https://docs.github.com/en/rest/releases/releases#list-releases)
-of `NichlasEk/RobduxPs4` over HTTPS. Publish a stable `ps4-v1.16.0` tag
-with a non-empty `Robdux-PS4-Runtime-1.16.pkg` asset for SFO `01.16`, for
+of `NichlasEk/RobduxPs4` over HTTPS. Publish a stable `ps4-v1.17.0` tag
+with a non-empty `Robdux-PS4-Runtime-1.17.pkg` asset for SFO `01.17`, for
 example. The highest matching version wins. Drafts, pre-releases, Linux
 tags and incomplete uploads are ignored. The client never follows a link
 from the response. The only variable text in the notice is the version number.

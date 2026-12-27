@@ -198,17 +198,18 @@ int main(int argc, char** argv) {
     const bool disk_shader_cache=marker_exists("/app0/client-disk-shader-cache");
     const bool disk_shader_ready=cordial_gl_disk_shader_cache(disk_shader_cache);
     std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d\n",disk_shader_cache,disk_shader_ready);
+    CordialFrameMode game_frames=CORDIAL_FRAMES_STANDARD;
     FILE *weekend_screen=std::fopen("/app0/weekend/menu.gray","rb");
     std::fprintf(out,"START weekend menu present=%d\n",weekend_screen!=nullptr);
     if(weekend_screen){
         trace_startup=true;
         cordial::enable_looper_event_wakeup();
         std::fclose(weekend_screen);
-        extern int robdux_weekend_menu(FILE *,bool,std::string&);
+        extern int robdux_weekend_menu(FILE *,bool,std::string&,CordialFrameMode&);
         FILE *log=fopen("/data/robdux-weekend.log","a");
         if(!log)return 1;
         setvbuf(log,nullptr,_IONBF,0);
-        int choice=robdux_weekend_menu(log,boot_progress,client_root);
+        int choice=robdux_weekend_menu(log,boot_progress,client_root,game_frames);
         fprintf(log,"MENU client choice=%d\n",choice);
         fclose(log);
         if(choice<0)return 1;
@@ -757,7 +758,8 @@ int main(int argc, char** argv) {
                                 event.x!=0||event.y!=0||event.z!=0;
                             if(bool(active_axes&bit)!=moving){
                                 active_axes^=bit;
-                                cordial::diagnostic_report(out,"INPUT native axis=%d active=%d\n",event.code,int(moving));
+                                cordial::diagnostic_report(out,"INPUT native axis=%d active=%d monotonic_us=%llu\n",
+                                    event.code,int(moving),(unsigned long long)cordial_menu_profile_clock());
                             }
                         }
                         ++input_events;return true;
@@ -888,6 +890,8 @@ int main(int argc, char** argv) {
                         if(notifications.experience_started!=experience_started||notifications.experience_active!=experience_active){
                             if(!stop_gameplay())return 1;
                             experience_active=notifications.experience_active;
+                            if(game_frames!=CORDIAL_FRAMES_STANDARD)
+                                cordial_gl_game_frames(experience_active?game_frames:CORDIAL_FRAMES_STANDARD);
                             navigation.experience(notifications.experience_started,direct_pad&&experience_active);
                             if(direct_pad)game_seed_enabled=experience_active&&!marker_exists("/data/cordial-no-game-seed");
                             cordial::diagnostic_report(out,"INPUT experience active=%d gameplay=%d native=%d\n",
@@ -1014,7 +1018,8 @@ int main(int argc, char** argv) {
                              * idle loop without blocking startup. */
                             cordial::set_looper_idle_backoff(cordial_egl_presentations()>=1 &&
                                 access("/data/cordial-looper-spin",F_OK)!=0);
-                            cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u\n",cordial_egl_presentations(),polls,input_events);
+                            cordial::diagnostic_report(out,"OBSERVE presentations=%u polls=%u input_events=%u monotonic_us=%llu\n",
+                                cordial_egl_presentations(),polls,input_events,(unsigned long long)cordial_menu_profile_clock());
 #ifdef CORDIAL_ORBIS
                             cordial::diagnostic_report(out,"NATIVE heap_direct_backing=%zu\n",cordial_native_heap_backed_bytes());
                             cordial::abi_bridge::log_stats_if_changed(out);

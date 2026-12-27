@@ -7,13 +7,13 @@ No Roblox code, APK, or assets are distributed in this repository or in the
 public runtime PKG. Users supply their own official signed Roblox Android
 x86-64 `.apk`.
 
-## Upgrade to 1.15
+## Upgrade to 1.17
 
-[Download the 1.15 runtime PKG and checksum](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.15.0).
+[Download the 1.17 runtime PKG and checksum](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.17.0).
 If your external client already works on 1.10 or later, install only
-`Robdux-PS4-Runtime-1.15.pkg` over the existing title. Keep your client and
-v6 ABI bridge. Versions through 1.14 need this manual upgrade to receive
-[future update notices](#robdux-update-notices).
+`Robdux-PS4-Runtime-1.17.pkg` over the existing title. Keep your client and
+v6 ABI bridge. Versions from 1.15 show [update notices](#robdux-update-notices).
+Download and install the PKG manually.
 
 Games start in **gamepad mode**. Use both sticks and the game's own button
 bindings. **R3** switches between playing and the pointer. **Options**
@@ -62,18 +62,19 @@ active copy available until the new one is verified. Allow space for both.
 
 ## Runtime and setup files
 
-1. **`Robdux-PS4-Runtime-1.15.pkg`** — Clean open-source PS4 runtime PKG
-   (`RBDX00002`, ~45 MB). Loads the user's provisioned Roblox client from
+1. **`Robdux-PS4-Runtime-1.17.pkg`** — Clean open-source PS4 runtime PKG
+   (`RBDX00002`, ~49 MB). Loads the user's provisioned Roblox client from
    `/data/robdux/clients/`.
 2. **`ps4debug-ng-1.3.5-robdux-bridge-v6.bin`** — Open-source kernel ABI bridge
    (`ps4debug-NG v1.3.5` + Robdux v6 `/proc/self/maps` translator) that resolves
    the ~60-second `reason=304` disconnect by answering Roblox's inlined raw
    Linux `/proc/self/maps` syscalls from the real Orbis kernel `vm_map`.
-   - **Firmware-independent single `.bin`** across all PS4 firmwares supported
-     by `ps4debug-NG v1.3.5` (**FW `5.05`–`14.05`**, including `9.00`, `9.60`,
-     `11.00`, `12.02`, `13.52`, `14.05`): verifies stock `sysents[263]` against
-     `sysents[0]` (`nosys`) dynamically without hardcoded firmware offsets.
-   - Physically verified on **FW `9.60`** (zero-Roblox `Robdux-PS4-Runtime-1.10.pkg` + `robdux_ps4_installer.py`: `open=1 fstatfs=1 read=29 bytes=109788 lseek=1 close=1`) and **FW `13.52`** (`open=1 fstatfs=1 read=52 bytes=204680 lseek=1 close=1`) with sustained live gameplay past the 60-second `reason=304` deadline. Other firmwares supported by `ps4debug-NG v1.3.5` are untested and welcome community reports.
+   - **Verified in Robdux** — Live gameplay with v6 continued past 60 seconds
+     on physical consoles running **9.60** and **13.52**.
+   - **Other firmware** — The [ps4debug-NG 1.3.5 compatibility list](https://github.com/Pharaoh2k/ps4debug-NG/blob/1.3.5/README.md#supported-firmwares)
+     includes **14.00**, **14.02**, **14.04** and **14.05**. Robdux gameplay
+     on these versions remains unverified. A user on **14.00** reported
+     no response in [issue #1](https://github.com/NichlasEk/RobduxPs4/issues/1).
 3. **`robdux_ps4_installer.py`** — Pure Python 3 (zero third-party packages)
    GUI + CLI provisioner for Linux and Windows (bilingual SV / EN).
 
@@ -98,12 +99,12 @@ python3 robdux_ps4_installer.py
 python3 robdux_ps4_installer.py \
   --host 192.168.1.100 \
   --apk /path/to/roblox-x86_64.apk \
-  --runtime-pkg Robdux-PS4-Runtime-1.15.pkg \
+  --runtime-pkg Robdux-PS4-Runtime-1.17.pkg \
   --bridge-payload ps4debug-ng-1.3.5-robdux-bridge-v6.bin
 ```
 
 ### 3. Install & Play
-1. Install `/data/pkg/000Robdux-PS4-Runtime-1.15.pkg` in GoldHEN Package Installer.
+1. Install `/data/pkg/000Robdux-PS4-Runtime-1.17.pkg` in GoldHEN Package Installer.
 2. After each PS4 reboot, load `ps4debug-ng-1.3.5-robdux-bridge-v6.bin` once before launching Robdux — via any of:
    - The installer's **3. Load ABI Bridge (v6)** button (auto-detected if placed in the same folder),
    - Any standard PS4 payload sender (NetCat GUI, PS4 Payload Sender, or `nc <PS4-IP> 9090 < ps4debug-ng-1.3.5-robdux-bridge-v6.bin`), or
@@ -111,6 +112,14 @@ python3 robdux_ps4_installer.py \
 3. Launch **Robdux PS4** and play!
 
 ### DualShock 4 controls
+
+In the **1.17 launcher**, press **D-pad left or right** before Play to
+choose an in-game performance mode. **Standard** is selected on every launch.
+**Fast** lets the client start the next frame sooner. **Fast+** also queues
+one extra frame and may make controls feel slower. Start with **Fast** if a
+game runs slowly. Relaunch with **Standard** if you see rendering problems.
+The selection applies to games for this launch. Roblox Home keeps its usual
+frame timing and controls.
 
 | Where | Controls |
 |---|---|
@@ -126,6 +135,11 @@ starts in gamepad mode when the client supports it.
 
 ### Troubleshooting
 
+- **Exit after pressing Cross** — Note the PS4 error code, the last screen
+  you saw and the runtime and firmware versions. Before launching again,
+  check the end of `/data/cordial-client-probe.log` for a `FAIL` line.
+  If there is no new log, mention that in your report. A crash alone
+  does not identify a missing client file.
 - **Missing or incomplete client** — Check `/data/robdux-weekend.log` in
   1.14 or later, or `/data/cordial-client-probe.log` in 1.11. If the log mentions
   `incomplete client bundle` or `/app0/libroblox.so not found`, run step 1
@@ -135,10 +149,22 @@ starts in gamepad mode when the client supports it.
   `/data/cordial-native-network.log`, repeated `op=dns` entries with
   `error=226` mean DNS timeouts. Check that the console can reach its
   configured DNS server and that the server resolves Roblox hostnames.
-  A local FTP connection can work while DNS fails.
+  A local FTP connection can work while DNS fails. This log covers multiple
+  launches. Check the last group of lines with the same `pid` after a fresh
+  attempt. Report whether `op=dns` returned `result=0`, repeated `error=226`
+  or a different error. Earlier successes can belong to a different launch.
+- **Low FPS or GPU time of 0.00 ms** — GPU time measures how long the GPU
+  spends on a frame. The PS4 graphics layer lacks GPU timer queries.
+  A zero reading alone cannot tell you whether the GPU is busy. For a useful
+  comparison, let the same game load, use the same graphics settings and
+  turn the camera from the same spot. Report the game, console model, runtime
+  version, selected mode and whether the slowdown persists after loading.
 - When reporting an input issue, include the runtime version, the game
   name, whether the pointer moves with the left stick and what happens
-  after pressing R3 and Options. Keep account data, session files and APKs private.
+  after pressing R3 and Options.
+
+Share only the relevant error code or a short redacted message. Keep full
+logs, account details, session files and APKs private.
 
 Updating Roblox in the future only requires dropping the new official x86-64
 `.apk` into the installer — no PKG reinstall needed.

@@ -2411,9 +2411,45 @@ static int swapchain_ownership_probe(FILE* out){
  return 0;
 }
 #include "mrt_gpu_fixture.inc"
+static int game_frame_modes(FILE* out){
+ auto swap=[](float green){
+  glClearColor(0,green,0,1);glClear(GL_COLOR_BUFFER_BIT);
+  return glGetError()==GL_NO_ERROR && !cordial_gl_present();
+ };
+ cordial_gl_guarded_dispatch(1);
+ CHECK(!cordial_gl_start(out));
+ auto* ctx=ps4glCurrentContext();CHECK(ctx);
+ CHECK(swap(0)&&cordial_gl_present_count()==1&&!cordial_gl_defer_flip_state());
+ cordial_gl_game_frames(CORDIAL_FRAMES_FAST);
+ CHECK(swap(1)&&cordial_gl_present_count()==2&&cordial_gl_defer_flip_state()==1);
+ CHECK(swap(0)&&cordial_gl_present_count()==3&&!ctx->diagnostic_async_sync);
+ cordial_gl_game_frames(CORDIAL_FRAMES_FAST_PLUS);
+ CHECK(swap(0)&&cordial_gl_present_count()==4&&ctx->diagnostic_async_sync);
+ CHECK(swap(1)&&cordial_gl_present_count()==4);
+ std::vector<unsigned char> pixels(1280*720*4);
+ CHECK(cordial_gl_read_frame(pixels.data(),pixels.size()));
+ const auto* pixel=pixels.data()+(360*1280+640)*4;
+ CHECK(pixel[0]==0&&pixel[1]==255&&pixel[2]==0&&pixel[3]==255);
+ cordial_gl_game_frames(CORDIAL_FRAMES_STANDARD);
+ CHECK(swap(0)&&cordial_gl_present_count()==6&&!cordial_gl_defer_flip_state());
+ CHECK(!ctx->diagnostic_async_sync&&!ctx->detached_recordings);
+ cordial_gl_game_frames(CORDIAL_FRAMES_FAST_PLUS);
+ CHECK(swap(1)&&ctx->diagnostic_async_sync);
+ CHECK(swap(0)&&!cordial_gl_reset()&&!cordial_gl_bind(1));
+ CHECK(swap(1)&&ps4glCurrentContext()->diagnostic_async_sync);
+ CHECK(!cordial_gl_stop()&&!cordial_gl_start(out));
+ CHECK(swap(0)&&cordial_gl_defer_flip_state()==1&&ps4glCurrentContext()->diagnostic_async_sync);
+ cordial_gl_guarded_dispatch(0);
+ CHECK(swap(1)&&swap(0)&&!ps4glCurrentContext()->diagnostic_async_sync&&cordial_gl_defer_flip_state()==1);
+ cordial_gl_game_frames(CORDIAL_FRAMES_STANDARD);
+ CHECK(swap(0)&&!cordial_gl_defer_flip_state()&&!cordial_gl_stop());
+ std::fprintf(out,"PASS game frames Standard, Fast, Fast+, pixels, exit drain, reset, rejoin and unguarded fallback\n");
+ return 0;
+}
 int main(){
  FILE* out=std::fopen("/data/cordial-integer-vertex-probe.log","w");if(!out)return 1;std::setvbuf(out,nullptr,_IONBF,0);
  if(swapchain_ownership_probe(out))return 1;
+ CHECK(!game_frame_modes(out));
  CHECK(!cordial_gl_start(out));auto* ctx=ps4glCurrentContext();CHECK(ctx);
  CHECK(!mrt_gpu_test(out));
  CHECK(ctx->descriptor_cache_limit==PS4GL_DESCRIPTOR_CACHE_SLOTS);

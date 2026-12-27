@@ -541,3 +541,155 @@ lines moved from the session JSON reader. After adding braces the GCC
 check and all 126 host tests passed. The two linked ELFs differed only
 in `.debug_info` and `.debug_line`. The shipped and rebuilt eboots differ
 by 32 bytes. The package checksum above identifies the tested copy.
+
+## 2026-12-27 · Physical PS4 frame timing and selectable game modes, 1.16–1.17
+
+### Measurement
+
+The 1.15 process reached Home after a full restart with the timing marker
+present, but the access check did not start a log. The 1.16 test build
+opened the same path directly with `fopen`. Both the initial display and
+the replacement created on join reported `RUNTIME_TIMING enabled=1`.
+The measurement keeps the normal 128 MiB cache, sampler variants, CPU page
+pool and 1280 × 720 output. Frame-owner clocks record fence waits, queue
+operations and retirement. Per-call timing, upload sampling and the older
+live policy controls stay off. The opt-in benchmark reads one separate
+mode file after each block of 30 presentations.
+
+The Orbis launcher has no Cordial MCP endpoint. A tester operated a physical
+DualShock 4. We aligned axis transitions in the client log with the monotonic
+end times of the graphics blocks on the same console. The unmodified 1.15
+heartbeat and the 1 FPS idle Home view are unsuitable gameplay controls.
+Local captures live under `build/fps116/`. Raw logs, game content and
+screenshots stay local.
+
+### Build a Bakery on the physical PS4
+
+In one loaded game, the pointer and pad event count stayed constant through
+three Standard / Fast comparisons. The analysis starts 15 seconds after the
+last stick release, skips the first report after each switch and ends before
+the next movement. Each result divides presentations by their total elapsed
+time. These are stationary controls. Timing and other players can still vary.
+
+| Pair | Standard frames | Standard FPS | Fast frames | Fast FPS |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 180 | 16.03 | 510 | 22.06 |
+| 2 | 420 | 19.56 | 450 | 26.34 |
+| 3 | 330 | 18.56 | 540 | 28.39 |
+| Combined | 930 | 18.42 | 1,500 | 25.33 |
+
+Draws per frame averaged 212.7 and 211.4. QueuePresent took 9.93 and
+0.083 ms per frame respectively. Fast allows the CPU to start the next
+frame while VideoOut completes the last accepted flip. The driver still
+checks completion and image ownership. The 95th percentile improved from
+83.31 to 56.08 ms. Fast still had an isolated 362 ms interval.
+
+The tester then held the right stick continuously for 78.046 seconds.
+The planned one-minute camera turn used Standard, Fast, Fast+ and Standard
+in that order. Reproduce the sample with the following command at repo root.
+
+```sh
+python3 ports/orbis/remote/summarize-runtime-timing.py \
+  build/fps116/spin-result3.timing build/fps116/spin-result3.events --seconds 60
+```
+
+| Mode | Frames | Seconds | FPS | Median ms | P95 ms | Draws/frame | QueuePresent ms/frame | Fence wait ms/frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard, both windows | 360 | 20.887 | 17.24 | 50.11 | 83.44 | 256.6 | 9.928 | 3.061 |
+| Fast | 300 | 13.428 | 22.34 | 41.80 | 66.89 | 249.3 | 0.083 | 3.081 |
+| Fast+ | 420 | 17.145 | 24.50 | 37.72 | 57.86 | 245.8 | 0.079 | 0.003 |
+
+All 1,080 included intervals belonged to complete blocks inside the hold.
+The first two seconds, release margin, crossing blocks and mode transitions
+are excluded. Standard averaged 16.45 before and 18.46 FPS after the faster
+modes. The last 18 seconds beyond the planned minute had a lighter view.
+Complete blocks there averaged 153.6 draws/frame and 26.04 FPS in Standard.
+Using the entire hold instead gives Standard 21.02 FPS at 203.1 draws/frame.
+Differences in draw counts, streaming and the single turn limit attribution.
+A presentation is an accepted frame. These measurements do not directly
+measure scanout, input latency or GPU execution time. Nested scopes overlap.
+
+Fast+ also queues one frame, uses two recording owners and attaches real
+submission serials to the guarded GL fences. The turn recorded one such fence
+per frame and zero pending guards. A subsequent free-play sample included
+a 542 ms hitch. The tester saw no clear improvement in feel. A disappearing
+building was later observed to vary with player population. Its cause is
+unconfirmed. No graphics failure was logged. Both temporary benchmark files
+were removed and absence was verified. The older diagnostic files were
+untouched.
+
+### Test packages and verification
+
+- 1.16 was the measurement build. Its 47,579,136-byte runtime package has
+  SHA-256 `aa0a16fd65c85109644228dad44d97a90946cb01ae528d6db8854a1df40af154`.
+- 1.17 adds a launcher choice with left/right on the D-pad. Standard remains
+  the default at each launch. The two optional modes apply to games only.
+  The evidence above comes from manual mode transitions in 1.16.
+- `build/input112/runtime-117-test/Robdux-PS4-Runtime-1.17.pkg` has 48,627,712
+  bytes and SHA-256 `6f8c0479647556bea8ee91af28bac238ed6d1ee3f223b49cadf8b227dadd2652`.
+  All 42 files passed extraction checks. Both runtime-only packages passed
+  full FTP readback before rename and after reconnect. No APK, session data
+  or ABI bridge changes are included.
+- Cargo formatting, release build and workspace tests passed with 2,166
+  passed and 60 ignored. All 127 Orbis host tests passed, including frame
+  scope isolation and the synthetic input/timing comparison.
+- Isolated GPU-backed shadPS4 run `run-l49bjkj7` passed the Vulkan validation
+  fixture, guest PASS and exit zero. The fixture checks queued pixels, ordered
+  exit drain, reset, display recreation and fallback without guarded dispatch.
+  Extracted 1.17 runs `fps117-fastplus` and `fps117-fastplay` reached the
+  signed-out screen after launcher selection. The former verified unmodified
+  timing on that screen with an empty marker. The latter ran without one.
+
+### Launcher selection on the physical PS4
+
+The 1.17 launcher reached the online client with both temporary measurement
+files absent. Runtime timing was disabled. The original switches for the full
+developer profiler remained on disk and had no effect on these runs.
+
+- The first launch selected Fast with Cross. The replacement display logged
+  `GAME_FRAMES mode=1 frame_pipeline=0 deferred_flip=1 async_sync=0`.
+  Leaving the experience logged mode 0 with all three settings off. The
+  presentation count advanced from 1,070 to 1,160 after returning to Home.
+- A fresh launch started at Standard. The tester selected Fast+ and confirmed
+  another visit to Build a Bakery. The game logged
+  `GAME_FRAMES mode=2 frame_pipeline=1 deferred_flip=1 async_sync=1`.
+  Returning to Home produced mode 0. Joining another experience recreated the
+  display, restored mode 2 and continued to render with stick input.
+- The tester thought Fast felt quicker. In the first three ten-heartbeat
+  windows starting just before the first active stick event on each visit,
+  Fast averaged 19.94, 18.64 and 11.69 presentations/s. Fast+ averaged
+  10.02, 10.17 and 10.27, then 19.14 in the next window. These are separate
+  launches with different trajectories and loading. They demonstrate the
+  variability of ordinary play. They do not establish which setting wins a
+  matched comparison. Input-to-display latency remains unmeasured.
+
+### Additional CPU check
+
+A local lookup-only prototype compared a texture candidate bitset against
+the existing hint and scan on one Xeon E5-2697 v3 logical CPU. The synthetic
+mix used 1,600 lookups with 587 intended misses, based on the older 0.94
+capture. For distinct buckets the medians were 98.65 and 16.00 microseconds
+per batch. With all names in the same bucket they were 149.23 and 137.94
+microseconds. The timings omit maintenance under actual cache churn. The
+prototype stays outside the package. Its host result does not predict
+console FPS.
+
+The tester identified the second Fast+ experience as a parkour game and
+reported smooth play there. We kept the three launcher choices and ended
+testing without a blind comparison. No further measurement files were
+created on the console. Build a Bakery's temporary slowdown remains
+unexplained.
+
+### 1.17 release review
+
+The 1.15 update parser selected 1.15 from the GitHub release list. We
+prepended an offline entry for `ps4-v1.17.0` with the tested package name
+and size. The parser selected 1.17 for an uploaded stable PKG and kept 1.15
+for a draft, a prerelease and a zero-byte PKG. This checks discovery before
+publication. The six-hour cache still applies on a console.
+
+Fresh extraction matched all 42 files and the saved package digest matched
+both FTP readbacks. Replaying the one-minute input trace reproduced the
+three 1.16 results above. All 127 host tests and six installer tests passed.
+The physical results for 1.17 cover launcher selection, play and switching
+between games and Home. They do not measure a guaranteed FPS gain.

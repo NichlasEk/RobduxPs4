@@ -7,6 +7,7 @@
 #include <atomic>
 #include <memory>
 #include <thread>
+#include "../../graphics/gl_bridge.h"
 #include "../../graphics/ps4gl/ps4gl-loading-view.h"
 #include "../../runtime/client_bundle.h"
 #include <unistd.h>
@@ -141,7 +142,7 @@ bool matches_reference(const char *path,const char *reference){
 void robdux_boot_phase(const char* phase){boot_screen.phase.store(phase);}
 void robdux_boot_finish(){boot_screen.finish();}
 // 1 is Cross, 0 is Options and -1 is a menu failure.
-int robdux_weekend_menu(FILE *log,bool show_loading,std::string& client_root){
+int robdux_weekend_menu(FILE *log,bool show_loading,std::string& client_root,CordialFrameMode& mode){
     auto owner=std::make_unique<Screen>();
     Screen& screen=*owner;
     if(!screen.open()){fprintf(log,"MENU display/pad initialization failed\n");return -1;}
@@ -151,14 +152,23 @@ int robdux_weekend_menu(FILE *log,bool show_loading,std::string& client_root){
     music.start(log);
     for(;;){
         const auto start=sceKernelGetProcessTime();
-        const char* menu=music_enabled?"/app0/weekend/menu.gray":"/app0/weekend/menu-muted.gray";
+        const char* menu=mode==CORDIAL_FRAMES_FAST_PLUS
+            ? (music_enabled?"/app0/weekend/menu-plus.gray":"/app0/weekend/menu-plus-muted.gray")
+            : mode==CORDIAL_FRAMES_FAST
+            ? (music_enabled?"/app0/weekend/menu-fast.gray":"/app0/weekend/menu-fast-muted.gray")
+            : (music_enabled?"/app0/weekend/menu.gray":"/app0/weekend/menu-muted.gray");
         if(!screen.paint(menu))return -1;
         bool shown=update.draw(screen.pixels(),width);
         const auto paint_us=sceKernelGetProcessTime()-start;
         if(!screen.present())return -1;
         fprintf(log,"MENU paint_us=%llu\n",(unsigned long long)paint_us);
-        fprintf(log,"MENU ready layout=cache-music-v1\n");fflush(log);
-        unsigned button=screen.choice(0xfc08,shown?nullptr:menu);
+        fprintf(log,"MENU ready layout=frames-v1 mode=%d\n",int(mode));fflush(log);
+        unsigned button=screen.choice(0xfc08|ORBIS_PAD_BUTTON_LEFT|ORBIS_PAD_BUTTON_RIGHT,shown?nullptr:menu);
+        if(button&(ORBIS_PAD_BUTTON_LEFT|ORBIS_PAD_BUTTON_RIGHT)){
+            int step=(button&ORBIS_PAD_BUTTON_RIGHT)?1:2;
+            mode=static_cast<CordialFrameMode>((int(mode)+step)%3);
+            continue;
+        }
         if(button&ORBIS_PAD_BUTTON_R1){
             music_enabled=!music_enabled;
             if(music_enabled)music.start(log);else music.stop();

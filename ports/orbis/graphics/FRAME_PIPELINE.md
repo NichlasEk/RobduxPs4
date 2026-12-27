@@ -1,7 +1,12 @@
 # Opt-in two-slot game bridge
 
-The profiling marker `/data/cordial-frame-pipeline` enables two frame owners in
-gl_bridge.c. The default is off. Each completed engine frame is enqueued before
+In the 1.17 test launcher, Fast+ enables two frame owners in games with
+guarded GL dispatch. Standard and Fast use one. The separate developer
+profiler uses its own `/data/cordial-frame-pipeline` switch. See the
+[launcher controls](../package/README.md#in-game-frame-timing-117-test-build)
+for normal runtime measurement.
+
+Each completed engine frame is enqueued before
 the older image is presented, then recording switches to the freed slot. The
 first swap queues one image; an empty subsequent swap flushes the last queued
 image. Native swapchain acquisition/safe-render waits remain intact.

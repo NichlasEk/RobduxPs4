@@ -1,4 +1,4 @@
-> **Robdux PS4** runs Cordial (`v0.37.0`) on PS4. [Download runtime 1.15](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.15.0) for update notices, DualShock 4 gameplay and Home scrolling.
+> **Robdux PS4** runs Cordial (`v0.37.0`) on PS4. [Download runtime 1.17](https://github.com/NichlasEk/RobduxPs4/releases/tag/ps4-v1.17.0) for selectable game performance modes, update notices and DualShock 4 controls.
 > Upgrading from 1.10 or later? Keep your existing client and v6 bridge. First-time users need their own signed Roblox Android x86-64 APK.
 > Sustained live gameplay past the 60-second `reason=304` boundary is physically verified on **FW `9.60` and FW `13.52`** (GoldHEN + `v6` `/proc/self/maps` ABI bridge, Roblox `2.749.0.1427`).
 > See [PS4 Installer & Release Guide](ports/orbis/installer/README.md) and [port status and tests](ports/orbis/README.md).

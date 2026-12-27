@@ -53,9 +53,12 @@ def build(output,stage,sdk,runtime_version=None):
     menu=['Cross     Play Roblox', 'Options   Play configured client',
           'L1        Clear game cache', 'R1        Music ON',
           'Square / Triangle   Test module A / B', 'Circle    Test missing module']
+    profiles = [
+        ('menu', 'Standard', 'Original frame timing.', 'Default on each launch.'),
+        ('menu-fast', 'Fast', 'Start the next frame sooner.', 'No extra frame in the queue.'),
+        ('menu-plus', 'Fast+', 'Queue one extra frame.', 'Controls may feel slower.'),
+    ]
     screens={
-        'menu':menu,
-        'menu-muted':[line.replace('Music ON','Music OFF') for line in menu],
         'result':['The external module drew the letter below.','Circle    Back to menu'],
         'error':['The external module could not start.','Circle    Back to menu','Details are in robdux-weekend.log.'],
         'client-error':['Roblox client missing or incomplete.',
@@ -73,6 +76,11 @@ def build(output,stage,sdk,runtime_version=None):
         'cache-error':['Cache clearing was incomplete.','Some files may already have been removed.',
                        'See MENU cache_clear in cordial-client-probe.log.', 'Circle    Back to menu']
     }
+    modes = {}
+    for selected, (base, *_) in enumerate(profiles):
+        screens[base] = menu
+        screens[base+'-muted'] = [line.replace('Music ON','Music OFF') for line in menu]
+        modes[base] = modes[base+'-muted'] = selected
     for name,lines in screens.items():
         im=Image.new('L',(640,360),16)
         draw=ImageDraw.Draw(im)
@@ -82,7 +90,18 @@ def build(output,stage,sdk,runtime_version=None):
         draw.text((24,58),'by Apothic TECH and AI',font=font(15),fill=180)
         for i,line in enumerate(lines):
             draw.text((24,102+32*i),line,font=font(17),fill=225)
-        if name in ('menu','menu-muted'):
+        if name in modes:
+            selected = modes[name]
+            draw.rounded_rectangle((350,105,616,283), radius=9, fill=28, outline=65)
+            draw.text((363,116),'IN-GAME PERFORMANCE',font=font(14),fill=210)
+            for idx, (_, label, _, _) in enumerate(profiles):
+                left, right = [(362,461),(465,530),(534,604)][idx]
+                active = idx == selected
+                draw.rounded_rectangle((left,146,right,179), radius=5, fill=232 if active else 51)
+                draw.text(((left+right)//2,162),label,anchor='mm',font=font(15),fill=18 if active else 207)
+            for i, line in enumerate(profiles[selected][2:]):
+                draw.text((363,191+21*i),line,font=font(15),fill=227)
+            draw.text((363,249),'D-pad left / right to change',font=font(15),fill=183)
             draw.line((24,295,616,295),fill=80)
             draw.text((24,301),'Roblox Home    Scroll with the right stick or L1 / R1',font=font(16),fill=220)
             draw.text((24,325),'In game    R3 toggles cursor    Options switches controls',font=font(16),fill=220)

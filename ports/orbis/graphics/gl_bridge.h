@@ -4,6 +4,8 @@
 extern "C" {
 #endif
 int cordial_gl_start(FILE* log);
+typedef enum { CORDIAL_FRAMES_STANDARD, CORDIAL_FRAMES_FAST, CORDIAL_FRAMES_FAST_PLUS } CordialFrameMode;
+void cordial_gl_game_frames(CordialFrameMode mode);
 void cordial_gl_startup_progress(int enabled,int session_cache);
 int cordial_gl_disk_shader_cache(int enabled);
 void cordial_gl_loading_bound(void);
