@@ -385,8 +385,9 @@ def load_abi_bridge(host: str, bridge_path: Path, log) -> None:
     if not port_open(host, DEFAULT_DEBUG_PORT):
         raise RuntimeError(
             "Payload sent to BinLoader (9090), but port 744 did not open. "
-            "Robdux gameplay is verified on firmware 9.60 and 13.52. "
-            "For other versions, check the compatibility notes in the installer guide."
+            "Robdux gameplay is verified on firmware 9.60, 13.52, and 14.00. "
+            "Make sure GoldHEN (e.g. v2.4b19+ on 14.00) and BinLoader (port 9090) are enabled, "
+            "and that no other ps4debug payload is already loaded."
         )
     log("SUCCESS! ABI Bridge (v6) is active on port 744. You can now launch Robdux PS4!")
 
