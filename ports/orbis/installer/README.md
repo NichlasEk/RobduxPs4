@@ -70,11 +70,9 @@ active copy available until the new one is verified. Allow space for both.
    the ~60-second `reason=304` disconnect by answering Roblox's inlined raw
    Linux `/proc/self/maps` syscalls from the real Orbis kernel `vm_map`.
    - **Verified in Robdux** — Live gameplay with v6 continued past 60 seconds
-     on physical consoles running **9.60** and **13.52**.
+     on physical consoles running **9.60**, **13.52**, and **14.00** (GoldHEN `2.4b19`).
    - **Other firmware** — The [ps4debug-NG 1.3.5 compatibility list](https://github.com/Pharaoh2k/ps4debug-NG/blob/1.3.5/README.md#supported-firmwares)
-     includes **14.00**, **14.02**, **14.04** and **14.05**. Robdux gameplay
-     on these versions remains unverified. A user on **14.00** reported
-     no response in [issue #1](https://github.com/NichlasEk/RobduxPs4/issues/1).
+     also includes **14.02**, **14.04**, and **14.05** (not yet physically tested in Robdux).
 3. **`robdux_ps4_installer.py`** — Pure Python 3 (zero third-party packages)
    GUI + CLI provisioner for Linux and Windows (bilingual SV / EN).
 
