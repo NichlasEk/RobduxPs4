@@ -1,0 +1,26 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Roblox",
+  "system": "Android",
+  "type": "recomp",
+  "project": "RobduxPs4",
+  "status": "released",
+  "targets": [
+    "PS4"
+  ],
+  "maintainers": [
+    {
+      "name": "NichlasEk",
+      "link": "https://github.com/NichlasEk"
+    }
+  ],
+  "notes": "Requires a signed Android x86-64 APK. See the PS4 installation guide for runtime requirements.",
+  "links": [
+    {
+      "label": "Releases",
+      "url": "https://github.com/NichlasEk/RobduxPs4/releases"
+    }
+  ],
+  "toolchain": "Cordial",
+  "approach": "Game-specific compatibility runtime that runs the Android x86-64 client natively."
+}
